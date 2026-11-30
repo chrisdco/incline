@@ -56,7 +56,7 @@ slice named after the failing row (`matrix-photos`, `matrix-programs`,
 
 Explicitly not slices: #94 measurement goals, #112 Google sheet, #78 / #125
 signed public photos, #83, chat coach, program generation, logging a set
-from a notification. (Social is planned now: see “Access and social” below.) (Android home-screen widgets shipped separately; they
+from a notification. (Social is planned now: see “People, access and social” below.) (Android home-screen widgets shipped separately; they
 are a surface, not a queue slice.)
 
 ## Ask memory — remaining (Phase 3, AI-CHAT §5)
