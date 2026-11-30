@@ -42,7 +42,8 @@ import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
-import { sweepShareTemp } from '@/lib/share-temp';
+import { Image } from 'expo-image';
+import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
 
 SplashScreen.preventAutoHideAsync();
@@ -137,9 +138,12 @@ function AppShell() {
     if (dbReady) refreshAiFlagsLazily();
   }, [dbReady]);
 
-  // Share-card PNGs older than a day (view-shot never deletes its tmpfiles).
+  // Cache hygiene, once per open: share-card PNGs older than a day (view-shot
+  // never deletes its tmpfiles), and the one-time drop of row GIFs.
   useEffect(() => {
-    if (dbReady) void sweepShareTemp();
+    if (!dbReady) return;
+    void sweepShareTemp();
+    void clearLegacyGifCacheOnce(() => Image.clearDiskCache());
   }, [dbReady]);
 
   // Edge-to-edge (SDK 58): pushed screens stop above the Android nav bar
