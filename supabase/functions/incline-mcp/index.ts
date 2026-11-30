@@ -1,6 +1,8 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { aiActorFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
+import { accessDenial } from '../_shared/contracts/access/features.ts';
+import { loadAccess } from '../_shared/edge/access.ts';
 import {
   MCP_PROTOCOL_VERSIONS,
   MCP_SERVER_NAME,
@@ -140,8 +142,17 @@ async function mcp(req: Request, db: SupabaseClient): Promise<Response> {
       'WWW-Authenticate': 'Bearer realm="incline"',
     });
   }
-  if (isFlagDisabled(await disabled(db), aiActorFlag(`mcp:${clientSlug(owner.label)}`))) {
+  const switches = await disabled(db);
+  if (isFlagDisabled(switches, aiActorFlag(`mcp:${clientSlug(owner.label)}`))) {
     return json(503, rpcError(null, -32002, 'MCP access is switched off right now.'));
+  }
+  // Per-account access (ACCESS.md): the token alone is not enough.
+  const access = await loadAccess(db, owner.userId, switches);
+  if (access === 'unavailable') return json(500, rpcError(null, -32603, 'Internal error'));
+  const denial = accessDenial(access, 'mcp');
+  if (denial) {
+    const why = denial === 'paused' ? 'This Incline account is paused.' : 'MCP is not enabled for this Incline account.';
+    return json(403, rpcError(null, -32003, why));
   }
   let body: unknown;
   try {
@@ -172,6 +183,11 @@ async function tokens(req: Request, db: SupabaseClient, rest: string): Promise<R
   if (!userId) return json(401, { ok: false, error: 'unauthorized' });
   if (req.method === 'GET' && rest === '') return json(200, { ok: true, tokens: await listTokens(db, userId) });
   if (req.method === 'POST' && rest === '') {
+    // Minting needs the feature; listing and revoking never do.
+    const access = await loadAccess(db, userId, await disabled(db));
+    if (access === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
+    const denial = accessDenial(access, 'mcp');
+    if (denial) return json(503, { ok: false, error: 'disabled', access: denial });
     let label = 'MCP client';
     try {
       const body = await req.json();
