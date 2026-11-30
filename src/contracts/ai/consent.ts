@@ -5,3 +5,7 @@
  */
 export const AI_CONSENT_VERSION = 1;
 export const AI_CONSENT_HEADER = 'x-incline-ai-consent';
+
+/** Who processes "Incline AI" requests, named on every consent screen (app, web). */
+export const INCLINE_AI_PROCESSORS = ['Groq', 'OpenRouter'] as const;
+export const INCLINE_AI_ROUTER = 'Cloudflare AI Gateway';

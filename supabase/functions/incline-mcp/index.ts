@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-import { aiActorFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
+import { aiActorFlag, aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
+import { CHAT_READ_TOOLS } from '../_shared/contracts/ai/chat-tools.ts';
 import { accessDenial } from '../_shared/contracts/access/features.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import {
@@ -22,6 +23,7 @@ import { bearer, listTokens, mintToken, revokeToken, verifyPat, type TokenOwner 
  *   POST /incline-mcp                 MCP, `Authorization: Bearer inc_…` (personal token)
  *   GET|POST /incline-mcp/tokens      list / mint tokens, Clerk session JWT (the app)
  *   DELETE /incline-mcp/tokens/<id>   revoke, Clerk session JWT
+ *   POST /incline-mcp/ask             one read tool for Ask on the web, Clerk session JWT
  *
  * Kill switch: ai_flags `actor:mcp:*` stops every client. Quota: 600 calls a
  * day per user (ai_task_consume, task `mcp`).
@@ -176,6 +178,46 @@ async function mcp(req: Request, db: SupabaseClient): Promise<Response> {
   return json(200, batch ? out : out[0]);
 }
 
+// ---------- Ask on the web (Clerk session) ----------
+
+/**
+ * The web runs Ask's loop in the browser (model via `ai-chat`) and its reads
+ * here, so web answers come from the same handlers Claude uses over MCP.
+ * Read tools only (CHAT_READ_TOOLS); gated like Ask (`ai.ask`, `task:chat`
+ * kill switch) and counted in the same daily `mcp` quota.
+ */
+const ASK_TOOLS = new Set(CHAT_READ_TOOLS.map((t) => t.name).filter((n) => n in HANDLERS && !WRITE_TOOLS.has(n)));
+
+async function ask(req: Request, db: SupabaseClient): Promise<Response> {
+  if (req.method !== 'POST') return json(405, { ok: false, error: 'method_not_allowed' }, { Allow: 'POST' });
+  const userId = await verifyBearerSub(req);
+  if (!userId) return json(401, { ok: false, error: 'unauthorized' });
+  let body: { name?: unknown; arguments?: unknown };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return json(400, { ok: false, error: 'invalid_json' });
+  }
+  const name = typeof body?.name === 'string' ? body.name : '';
+  if (!ASK_TOOLS.has(name)) return json(400, { ok: false, error: 'unknown_tool' });
+  const args = body.arguments && typeof body.arguments === 'object' && !Array.isArray(body.arguments) ? (body.arguments as Record<string, unknown>) : {};
+  const switches = await disabled(db);
+  if (isFlagDisabled(switches, aiTaskFlag('chat'))) return json(503, { ok: false, error: 'disabled' });
+  const access = await loadAccess(db, userId, switches);
+  if (access === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
+  const denial = accessDenial(access, 'ai.ask');
+  if (denial) return json(503, { ok: false, error: 'disabled', access: denial });
+  const { data: allowed } = await db.rpc('ai_task_consume', { p_user: userId, p_task: 'mcp', p_limit: DAILY_CALLS, p_window_seconds: 86_400 });
+  if (allowed !== true) return json(429, { ok: false, error: 'rate_limited' });
+  try {
+    const out = await HANDLERS[name]!({ db, userId, client: 'web-ask' }, args);
+    return out.ok ? json(200, { ok: true, data: out.data }) : json(200, { ok: false, error: out.error });
+  } catch (err) {
+    console.error('ask tool failed', name, err instanceof Error ? err.message : err);
+    return json(500, { ok: false, error: 'Something went wrong reading Incline data.' });
+  }
+}
+
 // ---------- token management (the app, Clerk session) ----------
 
 async function tokens(req: Request, db: SupabaseClient, rest: string): Promise<Response> {
@@ -211,6 +253,7 @@ Deno.serve(async (req) => {
   if (!db) return json(500, { error: 'server_misconfigured' });
   const path = new URL(req.url).pathname.replace(/^.*?\/incline-mcp/, '').replace(/\/+$/, '');
   if (path === '/tokens' || path.startsWith('/tokens/')) return tokens(req, db, path.slice('/tokens'.length));
+  if (path === '/ask') return ask(req, db);
   if (path !== '' && path !== '/mcp') return json(404, { error: 'not_found' });
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { Allow: 'POST' });
   return mcp(req, db);

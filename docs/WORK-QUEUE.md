@@ -200,6 +200,11 @@ music / lock-screen rest / splash → size before/after → cover card ships.
 
 ## Web — remaining (2026-11-30)
 
+- `web-ask-threads`: Ask on the web (`/ask`) runs the shared loop
+  (`src/contracts/ai/runtime`) with the MCP read handlers via incline-mcp
+  `/ask`. Its thread lives in the browser tab only; app threads are on the
+  device. Sync threads (and "AI data use" records) if people use both. The
+  web can't propose changes, use memory or read Health; it says so.
 - `next-workout-parity`: the web dashboard leads with the next workout (active
   program slot for today, else the routine you last finished). The rule is in
   `web/src/lib/dashboard.ts` and the app's `getTodayProgramSlot` /
