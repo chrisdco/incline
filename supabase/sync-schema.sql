@@ -547,3 +547,11 @@ NOTIFY pgrst, 'reload schema';
 -- Tombstone GC (run periodically via Edge Function / cron after 90 days):
 -- DELETE FROM set_entries WHERE deleted_at IS NOT NULL AND deleted_at < now() - interval '90 days';
 -- (and similarly for other sync tables, children before parents).
+
+-- Foreign-key covering indexes (Supabase advisor 0001, 2026-11-30): keep
+-- deletes on the parent and joins from it off sequential scans.
+CREATE INDEX IF NOT EXISTS idx_set_entries_user_exercise ON set_entries (user_exercise_id);
+CREATE INDEX IF NOT EXISTS idx_user_template_exercises_user_exercise ON user_template_exercises (user_exercise_id);
+CREATE INDEX IF NOT EXISTS idx_workout_logs_template ON workout_logs (template_id);
+CREATE INDEX IF NOT EXISTS idx_user_program_workouts_user_template ON user_program_workouts (user_template_id);
+CREATE INDEX IF NOT EXISTS idx_user_active_program_custom_program ON user_active_program (custom_program_id);
