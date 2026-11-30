@@ -2,8 +2,8 @@
 
 > Status: **shipped dark, off by default.** No external users yet, so every
 > entry point is flagged off (mobile `ACCOUNT_DELETION_ENABLED`, web
-> `ACCOUNT_DELETION_ENABLED`, cron gated on the repo variable). Enabling is
-> three flips, no code changes — see "Go-live checklist" below.
+> `ACCOUNT_DELETION_ENABLED`, the purge function's `ACCOUNT_DELETION_ENABLED`
+> secret). Enabling is three flips, no code changes — see "Go-live checklist" below.
 
 Hevy deletes permanently and immediately, with no recovery. This keeps the
 self-serve spirit but adds what users asked for: the account and its data
@@ -22,10 +22,16 @@ stick around for 30 days before the wipe, and signing back in cancels it.
   Settings shows the scheduled banner with an Undo button. Cancel = delete
   the flag row; cloud rows were never tombstoned, so the next sync restores
   everything automatically. Undo is genuinely free.
-- **Purge**: daily GitHub Actions cron (free) POSTs to
-  `web/src/app/api/account/purge/route.ts` with `CRON_SECRET`. The route runs
-  on service role: storage prefix, all user tables child-first, the flag row,
-  then the Clerk user via backend API. Idempotent and re-runnable.
+- **Purge** (moved into Supabase 2026-11-30): pg_cron runs on the 1st and
+  15th (03:00 UTC) and calls the `account-purge` edge function with a secret
+  generated inside Vault (`supabase/account-purge.sql`). For each account
+  past `purge_at`: Storage photos, every row in any public table with a
+  `user_id` (`purge_user_rows`, discovered at run time so new tables are
+  never missed), the Clerk user, then the flag row last so a failure retries
+  next run. With the 30-day grace, data is gone 30-45 days after the
+  request. Idempotent and re-runnable. Earlier it was a GitHub Actions cron
+  calling a web route; that list had fallen behind (it missed
+  `coach_memory`, `mcp_tokens`, `account_access`).
 
 ## Why this shape (vs tombstone-now)
 
@@ -38,17 +44,18 @@ because ownerless training rows are useless and still feel retained.
 
 | Piece | How | Cost |
 |---|---|---|
-| Scheduler | GitHub Actions cron (this repo) | Free |
-| Purge compute | Next.js route on existing hosting | Free |
+| Scheduler | Supabase pg_cron + pg_net | Free |
+| Purge compute | Supabase edge function `account-purge` | Free |
 | Clerk user delete | Backend API with existing secret | Free tier |
 | Storage/DB | Existing Supabase project | No change |
 
 ## Secrets to set
 
-- Web hosting env: `SUPABASE_SERVICE_ROLE_KEY` (server-only, never public),
-  `CLERK_SECRET_KEY` (already), `CRON_SECRET` (generate: 32+ random bytes).
-- GitHub repo secrets: `WEB_URL` (deployed web origin), `CRON_SECRET` (same).
-- Run `supabase/account-deletions.sql` once in the SQL editor.
+- Supabase function secrets: `CLERK_SECRET_KEY` (same key as web; the
+  purge deletes the Clerk user), `ACCOUNT_DELETION_ENABLED=true` at go-live.
+- The cron's secret lives in Vault (`account_purge_secret`), created by the
+  SQL; nobody handles it. The web app needs no service-role key.
+- Run `supabase/account-deletions.sql` and `supabase/account-purge.sql` once.
 - Mobile needs no new env (reads the flag over the existing sync backend).
 
 ## Open before building further
@@ -59,8 +66,10 @@ because ownerless training rows are useless and still feel retained.
 ## Go-live checklist (when real users arrive)
 
 1. Mobile: set `ACCOUNT_DELETION_ENABLED = true` in `src/constants/config.ts`.
-2. Web hosting env: `ACCOUNT_DELETION_ENABLED=true` (plus `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`).
-3. GitHub repo variable: `ACCOUNT_DELETION_ENABLED=true` (arms the purge cron).
+2. Web hosting env: `ACCOUNT_DELETION_ENABLED=true`.
+3. Supabase function secrets: `CLERK_SECRET_KEY` and
+   `ACCOUNT_DELETION_ENABLED=true` (arms the purge; until then it answers
+   503 `disabled`, checked 2026-11-30).
 4. Run `supabase/account-deletions.sql` once in the SQL editor.
 5. Gym-smoke the matrix in this doc's predecessor section: schedule → second
    device shows the screen → Undo → data back after sync.

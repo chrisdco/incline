@@ -1,0 +1,101 @@
+-- Grace-period account purge, run inside Supabase (docs/decisions/ACCOUNT-DELETION.md).
+-- pg_cron calls the `account-purge` edge function on the 1st and 15th of each
+-- month; the function wipes photos (Storage API), rows (purge_user_rows), then
+-- the Clerk user. Ships dark: the function refuses unless its
+-- ACCOUNT_DELETION_ENABLED secret is "true".
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+-- Deletes every row the user owns in any public table with a `user_id`
+-- column, so a new table can never be missed. account_deletions goes last
+-- (the caller removes it after Storage and Clerk succeed). Retries in passes
+-- because some user tables reference others.
+create or replace function public.purge_user_rows(p_user text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  pending text[];
+  failed text[];
+  t text;
+  total integer := 0;
+  n integer;
+begin
+  if p_user is null or length(p_user) < 5 then
+    raise exception 'purge_user_rows: bad user id';
+  end if;
+  select array_agg(c.table_name::text order by c.table_name)
+    into pending
+    from information_schema.columns c
+    join information_schema.tables tb using (table_schema, table_name)
+   where c.table_schema = 'public'
+     and c.column_name = 'user_id'
+     and tb.table_type = 'BASE TABLE'
+     and c.table_name <> 'account_deletions';
+  for pass in 1..6 loop
+    failed := '{}';
+    foreach t in array coalesce(pending, '{}') loop
+      begin
+        execute format('delete from public.%I where user_id = $1', t) using p_user;
+        get diagnostics n = row_count;
+        total := total + n;
+      exception when foreign_key_violation then
+        failed := failed || t;
+      end;
+    end loop;
+    exit when cardinality(failed) = 0;
+    pending := failed;
+  end loop;
+  if cardinality(failed) > 0 then
+    raise exception 'purge_user_rows: could not clear %', failed;
+  end if;
+  return total;
+end;
+$$;
+revoke all on function public.purge_user_rows(text) from public, anon, authenticated;
+grant execute on function public.purge_user_rows(text) to service_role;
+
+-- Shared secret between pg_cron and the function, generated inside the
+-- database (no person ever sees it). The function checks it via this RPC.
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'account_purge_secret') then
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'account_purge_secret');
+  end if;
+end $$;
+
+create or replace function public.account_purge_secret_ok(p_secret text)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from vault.decrypted_secrets
+     where name = 'account_purge_secret' and decrypted_secret = p_secret
+  );
+$$;
+revoke all on function public.account_purge_secret_ok(text) from public, anon, authenticated;
+grant execute on function public.account_purge_secret_ok(text) to service_role;
+
+-- Every two weeks is plenty at this scale (1st and 15th, 03:00 UTC). With the
+-- 30-day grace, data is gone within 30-45 days of the request.
+select cron.unschedule('account-purge') where exists (select 1 from cron.job where jobname = 'account-purge');
+select cron.schedule(
+  'account-purge',
+  '0 3 1,15 * *',
+  $job$
+  select net.http_post(
+    url := 'https://hgzihfjzfwdemjaeledc.supabase.co/functions/v1/account-purge',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'account_purge_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+  $job$
+);
