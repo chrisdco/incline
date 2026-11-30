@@ -198,13 +198,14 @@ installed builds).
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
-## Access and social (planned 2026-11-30)
+## People, access and social (planned 2026-11-30)
 
 Decisions: [decisions/ACCESS.md](./decisions/ACCESS.md),
+[decisions/PEOPLE.md](./decisions/PEOPLE.md),
 [PRODUCT-STRATEGY.md §3b](./decisions/PRODUCT-STRATEGY.md). All OTA + edge;
-no native build needed. Pick in order:
+no native build needed. Pick in order; each step is usable alone.
 
-1. ~~`access-contract`~~ done 2026-11-30: `src/contracts/access/features.ts`,
+1. ~~`access-contract`~~ done 2026-11-30 (#431): `src/contracts/access/features.ts`,
    `account_access` live (owner row, from `ai_user_tiers` staff ×10), checks in
    `ai-task` / `ai-chat` / `incline-mcp` (minting tokens too). Refusals are
    503 `{ error: 'disabled', access: 'paused' | 'feature_off' }`, so current
@@ -212,13 +213,26 @@ no native build needed. Pick in order:
    memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
 2. `access-app`: `['access']` query (new `access` endpoint returning
    `resolveAccess`), hide off features, "Access paused", read `access` on 503.
-3. `access-invites`: Clerk restricted sign-up, invitation tier on first sign-in.
-4. `access-admin-web`: owner/staff page on web (users, tier, suspend, invites, flags).
-5. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
-6. `social-profiles`: public/private profile, follow + requests, block, RLS.
-7. `social-feed`: Following / All filters, reactions, Focus mode toggle.
-8. `share-copy`: copy a visible workout or routine, with credit.
-9. Later: comments (after report/block), curated catalog, paid listings.
+3. `profiles`: `access_profiles` + `account_access.profile_id`, resolution
+   in the contract (profile → overrides → flags), `defaults` applied on the
+   phone as starting values. Managed in the Supabase table editor at first.
+4. `access-invites`: Clerk restricted sign-up; the invitation's metadata
+   sets the starting profile on first sign-in. (A friend can be onboarded here.)
+5. `people-web`: owner/staff dashboard on web via a `people` edge function:
+   list, profile and overrides, suspend, invites, `ai_flags`.
+6. `concerns`: "Message Chris" / "Report a problem" with context,
+   `threads` + `thread_messages`, web inbox, reply notification.
+7. `coach-link`: `relationships` (coach scopes, accept / end),
+   `coach_proposals`, proposal review on the phone, per-friend auto-apply,
+   web plan editor, MCP `list_people` / `get_person_summary` /
+   `propose_plan_for`.
+8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
+9. `social-profiles`: public/private profile, follow + requests (`follow`
+   relationships), block, RLS.
+10. `social-feed`: Following / All filters, reactions, Focus mode toggle.
+11. `share-copy`: copy a visible workout or routine, with credit.
+12. Later: comments (after report/block), mobile people inbox, group
+    programs, curated catalog, paid listings.
 
 ## Verify-to-close (merged code, proof still owed)
 
