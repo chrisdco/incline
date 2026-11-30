@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
 
 import { getRoutines } from "@/lib/queries";
 import { Card, EmptyState } from "@/components/ui";
@@ -9,12 +10,20 @@ export default async function RoutinesPage() {
   const routines = await getRoutines();
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">Routines</h1>
-        <p className="text-sm text-zinc-500">Build and edit routines in the mobile app.</p>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Routines</h1>
+          <p className="text-sm text-zinc-500">Edits here reach your phone on its next sync.</p>
+        </div>
+        <Link
+          href="/routines/new"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white outline-none hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
+        >
+          <Plus size={16} aria-hidden="true" /> New routine
+        </Link>
       </div>
       {routines.length === 0 ? (
-        <EmptyState title="No routines yet" description="Create your first routine on mobile and it will appear here." />
+        <EmptyState title="No routines yet" description="Create one here or in the app; both stay in sync." />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {routines.map((r) => (
