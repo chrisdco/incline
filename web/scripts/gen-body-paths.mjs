@@ -20,7 +20,54 @@ const repo = join(here, '..', '..');
 const pkgDir = process.argv[2] ? resolve(process.argv[2]) : dirname(createRequire(join(repo, 'package.json')).resolve('react-native-body-highlighter/package.json'));
 const require = createRequire(join(pkgDir, 'package.json'));
 
-const round = (d) => d.replace(/-?\d*\.\d+/g, (n) => String(Math.round(Number(n) * 10) / 10));
+/**
+ * Rounds a path to 0.1 by tokenizing it, not by regex on the text: SVG lets
+ * numbers run together (".4.4", "1-2") and packs arc flags ("0 01"), so the
+ * output is re-joined with explicit separators and flags stay single digits.
+ */
+const ARGS = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+function round(d) {
+  const out = [];
+  let i = 0;
+  let cmd = '';
+  let argIndex = 0;
+  const num = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i;
+  while (i < d.length) {
+    const ch = d[i];
+    if (/[\s,]/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (/[a-z]/i.test(ch)) {
+      cmd = ch;
+      argIndex = 0;
+      out.push(ch);
+      i++;
+      continue;
+    }
+    const n = ARGS[cmd.toLowerCase()] ?? 0;
+    const pos = n ? argIndex % n : 0;
+    if (cmd.toLowerCase() === 'a' && (pos === 3 || pos === 4)) {
+      out.push(d[i]); // arc flag: exactly one digit
+      i++;
+    } else {
+      const m = num.exec(d.slice(i));
+      if (!m) throw new Error(`bad path near "${d.slice(i, i + 20)}"`);
+      out.push(String(Math.round(Number(m[0]) * 10) / 10));
+      i += m[0].length;
+    }
+    argIndex++;
+  }
+  // Separator only between two values, and none before a minus sign.
+  let res = '';
+  for (let k = 0; k < out.length; k++) {
+    const t = out[k];
+    const prev = out[k - 1];
+    if (k > 0 && !/^[a-z]$/i.test(t) && !/^[a-z]$/i.test(prev) && !t.startsWith('-')) res += ' ';
+    res += t;
+  }
+  return res;
+}
 
 function side(parts) {
   const out = {};
