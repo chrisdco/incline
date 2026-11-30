@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 
@@ -204,5 +205,7 @@ export async function importBatchAction(input: unknown): Promise<ImportBatchResu
     }
   }
 
+  // Every page reads workouts; drop the client cache so the import shows at once.
+  if (importedWorkouts > 0 || createdExercises > 0) revalidatePath("/", "layout");
   return { importedWorkouts, importedSets, skippedExisting, createdExercises, failed };
 }

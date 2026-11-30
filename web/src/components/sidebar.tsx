@@ -3,37 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import {
-  Activity,
-  ClipboardList,
-  Download,
-  Dumbbell,
-  FileText,
-  Layers,
-  LayoutDashboard,
-  Ruler,
-  Settings,
-  TrendingUp,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
+import { Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { NAV, isActive } from "@/lib/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
-
-const NAV: { href: string; label: string; exact?: boolean; icon: LucideIcon }[] = [
-  { href: "/", label: "Dashboard", exact: true, icon: LayoutDashboard },
-  { href: "/workouts", label: "Workouts", icon: Dumbbell },
-  { href: "/routines", label: "Routines", icon: ClipboardList },
-  { href: "/programs", label: "Programs", icon: Layers },
-  { href: "/exercises", label: "Exercises", icon: Activity },
-  { href: "/progress", label: "Progress", icon: TrendingUp },
-  { href: "/measurements", label: "Measurements", icon: Ruler },
-  { href: "/reports", label: "Reports", icon: FileText },
-  { href: "/import", label: "Import", icon: Upload },
-  { href: "/export", label: "Export", icon: Download },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+import { OPEN_PALETTE_EVENT, PaletteButton } from "@/components/command-palette";
 
 export function Sidebar() {
   const pathname = usePathname() ?? "/";
@@ -47,15 +22,20 @@ export function Sidebar() {
           <span className="text-xl font-extrabold tracking-tight">Incline</span>
           <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-900 dark:text-teal-300">WEB</span>
         </div>
+        <div className="px-3 pt-2">
+          <PaletteButton />
+        </div>
         <nav className="flex flex-1 flex-col gap-1 p-3">
           {NAV.map((item) => {
-            const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isActive(item, pathname);
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                aria-keyshortcuts={`g ${item.key}`}
+                title={`${item.label} (G then ${item.key.toUpperCase()})`}
                 className={cn(
                   "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium",
                   active ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-zinc-900",
@@ -76,13 +56,21 @@ export function Sidebar() {
         <div className="flex items-center justify-between px-4 py-3">
           <span className="text-lg font-extrabold tracking-tight">Incline</span>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+              aria-label="Search"
+              className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-zinc-200 text-zinc-500 dark:border-zinc-800"
+            >
+              <Search size={17} aria-hidden="true" />
+            </button>
             <ThemeToggle />
             <UserButton />
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-2">
           {NAV.map((item) => {
-            const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isActive(item, pathname);
             return (
               <Link
                 key={item.href}

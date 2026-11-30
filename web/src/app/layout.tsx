@@ -1,10 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "next-themes";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { ClerkThemed } from "@/components/clerk-themed";
-import { ThemeShortcut } from "@/components/theme-toggle";
+import { CommandPalette } from "@/components/command-palette";
 import { Sidebar, DesktopUserButton } from "@/components/sidebar";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -13,6 +15,11 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "Incline Web",
   description: "Review your training: workouts, routines, progress and measurements.",
+  applicationName: "Incline",
+  appleWebApp: { capable: true, title: "Incline", statusBarStyle: "default" },
+};
+
+export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
     { media: "(prefers-color-scheme: dark)", color: "#111113" },
@@ -25,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full bg-background text-foreground md:flex">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ClerkThemed>
-            <ThemeShortcut />
+            <CommandPalette />
             <Sidebar />
           <div className="min-w-0 flex-1">
             <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
@@ -43,6 +50,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           </ClerkThemed>
         </ThemeProvider>
+        {/* Both load after hydration; no cookies, no PII. */}
+        <SpeedInsights />
+        <Analytics />
       </body>
     </html>
   );

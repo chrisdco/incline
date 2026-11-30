@@ -4,26 +4,7 @@ import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
-/** True when a key press is meant for a text field, not a shortcut. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-/** Press D anywhere (outside a text field) to switch light/dark. Mounted once, in the layout. */
-export function ThemeShortcut() {
-  const { resolvedTheme, setTheme } = useTheme();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "d" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      setTheme(resolvedTheme === "dark" ? "light" : "dark");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [resolvedTheme, setTheme]);
-  return null;
-}
-
+// The D shortcut lives in command-palette.tsx with the other keys.
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
