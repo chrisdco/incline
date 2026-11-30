@@ -1,13 +1,15 @@
 import '@/global.css';
 
 import { useEffect } from 'react';
-import { Text as RNText, View } from 'react-native';
+import { Platform, Text as RNText, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheetModalProvider } from '@expo/ui/community/bottom-sheet';
 import { ClerkProvider } from '@clerk/expo';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -36,6 +38,7 @@ import { useNudgeSync } from '@/hooks/use-nudge-sync';
 import { useCatalogPrefetch } from '@/hooks/use-catalog-prefetch';
 import { useWeeklyDigestSync } from '@/hooks/use-weekly-digest-sync';
 import { useWidgetRefresh } from '@/hooks/use-widget-refresh';
+import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
@@ -67,6 +70,11 @@ function WidgetBootstrap() {
   return null;
 }
 
+function HealthBootstrap() {
+  useHealthWrite();
+  return null;
+}
+
 /**
  * Error-boundary escape hatch: the one reset path, staying signed in (owner
  * kept), so the remounted gate re-pulls the backed-up data.
@@ -84,15 +92,20 @@ function routeThroughGate(): void {
   }
 }
 
+const RUNTIME_FONTS = {
+  Geist: Geist_400Regular,
+  'Geist-Medium': Geist_500Medium,
+  'Geist-SemiBold': Geist_600SemiBold,
+  'Geist-Bold': Geist_700Bold,
+  // Geist Serif (Vercel, OFL; npm geist 1.9.2, woff2 converted to TTF). Display only: one weight, Ask's headlines.
+  GeistSerif: require('../../assets/fonts/GeistSerif-Regular.ttf'),
+};
+
 function AppShell() {
-  const [fontsLoaded] = useFonts({
-    Geist: Geist_400Regular,
-    'Geist-Medium': Geist_500Medium,
-    'Geist-SemiBold': Geist_600SemiBold,
-    'Geist-Bold': Geist_700Bold,
-    // Geist Serif (Vercel, OFL; npm geist 1.9.2, woff2 converted to TTF). Display only: one weight, Ask's headlines.
-    GeistSerif: require('../../assets/fonts/GeistSerif-Regular.ttf'),
-  });
+  // Android embeds these at build time (expo-font plugin in app.json, same
+  // family names), so the first frame needs no font load. iOS keeps runtime
+  // loading: it names faces by PostScript name, which doesn't match "Geist".
+  const [fontsLoaded] = useFonts(Platform.OS === 'android' ? {} : RUNTIME_FONTS);
   const db = useDatabaseState();
   const dbReady = db.status === 'ready';
   const scheme = useAppColorScheme();
@@ -123,6 +136,11 @@ function AppShell() {
     if (dbReady) refreshAiFlagsLazily();
   }, [dbReady]);
 
+  // Edge-to-edge (SDK 58): pushed screens stop above the Android nav bar
+  // (3-button nav is 48 dp; fixed content padding only covered gesture nav).
+  // Screens that place their own bottom chrome by inset opt out below.
+  const navBarInset = useSafeAreaInsets().bottom;
+
   // A broken DB must show something actionable, never a frozen splash (#163).
   if (db.status === 'error') return <DatabaseErrorScreen error={db.error} onRetry={db.retry} />;
   if (!fontsLoaded || !dbReady) return null;
@@ -145,6 +163,9 @@ function AppShell() {
     <ThemeProvider value={navTheme}>
       <ErrorBoundary>
         <StatusBar style={isDark ? 'light' : 'dark'} />
+        {/* Button nav: no system scrim (enforceContrast off in app.json); the
+            buttons follow the app's theme, which can differ from the phone's. */}
+        <NavigationBar style={isDark ? 'light' : 'dark'} />
         <GestureHandlerRootView style={{ flex: 1 }}>
           <BottomSheetModalProvider>
             <View className={cn('flex-1', isDark && 'dark', `theme-${accentTheme}`)}>
@@ -153,19 +174,21 @@ function AppShell() {
                 <ToastProvider>
                   <NotificationBootstrap />
                   <WidgetBootstrap />
+                  <HealthBootstrap />
                   <UpdateBootstrap />
                   <Stack
                     screenOptions={{
                       headerShown: false,
-                      contentStyle: { backgroundColor: navBackground },
+                      contentStyle: { backgroundColor: navBackground, paddingBottom: navBarInset },
                     }}>
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="(onboarding)" />
-                  <Stack.Screen name="(auth)" />
-                  <Stack.Screen name="(app)" />
+                  <Stack.Screen name="index" options={{ contentStyle: { backgroundColor: navBackground } }} />
+                  <Stack.Screen name="(onboarding)" options={{ contentStyle: { backgroundColor: navBackground } }} />
+                  <Stack.Screen name="(auth)" options={{ contentStyle: { backgroundColor: navBackground } }} />
+                  {/* Its own stack adds the inset per screen (tabs and Ask place theirs). */}
+                  <Stack.Screen name="(app)" options={{ contentStyle: { backgroundColor: navBackground } }} />
                   <Stack.Screen name="exercise/[id]" options={{ headerShown: true, title: 'Exercise' }} />
                   <Stack.Screen name="workout/[id]" options={{ headerShown: true, title: 'Workout' }} />
-                  <Stack.Screen name="session/[id]" options={{ headerShown: false }} />
+                  <Stack.Screen name="session/[id]" options={{ headerShown: false, contentStyle: { backgroundColor: navBackground } }} />
                   <Stack.Screen name="session/reorder/[id]" options={{ headerShown: false }} />
                   <Stack.Screen name="pick-exercise" options={{ headerShown: false }} />
                   <Stack.Screen name="summary/[id]" options={{ headerShown: false }} />

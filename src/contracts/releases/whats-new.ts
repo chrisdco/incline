@@ -35,6 +35,12 @@ export interface WhatsNewItem {
   cta?: string;
   /** Needs a native build newer than the runtime it shipped in (shown on web as "in the latest build"). */
   native?: boolean;
+  /**
+   * A native module that first ships in the build this item needs. The app
+   * says "Needs the latest app build" only when it is missing, so people on
+   * that build (or newer) never see the nag. Unset: no nag in the app.
+   */
+  nativeModule?: string;
   /** Default `announce`. */
   level?: WhatsNewLevel;
 }
@@ -45,6 +51,32 @@ export function levelOf(item: WhatsNewItem): WhatsNewLevel {
 
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
+  // Build cover (#410 c): one card per native build, naming what needed the
+  // install. Feature cards for the same build follow it.
+  {
+    id: 'build-3',
+    addedAt: '2026-11-27',
+    icon: 'sparkles',
+    title: 'Build 3: lighter and connected',
+    body: 'A smaller install that opens straight to your data, with Health Connect working both ways.',
+    bullets: ['Smaller download: only the code your phone runs', 'Splash matches light and dark mode', 'Copy buttons for setup codes and build details'],
+    href: '/(app)/changelog',
+    cta: 'See everything',
+    native: true,
+    nativeModule: 'ExpoClipboard',
+  },
+  {
+    id: 'health-write-v1',
+    addedAt: '2026-11-27',
+    icon: 'heart',
+    title: 'Workouts in Health Connect',
+    body: 'Turn on Save workouts and each finished session lands in Health Connect as strength training, so Samsung Health and Fit see it too.',
+    bullets: ['Edits and deletes follow', 'Calories and protein you log elsewhere show on the Health screen', 'Ask can use them, if you allow'],
+    href: '/(app)/health',
+    cta: 'Open Health',
+    native: true,
+    nativeModule: 'ExpoClipboard',
+  },
   {
     id: 'abandoned-ping-v2',
     addedAt: '2026-11-27',
@@ -76,8 +108,8 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     addedAt: '2026-11-27',
     icon: 'wrench',
     level: 'note',
-    title: 'Share your version details',
-    body: 'Tap Version in Settings → About to send exactly which build and update you run.',
+    title: 'Copy your version details',
+    body: 'Tap Version in Settings → About to copy exactly which build and update you run.',
   },
   {
     id: 'fix-workout-not-found',
@@ -107,7 +139,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     icon: 'heart',
     title: 'Sleep and recovery',
     body: 'Connect Health Connect (and Samsung Health through it) to see sleep, resting heart rate and HRV next to your training.',
-    bullets: ['Read only: Incline never writes to it', 'Readiness on Home', 'Ask can use it in answers'],
+    bullets: ['Each type is your choice, and you can stop sharing any time', 'Readiness on Home', 'Ask can use it in answers'],
     href: '/(app)/health',
     cta: 'Connect',
     native: true,
