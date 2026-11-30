@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { ClerkThemed } from "@/components/clerk-themed";
+import { ThemeShortcut } from "@/components/theme-toggle";
 import { Sidebar, DesktopUserButton } from "@/components/sidebar";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -24,6 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full bg-background text-foreground md:flex">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ClerkThemed>
+            <ThemeShortcut />
             <Sidebar />
           <div className="min-w-0 flex-1">
             <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
