@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { getRoutine } from "@/lib/queries";
@@ -15,7 +16,15 @@ export default async function RoutineDetailPage({ params }: { params: Promise<{ 
     <div className="flex flex-col gap-6">
       <div>
         <Link href="/routines" className="text-sm text-zinc-500 hover:underline">← Routines</Link>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{routine.routine.name}</h1>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight">{routine.routine.name}</h1>
+          <Link
+            href={`/routines/${id}/edit`}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline px-3 py-1.5 text-sm font-medium outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            <Pencil size={14} aria-hidden="true" /> Edit
+          </Link>
+        </div>
         {routine.routine.description ? <p className="mt-1 text-sm text-zinc-500">{routine.routine.description}</p> : null}
         <p className="mt-1 text-xs text-zinc-500">{routine.routine.difficulty} · {routine.routine.estimated_minutes} min · {routine.routine.category}</p>
       </div>
