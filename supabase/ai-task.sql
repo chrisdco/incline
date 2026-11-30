@@ -27,7 +27,7 @@ alter table public.ai_task_rate enable row level security;
 
 drop policy if exists "ai_task_cache_select_own" on public.ai_task_cache;
 create policy "ai_task_cache_select_own" on public.ai_task_cache
-  for select to authenticated using (user_id = (auth.jwt() ->> 'sub'));
+  for select to authenticated using (user_id = ((select auth.jwt()) ->> 'sub'));
 
 revoke all on table public.ai_task_cache from public, anon, authenticated;
 grant select on table public.ai_task_cache to authenticated;
