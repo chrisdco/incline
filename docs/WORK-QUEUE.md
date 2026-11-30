@@ -233,9 +233,14 @@ Decisions: [decisions/ACCESS.md](./decisions/ACCESS.md),
 [PRODUCT-STRATEGY.md §3b](./decisions/PRODUCT-STRATEGY.md). All OTA + edge;
 no native build needed. Pick in order:
 
-1. `access-contract`: `src/contracts/access/features.ts`, `account_access`
-   (migrates `ai_user_tiers`), checks in `ai-task` / `ai-chat` / `incline-mcp`.
-2. `access-app`: `['access']` query, hide off features, "Access paused".
+1. ~~`access-contract`~~ done 2026-11-30: `src/contracts/access/features.ts`,
+   `account_access` live (owner row, from `ai_user_tiers` staff ×10), checks in
+   `ai-task` / `ai-chat` / `incline-mcp` (minting tokens too). Refusals are
+   503 `{ error: 'disabled', access: 'paused' | 'feature_off' }`, so current
+   apps stay quiet. Not yet: `ai.memory` has a key but no server check (Ask
+   memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
+2. `access-app`: `['access']` query (new `access` endpoint returning
+   `resolveAccess`), hide off features, "Access paused", read `access` on 503.
 3. `access-invites`: Clerk restricted sign-up, invitation tier on first sign-in.
 4. `access-admin-web`: owner/staff page on web (users, tier, suspend, invites, flags).
 5. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.

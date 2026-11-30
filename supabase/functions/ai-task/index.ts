@@ -2,7 +2,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
 import { attestedLimit, INTEGRITY_NONCE_HEADER, INTEGRITY_TOKEN_HEADER } from '../_shared/contracts/ai/integrity.ts';
+import { accessDenial, featureForAiTask } from '../_shared/contracts/access/features.ts';
 import { abuseCheck } from '../_shared/edge/abuse.ts';
+import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
 import { TASKS } from './tasks.ts';
@@ -147,9 +149,15 @@ Deno.serve(async (req) => {
   const db = serviceClient();
   if (!db) return json(500, { ok: false, error: 'server_misconfigured' });
 
-  if (isFlagDisabled(await disabledKeys(db), aiTaskFlag(task.id))) {
+  const disabled = await disabledKeys(db);
+  if (isFlagDisabled(disabled, aiTaskFlag(task.id))) {
     return json(503, { ok: false, error: 'disabled' });
   }
+  // Per-account access (ACCESS.md). 503 'disabled' keeps older apps quiet; `access` says why.
+  const access = await loadAccess(db, userId, disabled);
+  if (access === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
+  const denial = accessDenial(access, featureForAiTask(task.id));
+  if (denial) return json(503, { ok: false, error: 'disabled', access: denial });
 
   const cacheKey = await task.cacheKey(input.value);
   const { data: cached } = await db
@@ -165,9 +173,8 @@ Deno.serve(async (req) => {
     if (checked.ok) return json(200, { ok: true, cached: true, promptVersion: task.promptVersion, output: checked.value });
   }
 
-  // Testers/staff get a multiple of the normal allowance (ai_user_tiers, service-only).
-  const { data: tier } = await db.from('ai_user_tiers').select('multiplier').eq('user_id', userId).maybeSingle();
-  const multiplier = Math.max(1, Math.min(100, Number(tier?.multiplier) || 1));
+  // The tier scales the normal allowance (account_access, service-only).
+  const multiplier = access.aiMultiplier;
   const { data: allowed, error: rateError } = await db.rpc('ai_task_consume', {
     p_user: userId,
     p_task: task.id,
