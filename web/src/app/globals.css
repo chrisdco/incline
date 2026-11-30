@@ -34,6 +34,22 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/*
+ * Pages still use Tailwind's zinc scale; remap the shades they use for
+ * surfaces and lines onto SYSTEM.md's neutrals so every page matches the
+ * app without touching each file.
+ */
+@theme {
+  --color-zinc-50: #f5f5f7;
+  --color-zinc-100: #f0f0f2;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d9d9de;
+  --color-zinc-700: #34343a;
+  --color-zinc-800: #2a2a2f;
+  --color-zinc-900: #232327;
+  --color-zinc-950: #1a1a1d;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

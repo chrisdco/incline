@@ -1,16 +1,19 @@
 import { auth } from "@clerk/nextjs/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
 
 /**
  * Per-request Supabase client acting as the signed-in user: Clerk's session
  * token (Supabase third-party auth, no JWT template) is the Bearer token, so
  * the existing RLS policies (user_id = auth.jwt()->>'sub') apply unchanged.
  * No service keys anywhere in this app — same trust boundary as mobile.
+ * Cached per request (React `cache`), so a page's many queries share one
+ * auth check and one client.
  */
-export async function supabaseForUser(): Promise<{
+export const supabaseForUser = cache(async (): Promise<{
   supabase: SupabaseClient;
   userId: string;
-}> {
+}> => {
   const { userId, getToken } = await auth();
   if (!userId) throw new Error("Not signed in");
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -21,4 +24,4 @@ export async function supabaseForUser(): Promise<{
     global: token ? { headers: { Authorization: `Bearer ${token}` } } : {},
   });
   return { supabase, userId };
-}
+});
