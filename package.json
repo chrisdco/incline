@@ -7,6 +7,7 @@
     "check:build-env": "node scripts/check-build-env.mjs",
     "eas-build-pre-install": "node scripts/check-build-env.mjs",
     "smoke:android": "node scripts/smoke-android.mjs",
+    "build:emulator": "node scripts/build-emulator.mjs",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
