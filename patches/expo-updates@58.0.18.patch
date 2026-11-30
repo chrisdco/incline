@@ -1,0 +1,17 @@
+diff --git a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+index 246860657425df32345c45cf03e112dcd1407a4f..253fce0f0253f0219bfb40765c1509e818c6846e 100644
+--- a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
++++ b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+@@ -837,7 +837,11 @@ class FileDownloader(
+     }
+ 
+   private fun getCache(): Cache {
+-    val cacheSize = 50 * 1024 * 1024 // 50 MiB
++    // Incline: was 50 MiB. Update bundles (~5 MB each) are content-addressed and
++    // kept in .expo-internal already, so caching their HTTP bodies only filled
++    // the user's app Data with old bundles. 4 MiB keeps manifests/small assets;
++    // OkHttp trims an existing larger cache down on first use.
++    val cacheSize = 4 * 1024 * 1024 // 4 MiB
+     return Cache(getCacheDirectory(), cacheSize.toLong())
+   }
+ 
