@@ -37,6 +37,8 @@ const NAV: { href: string; label: string; exact?: boolean; icon: LucideIcon }[] 
 
 export function Sidebar() {
   const pathname = usePathname() ?? "/";
+  // Signed out there is nothing to navigate; the sign-in page has its own header.
+  if (pathname.startsWith("/sign-in")) return null;
   return (
     <>
       {/* Desktop sidebar */}
@@ -102,6 +104,8 @@ export function Sidebar() {
 }
 
 export function DesktopUserButton() {
+  const pathname = usePathname() ?? "/";
+  if (pathname.startsWith("/sign-in")) return null;
   return (
     <div className="hidden items-center gap-2 md:flex">
       <ThemeToggle />

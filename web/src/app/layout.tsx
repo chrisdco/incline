@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "next-themes";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
+import { ClerkThemed } from "@/components/clerk-themed";
 import { Sidebar, DesktopUserButton } from "@/components/sidebar";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -13,17 +13,17 @@ export const metadata: Metadata = {
   title: "Incline Web",
   description: "Review your training: workouts, routines, progress and measurements.",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#111113" },
   ],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-        <body className="min-h-full bg-zinc-50 text-zinc-900 md:flex dark:bg-black dark:text-zinc-100">
-          <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="min-h-full bg-background text-foreground md:flex">
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          <ClerkThemed>
             <Sidebar />
           <div className="min-w-0 flex-1">
             <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
@@ -39,9 +39,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <main id="main">{children}</main>
             </div>
           </div>
-          </ThemeProvider>
-        </body>
-      </html>
-    </ClerkProvider>
+          </ClerkThemed>
+        </ThemeProvider>
+      </body>
+    </html>
   );
 }
