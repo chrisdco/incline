@@ -50,7 +50,7 @@ export function clerkAppearance(scheme: Scheme) {
       // The page carries the heading; the card is just the form.
       cardBox: "w-full rounded-2xl border border-hairline shadow-none",
       card: "shadow-none",
-      header: "hidden",
+      header: { display: "none" },
       formButtonPrimary: "font-semibold shadow-none",
       socialButtonsBlockButton: "shadow-none",
     },
