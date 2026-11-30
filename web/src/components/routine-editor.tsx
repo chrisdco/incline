@@ -158,7 +158,7 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-zinc-500">Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required className={cn(FIELD, "text-lg font-semibold")} placeholder="Push A" />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required className={cn(FIELD, "text-lg font-semibold")} placeholder="e.g. Push A…" autoComplete="off" name="routine-name" />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-zinc-500">Description (optional)</span>
@@ -308,6 +308,15 @@ function NumberField({
   rowName: string;
   hideLabel?: boolean;
 }) {
+  // The field keeps what's typed (it may be empty or out of range mid-edit);
+  // in-range numbers apply at once, anything else is clamped on blur.
+  const [text, setText] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) {
+    setPrev(value);
+    setText(String(value));
+  }
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
   return (
     <label className="flex flex-col gap-1">
       <span className={cn("text-xs text-zinc-500", hideLabel && "sr-only")}>{label}</span>
@@ -317,10 +326,17 @@ function NumberField({
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={text}
         onChange={(e) => {
+          setText(e.target.value);
           const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n))));
+          if (e.target.value.trim() !== "" && Number.isFinite(n) && n >= min && n <= max) onChange(Math.round(n));
+        }}
+        onBlur={() => {
+          const n = Number(text);
+          const next = text.trim() === "" || !Number.isFinite(n) ? value : clamp(n);
+          setText(String(next));
+          if (next !== value) onChange(next);
         }}
         aria-label={`${label} for ${rowName}`}
         className={NUM}
@@ -375,7 +391,7 @@ function ExercisePicker({ onPick, disabled }: { onPick: (ex: PickerExercise) => 
             }
           }}
           disabled={disabled}
-          placeholder={disabled ? "A routine holds up to 30 exercises" : "Add an exercise: search by name, muscle or equipment"}
+          placeholder={disabled ? "A routine holds up to 30 exercises" : "Add an exercise: search by name, muscle or equipment…"}
           className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500"
           aria-controls={listId}
           autoComplete="off"
