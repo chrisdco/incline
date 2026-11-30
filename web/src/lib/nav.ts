@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Ruler,
   Settings,
+  Sparkles,
   TrendingUp,
   Upload,
   type LucideIcon,
@@ -22,6 +23,7 @@ export type NavItem = { href: string; label: string; key: string; exact?: boolea
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", key: "d", exact: true, icon: LayoutDashboard },
+  { href: "/ask", label: "Ask", key: "a", icon: Sparkles },
   { href: "/workouts", label: "Workouts", key: "w", icon: Dumbbell },
   { href: "/routines", label: "Routines", key: "r", icon: ClipboardList },
   { href: "/programs", label: "Programs", key: "o", icon: Layers },
