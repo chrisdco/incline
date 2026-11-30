@@ -143,6 +143,8 @@ export interface ResolvedExercise {
   key: string;
   name: string;
   muscle: string;
+  /** Secondary muscles (count 0.5 each in muscle splits, MCP parity). */
+  secondary: string[];
   equipment: string;
   custom: boolean;
 }

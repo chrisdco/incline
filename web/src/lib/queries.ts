@@ -3,6 +3,10 @@ import { revalidatePath } from "next/cache";
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
 import { recencyBonus, scoreField, tokenize } from "./exercise-search";
+import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
+import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
+
+const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
 import type {
   BodyweightRow,
   CatalogExerciseRow,
@@ -61,7 +65,16 @@ export async function resolveExercises(
 ): Promise<Map<string, ResolvedExercise>> {
   const { supabase, userId } = await authed();
   const out = new Map<string, ResolvedExercise>();
-  const catalogIds = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  const allCatalogIds = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  // Bundled exercises (`seed:N`, early builds `seed_N`) live in the app, not
+  // the server catalog: resolve them from the shared contract.
+  for (const id of allCatalogIds) {
+    const seed = SEED_BY_ID.get(seedIdFromExternal(id) ?? -1);
+    if (!seed) continue;
+    const [, name, primary, secondary, equipment] = seed;
+    out.set(`catalog:${id}`, { key: `catalog:${id}`, name, muscle: primary, secondary, equipment, custom: false });
+  }
+  const catalogIds = allCatalogIds.filter((id) => seedIdFromExternal(id) === null);
   const customIds = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
   const [catalogRes, customRes] = await Promise.all([
     catalogIds.length > 0
@@ -77,6 +90,7 @@ export async function resolveExercises(
       key: `catalog:${row.external_id}`,
       name: row.name,
       muscle: row.target_muscle,
+      secondary: row.secondary_muscles ?? [],
       equipment: row.equipment,
       custom: false,
     });
@@ -87,6 +101,7 @@ export async function resolveExercises(
       key: `custom:${row.id}`,
       name: row.name,
       muscle: row.primary_muscle,
+      secondary: [],
       equipment: row.equipment,
       custom: true,
     });
@@ -595,7 +610,12 @@ export interface MuscleSlice {
   volume: number;
 }
 
-/** Completed working sets grouped by primary muscle (catalog + custom resolved in batches). */
+/**
+ * Completed working sets per muscle, counted like MCP's training summary
+ * (src/contracts/mcp/tools.ts weeklyMuscleSets): primary 1, each secondary
+ * 0.5, catalog spellings folded onto app muscles. Bodyweight sets count.
+ * Volume is primary-only.
+ */
 export async function getMuscleSplit(days = 30): Promise<MuscleSlice[]> {
   const { supabase, userId } = await authed();
   const since = new Date();
@@ -607,19 +627,27 @@ export async function getMuscleSplit(days = 30): Promise<MuscleSlice[]> {
     .is("deleted_at", null)
     .eq("completed", true)
     .or("set_type.eq.working,set_type.is.null")
-    .gt("weight", 0)
+    .gt("reps", 0)
     .gte("created_at", since.toISOString())
     .limit(5000);
   const rows = (sets ?? []) as { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number }[];
   const names = await resolveExercises(rows);
   const byMuscle = new Map<string, MuscleSlice>();
+  const bump = (raw: string, sets: number, volume: number) => {
+    const muscle = catalogMuscle(raw);
+    const slice = byMuscle.get(muscle) ?? { muscle, sets: 0, volume: 0 };
+    slice.sets += sets;
+    slice.volume += volume;
+    byMuscle.set(muscle, slice);
+  };
   for (const s of rows) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;
-    const muscle = names.get(key)?.muscle ?? "other";
-    const slice = byMuscle.get(muscle) ?? { muscle, sets: 0, volume: 0 };
-    slice.sets += 1;
-    slice.volume += s.weight * s.reps;
-    byMuscle.set(muscle, slice);
+    const ex = names.get(key);
+    const primary = ex?.muscle ? catalogMuscle(ex.muscle) : "other";
+    bump(primary, 1, s.weight * s.reps);
+    for (const m of ex?.secondary ?? []) {
+      if (catalogMuscle(m) !== primary) bump(m, 0.5, 0);
+    }
   }
   return [...byMuscle.values()].sort((a, b) => b.sets - a.sets);
 }
