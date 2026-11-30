@@ -86,6 +86,20 @@ function run(cmd, cmdArgs, cwd = root) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
+// Windows: prefab writes .bat helpers under node_modules/.pnpm/<pkg>_<hash>/
+// .../android/build/intermediates/cxx/...; Gradle can't start them past 260
+// chars (CreateProcess ignores LongPathsEnabled). A .claude/worktrees checkout
+// reached 264. Stop early instead of failing 2 minutes into Gradle.
+const MAX_ROOT = 45;
+if (isWin && root.length > MAX_ROOT) {
+  console.error(
+    `[build-emulator] checkout path is ${root.length} chars (max ~${MAX_ROOT}); native helper paths would pass 260.
+` +
+      `  Build from a short checkout, e.g.: git worktree add --detach C:/Users/<you>/Projects/ib <branch>`,
+  );
+  process.exit(1);
+}
+
 const started = Date.now();
 if (!flag('no-prebuild') || !existsSync(join(root, 'android'))) {
   run('npx', ['expo', 'prebuild', '--platform', 'android', '--clean', '--no-install']);
@@ -112,6 +126,21 @@ if (isWin) {
   const prev = existsSync(props) ? readFileSync(props, 'utf8').replace(/^cmake\.dir=.*\r?\n?/m, '') : '';
   writeFileSync(props, `${prev}cmake.dir=${join(cmakeRoot, newest).replace(/\\/g, '/')}\n`);
   console.log(`[build-emulator] CMake ${newest}`);
+}
+
+// EAS stamps the profile's channel into the manifest; prebuild alone doesn't.
+// The dev auth bypass (src/lib/env.ts) requires the `emulator` channel, so
+// without this a fresh install is stuck at sign-in.
+{
+  const manifest = join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+  const xml = readFileSync(manifest, 'utf8');
+  const key = 'expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY';
+  if (!xml.includes(key)) {
+    const meta = `<meta-data android:name="${key}" android:value='{"expo-channel-name":"emulator"}'/>`;
+    writeFileSync(manifest, xml.replace(/(<meta-data android:name="expo\.modules\.updates\.ENABLED"[^>]*\/>)/, `$1
+    ${meta}`));
+    console.log('[build-emulator] channel: emulator');
+  }
 }
 
 run(join(root, 'android', isWin ? 'gradlew.bat' : 'gradlew'), ['assembleRelease', '-PreactNativeArchitectures=x86_64'], join(root, 'android'));
