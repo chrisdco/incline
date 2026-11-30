@@ -278,6 +278,8 @@ export interface Settings {
   monthlyRecapEnabled: boolean;
   /** Opt-in "still training?" ping for sessions idle 25+ min. Default off. */
   abandonedNudgeEnabled: boolean;
+  /** Music mini-bar on the session screen (Android, needs notification access). Device-only. */
+  musicControlsEnabled: boolean;
   /** Opt-in late-week ping when a live streak has no session yet. Default off. */
   streakNudgeEnabled: boolean;
   /** Opt-in congrats ping for newly unlocked milestones. Default off. */

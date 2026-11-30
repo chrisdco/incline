@@ -99,6 +99,37 @@ Remaining:
 - `skip-in-history`: record skipped exercises on the log (a synced field) so Ask, MCP and web can say "skipped Bench, did Dips instead". Today a skip leaves no trace once finished.
 - `routine-versions-ai`: AI template edits (`template-actions.ts`) save a version too, so every routine change lands in one history.
 
+## Build 4 — next native build (opened 2026-11-30)
+
+Native work collects on `release/build-4` (cut from `main` at 51badbe) and
+merges to `main` once, which triggers one alpha build. Only the user merges
+it. OTA work still lands on `main`; pull `main` into the branch as it moves.
+Test APKs are local (`pnpm build:emulator`), not EAS cloud builds (free
+quota spent until Dec 1).
+
+**On the branch**
+- [x] **Smaller update cache** (#430, folded in): expo-updates' OkHttp cache
+  drops from 50 MiB to 4 MiB (`patches/expo-updates@58.0.18.patch`), with a
+  one-time background `evictAll()` when an existing cache is over the cap.
+  Emulator check on #430.
+- [x] **Music mini-bar (Android, opt-in)**: local module
+  `modules/incline-media-session` (native name `InclineMediaSession`;
+  NotificationListenerService + MediaSessionManager). Settings → During a
+  workout → Music controls, off by default; plain-words dialog before the
+  system notification-access screen; bar in the session dock with art,
+  title, artist, play/pause/skip; hidden when nothing plays (a pause keeps
+  it 10 min, `src/features/music/visibility.ts`). iOS: setting hidden.
+  What's new `music-controls-v1`. MCP/web/Ask: n/a, device playback only.
+
+**Left for this build**
+- [ ] iOS music bar (Apple Music via MediaPlayer; Spotify needs its SDK):
+  decide whether it's worth a module.
+- [ ] Build 4 cover card in What's new when the branch is ready to merge.
+
+**Gate:** merge `release/build-4` → alpha build → upgrade install over
+Build 3 → update cache ≤ 4 MiB → music: grant, deny, revoke, music stops
+mid-session, app killed and reopened → offline / empty account.
+
 ## Build 3 — next native build (planned 2026-11-27)
 
 Native work collects on branch `release/build-3` and merges to `main` once,
@@ -153,10 +184,8 @@ per-profile `buildArchs`). Every native lane edits config, so this lands first.
   performance insight ("after <6 h sleep your top sets ran ~4% lighter") as a
   contract in `src/contracts/coaching/`, needs ~4 weeks of paired nights and
   sessions per lift before it says anything; app + Ask.
-- **B. Music mini-bar (optional, off by default, Android):** media-session
-  module after a one-time notification-access grant; title, art,
-  play/pause/skip in the session screen; hidden when nothing is playing.
-  iOS later (Apple Music/Spotify only).
+- **B. Music mini-bar (optional, off by default, Android):** moved to
+  Build 4 (`release/build-4`, see that section).
 - **C. Build polish:**
 
 Things that need a new binary anyway; fold them into the next build, never

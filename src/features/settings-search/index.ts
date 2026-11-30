@@ -42,6 +42,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'rpe', title: 'RPE after working sets', section: 'During a workout', keywords: ['effort', 'rir', 'difficulty', 'exertion'] },
   { id: 'ghost', title: 'Last-session comparison', section: 'During a workout', keywords: ['previous', 'last time', 'history', 'ghost'] },
   { id: 'dumbbell', title: 'Dumbbell weight', section: 'During a workout', keywords: ['per hand', 'pair', 'total', 'db'] },
+  { id: 'music', title: 'Music controls', section: 'During a workout', keywords: ['spotify', 'song', 'player', 'playback', 'skip track', 'media'] },
   { id: 'keep-awake', title: 'Keep screen on', section: 'During a workout', keywords: ['awake', 'display', 'screen timeout', 'lock'] },
   { id: 'haptics', title: 'Haptics', section: 'During a workout', keywords: ['vibration', 'vibrate', 'feedback', 'buzz'] },
   { id: 'plateau', title: 'Plateau fixes', section: 'Coaching', keywords: ['progression', 'stuck', 'stall', 'deload', 'autonomy'] },

@@ -20,6 +20,8 @@ import { Icon } from '@/components/common/icon';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { searchSettings } from '@/features/settings-search';
+import { musicControlsSupported } from '@/features/music/native';
+import { MusicControlsRow } from '@/components/workout/music-controls-row';
 
 import { Caption } from '@/components/common/text';
 import { ListGroup, ListRow, Section } from '@/components/layout';
@@ -156,6 +158,8 @@ export default function SettingsScreen() {
   const found = searchSettings(useDeferredValue(query));
   const show = (id: string) => found.visible.has(id);
   const showAny = (ids: readonly string[]) => ids.some(show);
+  // Android builds with the media-session module only (Build 4+).
+  const showMusic = musicControlsSupported() && show('music');
   const aiByok = useAiSettings((s) => s.byok);
   const { data: profile, refetch } = useProfile();
   const { toast } = useToast();
@@ -367,7 +371,7 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['warmup-button', 'rpe', 'ghost', 'dumbbell', 'keep-awake', 'haptics']) ? (
+        {showAny(['warmup-button', 'rpe', 'ghost', 'dumbbell', 'keep-awake', 'haptics']) || showMusic ? (
           <Section title="During a workout">
             <ListGroup>
               {show('warmup-button') ? (
@@ -412,6 +416,7 @@ export default function SettingsScreen() {
                   <Switch value={keepScreenAwake} onValueChange={setKeepScreenAwake} accessibilityLabel="Keep screen on during workout" />
                 </ListRow>
               ) : null}
+              {showMusic ? <MusicControlsRow /> : null}
               {show('haptics') ? (
                 <ListRow icon={<Icon icon={Vibrate} size={18} color="muted-foreground" />} title="Haptics" subtitle="Subtle vibration feedback">
                   <Switch value={hapticsEnabled} onValueChange={setHaptics} accessibilityLabel="Haptics" />

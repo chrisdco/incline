@@ -54,6 +54,18 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   // Build cover (#410 c): one card per native build, naming what needed the
   // install. Feature cards for the same build follow it.
   {
+    id: 'music-controls-v1',
+    addedAt: '2026-11-30',
+    icon: 'settings',
+    title: 'Music controls in your workout',
+    body: 'Turn on Music controls and whatever is playing shows at the bottom of a workout, with play, pause and skip.',
+    bullets: ['Works with Spotify, YouTube Music and other players', 'Off until you turn it on', 'Android only for now'],
+    href: '/(app)/settings',
+    cta: 'Open Settings',
+    native: true,
+    nativeModule: 'InclineMediaSession',
+  },
+  {
     id: 'build-3',
     addedAt: '2026-11-27',
     icon: 'sparkles',

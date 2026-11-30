@@ -13,6 +13,7 @@ const TOAST_GAP = 12;
  *
  *   ┌ snackbar (global toast, lifted to sit above the dock) ┐
  *   │ children — rest timer bar, docked                       │
+ *   │            music bar (opt-in, Android, while music plays) │
  *   └ keyboard / safe-area bottom                            ┘
  *
  * The dock reports `max(dock height, keyboard height)` to the toast system,

@@ -57,6 +57,7 @@ interface SettingsState extends Settings {
   setCalendarHeatMetric: (metric: CalendarHeatMetric) => void;
   setWeekStartsOn: (day: WeekStartsOn) => void;
   setKeepScreenAwake: (enabled: boolean) => void;
+  setMusicControlsEnabled: (enabled: boolean) => void;
   setWorkoutRemindersEnabled: (enabled: boolean) => void;
   setWorkoutReminderDays: (days: number[]) => void;
   setWorkoutReminderTime: (hour: number, minute: number) => void;
@@ -184,6 +185,7 @@ export const useSettings = create<SettingsState>()(
       weeklyDigestMinute: 0,
       monthlyRecapEnabled: false,
       abandonedNudgeEnabled: false,
+      musicControlsEnabled: false,
       streakNudgeEnabled: false,
       milestoneNudgeEnabled: false,
       // Nudge caps live next to the toggles: device-local helpers, not prefs.
@@ -264,6 +266,7 @@ export const useSettings = create<SettingsState>()(
         }),
       setMonthlyRecapEnabled: (monthlyRecapEnabled) => set({ monthlyRecapEnabled }),
       setAbandonedNudgeEnabled: (abandonedNudgeEnabled) => set({ abandonedNudgeEnabled }),
+      setMusicControlsEnabled: (musicControlsEnabled) => set({ musicControlsEnabled }),
       setStreakNudgeEnabled: (streakNudgeEnabled) => set({ streakNudgeEnabled }),
       setMilestoneNudgeEnabled: (milestoneNudgeEnabled) => set({ milestoneNudgeEnabled }),
       markAbandonedNudged: (logId: number) => set({ lastAbandonedNudgeLogId: logId }),
@@ -327,6 +330,7 @@ export const useSettings = create<SettingsState>()(
         weeklyDigestMinute: s.weeklyDigestMinute,
         monthlyRecapEnabled: s.monthlyRecapEnabled,
         abandonedNudgeEnabled: s.abandonedNudgeEnabled,
+        musicControlsEnabled: s.musicControlsEnabled,
         streakNudgeEnabled: s.streakNudgeEnabled,
         milestoneNudgeEnabled: s.milestoneNudgeEnabled,
         lastAbandonedNudgeLogId: s.lastAbandonedNudgeLogId,
@@ -388,6 +392,7 @@ export const useSettings = create<SettingsState>()(
             typeof p.monthlyRecapEnabled === 'boolean' ? p.monthlyRecapEnabled : false,
           abandonedNudgeEnabled:
             typeof p.abandonedNudgeEnabled === 'boolean' ? p.abandonedNudgeEnabled : false,
+          musicControlsEnabled: p.musicControlsEnabled === true,
           streakNudgeEnabled:
             typeof p.streakNudgeEnabled === 'boolean' ? p.streakNudgeEnabled : false,
           milestoneNudgeEnabled:
@@ -478,6 +483,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
     weeklyDigestMinute: 0,
     monthlyRecapEnabled: false,
     abandonedNudgeEnabled: false,
+    musicControlsEnabled: false,
     streakNudgeEnabled: false,
     milestoneNudgeEnabled: false,
     exerciseMediaStyle: 'auto' as const,

@@ -31,6 +31,7 @@ import { DiscardSessionDialog } from '@/components/workout/discard-session-dialo
 import { RestTimerBar } from '@/components/workout/rest-timer';
 import { RestPresetBar } from '@/components/workout/rest-preset-bar';
 import { SessionDock } from '@/components/workout/session-dock';
+import { MusicBar } from '@/components/workout/music-bar';
 import { useRestTimer } from '@/hooks/use-rest-timer';
 import { useRestTimerSound } from '@/hooks/use-rest-timer-sound';
 import { useHaptics } from '@/hooks/use-haptics';
@@ -628,6 +629,7 @@ export default function SessionScreen() {
             onSkip={rest.stop}
           />
         ) : null}
+        <MusicBar />
       </SessionDock>
 
       <Dialog
