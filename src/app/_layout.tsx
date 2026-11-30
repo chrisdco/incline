@@ -42,6 +42,7 @@ import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
+import { sweepShareTemp } from '@/lib/share-temp';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
 
 SplashScreen.preventAutoHideAsync();
@@ -134,6 +135,11 @@ function AppShell() {
   // AI kill switches (AI-PLATFORM §5): once per app open, never on a timer.
   useEffect(() => {
     if (dbReady) refreshAiFlagsLazily();
+  }, [dbReady]);
+
+  // Share-card PNGs older than a day (view-shot never deletes its tmpfiles).
+  useEffect(() => {
+    if (dbReady) void sweepShareTemp();
   }, [dbReady]);
 
   // Edge-to-edge (SDK 58): pushed screens stop above the Android nav bar

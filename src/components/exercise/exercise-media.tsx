@@ -10,6 +10,7 @@ import { hexToRgba, useThemeHex } from '@/lib/theme';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
 import { useExerciseMedia, type ExerciseMediaInput } from '@/hooks/use-exercise-media';
+import { exerciseThumbUrl } from '@/lib/exercise-thumbs';
 
 /** How long each illustration frame stays on screen while cycling. */
 const FRAME_INTERVAL_MS = 600;
@@ -130,6 +131,10 @@ export function ExerciseThumb({
   className?: string;
 }) {
   const source = useExerciseMedia({ name, aliases, imageUrl });
+  // Rows get the ~1.2 KB still, not the ~280 KB animated GIF (which also kept
+  // animating and filled the image disk cache). Missing still: fall back once.
+  const [stillFailed, setStillFailed] = useState(false);
+  const still = source?.kind === 'gif' && !stillFailed ? exerciseThumbUrl(source.uri) : null;
 
   if (!source) {
     return (
@@ -141,14 +146,20 @@ export function ExerciseThumb({
     );
   }
 
-  const uri = source.kind === 'gif' ? source.uri : source.frames[0];
+  const uri = still ?? (source.kind === 'gif' ? source.uri : source.frames[0]);
   // expo-image ignores className fills (like rounded-*), so the wrapper
   // carries the placeholder; otherwise a loading thumb is an empty gap.
   return (
     <View
       className={cn('overflow-hidden rounded-full bg-surface2', className)}
       style={{ width: size, height: size }}>
-      <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" />
+      <Image
+        source={{ uri }}
+        style={{ width: size, height: size }}
+        contentFit="cover"
+        recyclingKey={uri}
+        onError={still ? () => setStillFailed(true) : undefined}
+      />
     </View>
   );
 }
