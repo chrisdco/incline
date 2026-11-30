@@ -256,6 +256,8 @@ export interface ExerciseCandidate {
   primaryMuscle: string;
   secondaryMuscles: string[];
   equipment: string;
+  /** Catalog category (strength, mobility, cardio); search sinks non-lifts. */
+  kind?: string;
 }
 
 export type ExerciseRef =

@@ -200,6 +200,15 @@ music / lock-screen rest / splash → size before/after → cover card ships.
 
 ## Web — remaining (2026-11-30)
 
+- `search-relevance` ([#448](https://github.com/chrisdco/incline/issues/448)):
+  step 1 shipped (one ranker in `src/contracts/search` for app, web, MCP and
+  Ask; vocabulary like abs→core; golden tests on the real catalog). Next:
+  catalog tier/aliases for staple lifts, popularity, zero-result logging, and
+  clearer tool output and prompt direction for small models.
+- `model-choice` ([#449](https://github.com/chrisdco/incline/issues/449)): the
+  gateway picks the model with no user choice; BYOK (app only) takes a free-text
+  model id. Show the model used, BYOK model lists with a tool-support check,
+  capability profiles, then decide gateway tiers and web BYOK.
 - `web-ask-threads`: Ask on the web (`/ask`) runs the shared loop
   (`src/contracts/ai/runtime`) with the MCP read handlers via incline-mcp
   `/ask`. Its thread lives in the browser tab only; app threads are on the

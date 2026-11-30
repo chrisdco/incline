@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
-import { recencyBonus, scoreField, tokenize } from "./exercise-search";
+import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
 
@@ -370,19 +370,26 @@ export async function getProgram(id: string): Promise<{ program: ProgramRow; slo
   return { program: program as ProgramRow, slots: slotRows, routineNames };
 }
 
-export async function searchExercises(query: string, muscle: string): Promise<{ catalog: CatalogExerciseRow[]; custom: CustomExerciseRow[] }> {
+/** What a search result row carries: light, no instructions or media. */
+export type CatalogSearchRow = Pick<CatalogExerciseRow, "external_id" | "name" | "target_muscle" | "secondary_muscles" | "equipment" | "category" | "body_part">;
+const CATALOG_SEARCH_COLUMNS = "external_id,name,target_muscle,secondary_muscles,equipment,category,body_part";
+
+/**
+ * Exercise search, ranked by the shared contract (src/contracts/search), so
+ * the app, web, MCP and Ask agree. Prefilter ORs the query and its vocabulary
+ * ("abs" also looks for "core") over name, muscle and equipment; a query that
+ * matches nothing (all typos) falls back to the whole light catalog so the
+ * fuzzy ranker still gets its chance.
+ */
+export async function searchExercises(query: string, muscle: string): Promise<{ catalog: CatalogSearchRow[]; custom: CustomExerciseRow[] }> {
   const { supabase, userId } = await authed();
-  const tokens = tokenize(query);
-  // Candidate prefilter mirrors mobile: OR over tokens, NULL-safe. A fully
-  // typo'd query matches nothing here and falls through to the full set
-  // below so the fuzzy ranker still gets its chance.
-  async function fetchCandidates() {
-    const orFilter = tokens.map((t) => `name.ilike.%${t}%`).join(",");
-    let catalogQuery = supabase.from("exercises").select("*").order("name").limit(200);
-    let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(200);
-    if (tokens.length > 0) {
-      catalogQuery = catalogQuery.or(orFilter);
-      customQuery = customQuery.or(orFilter);
+  const terms = prefilterTerms(query);
+  async function fetchCandidates(prefilter: boolean) {
+    let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS).order("name").limit(prefilter ? 1000 : 2000);
+    let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(500);
+    if (prefilter && terms.length > 0) {
+      catalogQuery = catalogQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
+      customQuery = customQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `primary_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
     }
     if (muscle) {
       catalogQuery = catalogQuery.eq("target_muscle", muscle);
@@ -390,12 +397,12 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     }
     const [catalogRes, customRes] = await Promise.all([catalogQuery, customQuery]);
     return {
-      catalog: (catalogRes.data ?? []) as CatalogExerciseRow[],
+      catalog: (catalogRes.data ?? []) as CatalogSearchRow[],
       custom: (customRes.data ?? []) as CustomExerciseRow[],
     };
   }
   async function fetchRecency(): Promise<Map<string, number>> {
-    if (tokens.length === 0) return new Map();
+    if (terms.length === 0) return new Map();
     const { data: sets } = await supabase
       .from("set_entries")
       .select("ref_type,catalog_external_id,user_exercise_id,created_at")
@@ -411,40 +418,25 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     }
     return order;
   }
-  const [{ catalog, custom }, recency] = await Promise.all([fetchCandidates(), fetchRecency()]);
-  if (tokens.length === 0) return { catalog, custom };
+  const [prefiltered, recency] = await Promise.all([fetchCandidates(true), fetchRecency()]);
+  let candidates = prefiltered;
+  if (terms.length === 0) return candidates;
+  if (candidates.catalog.length === 0 && candidates.custom.length === 0) candidates = await fetchCandidates(false);
 
-  const NAME_BANDS = { exact: 100, prefix: 88, substring: 72, fuzzy: 55 };
-  const ALIAS_BANDS = { exact: 94, prefix: 82, substring: 66, fuzzy: 50 };
-  function rank<T>(items: T[], fieldTokens: (item: T) => string[], bands: typeof NAME_BANDS, keyOf: (item: T) => string) {
-    const out: { item: T; score: number }[] = [];
-    for (const item of items) {
-      const hit = scoreField(tokens, fieldTokens(item), bands);
-      if (!hit) continue;
-      const recencyRank = recency.get(keyOf(item));
-      out.push({ item, score: hit + (recencyRank == null ? 0 : recencyBonus(recencyRank)) });
-    }
-    return out.sort((a, b) => b.score - a.score);
-  }
-  // Customs score name-fields and aliases separately (alias bands, like
-  // mobile), merged by best score per exercise.
-  const customScored = new Map<string, { ex: CustomExerciseRow; score: number }>();
-  for (const { item: ex, score } of [
-    ...rank(custom, (ex) => [...tokenize(ex.name), ...tokenize(ex.primary_muscle), ...tokenize(ex.equipment)], NAME_BANDS, (ex) => `custom:${ex.id}`),
-    ...rank(custom, (ex) => tokenize((ex.aliases ?? []).join(" ")), ALIAS_BANDS, (ex) => `custom:${ex.id}`),
-  ]) {
-    const cur = customScored.get(ex.id);
-    if (!cur || score > cur.score) customScored.set(ex.id, { ex, score });
-  }
-  const mergedCustom = [...customScored.values()].sort((a, b) => b.score - a.score).map((v) => v.ex);
+  const boost = (key: string) => recencyBonus(recency.get(key) ?? -1);
   return {
-    catalog: rank(
-      catalog,
-      (ex) => tokenize(`${ex.name} ${ex.target_muscle} ${ex.equipment}`),
-      NAME_BANDS,
-      (ex) => `catalog:${ex.external_id}`,
+    catalog: rankSearch(
+      query,
+      candidates.catalog,
+      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category }),
+      (ex) => boost(`catalog:${ex.external_id}`),
     ).map((r) => r.item),
-    custom: mergedCustom,
+    custom: rankSearch(
+      query,
+      candidates.custom,
+      (ex) => ({ name: ex.name, aliases: ex.aliases, muscles: [ex.primary_muscle], equipment: ex.equipment, pattern: ex.movement_pattern, kind: ex.category }),
+      (ex) => boost(`custom:${ex.id}`),
+    ).map((r) => r.item),
   };
 }
 

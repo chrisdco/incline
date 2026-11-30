@@ -532,7 +532,7 @@ export interface SearchHit {
   /** Higher is more relevant. */
   score: number;
   /** Why it matched, for debugging/UX. */
-  matchedOn: 'name' | 'alias' | 'muscle' | 'equipment' | 'pattern' | 'category';
+  matchedOn: 'name' | 'alias' | 'muscle' | 'mixed' | 'equipment' | 'pattern' | 'category';
 }
 
 export interface Paginated<T> {
