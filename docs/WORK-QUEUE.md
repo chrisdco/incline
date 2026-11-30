@@ -198,6 +198,15 @@ installed builds).
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
+## Web — remaining (2026-11-30)
+
+- `next-workout-parity`: the web dashboard leads with the next workout (active
+  program slot for today, else the routine you last finished). The rule is in
+  `web/src/lib/dashboard.ts` and the app's `getTodayProgramSlot` /
+  `getSuggestedTemplate`; move it into `src/contracts/plans` and add it to MCP
+  `get_training_summary` and Ask so all four say the same "next". Bundled
+  (seed) programs aren't on the server, so web falls back to the suggestion.
+
 ## People, access and social (planned 2026-11-30)
 
 Decisions: [decisions/ACCESS.md](./decisions/ACCESS.md),

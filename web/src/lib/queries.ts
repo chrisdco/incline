@@ -120,6 +120,15 @@ export interface DashboardData {
   recent: WorkoutLogRow[];
   /** Per-log working volume in display units (warm-ups excluded, mobile parity). */
   workingVolumeByLog: Record<string, number>;
+  /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
+  last7: WindowTotals;
+  prev7: WindowTotals;
+}
+
+export interface WindowTotals {
+  sessions: number;
+  volume: number;
+  minutes: number;
 }
 
 /**
@@ -221,10 +230,25 @@ export async function getDashboard(): Promise<DashboardData> {
     } else break;
     if (streakWeeks > 520) break;
   }
+  const DAY = 86_400_000;
+  const now = Date.now();
+  const windowTotals = (from: number, to: number): WindowTotals => {
+    const inWindow = logs.filter((l) => {
+      const t = new Date(l.started_at).getTime();
+      return t >= from && t < to;
+    });
+    return {
+      sessions: inWindow.length,
+      volume: inWindow.reduce((a, l) => a + vol(l), 0),
+      minutes: Math.round(inWindow.reduce((a, l) => a + (l.duration_seconds ?? 0), 0) / 60),
+    };
+  };
   return {
     profile,
     totalSessions,
     totalVolume,
+    last7: windowTotals(now - 7 * DAY, now + DAY),
+    prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
     streakWeeks,
