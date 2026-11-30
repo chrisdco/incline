@@ -11,6 +11,8 @@ export interface NowPlaying {
   artworkUri: string | null;
   canSkipNext: boolean;
   canSkipPrevious: boolean;
+  /** Ms since the player last changed state (a pause sets it); null if it doesn't say. */
+  stateAgeMs?: number | null;
 }
 
 interface InclineMediaSessionModule {

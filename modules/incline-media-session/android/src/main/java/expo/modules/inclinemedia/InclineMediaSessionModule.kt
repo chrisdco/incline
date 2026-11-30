@@ -12,6 +12,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -230,6 +231,9 @@ class InclineMediaSessionModule : Module() {
       "artworkUri" to artworkUri(c.packageName, title, artist, meta),
       "canSkipNext" to (actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L),
       "canSkipPrevious" to (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L),
+      // When the player last changed state (a pause sets it), so a paused
+      // track still gets its grace after Incline is killed and reopened.
+      "stateAgeMs" to state?.lastPositionUpdateTime?.takeIf { it > 0 }?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0).toDouble() },
     )
   }
 

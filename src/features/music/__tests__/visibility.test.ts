@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { NowPlaying } from '../native';
-import { PAUSED_GRACE_MS, shouldShowMusicBar } from '../visibility';
+import { lastPlayingAfter, PAUSED_GRACE_MS, shouldShowMusicBar } from '../visibility';
 
 const track = (state: NowPlaying['state']): NowPlaying => ({
   title: 'Song',
@@ -41,5 +41,29 @@ describe('shouldShowMusicBar', () => {
     expect(shouldShowMusicBar(track('stopped'), now, now)).toBe(false);
     expect(shouldShowMusicBar(track('error'), now, now)).toBe(false);
     expect(shouldShowMusicBar(track('none'), now, now)).toBe(false);
+  });
+});
+
+describe('lastPlayingAfter', () => {
+  const at = 2_000_000_000;
+
+  it('is now while playing', () => {
+    expect(lastPlayingAfter(track('playing'), null, at)).toBe(at);
+  });
+
+  it('dates a first-seen pause from when the player paused (reopened app)', () => {
+    const paused = { ...track('paused'), stateAgeMs: 90_000 };
+    expect(lastPlayingAfter(paused, null, at)).toBe(at - 90_000);
+    expect(shouldShowMusicBar(paused, at - 90_000, at)).toBe(true);
+  });
+
+  it('keeps what it saw over the player clock, and old pauses stay hidden', () => {
+    expect(lastPlayingAfter({ ...track('paused'), stateAgeMs: 5 }, at - 1000, at)).toBe(at - 1000);
+    const stale = { ...track('paused'), stateAgeMs: PAUSED_GRACE_MS + 1 };
+    expect(shouldShowMusicBar(stale, lastPlayingAfter(stale, null, at), at)).toBe(false);
+  });
+
+  it('stays unknown when the player gives no time', () => {
+    expect(lastPlayingAfter(track('paused'), null, at)).toBeNull();
   });
 });

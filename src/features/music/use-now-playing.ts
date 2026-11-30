@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { hasMusicAccess, mediaSession, type NowPlaying } from './native';
-import { PAUSED_GRACE_MS, shouldShowMusicBar } from './visibility';
+import { lastPlayingAfter, PAUSED_GRACE_MS, shouldShowMusicBar } from './visibility';
 
 export interface NowPlayingState {
   /** The track to show, or null when the bar should be hidden. */
@@ -42,7 +42,7 @@ export function useNowPlaying(enabled: boolean): NowPlayingState {
       const at = Date.now();
       setNp(next);
       setNow(at);
-      if (next && (next.state === 'playing' || next.state === 'buffering')) setLastPlayingAt(at);
+      setLastPlayingAt((prev) => lastPlayingAfter(next, prev, at));
     };
     const sub = mod.addListener('onChange', (e) => apply(e.nowPlaying));
     apply(hasMusicAccess() ? mod.getNowPlaying() : null);

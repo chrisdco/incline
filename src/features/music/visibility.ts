@@ -21,3 +21,16 @@ export function shouldShowMusicBar(np: NowPlaying | null, lastPlayingAt: number 
   if (np.state !== 'paused' || lastPlayingAt == null) return false;
   return now - lastPlayingAt < PAUSED_GRACE_MS;
 }
+
+/**
+ * The last moment the track was seen playing, given a new snapshot at `at`.
+ * Playing (or buffering) is now. A pause seen first (Incline reopened after a
+ * kill, so nothing is in memory) dates from when the player paused, so the
+ * grace above still counts from the real pause, not from never.
+ */
+export function lastPlayingAfter(np: NowPlaying | null, prev: number | null, at: number): number | null {
+  if (!np) return prev;
+  if (np.state === 'playing' || np.state === 'buffering') return at;
+  if (np.state === 'paused' && prev == null && np.stateAgeMs != null) return at - np.stateAgeMs;
+  return prev;
+}
