@@ -18,7 +18,7 @@ export default function SignInPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
-            <InclineMark size={26} />
+            <InclineMark size={34} />
           </span>
           <span className="text-lg font-extrabold tracking-tight">Incline</span>
         </div>
