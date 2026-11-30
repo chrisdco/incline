@@ -67,6 +67,32 @@ const TOOL_VERB: Record<string, string> = {
   get_progression_review: "Checking stalled lifts",
 };
 
+/**
+ * `**bold**` and `- ` bullets, the only markdown models reliably use in short
+ * answers; same rules as the app's RichText (src/components/ai/chat-thread.tsx).
+ */
+function RichText({ text }: { text: string }) {
+  const lines = text.trim().split("\n");
+  return (
+    <div className="flex flex-col gap-2 text-[15px] leading-relaxed">
+      {lines.map((line, i) => {
+        const bullet = /^\s*[-*•]\s+/.test(line);
+        const body = line.replace(/^\s*[-*•]\s+/, "").replace(/^#+\s*/, "").replace(/\s+$/, "");
+        if (!body.trim()) return null;
+        const inline = body.split("**").map((seg, j) => (j % 2 === 1 ? <strong key={j} className="font-semibold">{seg}</strong> : seg));
+        return bullet ? (
+          <p key={i} className="flex gap-2 pl-1">
+            <span className="text-zinc-500" aria-hidden="true">•</span>
+            <span className="min-w-0 flex-1">{inline}</span>
+          </p>
+        ) : (
+          <p key={i}>{inline}</p>
+        );
+      })}
+    </div>
+  );
+}
+
 const localIsoDate = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -294,7 +320,7 @@ export function AskChat({ context }: { context: AskContext }) {
               </li>
             ) : (
               <li key={m.id} className="max-w-prose">
-                {m.text ? <div className="text-[15px] leading-relaxed whitespace-pre-wrap">{m.text}</div> : null}
+                {m.text ? <RichText text={m.text} /> : null}
                 {m.status === "streaming" && !m.text ? (
                   <p className="text-sm text-zinc-500">
                     <span className="animate-pulse motion-reduce:animate-none">{m.reading ?? "Thinking"}…</span>

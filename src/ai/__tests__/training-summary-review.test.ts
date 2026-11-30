@@ -26,4 +26,15 @@ describe('shapeTrainingSummary review (MCP + Ask parity)', () => {
     expect(ids).toContain('upper_lower');
     expect(out.review!.ruleVersion).toBe('muscle-review-1');
   });
+
+  it('counts working sets only, like the dashboard and the app (warm-ups and empty sets are left out)', () => {
+    const sets: NormSet[] = [
+      ...Array.from({ length: 3 }, (_, i) => set('shoulders', 1, i)),
+      { ...set('shoulders', 1, 9), setType: 'warmup' },
+      { ...set('shoulders', 1, 10), reps: 0 },
+    ];
+    const out = shapeTrainingSummary(sets, 1, NOW);
+    expect(out.sets_per_muscle_per_week.shoulders!.weekly).toEqual([3]);
+    expect(out.sessions_per_week).toEqual([1]);
+  });
 });
