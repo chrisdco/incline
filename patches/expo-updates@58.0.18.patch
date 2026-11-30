@@ -1,0 +1,28 @@
+diff --git a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+index 246860657425df32345c45cf03e112dcd1407a4f..bdab8bfa15257f593faeed075073dec99ed83f8c 100644
+--- a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
++++ b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
+@@ -837,8 +837,21 @@ class FileDownloader(
+     }
+ 
+   private fun getCache(): Cache {
+-    val cacheSize = 50 * 1024 * 1024 // 50 MiB
+-    return Cache(getCacheDirectory(), cacheSize.toLong())
++    // Incline: was 50 MiB. Update bundles (~5 MB each) are content-addressed and
++    // kept in .expo-internal already, so caching their HTTP bodies only filled
++    // the user's app Data with old bundles. 4 MiB keeps manifests/small assets.
++    val cacheSize = 4L * 1024 * 1024 // 4 MiB
++    val cache = Cache(getCacheDirectory(), cacheSize)
++    // OkHttp trims only after its next write (the next OTA), so drop a cache
++    // left over-size by the old limit now, off the calling thread.
++    Thread {
++      try {
++        if (cache.size() > cacheSize) cache.evictAll()
++      } catch (_: Exception) {
++        // Best effort: the next cached write trims it anyway.
++      }
++    }.start()
++    return cache
+   }
+ 
+   private fun getCacheDirectory(): File {
