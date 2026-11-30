@@ -1,77 +1,268 @@
 import Link from "next/link";
-import { VolumeChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
+import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
-import { getDashboard, getVolumeSeries } from "@/lib/queries";
+import { getDashboard, getMuscleSplit, type WindowTotals } from "@/lib/queries";
+import { getNextWorkout, type NextWorkout } from "@/lib/dashboard";
+import { getProgression } from "@/lib/progression";
+import { foldMuscles, reviewMuscleSets } from "@/lib/muscle-review";
 import { formatDateTime, formatVolume, toDisplayWeight } from "@/lib/format";
-import { Card, EmptyState, SectionTitle, Stat } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { BodyHeatMap } from "@/components/body-heat-map";
+import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import { WhatsNew } from "@/components/whats-new";
+import { plateauSentence } from "../../../src/contracts/coaching/progression";
 
 export const dynamic = "force-dynamic";
 
-async function VolumeSection() {
-  const series = await getVolumeSeries(12);
-  return series.length > 0 ? <VolumeChart data={series} /> : <p className="text-sm text-zinc-500">No training yet.</p>;
+const LINK = "text-sm font-medium text-teal-700 dark:text-teal-300";
+
+function SectionSkeleton({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none", className)} />;
 }
 
+/**
+ * Dashboard, in the order you'd ask: what's next, what changed this week,
+ * where the work went, what needs a look. Header data (profile, totals, next
+ * workout) loads together; the heavier sections stream in behind it.
+ */
 export default async function DashboardPage() {
-  // Stats + recent paint first; the 12-week series streams in behind Suspense.
-  const dashboard = await getDashboard();
+  const [dashboard, next] = await Promise.all([getDashboard(), getNextWorkout()]);
   const unit = dashboard.profile?.unit ?? "metric";
-  const name = dashboard.profile?.name?.trim() || "Athlete";
+  const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
+  const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">Welcome back, {name}</h1>
-        <p className="text-sm text-zinc-500">Your training at a glance. Logging happens in the mobile app.</p>
+        <p className="text-sm text-zinc-500">
+          {next.routine || next.restDay ? `Welcome back, ${name}` : "Your training at a glance"}
+          {dashboard.totalSessions > 0 ? ` · ${dashboard.totalSessions} workouts · ${dashboard.streakWeeks}-week streak` : ""}
+        </p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-balance md:text-3xl">{headline}</h1>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card><Stat label="Workouts" value={String(dashboard.totalSessions)} /></Card>
-        <Card><Stat label="Week streak" value={`${dashboard.streakWeeks}w`} sub={`${dashboard.weekSessions} this week`} /></Card>
-        <Card><Stat label="Week volume" value={formatVolume(dashboard.weekVolume, unit)} /></Card>
-        <Card><Stat label="All-time volume" value={formatVolume(dashboard.totalVolume, unit)} /></Card>
+      <div className="grid gap-4 md:grid-cols-3">
+        <NextWorkoutCard next={next} className="md:col-span-2" />
+        <WeekCard last={dashboard.last7} prev={dashboard.prev7} unit={unit} />
       </div>
+
+      {dashboard.totalSessions === 0 ? (
+        <EmptyState title="No workouts yet" description="Log your first session in the mobile app. Your week, muscle map and stalled lifts show up here after it syncs." />
+      ) : (
+        <>
+          <Card>
+            <SectionTitle action={<Link href="/progress" className={LINK}>Progress</Link>}>Muscles · last 7 days</SectionTitle>
+            <Suspense fallback={<SectionSkeleton className="h-64" />}>
+              <MusclesSection />
+            </Suspense>
+          </Card>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <SectionTitle action={<Link href="/progress" className={LINK}>All stalled lifts</Link>}>Needs a look</SectionTitle>
+              <Suspense fallback={<SectionSkeleton className="h-24" />}>
+                <StalledSection />
+              </Suspense>
+            </Card>
+            <Card>
+              <SectionTitle action={<Link href="/workouts" className={LINK}>All workouts</Link>}>Recent workouts</SectionTitle>
+              <ul className="-mx-2 flex flex-col">
+                {dashboard.recent.slice(0, 4).map((log) => (
+                  <li key={log.id}>
+                    <Link href={`/workouts/${log.id}`} className="flex items-center justify-between gap-3 rounded-xl px-2 py-2 transition-colors motion-reduce:transition-none hover:bg-surface-2">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{log.name}</span>
+                        <span className="block text-xs text-zinc-500">{formatDateTime(log.started_at)}</span>
+                      </span>
+                      <span className="shrink-0 text-sm tabular-nums">
+                        {formatVolume(dashboard.workingVolumeByLog[log.id] ?? toDisplayWeight(log.total_volume, log.unit, unit), unit)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+        </>
+      )}
 
       <WhatsNew />
+    </div>
+  );
+}
 
-      <Card>
-        <SectionTitle action={<Link href="/progress" className="text-sm font-medium text-teal-700 dark:text-teal-300">Progress</Link>}>
-          Last 12 weeks
-        </SectionTitle>
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none dark:bg-zinc-900" />}>
-          <VolumeSection />
-        </Suspense>
+function NextWorkoutCard({ next, className }: { next: NextWorkout; className?: string }) {
+  const eyebrow = next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
+  if (next.restDay) {
+    return (
+      <Card className={className}>
+        <SectionTitle>{eyebrow}</SectionTitle>
+        <p className="text-lg font-semibold">Rest day</p>
+        <p className="mt-1 text-sm text-zinc-500">Nothing scheduled today. Start something else from the app when you&apos;re ready.</p>
       </Card>
-
-      <div>
-        <SectionTitle action={<Link href="/workouts" className="text-sm font-medium text-teal-700 dark:text-teal-300">All workouts</Link>}>
-          Recent workouts
-        </SectionTitle>
-        {dashboard.recent.length === 0 ? (
-          <EmptyState title="No workouts yet" description="Log your first session in the mobile app and it will show up here after sync." />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {dashboard.recent.map((log) => (
-              <Link key={log.id} href={`/workouts/${log.id}`}>
-                <Card className="transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{log.name}</p>
-                      <p className="text-sm text-zinc-500">{formatDateTime(log.started_at)}</p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-semibold">{formatVolume(dashboard.workingVolumeByLog[log.id] ?? toDisplayWeight(log.total_volume, log.unit, unit), unit)}</p>
-                      <p className="text-xs text-zinc-500">{log.duration_seconds > 0 ? `${Math.round(log.duration_seconds / 60)} min` : ""}</p>
-                    </div>
-                  </div>
-                </Card>
-              </Link>
-            ))}
+    );
+  }
+  if (!next.routine) {
+    return (
+      <Card className={className}>
+        <SectionTitle>Next up</SectionTitle>
+        <p className="text-sm text-zinc-500">No routines yet. Build one in the app (or ask Claude to) and it shows here.</p>
+        <Link href="/routines" className={cn(LINK, "mt-3 inline-block")}>Routines</Link>
+      </Card>
+    );
+  }
+  const r = next.routine;
+  return (
+    <Card className={cn("flex flex-col", className)}>
+      <SectionTitle>{eyebrow}</SectionTitle>
+      <div className="flex flex-1 gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="truncate text-lg font-semibold">{r.name}</p>
+            {r.minutes > 0 ? <p className="shrink-0 text-sm text-zinc-500 tabular-nums">~{r.minutes} min</p> : null}
           </div>
-        )}
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {r.exercises.map((e, i) => (
+              <li key={i} className="flex gap-3 text-sm">
+                <span className="w-14 shrink-0 text-zinc-500 tabular-nums">{e.sets} × {e.reps}</span>
+                <span className="min-w-0 truncate">{e.name}</span>
+              </li>
+            ))}
+            {r.more > 0 ? <li className="text-sm text-zinc-500">+{r.more} more</li> : null}
+          </ul>
+        </div>
+        {r.muscles.length > 0 ? (
+          <BodyHeatMap
+            counts={Object.fromEntries(r.muscles.map((m) => [m, 1]))}
+            size="sm"
+            label={`Trains ${r.muscles.join(", ")}`}
+            className="hidden shrink-0 sm:flex"
+          />
+        ) : null}
       </div>
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-hairline pt-3">
+        <p className="text-xs text-zinc-500">Start it from the app on your phone.</p>
+        <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex items-center gap-0.5")}>
+          Open routine <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+function Delta({ now, before, format }: { now: number; before: number; format: (n: number) => string }) {
+  if (before === 0 && now === 0) return <span className="text-xs text-zinc-500">—</span>;
+  const diff = now - before;
+  if (diff === 0) return <span className="text-xs text-zinc-500">same as the week before</span>;
+  const up = diff > 0;
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className={cn("inline-flex items-center gap-0.5 text-xs tabular-nums", up ? "text-teal-700 dark:text-teal-300" : "text-zinc-500")}>
+      <Icon size={13} aria-hidden="true" />
+      {format(Math.abs(diff))} {up ? "more" : "less"}
+    </span>
+  );
+}
+
+function WeekCard({ last, prev, unit }: { last: WindowTotals; prev: WindowTotals; unit: string }) {
+  const rows = [
+    { label: "Workouts", now: last.sessions, before: prev.sessions, show: (n: number) => String(n) },
+    { label: "Volume", now: last.volume, before: prev.volume, show: (n: number) => formatVolume(n, unit) },
+    { label: "Time trained", now: last.minutes, before: prev.minutes, show: (n: number) => (n >= 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n} min`) },
+  ];
+  return (
+    <Card>
+      <SectionTitle>Last 7 days</SectionTitle>
+      <dl className="flex flex-col gap-3">
+        {rows.map((r) => (
+          <div key={r.label}>
+            <dt className="text-xs text-zinc-500">{r.label}</dt>
+            <dd className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-xl font-bold tracking-tight tabular-nums">{r.show(r.now)}</span>
+              <Delta now={r.now} before={r.before} format={r.show} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[11px] text-zinc-500">Compared with the 7 days before.</p>
+    </Card>
+  );
+}
+
+const TONE_DOT = { good: "bg-teal-600 dark:bg-teal-400", watch: "bg-amber-500", act: "bg-rose-500" } as const;
+
+async function MusclesSection() {
+  const [week, fortnight] = await Promise.all([getMuscleSplit(7), getMuscleSplit(14)]);
+  const current = foldMuscles(week).sort((a, b) => b.sets - a.sets);
+  const now = new Map(current.map((m) => [m.muscle, m.sets]));
+  const previous = foldMuscles(fortnight).map((m) => ({ muscle: m.muscle, sets: m.sets - (now.get(m.muscle) ?? 0) }));
+  const before = new Map(previous.map((m) => [m.muscle, m.sets]));
+  const review = reviewMuscleSets({ weeks: 1, current, previous });
+  const flagged = review?.points.find((p) => p.tone !== "good") ?? null;
+  const shown = current.filter((m) => m.muscle !== "other" && m.sets > 0);
+
+  if (shown.length === 0) {
+    return <p className="text-sm text-zinc-500">No working sets in the last 7 days.</p>;
+  }
+  const max = Math.max(...shown.map((m) => m.sets));
+  return (
+    <div className="grid gap-6 md:grid-cols-[auto_1fr] md:items-start">
+      <BodyHeatMap counts={Object.fromEntries(shown.map((m) => [m.muscle, m.sets]))} />
+      <div className="min-w-0">
+        <ul className="flex flex-col gap-2">
+          {shown.slice(0, 9).map((m) => {
+            const diff = m.sets - (before.get(m.muscle) ?? 0);
+            return (
+              <li key={m.muscle} className="flex items-center gap-3">
+                <span className="w-24 shrink-0 truncate text-sm capitalize">{m.muscle.replace(/_/g, " ")}</span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-teal-600 dark:bg-teal-400" style={{ width: `${Math.max(4, Math.round((m.sets / max) * 100))}%` }} />
+                </span>
+                <span className="w-28 shrink-0 text-right text-xs tabular-nums">
+                  {m.sets} sets
+                  {diff !== 0 ? <span className="text-zinc-500"> · {diff > 0 ? "+" : "−"}{Math.abs(diff)}</span> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {review ? (
+          <div className="mt-4 border-t border-hairline pt-3">
+            <p className="text-sm font-medium">{review.summary}</p>
+            {flagged ? (
+              <p className="mt-2 flex gap-2 text-xs text-zinc-500">
+                <span aria-hidden="true" className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", TONE_DOT[flagged.tone])} />
+                <span>
+                  <span className="font-medium text-foreground">{flagged.title}.</span> {flagged.body}
+                </span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        <p className="mt-3 text-[11px] text-zinc-500">Sets count 1 for the main muscle and ½ for each helper, like the app and Claude. Change is against the 7 days before.</p>
+      </div>
+    </div>
+  );
+}
+
+async function StalledSection() {
+  const { findings, autonomy } = await getProgression();
+  if (findings.length === 0) {
+    return <p className="text-sm text-zinc-500">Nothing stalled. A lift shows here after several sessions without progress.</p>;
+  }
+  const [f, ...rest] = findings;
+  return (
+    <div>
+      <p className="font-semibold">{f.name}</p>
+      <p className="text-sm text-zinc-500">{plateauSentence(f.sessions)}</p>
+      <p className="mt-1 text-sm">{f.causeText}</p>
+      {autonomy !== "off" ? (
+        <Link href="/progress" className={cn(LINK, "mt-3 inline-flex items-center gap-0.5")}>
+          See the suggested fix <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      ) : null}
+      {rest.length > 0 ? <p className="mt-2 text-xs text-zinc-500">+{rest.length} more stalled</p> : null}
     </div>
   );
 }
