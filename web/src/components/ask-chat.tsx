@@ -96,6 +96,10 @@ export function AskChat({ context }: { context: AskContext }) {
     }, 0);
     return () => clearTimeout(t);
   }, []);
+  // Focus the composer on desktop only; on phones it would pop the keyboard over the starters.
+  useEffect(() => {
+    if (consent && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
+  }, [consent]);
   useEffect(() => {
     if (consent !== null) saveThread(msgs);
   }, [msgs, consent]);
@@ -347,8 +351,7 @@ export function AskChat({ context }: { context: AskContext }) {
             }}
             rows={1}
             maxLength={2000}
-            placeholder="Ask about your training"
-            autoFocus
+            placeholder="Ask about your training…"
             className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-zinc-500"
           />
           {busy ? (
@@ -367,7 +370,7 @@ export function AskChat({ context }: { context: AskContext }) {
               aria-label="Send"
               className={cn(
                 "flex h-9 w-9 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-teal-600",
-                draft.trim() ? "bg-teal-700 text-white dark:bg-teal-400 dark:text-zinc-950" : "bg-surface-2 text-zinc-500",
+                draft.trim() ? "bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300" : "bg-surface-2 text-zinc-500",
               )}
             >
               <ArrowUp size={18} aria-hidden="true" />
