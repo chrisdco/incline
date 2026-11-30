@@ -16,13 +16,13 @@ import {
   argLimit,
   argText,
   matchExercise,
-  rankExercises,
   toUnit,
   unitLabel,
   type ExerciseCandidate,
   type Unit,
 } from '@/contracts/mcp/tools';
 import { STORAGE_KEYS } from '@/constants/config';
+import { rankSearch } from '@/contracts/search/exercise-search';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy } from '@/contracts/coaching/progression';
 import { shapeMemory } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
@@ -352,7 +352,15 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
     const equipment = argText(args, 'equipment', 30)?.toLowerCase();
     let list = await candidates(db);
     if (equipment) list = list.filter((c) => c.equipment.toLowerCase() === equipment);
-    const hits = rankExercises(query, list, argLimit(args, 15));
+    // Same ranker and vocabulary as the exercise picker, web and MCP.
+    const hits = rankSearch(query, list, (c) => ({
+      name: c.name,
+      aliases: c.aliases,
+      muscles: [c.primaryMuscle, ...c.secondaryMuscles],
+      equipment: c.equipment,
+    }))
+      .slice(0, argLimit(args, 15))
+      .map((r) => r.item);
     const secondary = await secondaryFor(db, hits.map((h) => Number(h.ref.refType === 'custom' ? h.ref.userExerciseId : NaN)));
     return {
       exercises: hits.map((c) => ({

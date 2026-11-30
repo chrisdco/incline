@@ -5,6 +5,7 @@ import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
 import { SEED_EXERCISES } from '../_shared/contracts/catalog/seed-exercises.ts';
+import { rankSearch } from '../_shared/contracts/search/exercise-search.ts';
 import {
   argDays,
   argLimit,
@@ -85,7 +86,7 @@ async function catalogRows(db: SupabaseClient): Promise<ExerciseCandidate[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from('exercises')
-      .select('external_id, name, target_muscle, secondary_muscles, equipment')
+      .select('external_id, name, target_muscle, secondary_muscles, equipment, category')
       .order('name')
       .range(from, from + 999);
     if (error || !data) break;
@@ -97,6 +98,7 @@ async function catalogRows(db: SupabaseClient): Promise<ExerciseCandidate[]> {
         primaryMuscle: catalogMuscle(e.target_muscle),
         secondaryMuscles: (e.secondary_muscles ?? []).map(catalogMuscle),
         equipment: catalogEquipment(e.equipment),
+        kind: e.category ?? undefined,
       });
     }
     if (data.length < 1000) break;
@@ -679,7 +681,16 @@ async function searchExercises(ctx: Ctx, args: Args): Promise<ToolResult> {
   const equipment = argText(args, 'equipment', 30)?.toLowerCase();
   let candidates = [...(await customRows(ctx)), ...SEED, ...(await catalogRows(ctx.db))];
   if (equipment) candidates = candidates.filter((c) => c.equipment.toLowerCase() === equipment);
-  const hits = rankExercises(query, candidates, argLimit(args, 15));
+  // Same ranker and vocabulary as the app and web ("abs" finds core work).
+  const hits = rankSearch(query, candidates, (c) => ({
+    name: c.name,
+    aliases: c.aliases,
+    muscles: [c.primaryMuscle, ...c.secondaryMuscles],
+    equipment: c.equipment,
+    kind: c.kind,
+  }))
+    .slice(0, argLimit(args, 15))
+    .map((r) => r.item);
   return {
     ok: true,
     data: {

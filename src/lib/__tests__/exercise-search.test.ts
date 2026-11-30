@@ -70,38 +70,18 @@ describe('matchToken', () => {
 
 describe('scoreField', () => {
   const field = ['bench', 'press', 'barbell'];
+  const bands = { exact: 100, prefix: 88, substring: 72, fuzzy: 55 };
 
   it('is order-free across tokens', () => {
-    const hit = scoreField(['press', 'bench'], field, {
-      exact: 100,
-      prefix: 88,
-      substring: 72,
-      fuzzy: 55,
-      matchedOn: 'name',
-    });
-    expect(hit?.score).toBe(100);
+    expect(scoreField(['press', 'bench'], field, bands)).toBe(100);
   });
 
   it('requires every token (AND semantics)', () => {
-    const hit = scoreField(['bench', 'squat'], field, {
-      exact: 100,
-      prefix: 88,
-      substring: 72,
-      fuzzy: 55,
-      matchedOn: 'name',
-    });
-    expect(hit).toBeNull();
+    expect(scoreField(['bench', 'squat'], field, bands)).toBeNull();
   });
 
-  it('marks all-fuzzy matches', () => {
-    const hit = scoreField(['bnech'], field, {
-      exact: 100,
-      prefix: 88,
-      substring: 72,
-      fuzzy: 55,
-      matchedOn: 'name',
-    });
-    expect(hit).toEqual({ score: 55, matchedOn: 'fuzzy' });
+  it('scores an all-fuzzy match in the fuzzy band', () => {
+    expect(scoreField(['bnech'], field, bands)).toBe(55);
   });
 });
 
