@@ -56,7 +56,7 @@ slice named after the failing row (`matrix-photos`, `matrix-programs`,
 
 Explicitly not slices: #94 measurement goals, #112 Google sheet, #78 / #125
 signed public photos, #83, chat coach, program generation, logging a set
-from a notification. (Android home-screen widgets shipped separately; they
+from a notification. (Social is planned now: see “Access and social” below.) (Android home-screen widgets shipped separately; they
 are a surface, not a queue slice.)
 
 ## Ask memory — remaining (Phase 3, AI-CHAT §5)
@@ -197,6 +197,23 @@ installed builds).
 **Phase 3: gate.** Merge `release/build-3` → workflow builds → fresh install
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
+
+## Access and social (planned 2026-11-30)
+
+Decisions: [decisions/ACCESS.md](./decisions/ACCESS.md),
+[PRODUCT-STRATEGY.md §3b](./decisions/PRODUCT-STRATEGY.md). All OTA + edge;
+no native build needed. Pick in order:
+
+1. `access-contract`: `src/contracts/access/features.ts`, `account_access`
+   (migrates `ai_user_tiers`), checks in `ai-task` / `ai-chat` / `incline-mcp`.
+2. `access-app`: `['access']` query, hide off features, "Access paused".
+3. `access-invites`: Clerk restricted sign-up, invitation tier on first sign-in.
+4. `access-admin-web`: owner/staff page on web (users, tier, suspend, invites, flags).
+5. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
+6. `social-profiles`: public/private profile, follow + requests, block, RLS.
+7. `social-feed`: Following / All filters, reactions, Focus mode toggle.
+8. `share-copy`: copy a visible workout or routine, with credit.
+9. Later: comments (after report/block), curated catalog, paid listings.
 
 ## Verify-to-close (merged code, proof still owed)
 

@@ -64,9 +64,40 @@ are what Incline should own:
 - **Form and progress media** tied to sets (progress photos exist): side-by-side
   over time, private by default.
 - **Coach / partner sharing.** Read-only links to a program and its adherence;
-  a coach can comment, and nothing is a social feed.
+  a coach can comment. Coach mode is one *view* of the social layer below,
+  not a separate product.
 - **Open data.** Clean export, and later an API/Health integrations, so
   users trust they can leave, which makes them stay.
+
+## 3b. Social, feed and sharing (owner decision 2026-11-30)
+
+Supersedes the earlier "nothing is a social feed" line. Social is a layer
+the user can turn off, never a cost to the focused logger.
+
+- **Feed in Recent workouts.** One list, newest first: your own workouts,
+  PRs and notes, plus people you follow. Filters: Me / Following / All, and
+  by type (workouts, PRs, routines). With social off it is just your own
+  history, as today.
+- **Profiles: public or private** (Hevy-style). Public: anyone signed in can
+  see your finished workouts and follow you. Private (the default): people
+  request to follow and you approve. You can remove followers and block.
+  Per-workout visibility overrides (private / followers / public).
+- **Follow, react, comment.** Follow and react first; comments after
+  report/block and basic moderation exist.
+- **Copy, free.** Copy any visible workout or routine into your own
+  routines in one tap, with credit to the author. Free on every tier.
+- **Focus mode.** One setting hides every social surface (feed tabs, counts,
+  notifications) for people who only want the logger. Coach / partner is a
+  focused view of the same follows.
+- **Marketplace later,** staged per [AI-PLATFORM.md](AI-PLATFORM.md) §2:
+  free sharing and copying first, a curated catalog next, paid listings only
+  with real demand.
+
+Prerequisites, in order: accounts and per-account features
+([ACCESS.md](ACCESS.md), keys `social.*`, `share.copy`); public profile and
+follow tables with RLS so a private account's data never leaves the owner
+without an approved follow; block/report; then the feed. Social never
+blocks logging: the feed reads cached-first and logging never waits on it.
 
 ## 4. What to solidify first (order matters)
 
