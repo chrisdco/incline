@@ -37,7 +37,11 @@ This decision extends those. It does not replace them.
      `pro`), `features_on text[]`, `features_off text[]`, `status`
      (`active` / `suspended`), `ai_multiplier`, `note`.
    - Effective features = the tier's defaults, plus `features_on`, minus
-     `features_off`, minus anything a global `ai_flags` switch turns off.
+     `features_off`, minus anything a global `ai_flags` switch turns off
+     (key `feature:<key>`, prefixes allowed: `feature:ai.*`).
+   - No row means `free`. Edge functions refuse with 503
+     `{ error: 'disabled', access: 'paused' | 'feature_off' }`, the shape
+     older apps already treat as a quiet "switched off".
 3. **Feature keys live in a contract.** `src/contracts/access/features.ts`
    lists every gated feature (`ai.ask`, `ai.plans`, `ai.memory`, `mcp`,
    `social.feed`, `social.follow`, `share.copy`, …) with each tier's default
