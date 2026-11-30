@@ -113,6 +113,12 @@ export function shapeExerciseHistory(
   };
 }
 
+/**
+ * Sets that count toward muscle volume everywhere (app, web dashboard, MCP,
+ * Ask): completed working sets with reps. Warm-ups don't build volume.
+ */
+export const isWorkingSet = (s: Pick<NormSet, 'setType' | 'reps'>): boolean => (!s.setType || s.setType === 'working') && s.reps > 0;
+
 export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, now: number) {
   const sessionWeeks = Array.from({ length: weeks }, () => new Set<string>());
   for (const s of sets) {
@@ -120,7 +126,9 @@ export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, no
     if (w >= 0 && w < weeks) sessionWeeks[w]!.add(s.logId);
   }
   const perMuscle = weeklyMuscleSets(
-    sets.map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
+    sets
+      .filter(isWorkingSet)
+      .map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
     weeks,
     now,
   );
@@ -140,7 +148,7 @@ export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, no
       current: Object.entries(perMuscle).map(([muscle, xs]) => ({ muscle, sets: xs.reduce((t, x) => t + x, 0) })),
       previous: [],
     }),
-    note: 'Completed sets only. Primary muscle counts 1, each secondary 0.5. review: deterministic coaching points (act > watch > good).',
+    note: 'Completed working sets only (warm-ups and empty sets are not counted). Primary muscle counts 1, each secondary 0.5. review: deterministic coaching points (act > watch > good).',
   };
 }
 
@@ -214,7 +222,7 @@ export function trainingStreakWeeks(sets: readonly NormSet[], now: number): numb
 export function averageMuscleSets(sets: readonly NormSet[], weeks: number, now: number): Record<string, number> {
   const per = weeklyMuscleSets(
     sets
-      .filter((s) => !s.setType || s.setType === 'working')
+      .filter(isWorkingSet)
       .map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
     weeks,
     now,
