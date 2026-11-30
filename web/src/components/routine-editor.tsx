@@ -116,7 +116,8 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
         return;
       }
       setBaseline(snapshot(name, description, rows));
-      router.push(`/routines/${result.id}`);
+      // Replace, not push: Back after saving goes to where you came from, not the editor.
+      router.replace(`/routines/${result.id}`);
     });
   };
 
@@ -130,7 +131,7 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
         return;
       }
       setBaseline(snapshot(name, description, rows));
-      router.push("/routines");
+      router.replace("/routines");
     });
   };
 
@@ -206,7 +207,7 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
                 <div className="flex items-end gap-1">
                   <NumberField label="Reps" value={r.repsMin} min={1} max={100} onChange={(v) => update(r.key, { repsMin: v })} rowName={r.name} />
                   <span className="pb-2 text-zinc-500">–</span>
-                  <NumberField label="to" hideLabel value={r.repsMax} min={1} max={100} onChange={(v) => update(r.key, { repsMax: v })} rowName={r.name} />
+                  <NumberField label="Max reps" hideLabel value={r.repsMax} min={1} max={100} onChange={(v) => update(r.key, { repsMax: v })} rowName={r.name} />
                 </div>
                 <NumberField label="Rest (s)" value={r.restSeconds} min={0} max={600} step={15} onChange={(v) => update(r.key, { restSeconds: v })} rowName={r.name} />
                 <label className="flex min-w-40 flex-1 flex-col gap-1">
