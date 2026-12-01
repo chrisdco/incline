@@ -143,7 +143,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_routine',
     title: 'Create routine',
     description:
-      'Save a NEW routine to the user\'s library; it appears in the app on next sync. Never changes or deletes existing routines: to change one, create a version named "<name> (<Version>)". Exercise names are matched to the library; unmatched names fail the call with suggestions, so check with search_exercises first. Confirm the plan with the user before calling.',
+      'Save a NEW routine to the user\'s library; it appears in the app on next sync. Only adds: to change an existing routine use edit_routine instead. Exercise names are matched to the library; unmatched names fail the call with suggestions, so check with search_exercises first. Confirm the plan with the user before calling.',
     inputSchema: obj(
       {
         name: { type: 'string', maxLength: 60 },
