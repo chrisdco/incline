@@ -57,3 +57,19 @@ export async function verifyBearerSub(req: Request): Promise<string | null> {
   }
   return null;
 }
+
+/**
+ * Claims of a Clerk-signed JWT (signature + expiry checked, nothing else), or
+ * null. Callers check issuer and audience themselves: incline-mcp uses it for
+ * OAuth access tokens (contracts/mcp/oauth.ts checkOauthClaims).
+ */
+export async function verifyClerkJwt(token: string): Promise<Record<string, unknown> | null> {
+  const set = token ? keySet() : null;
+  if (!set) return null;
+  try {
+    const { payload } = await jose.jwtVerify(token, set);
+    return payload as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}

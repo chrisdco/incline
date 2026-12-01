@@ -24,6 +24,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 - **Shared logic lives in `src/contracts/`** (pure TS, synced to Deno by `scripts/sync-contracts.mjs`; web imports it by relative path, see `web/src/lib/muscle-review.ts`). Put rules, thresholds and output shapes there, never inside a screen.
 - **MCP/Ask tool output comes from `src/contracts/mcp/shape.ts`**, so a new insight added there reaches Claude (MCP) and Ask at once.
 - **PR checklist line:** app / MCP / web / Ask: done, or a named follow-up in docs/WORK-QUEUE.md.
+- **MCP tools follow [docs/decisions/MCP-PRACTICE.md](docs/decisions/MCP-PRACTICE.md):** output schema + annotations on every tool, edits preview then apply, every write logged with Undo (`mcp_activity`), user data never instructions, an eval fixture per tool, version bump on shape change.
 
 ## UI changes (screenshots beat memory)
 
