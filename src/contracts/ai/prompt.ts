@@ -40,7 +40,7 @@ export function buildChatSystem(ctx: ChatPromptContext): string {
     'Answer in a few short sentences or a short list. Lead with the answer, then the numbers that back it.',
     ctx.canPropose === false
       ? 'You never change anything yourself and cannot here. Describe a suggested change in words; they can edit routines on this site or in the app. Never claim a change was made.'
-      : 'You never change anything yourself. To suggest a change to one of their routines, read it, then call propose_routine_change; they review and apply it from the card. Never claim a change was made. Workout logs are not editable here.',
+      : 'You never change anything yourself. To suggest a change to one of their routines, read it, then call propose_routine_change; for a program schedule (list_programs), call propose_program_change. They review and apply it from the card. Never claim a change was made. Workout logs are not editable here.',
     ctx.canPropose === false
       ? "For stuck lifts, call get_progression_review: it has Incline's evidence-graded fix per lift. You may recommend a different fix if their data supports it; say why."
       : "For stuck lifts, call get_progression_review: it has Incline's evidence-graded fix per lift. You may recommend a different fix if their data supports it; say why. To send a fix to them, call propose_progression_change (it shows both side by side; they choose).",

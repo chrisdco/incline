@@ -141,3 +141,43 @@ export function diffProgramSlots(
   }
   return { upserts, removedIds: stored.filter((s) => !kept.has(s.id)).map((s) => s.id) };
 }
+
+export interface NamedStoredSlot extends StoredProgramSlot {
+  name: string;
+}
+
+const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * Plans an edit from a caller that sees routines by name (MCP edit_program):
+ * `days` replaces every custom slot (null keeps them), bundled (seed) slots
+ * stay unless the program gets shorter. Slots that match a stored one (same
+ * week, day and routine) keep its id. Returns the form slots for
+ * parseProgramForm/diffProgramSlots and plain lines for the user to confirm.
+ */
+export function planProgramEdit(
+  stored: readonly NamedStoredSlot[],
+  days: readonly { week: number; day: number; routineId: string; name: string }[] | null,
+  weeks: number,
+): { slots: ProgramFormSlot[]; changes: string[] } {
+  const label = (week: number, day: number) => `Week ${week} ${WEEKDAY[day - 1] ?? day}`;
+  const seed = stored.filter((s) => s.ref_type === 'seed');
+  const custom = stored.filter((s) => s.ref_type === 'custom');
+  const changes: string[] = [];
+  const slots: ProgramFormSlot[] = seed.map((s) => ({ id: s.id, week: s.week, day: s.day, ref: { refType: 'seed', seedTemplateId: s.seed_template_id ?? 0 } }));
+  if (days === null) {
+    for (const s of custom) slots.push({ id: s.id, week: s.week, day: s.day, ref: { refType: 'custom', userTemplateId: s.user_template_id ?? '' } });
+  } else {
+    const pool = [...custom];
+    for (const d of days) {
+      const i = pool.findIndex((s) => s.week === d.week && s.day === d.day && s.user_template_id === d.routineId);
+      const hit = i >= 0 ? pool.splice(i, 1)[0] : undefined;
+      if (!hit) changes.push(`${label(d.week, d.day)}: add ${d.name}`);
+      slots.push({ id: hit?.id ?? null, week: d.week, day: d.day, ref: { refType: 'custom', userTemplateId: d.routineId } });
+    }
+    for (const s of pool) changes.push(`${label(s.week, s.day)}: remove ${s.name}`);
+  }
+  const cut = slots.filter((s) => s.week > weeks).length;
+  if (cut) changes.push(`${cut} ${cut === 1 ? 'workout' : 'workouts'} past week ${weeks} removed`);
+  return { slots: slots.filter((s) => s.week <= weeks), changes };
+}

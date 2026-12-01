@@ -26,7 +26,8 @@ import { rankSearch } from '@/contracts/search/exercise-search';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy } from '@/contracts/coaching/progression';
 import { shapeMemory } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
-import { shapeNextWorkout } from '@/contracts/plans/next-workout';
+import { dayNumberOf, shapeNextWorkout } from '@/contracts/plans/next-workout';
+import { shapeProgramList } from '@/contracts/plans/program-list';
 import { loadProgressionInputs } from '@/db/queries/progression-read';
 
 /**
@@ -196,6 +197,55 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: bw ? iso(bw.recorded_at) : null,
     };
+  },
+
+  async list_programs(db) {
+    // Same shape as incline-mcp: the user's own programs; direct SQL so this
+    // module doesn't pull in the programs module (sync, kv) at load.
+    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number }>(
+      'SELECT id, name, description, weeks FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
+    );
+    if (!programs.length) return shapeProgramList([], 0);
+    const slots = await db.getAllAsync<{ program_id: number; template_id: number | null; week: number; day: number; sort_order: number }>(
+      `SELECT program_id, template_id, week, day, sort_order FROM program_workouts
+       WHERE deleted_at IS NULL AND program_id IN (${ph(programs.length)})`,
+      ...programs.map((p) => p.id),
+    );
+    const tplIds = [...new Set(slots.flatMap((s) => (s.template_id ? [s.template_id] : [])))];
+    const names = new Map<number, string>();
+    if (tplIds.length) {
+      const rows = await db.getAllAsync<{ id: number; name: string }>(
+        `SELECT id, name FROM workout_templates WHERE deleted_at IS NULL AND id IN (${ph(tplIds.length)})`,
+        ...tplIds,
+      );
+      for (const r of rows) names.set(r.id, r.name);
+    }
+    const kv = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', 'active_program');
+    let active: { programId: number; startedAt: number } | null = null;
+    try {
+      const v = kv ? (JSON.parse(kv.value) as { programId?: unknown; startedAt?: unknown }) : null;
+      if (v && typeof v.programId === 'number' && typeof v.startedAt === 'number') active = { programId: v.programId, startedAt: v.startedAt };
+    } catch {
+      active = null;
+    }
+    // Local calendar days, the same anchor the app's own week rule uses.
+    const localDay = (ms: number) => {
+      const d = new Date(ms);
+      return dayNumberOf(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    };
+    return shapeProgramList(
+      programs.map((p) => ({
+        id: String(p.id),
+        name: p.name,
+        description: p.description,
+        weeks: p.weeks,
+        activeSinceDay: active?.programId === p.id ? localDay(active.startedAt) : null,
+        slots: slots
+          .filter((s) => s.program_id === p.id && s.template_id !== null && names.has(s.template_id))
+          .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: names.get(s.template_id!)! })),
+      })),
+      localDay(Date.now()),
+    );
   },
 
   async list_routines(db, args) {

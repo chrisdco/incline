@@ -214,15 +214,15 @@ music / lock-screen rest / splash → size before/after → cover card ships.
   `/ask`. Its thread lives in the browser tab only; app threads are on the
   device. Sync threads (and "AI data use" records) if people use both. The
   web can't propose changes, use memory or read Health; it says so.
-- `edit-routine-parity`: the web edits routines through
-  `src/contracts/templates/routine-form.ts` (parse + row diff, soft deletes,
-  server-clock `updated_at`). MCP only has `create_routine` and Ask has no
-  edit; add an `edit_routine` tool on that contract (show the diff, get a
-  yes). The web editor keeps supersets as-is and can't make custom exercises.
-  Programs too: the web edits them through `src/contracts/plans/program-form.ts`
-  (slot grid, start/stop); MCP and Ask can't yet. Bundled (seed) programs and
-  templates aren't on the server, so the web can keep or remove those slots,
-  not pick them.
+- `edit-routine-parity` (what's left): routines and programs are editable
+  on web, by Claude (MCP `edit_routine` / `edit_program`: preview, then
+  `apply: true` after a yes; same contracts as the web editor) and from app
+  Ask (`propose_routine_change` / `propose_program_change` cards that open
+  the screen's review-then-apply). Still open: web Ask can only describe a
+  change (no apply path on the web); no surface can start/stop a program
+  except the web and app UI; supersets and custom exercises are app-only
+  edits; bundled (seed) programs and templates aren't on the server, so web
+  and MCP can keep or remove those slots, not pick them.
 
 ## People, access and social (planned 2026-11-30)
 
