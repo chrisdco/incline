@@ -1,3 +1,4 @@
+import { dailyLimitOf } from '../_shared/contracts/ai/usage.ts';
 import {
   COACH_NARRATE_PROMPT_VERSION,
   validateFeaturePack,
@@ -66,7 +67,7 @@ interface NarrateInput {
 const narrate: ServerTask<NarrateInput> = {
   id: 'narrate',
   promptVersion: COACH_NARRATE_PROMPT_VERSION,
-  dailyLimit: 20,
+  dailyLimit: dailyLimitOf('narrate'),
   // App narrate timeout is 12 s; leave room for auth, cache and network.
   budgetMs: 9_000,
   async parseInput(raw) {
@@ -98,7 +99,7 @@ const narrate: ServerTask<NarrateInput> = {
 const templateEdit: ServerTask<TemplateEditInput> = {
   id: 'template_edit',
   promptVersion: TEMPLATE_EDIT_PROMPT_VERSION,
-  dailyLimit: 30,
+  dailyLimit: dailyLimitOf('template_edit'),
   // App timeout is 20 s; a diff is a longer generation than narration.
   budgetMs: 15_000,
   parseInput: parseTemplateEditInput,
@@ -118,7 +119,7 @@ const templateEdit: ServerTask<TemplateEditInput> = {
 const planBuild: ServerTask<PlanBuildInput> = {
   id: 'plan_build',
   promptVersion: PLAN_BUILD_PROMPT_VERSION,
-  dailyLimit: 10,
+  dailyLimit: dailyLimitOf('plan_build'),
   // App timeout is 35 s; a whole plan is the longest generation we ask for.
   budgetMs: 28_000,
   parseInput: parsePlanBuildInput,
@@ -137,7 +138,7 @@ const planBuild: ServerTask<PlanBuildInput> = {
 const planEdit: ServerTask<PlanEditInput> = {
   id: 'plan_edit',
   promptVersion: PLAN_EDIT_PROMPT_VERSION,
-  dailyLimit: 30,
+  dailyLimit: dailyLimitOf('plan_edit'),
   // App timeout is 20 s; an op list is short, like a routine diff.
   budgetMs: 15_000,
   parseInput: parsePlanEditInput,

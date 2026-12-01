@@ -150,7 +150,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       }
       if (ev.type === 'error') errorCode = ev.code;
       // Errors get readable copy instead of the raw transport message.
-      live = applyChatEvent(live, ev.type === 'error' ? { ...ev, message: chatErrorText(ev.code) } : ev);
+      live = applyChatEvent(live, ev.type === 'error' ? { ...ev, message: chatErrorText(ev.code, ev.message) } : ev);
       onParts(live);
     }
 

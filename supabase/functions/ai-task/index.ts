@@ -7,6 +7,8 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
+import { isMeterId } from '../_shared/contracts/ai/usage.ts';
+import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage } from '../_shared/edge/usage.ts';
 import { TASKS } from './tasks.ts';
 import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage, type UpstreamUsage } from '../_shared/edge/upstream.ts';
 
@@ -26,7 +28,7 @@ import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage,
  */
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}`,
+  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}, ${APP_VERSION_HEADER}`,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -168,25 +170,37 @@ Deno.serve(async (req) => {
     .eq('prompt_version', task.promptVersion)
     .eq('cache_key', cacheKey)
     .maybeSingle();
+  const meter = isMeterId(task.id) ? task.id : 'plan_edit';
+  const usage = { user_id: userId, surface: 'task', meter, req } as const;
   if (cached?.output) {
     const checked = task.parseOutput(cached.output, input.value);
+    if (checked.ok) await recordUsage(db, { ...usage, status: 'cached' });
     if (checked.ok) return json(200, { ok: true, cached: true, promptVersion: task.promptVersion, output: checked.value });
   }
 
   // The tier scales the normal allowance (account_access, service-only).
   const multiplier = access.aiMultiplier;
+  const limit = attestedLimit(task.dailyLimit, multiplier, await gradeIntegrity(req, db));
   const { data: allowed, error: rateError } = await db.rpc('ai_task_consume', {
     p_user: userId,
     p_task: task.id,
-    p_limit: attestedLimit(task.dailyLimit, multiplier, await gradeIntegrity(req, db)),
+    p_limit: limit,
     p_window_seconds: DAY_SECONDS,
   });
   if (rateError) return json(500, { ok: false, error: 'quota_unavailable' });
-  if (allowed !== true) return json(429, { ok: false, error: 'rate_limited' });
+  if (allowed !== true) {
+    await recordUsage(db, { ...usage, status: 'quota' });
+    // `rate_limited` stays for older apps; `quota` says which limit and when it resets.
+    return json(429, { ok: false, error: 'rate_limited', quota: await quotaFor(db, userId, meter, limit) });
+  }
   const abuse = await abuseCheck(db, userId, task.id);
   if (abuse === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
   // Burst and the global ceiling are "try again", not "today's limit".
-  if (abuse !== 'ok') return json(503, { ok: false, error: 'busy' });
+  if (abuse !== 'ok') {
+    await recordUsage(db, { ...usage, status: 'busy' });
+    return json(503, { ok: false, error: 'busy' });
+  }
+  const started = Date.now();
 
   let output: unknown;
   let meta: Meta | null = null;
@@ -200,11 +214,22 @@ Deno.serve(async (req) => {
     if (!result.ok) {
       // Nothing was produced: give the call back so an outage doesn't eat the day's quota.
       await db.rpc('ai_task_refund', { p_user: userId, p_task: task.id });
+      await recordUsage(db, { ...usage, status: result.status === 429 ? 'busy' : 'error', latency_ms: Date.now() - started });
       return json(result.status, { ok: false, error: result.error });
     }
     output = result.output;
     meta = result.meta;
   }
+  const used = meta as Meta | null;
+  await recordUsage(db, {
+    ...usage,
+    status: 'ok',
+    model: used?.model ?? null,
+    provider: providerOf(upstreams().find((u) => u.model === used?.model)?.baseUrl),
+    input_tokens: used?.usage.prompt_tokens ?? 0,
+    output_tokens: used?.usage.completion_tokens ?? 0,
+    latency_ms: Date.now() - started,
+  });
 
   // Stub output is never cached, so real wording replaces it once a key is set.
   if (!stub) {

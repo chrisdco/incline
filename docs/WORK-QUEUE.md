@@ -172,6 +172,27 @@ read images; Groq rejects image parts for them.
   OpenRouter preset (`anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`)
   with a paid OpenRouter key.
 
+## AI usage and limits — follow-ups (2026-12-01)
+
+Shipped: per-person meters, a limit card in Ask (app + web) with **See limits**,
+the limits screen with **Request more**, usage recording on ai-chat / ai-task /
+incline-mcp, and the owner dashboard at web `/admin/usage`
+([AI-USAGE.md](decisions/AI-USAGE.md)).
+
+- `usage-owner-notify`: a new request doesn't notify the owner yet; it shows on
+  the dashboard. Add a push or email when one arrives.
+- `usage-cancelled-stream`: when the person stops an Ask answer mid-stream,
+  the stream's end hook may not run, so that call can go unrecorded (its quota
+  is still counted). Record on cancel too.
+- `usage-request-status-push`: tell the person when a request is approved or
+  denied (today they see it the next time they open the limits screen).
+- `gemini-fallback` (owner, no code): set `AI_FALLBACK_BASE_URL`,
+  `AI_FALLBACK_MODEL` and `AI_FALLBACK_API_KEY` on the Supabase project to use
+  Gemini's free tier as the gateway fallback, then add its price row to
+  `ai_prices`. Free-tier prompts may be used by Google to improve products.
+- Prices in `ai_prices` are list prices entered by hand; check them when a
+  provider changes pricing.
+
 ## Build 3 — next native build (planned 2026-11-27)
 
 Native work collects on branch `release/build-3` and merges to `main` once,

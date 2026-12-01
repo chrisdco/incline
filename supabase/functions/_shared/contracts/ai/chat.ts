@@ -172,6 +172,8 @@ export type RunFinish = 'stop' | 'step_cap' | 'cancelled' | 'error';
 export type ChatErrorCode =
   | 'offline'
   | 'rate_limited'
+  /** Our gateway refused: the person's own daily allowance (message carries the quota body). */
+  | 'quota'
   | 'timeout'
   | 'unavailable'
   | 'consent'

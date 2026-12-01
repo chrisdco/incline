@@ -80,6 +80,9 @@ can later just set the tier. Nothing is sold yet.
   this week; change tier; suspend; send or revoke invitations; flip
   `ai_flags`. Reads come from one service-role edge function, never from the
   browser with elevated keys.
+  - Started 2026-12-01: `/admin/usage` (AI use per person, cost, flags, and
+    approving "request more") via the `ai-usage` function. See
+    [AI-USAGE.md](./AI-USAGE.md).
 
 ## Rules for new work
 

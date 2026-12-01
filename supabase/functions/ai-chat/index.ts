@@ -4,11 +4,13 @@ import { AI_CONSENT_HEADER, AI_CONSENT_VERSION } from '../_shared/contracts/ai/c
 import { aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
 import { attestedLimit, INTEGRITY_NONCE_HEADER, INTEGRITY_TOKEN_HEADER } from '../_shared/contracts/ai/integrity.ts';
 import { accessDenial } from '../_shared/contracts/access/features.ts';
+import { dailyLimitOf } from '../_shared/contracts/ai/usage.ts';
 import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
 import { upstreams } from '../_shared/edge/upstream.ts';
+import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage, usageTap } from '../_shared/edge/usage.ts';
 import { MAX_BODY_BYTES, parseChatRequest, pickChatUpstreams, withPreamble, type CatalogRow } from './request.ts';
 
 /**
@@ -25,14 +27,14 @@ import { MAX_BODY_BYTES, parseChatRequest, pickChatUpstreams, withPreamble, type
  */
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${AI_CONSENT_HEADER}, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}`,
+  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${AI_CONSENT_HEADER}, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}, ${APP_VERSION_HEADER}`,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Expose-Headers': 'x-incline-model',
 };
 
 const DAY_SECONDS = 24 * 60 * 60;
-/** Model steps per day (a turn is up to 5 steps): about 30 turns. */
-const DAILY_STEPS = 150;
+/** Model steps per day (a turn is up to 5 steps): about 30 turns. Tuned in src/contracts/ai/usage.ts. */
+const DAILY_STEPS = dailyLimitOf('chat');
 const CACHE_TTL_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 20_000;
 
@@ -127,18 +129,29 @@ Deno.serve(async (req) => {
   if (denial) return json(503, { ok: false, error: 'disabled', access: denial });
 
   const multiplier = access.aiMultiplier;
+  const limit = attestedLimit(DAILY_STEPS, multiplier, await gradeIntegrity(req, db));
+  // A question's first step ends on the user's message; later steps end on tool results.
+  const newRun = parsed.value.messages[parsed.value.messages.length - 1]?.role === 'user';
+  const usage = { user_id: userId, surface: 'ask', meter: 'chat', new_run: newRun, req } as const;
   const { data: allowed, error: rateError } = await db.rpc('ai_task_consume', {
     p_user: userId,
     p_task: 'chat',
-    p_limit: attestedLimit(DAILY_STEPS, multiplier, await gradeIntegrity(req, db)),
+    p_limit: limit,
     p_window_seconds: DAY_SECONDS,
   });
   if (rateError) return json(500, { ok: false, error: 'quota_unavailable' });
-  if (allowed !== true) return json(429, { ok: false, error: 'rate_limited' });
+  if (allowed !== true) {
+    await recordUsage(db, { ...usage, status: 'quota' });
+    // `rate_limited` stays for older apps; `quota` says which limit and when it resets.
+    return json(429, { ok: false, error: 'rate_limited', quota: await quotaFor(db, userId, 'chat', limit) });
+  }
   const abuse = await abuseCheck(db, userId, 'chat');
   if (abuse === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
   // Burst and the global ceiling are "try again", not "today's limit".
-  if (abuse !== 'ok') return json(503, { ok: false, error: 'busy' });
+  if (abuse !== 'ok') {
+    await recordUsage(db, { ...usage, status: 'busy' });
+    return json(503, { ok: false, error: 'busy' });
+  }
 
   const slots = upstreams();
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
@@ -147,6 +160,7 @@ Deno.serve(async (req) => {
   const messages = withPreamble(parsed.value.messages);
   const aig = Deno.env.get('CF_AIG_TOKEN')?.trim();
   let rateLimited = false;
+  const started = Date.now();
 
   for (const up of candidates) {
     const controller = new AbortController();
@@ -174,7 +188,21 @@ Deno.serve(async (req) => {
         }),
       });
       clearTimeout(timer);
-      if (res.ok && res.body) return new Response(res.body, { status: 200, headers: sseHeaders(up.model) });
+      if (res.ok && res.body) {
+        // Tokens arrive in the stream's last chunk; record them as it closes, unchanged for the client.
+        const tap = usageTap(({ model, input, output }) =>
+          recordUsage(db, {
+            ...usage,
+            status: 'ok',
+            model: model ?? up.model,
+            provider: providerOf(up.baseUrl),
+            input_tokens: input,
+            output_tokens: output,
+            latency_ms: Date.now() - started,
+          }),
+        );
+        return new Response(res.body.pipeThrough(tap), { status: 200, headers: sseHeaders(up.model) });
+      }
       if (res.status === 429) rateLimited = true;
       await res.body?.cancel();
     } catch {
@@ -185,5 +213,6 @@ Deno.serve(async (req) => {
 
   // Nothing streamed: give the step back so an outage doesn't eat the day's quota.
   await db.rpc('ai_task_refund', { p_user: userId, p_task: 'chat' });
+  await recordUsage(db, { ...usage, status: rateLimited ? 'busy' : 'error', latency_ms: Date.now() - started });
   return rateLimited ? json(429, { ok: false, error: 'upstream_busy' }) : json(502, { ok: false, error: 'upstream_failed' });
 });

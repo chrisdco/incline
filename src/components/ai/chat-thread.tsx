@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { BlurTargetView } from 'expo-blur';
 import { Check, Paperclip } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/components/common/icon';
@@ -195,6 +195,19 @@ function SuggestedChange({ part }: { part: ProposalPart }) {
   );
 }
 
+/** Limit reached: say when it resets and open the limits screen, never a dead end. */
+function QuotaNotice({ text }: { text: string }) {
+  const router = useRouter();
+  return (
+    <View className="gap-2 rounded-2xl bg-muted/60 p-3" accessibilityRole="alert">
+      <Body className="text-foreground">{text}</Body>
+      <Button size="sm" variant="outline" className="self-start" onPress={() => router.push('/(app)/ai-limit?meter=chat' as Href)}>
+        See limits
+      </Button>
+    </View>
+  );
+}
+
 function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[]; live: boolean; onFollowUp?: (q: string) => void }) {
   const text = textOf(parts);
   const sources = parts.filter((p): p is SourcePart => p.type === 'source');
@@ -219,11 +232,13 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
       {live ? null : savedFactsFor(parts).map((f) => <MemorySavedChip key={f.id} id={f.id} text={f.text} />)}
       {workingLine ? <ThinkingShimmer label={workingLine} /> : null}
       {notices.map((n, i) =>
-        n.type === 'notice' ? (
+        n.type !== 'notice' ? null : n.code === 'quota' ? (
+          <QuotaNotice key={i} text={n.text} />
+        ) : (
           <Caption key={i} className={n.level === 'error' ? 'text-destructive' : undefined}>
             {n.text}
           </Caption>
-        ) : null,
+        ),
       )}
       {sources.length ? (
         <View className="flex-row flex-wrap gap-1.5" accessibilityLabel={`Based on ${sources.map((s) => s.label).join(', ')}`}>
