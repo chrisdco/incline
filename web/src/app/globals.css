@@ -34,6 +34,7 @@
   --brand-3: #cfe0ff;
   --brand-mid: 60%;
   --brand-opacity: 0.75;
+  --brand-ink: #063c36;
 }
 
 .dark {
@@ -42,6 +43,7 @@
   --brand-3: #1b2a4a;
   --brand-mid: 55%;
   --brand-opacity: 0.9;
+  --brand-ink: #ffffff;
 }
 
 /*
@@ -78,6 +80,34 @@
     color-mix(in srgb, var(--background) 55%, transparent) 50%,
     var(--background) 85%
   );
+}
+
+/* The dither scene sits between the gradient (::before) and the fade (::after). */
+.brand-ambient-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--brand-ink);
+  animation: brand-in 500ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+
+.ask-mark {
+  color: var(--brand-ink);
+  animation: brand-in 250ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+
+@keyframes brand-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-ambient-dots,
+  .ask-mark {
+    animation: none;
+  }
 }
 
 /* The thin version for an Ask thread (the app's AskAmbientBand). */

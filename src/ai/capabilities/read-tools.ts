@@ -26,6 +26,7 @@ import { rankSearch } from '@/contracts/search/exercise-search';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy } from '@/contracts/coaching/progression';
 import { shapeMemory } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
+import { shapeNextWorkout } from '@/contracts/plans/next-workout';
 import { loadProgressionInputs } from '@/db/queries/progression-read';
 
 /**
@@ -154,6 +155,27 @@ async function currentAutonomy(db: Db): Promise<string> {
   } catch {
     return DEFAULT_PROGRESSION_AUTONOMY;
   }
+}
+
+/**
+ * Today's pick (contracts/plans/next-workout), from the same queries as Home's
+ * "Today" card, so Ask says what Home shows.
+ */
+async function nextWorkout(now: number) {
+  // Loaded on use: these modules pull in sync and kv, which read-tools doesn't otherwise need.
+  const [{ getTodayProgramSlot }, { getSuggestedTemplate, getTemplate }] = await Promise.all([
+    import('@/db/queries/programs'),
+    import('@/db/queries/templates'),
+  ]);
+  const slot = await getTodayProgramSlot(now);
+  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day } : null;
+  if (slot?.isRestDay) return shapeNextWorkout({ source: 'program', program, restDay: true, routineId: null }, null);
+  const fromSlot = slot?.workout?.templateId ? await getTemplate(slot.workout.templateId) : null;
+  const tpl = fromSlot ?? (await getSuggestedTemplate());
+  return shapeNextWorkout(
+    { source: slot ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
+    tpl ? { id: tpl.id, name: tpl.name } : null,
+  );
 }
 
 const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
@@ -321,7 +343,8 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async get_training_summary(db, args) {
     const weeks = clampWeeks(args.weeks);
     const now = Date.now();
-    return shapeTrainingSummary(await recentSets(db, now - weeks * 7 * 86_400_000), weeks, now);
+    const [sets, next] = await Promise.all([recentSets(db, now - weeks * 7 * 86_400_000), nextWorkout(now).catch(() => null)]);
+    return { ...shapeTrainingSummary(sets, weeks, now), next_workout: next ?? undefined };
   },
 
   async get_progression_review(db) {

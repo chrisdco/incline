@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 
 import { supabaseForUser } from "./supabase";
 import { getRoutine } from "./queries";
+import { dayNumberOf, pickNextWorkout } from "../../../src/contracts/plans/next-workout";
 
 /** What the dashboard leads with: the same pick as the app's Home "Today" card. */
 export interface NextWorkout {
@@ -42,21 +43,17 @@ function ymdIn(tz: string, iso: string): string {
   }
 }
 
-const dayNumber = (ymd: string) => Math.floor(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / 86_400_000);
-
 /**
- * Mirrors the app (src/db/queries/programs.ts getTodayProgramSlot and
- * templates.ts getSuggestedTemplate): an active custom program's slot for
- * today (week cycles from the activation day, Mon = 1), else the routine you
- * last finished, else your most-used routine this month, else your first.
- * Bundled (seed) programs and routines live in the app, so the web falls back
- * to the suggestion for those.
+ * The shared rule (src/contracts/plans/next-workout.ts), the same pick as the
+ * app's Home "Today" card, Claude (get_training_summary) and Ask. Bundled
+ * (seed) programs and routines live in the app, so the web falls back to the
+ * suggestion for those.
  */
 export async function getNextWorkout(): Promise<NextWorkout> {
   const { supabase, userId } = await supabaseForUser();
   const today = await localToday();
 
-  const [activeRes, lastRes] = await Promise.all([
+  const [activeRes, lastRes, firstRes] = await Promise.all([
     supabase.from("user_active_program").select("custom_program_id,started_at").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
     supabase
       .from("workout_logs")
@@ -67,53 +64,54 @@ export async function getNextWorkout(): Promise<NextWorkout> {
       .not("template_id", "is", null)
       .order("started_at", { ascending: false })
       .limit(60),
+    supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1),
   ]);
 
-  let program: NextWorkout["program"] = null;
-  let routineId: string | null = null;
-  let restDay = false;
-
+  const logs = (lastRes.data ?? []) as { template_id: string; started_at: string }[];
+  const trainedIds = [...new Set(logs.map((l) => l.template_id))];
   const active = activeRes.data as { custom_program_id: string | null; started_at: string } | null;
-  if (active?.custom_program_id) {
-    const [programRes, slotsRes] = await Promise.all([
-      supabase.from("user_programs").select("name,weeks").eq("id", active.custom_program_id).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
-      supabase
-        .from("user_program_workouts")
-        .select("week,day,ref_type,user_template_id")
-        .eq("program_id", active.custom_program_id)
-        .eq("user_id", userId)
-        .is("deleted_at", null),
-    ]);
-    const p = programRes.data as { name: string; weeks: number } | null;
-    if (p && p.weeks >= 1) {
-      const elapsed = Math.max(0, dayNumber(today.ymd) - dayNumber(ymdIn(today.tz, active.started_at)));
-      const week = (Math.floor(elapsed / 7) % p.weeks) + 1;
-      const slot = ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).find(
-        (s) => s.week === week && s.day === today.weekdayMon1,
-      );
-      program = { name: p.name, week };
-      if (!slot) restDay = true;
-      else if (slot.ref_type === "custom" && slot.user_template_id) routineId = slot.user_template_id;
-    }
-  }
+  const [programRes, slotsRes, aliveRes] = await Promise.all([
+    active?.custom_program_id
+      ? supabase.from("user_programs").select("name,weeks").eq("id", active.custom_program_id).eq("user_id", userId).is("deleted_at", null).maybeSingle()
+      : Promise.resolve({ data: null }),
+    active?.custom_program_id
+      ? supabase
+          .from("user_program_workouts")
+          .select("week,day,ref_type,user_template_id")
+          .eq("program_id", active.custom_program_id)
+          .eq("user_id", userId)
+          .is("deleted_at", null)
+      : Promise.resolve({ data: [] }),
+    trainedIds.length
+      ? supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).in("id", trainedIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const p = programRes.data as { name: string; weeks: number } | null;
+  const alive = new Set(((aliveRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
-  if (!routineId && !restDay) {
-    const logs = (lastRes.data ?? []) as { template_id: string; started_at: string }[];
-    const monthAgo = Date.now() - 30 * 86_400_000;
-    const counts = new Map<string, number>();
-    for (const l of logs) if (new Date(l.started_at).getTime() >= monthAgo) counts.set(l.template_id, (counts.get(l.template_id) ?? 0) + 1);
-    const frequent = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-    for (const candidate of [logs[0]?.template_id, frequent]) {
-      if (candidate) {
-        routineId = candidate;
-        break;
-      }
-    }
-    if (!routineId) {
-      const { data } = await supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1);
-      routineId = (data?.[0] as { id: string } | undefined)?.id ?? null;
-    }
-  }
+  const pick = pickNextWorkout<string>({
+    program:
+      p && active
+        ? {
+            name: p.name,
+            weeks: p.weeks,
+            startedDay: dayNumberOf(ymdIn(today.tz, active.started_at)),
+            slots: ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).map((s) => ({
+              week: s.week,
+              day: s.day,
+              routineId: s.ref_type === "custom" ? s.user_template_id : null,
+            })),
+          }
+        : null,
+    today: { day: dayNumberOf(today.ymd), weekdayMon1: today.weekdayMon1 },
+    recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
+    fallbackRoutineId: (firstRes.data?.[0] as { id: string } | undefined)?.id ?? null,
+    now: Date.now(),
+    alive: (id) => alive.has(id),
+  });
+  const program: NextWorkout["program"] = pick.program ? { name: pick.program.name, week: pick.program.week } : null;
+  const restDay = pick.restDay;
+  const routineId = pick.routineId;
 
   const detail = routineId ? await getRoutine(routineId) : null;
   const routine: NextWorkout["routine"] = detail

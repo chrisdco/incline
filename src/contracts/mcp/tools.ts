@@ -87,7 +87,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_training_summary',
     title: 'Training summary',
-    description: 'Sessions per week and hard sets per muscle per week over recent weeks (a set counts fully for the primary muscle, half for each secondary). Use to judge volume and balance.',
+    description: 'Sessions per week and hard sets per muscle per week over recent weeks (a set counts fully for the primary muscle, half for each secondary), plus next_workout: what to train today (the active program slot, a rest day, or the suggested routine). Use to judge volume and balance, and for "what should I do today".',
     inputSchema: obj({ weeks: { type: 'integer', minimum: 1, maximum: 12, default: 4 } }),
     annotations: READ,
   },

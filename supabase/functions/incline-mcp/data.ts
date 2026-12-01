@@ -41,6 +41,7 @@ import {
   shapeWorkoutList,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
+import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import {
   parseRemedyPlan,
   PROGRESSION_RULE_VERSION,
@@ -545,8 +546,80 @@ async function trainingSummary(ctx: Ctx, args: Args): Promise<ToolResult> {
   const weeks = clampWeeks(args.weeks);
   const now = Date.now();
   const since = new Date(now - weeks * 7 * 86_400_000).toISOString();
-  const { sets, meta } = await recentSets(ctx, since);
-  return { ok: true, data: shapeTrainingSummary(normSets(sets, meta), weeks, now) };
+  const [{ sets, meta }, next] = await Promise.all([recentSets(ctx, since), nextWorkout(ctx, now).catch(() => null)]);
+  return { ok: true, data: { ...shapeTrainingSummary(normSets(sets, meta), weeks, now), next_workout: next ?? undefined } };
+}
+
+/**
+ * Today's pick by the shared rule (contracts/plans/next-workout). The server
+ * has no viewer timezone, so "today" is the UTC date; custom programs and
+ * routines only (bundled ones live in the app).
+ */
+async function nextWorkout(ctx: Ctx, now: number) {
+  const todayYmd = new Date(now).toISOString().slice(0, 10);
+  const [activeRes, logsRes, firstRes] = await Promise.all([
+    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+    ctx.db
+      .from('workout_logs')
+      .select('template_id, started_at')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .not('ended_at', 'is', null)
+      .not('template_id', 'is', null)
+      .order('started_at', { ascending: false })
+      .limit(60),
+    ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).order('name').limit(1),
+  ]);
+  const logs = (logsRes.data ?? []) as { template_id: string; started_at: string }[];
+  const active = activeRes.data as { custom_program_id: string | null; started_at: string } | null;
+  const trained = [...new Set(logs.map((l) => l.template_id))];
+  const [programRes, slotsRes, aliveRes] = await Promise.all([
+    active?.custom_program_id
+      ? ctx.db.from('user_programs').select('name, weeks').eq('id', active.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle()
+      : Promise.resolve({ data: null }),
+    active?.custom_program_id
+      ? ctx.db
+          .from('user_program_workouts')
+          .select('week, day, ref_type, user_template_id')
+          .eq('program_id', active.custom_program_id)
+          .eq('user_id', ctx.userId)
+          .is('deleted_at', null)
+      : Promise.resolve({ data: [] }),
+    trained.length
+      ? ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const program = programRes.data as { name: string; weeks: number } | null;
+  const first = (firstRes.data?.[0] as { id: string; name: string } | undefined) ?? null;
+  const names = new Map(((aliveRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  if (first) names.set(first.id, first.name);
+  const pick = pickNextWorkout<string>({
+    program:
+      program && active
+        ? {
+            name: program.name,
+            weeks: program.weeks,
+            startedDay: dayNumberOf(active.started_at.slice(0, 10)),
+            slots: ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).map((s) => ({
+              week: s.week,
+              day: s.day,
+              routineId: s.ref_type === 'custom' ? s.user_template_id : null,
+            })),
+          }
+        : null,
+    today: { day: dayNumberOf(todayYmd), weekdayMon1: new Date(now).getUTCDay() || 7 },
+    recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
+    fallbackRoutineId: first?.id ?? null,
+    now,
+    alive: (id) => names.has(id),
+  });
+  let routine = pick.routineId && names.has(pick.routineId) ? { id: pick.routineId, name: names.get(pick.routineId)! } : null;
+  if (pick.routineId && !routine) {
+    // A program slot's routine you haven't trained yet: one lookup for its name.
+    const { data } = await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).eq('id', pick.routineId).is('deleted_at', null).maybeSingle();
+    routine = (data as { id: string; name: string } | null) ?? null;
+  }
+  return shapeNextWorkout(pick, routine);
 }
 
 // ---------- progression (PROGRESSION.md) ----------
