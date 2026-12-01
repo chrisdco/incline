@@ -1,0 +1,144 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { supabaseForUser } from "./supabase";
+import { diffProgramSlots, parseProgramForm, type StoredProgramSlot } from "../../../src/contracts/plans/program-form";
+
+export type SaveProgramResult = { ok: true; id: string } | { ok: false; error: string };
+
+const ProgramId = z.uuid();
+
+function refresh(id: string) {
+  revalidatePath("/programs");
+  revalidatePath(`/programs/${id}`);
+  revalidatePath("/");
+}
+
+/**
+ * Saves a program edited on the web: the same rows the app syncs (user_programs
+ * + user_program_workouts), stamped with the server clock so the phone pulls
+ * them on its next sync. Unchanged slots aren't written; removed ones are
+ * soft-deleted. `id` null creates a program.
+ */
+export async function saveProgramAction(id: string | null, input: unknown): Promise<SaveProgramResult> {
+  const parsed = parseProgramForm(input);
+  if (!parsed.ok) return parsed;
+  const form = parsed.value;
+  if (id !== null && !ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
+
+  const { supabase, userId } = await supabaseForUser();
+  const now = new Date().toISOString();
+
+  // Every custom routine a slot names must be yours and not deleted.
+  const routineIds = [...new Set(form.slots.flatMap((s) => (s.ref.refType === "custom" ? [s.ref.userTemplateId] : [])))];
+  if (routineIds.length) {
+    const { data, error } = await supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).in("id", routineIds);
+    if (error) return { ok: false, error: "Couldn't check your routines. Nothing was saved." };
+    const live = new Set((data ?? []).map((r: { id: string }) => r.id));
+    if (routineIds.some((r) => !live.has(r))) return { ok: false, error: "A routine in this program was deleted, maybe on your phone. Remove it and save again." };
+  }
+
+  let programId = id;
+  let stored: StoredProgramSlot[] = [];
+  if (programId) {
+    const [progRes, slotsRes] = await Promise.all([
+      supabase.from("user_programs").select("id").eq("id", programId).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+      supabase
+        .from("user_program_workouts")
+        .select("id,ref_type,user_template_id,seed_template_id,week,day,sort_order")
+        .eq("program_id", programId)
+        .eq("user_id", userId)
+        .is("deleted_at", null),
+    ]);
+    if (!progRes.data) return { ok: false, error: "That program was deleted, maybe on your phone. Nothing was saved." };
+    if (slotsRes.error) return { ok: false, error: "Couldn't load the program. Nothing was saved." };
+    stored = (slotsRes.data ?? []) as StoredProgramSlot[];
+    const { error } = await supabase
+      .from("user_programs")
+      .update({ name: form.name, description: form.description, weeks: form.weeks, updated_at: now })
+      .eq("id", programId)
+      .eq("user_id", userId);
+    if (error) return { ok: false, error: "Couldn't save. Check your connection and try again." };
+  } else {
+    programId = randomUUID();
+    const { error } = await supabase.from("user_programs").insert({
+      id: programId,
+      user_id: userId,
+      name: form.name,
+      description: form.description,
+      weeks: form.weeks,
+      created_at: now,
+      updated_at: now,
+    });
+    if (error) return { ok: false, error: "Couldn't create the program. Check your connection and try again." };
+  }
+
+  const { upserts, removedIds } = diffProgramSlots(stored, form.slots, () => randomUUID());
+  if (upserts.length > 0) {
+    const { error } = await supabase
+      .from("user_program_workouts")
+      .upsert(upserts.map(({ isNew, ...row }) => (void isNew, { ...row, user_id: userId, program_id: programId, updated_at: now, deleted_at: null })));
+    if (error) return { ok: false, error: "Saved the name, but not the workouts. Try again." };
+  }
+  if (removedIds.length > 0) {
+    const { error } = await supabase
+      .from("user_program_workouts")
+      .update({ deleted_at: now, updated_at: now })
+      .in("id", removedIds)
+      .eq("user_id", userId);
+    if (error) return { ok: false, error: "Saved, but removed workouts are still there. Try again." };
+  }
+
+  refresh(programId);
+  return { ok: true, id: programId };
+}
+
+/** Soft delete; stops it first if it's the active program, so the phone doesn't point at nothing. */
+export async function deleteProgramAction(id: string): Promise<SaveProgramResult> {
+  if (!ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
+  const { supabase, userId } = await supabaseForUser();
+  const now = new Date().toISOString();
+  const { data: active } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  if ((active as { custom_program_id: string | null } | null)?.custom_program_id === id) {
+    const stopped = await stopActive(userId, now);
+    if (!stopped) return { ok: false, error: "Couldn't stop this program first. Nothing was deleted." };
+  }
+  const { error } = await supabase.from("user_programs").update({ deleted_at: now, updated_at: now }).eq("id", id).eq("user_id", userId).is("deleted_at", null);
+  if (error) return { ok: false, error: "Couldn't delete. Try again." };
+  await supabase.from("user_program_workouts").update({ deleted_at: now, updated_at: now }).eq("program_id", id).eq("user_id", userId).is("deleted_at", null);
+  refresh(id);
+  return { ok: true, id };
+}
+
+async function stopActive(userId: string, now: string): Promise<boolean> {
+  const { supabase } = await supabaseForUser();
+  // Same shape the app pushes when it clears the active program: nulls plus a tombstone.
+  const { error } = await supabase
+    .from("user_active_program")
+    .upsert({ user_id: userId, custom_program_id: null, seed_program_id: null, started_at: null, updated_at: now, deleted_at: now });
+  return !error;
+}
+
+/** Start (from today) or stop the active program. The phone picks it up on its next sync. */
+export async function setActiveProgramAction(id: string | null): Promise<SaveProgramResult> {
+  const { supabase, userId } = await supabaseForUser();
+  const now = new Date().toISOString();
+  if (id === null) {
+    if (!(await stopActive(userId, now))) return { ok: false, error: "Couldn't stop the program. Try again." };
+    revalidatePath("/programs", "layout");
+    revalidatePath("/");
+    return { ok: true, id: "" };
+  }
+  if (!ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
+  const { data: prog } = await supabase.from("user_programs").select("id").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  if (!prog) return { ok: false, error: "That program was deleted, maybe on your phone." };
+  const { error } = await supabase
+    .from("user_active_program")
+    .upsert({ user_id: userId, custom_program_id: id, seed_program_id: null, started_at: now, updated_at: now, deleted_at: null });
+  if (error) return { ok: false, error: "Couldn't start the program. Try again." };
+  refresh(id);
+  return { ok: true, id };
+}
