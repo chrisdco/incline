@@ -48,7 +48,7 @@ export async function verifyPat(db: SupabaseClient, token: string): Promise<Toke
   // At most one write a minute per token: "last used" is for the user, not an audit log.
   const last = data.last_used_at ? Date.parse(data.last_used_at) : 0;
   if (Date.now() - last > 60_000) {
-    void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', data.id);
+    void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', data.id).then(() => {}, () => {});
   }
   return { tokenId: data.id, userId: data.user_id, label: data.label, scopes: data.scopes ?? [] };
 }
@@ -114,7 +114,7 @@ export async function oauthOwner(db: SupabaseClient, claims: OauthClaims, client
   if (row) {
     if (row.revoked_at) return { ok: false, error: 'disconnected' };
     const last = row.last_used_at ? Date.parse(row.last_used_at) : 0;
-    if (Date.now() - last > 60_000) void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', row.id);
+    if (Date.now() - last > 60_000) void db.from('mcp_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', row.id).then(() => {}, () => {});
     return { ok: true, owner: { tokenId: row.id, userId: claims.userId, label: row.label, scopes: row.scopes ?? [] } };
   }
   const label = oauthClientLabel(claims.clientId, clientName);
