@@ -101,8 +101,10 @@ Remaining:
 
 ## Release cadence (from 2026-12-01)
 
-Builds are made on the dev PC (emulator channel), so native builds are cheap
-now; the limit is testing time, not build minutes.
+- **Phone builds go through EAS** (cloud), about once per native release.
+- **Everything else builds on the dev PC**: emulator and test builds are local
+  (`expo run:android` on emulator-5580), never EAS. Skip a build when an OTA
+  or a JS check covers it.
 
 - **OTA (JS-only):** continuous. Merged to `main` → alpha via deploy-alpha.
   Batch a day's merges into one update when checking on the emulator.
@@ -112,7 +114,7 @@ now; the limit is testing time, not build minutes.
   2. Days 5–6: freeze. Polish and nitpicks only; walk the gym loop as a user
      (AGENTS "Finish like a user would"); the emulator build from the release
      branch is the check.
-  3. Day 7: merge `release/build-N` → `main` (with the user's OK), build,
+  3. Day 7: merge `release/build-N` → `main` (with the user's OK), EAS build,
      install on the phone, open `release/build-N+1`.
 - **Slots stay open:** a build's list is filled as work shows up. Anything
   not ready at freeze moves to the next build rather than holding it.
