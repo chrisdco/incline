@@ -145,6 +145,33 @@ connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.
   scopes); a read-only toggle on the Connected AI row.
 - `mcp-activity-retention`: prune `mcp_activity` past 90 days.
 
+## Ask — images and more providers (logged 2026-12-01)
+
+Today Ask is text-only: `ModelMessage.content` is a string and there is no
+attach button. Default models (gateway and the Groq preset, gpt-oss-20b) can't
+read images; Groq rejects image parts for them.
+
+- `ask-images`: photo/screenshot input in Ask (app + web).
+  - Contract: `content` becomes string or parts, with an image part sent as an
+    OpenAI `image_url` data URL. Downscale on device (long edge ≈1024 px,
+    JPEG). Groq needs at least 32 px per side.
+  - The model list knows which models can see. When the chosen one can't,
+    the attach button says so instead of failing.
+  - Vision model on the gateway: `qwen/qwen3.8-27b` on Groq (free tier, image
+    input checked 2026-12-01). It is used only for turns that carry an image.
+  - Free BYOK options: Groq Qwen 3.8 27B; Gemini Flash-Lite (preset already
+    exists); OpenRouter `:free` vision models (Gemma 4, Nemotron VL; the list
+    changes, so read `/models` `input_modalities` rather than hardcoding).
+  - Images aren't stored in the thread past the turn unless a decision says
+    otherwise (privacy and data-use copy in AI-CONSENT).
+  - Parity: app and web Ask. MCP is n/a (the client's own model sees the
+    user's images).
+- `byok-anthropic`: a Claude preset (Sonnet 5.5 `claude-sonnet-5-5`, Haiku
+  5.5 `claude-haiku-5-5`), using a native Messages API adapter next to
+  `openai-compat.ts`, not an OpenAI shim. Until then Claude works through the
+  OpenRouter preset (`anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`)
+  with a paid OpenRouter key.
+
 ## Build 3 — next native build (planned 2026-11-27)
 
 Native work collects on branch `release/build-3` and merges to `main` once,
