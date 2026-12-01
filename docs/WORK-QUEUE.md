@@ -219,8 +219,10 @@ music / lock-screen rest / splash → size before/after → cover card ships.
   server-clock `updated_at`). MCP only has `create_routine` and Ask has no
   edit; add an `edit_routine` tool on that contract (show the diff, get a
   yes). The web editor keeps supersets as-is and can't make custom exercises.
-- `web-program-edit`: programs are still read-only on the web (rename, weeks,
-  slot grid over `user_program_workouts`, start/stop the active program).
+  Programs too: the web edits them through `src/contracts/plans/program-form.ts`
+  (slot grid, start/stop); MCP and Ask can't yet. Bundled (seed) programs and
+  templates aren't on the server, so the web can keep or remove those slots,
+  not pick them.
 
 ## People, access and social (planned 2026-11-30)
 

@@ -344,6 +344,13 @@ export async function getPrograms(): Promise<ProgramRow[]> {
   return (data ?? []) as ProgramRow[];
 }
 
+/** The program the phone runs (custom only; bundled ones live in the app). */
+export async function getActiveProgramId(): Promise<string | null> {
+  const { supabase, userId } = await authed();
+  const { data } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  return (data as { custom_program_id: string | null } | null)?.custom_program_id ?? null;
+}
+
 export async function getProgram(id: string): Promise<{ program: ProgramRow; slots: ProgramSlotRow[]; routineNames: Map<string, string> } | null> {
   const { supabase, userId } = await authed();
   const [programRes, slotsRes] = await Promise.all([
