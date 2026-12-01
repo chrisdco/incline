@@ -10,12 +10,13 @@ const DOORS = [
   { icon: TrendingUp, title: "Progress", body: "Strength, volume per muscle and what has stalled." },
 ];
 
-// Calm, type-led entry (docs/design/ASK-UI.md). Neutral surfaces; the
-// accent appears once, on the sign-in button.
+// Calm, type-led entry (docs/design/ASK-UI.md). The brand ambient from the
+// app's Ask fades in from the top; the accent appears once, on the button.
 export default function SignInPage() {
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
-      <div className="flex items-center justify-between">
+      <div className="brand-ambient" aria-hidden="true" />
+      <div className="relative flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
             <InclineMark size={34} />
@@ -25,7 +26,7 @@ export default function SignInPage() {
         <ThemeToggle />
       </div>
 
-      <div className="grid flex-1 items-center gap-10 py-10 md:grid-cols-[1fr_minmax(0,25rem)] md:gap-16">
+      <div className="relative grid flex-1 items-center gap-10 py-10 md:grid-cols-[1fr_minmax(0,25rem)] md:gap-16">
         <section>
           <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Your training, on a bigger screen.</h1>
           <p className="mt-3 max-w-md text-muted">Sign in with the same account you use in the Incline app.</p>

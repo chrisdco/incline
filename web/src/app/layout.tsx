@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <ClerkThemed>
             <CommandPalette />
             <Sidebar />
-          <div className="min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1">
             <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
               <a
                 href="#main"
@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               >
                 Skip to content
               </a>
-              <div className="mb-4 flex justify-end">
+              <div className="relative mb-4 flex justify-end">
                 <DesktopUserButton />
               </div>
               <main id="main">{children}</main>

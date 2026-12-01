@@ -23,6 +23,77 @@
   color-scheme: dark;
 }
 
+/*
+ * Brand gradient, mirrored from the app (src/styles/tokens.ts BRAND): mint
+ * into periwinkle (light), deep teal into navy (dark). Brand moments only
+ * (sign-in, Ask), never controls or data.
+ */
+:root {
+  --brand-1: #d7f5ef;
+  --brand-2: #a8e8dc;
+  --brand-3: #cfe0ff;
+  --brand-mid: 60%;
+  --brand-opacity: 0.75;
+}
+
+.dark {
+  --brand-1: #0b2e2b;
+  --brand-2: #0d4f48;
+  --brand-3: #1b2a4a;
+  --brand-mid: 55%;
+  --brand-opacity: 0.9;
+}
+
+/*
+ * The app's Ask ambient (src/components/ai/ask-ambient.tsx): the brand
+ * gradient bleeding in from the top edge and dissolving into the page. No
+ * box. It fills the nearest `relative` ancestor (the layout's content
+ * column, or the viewport when signed out); content after it needs `relative`
+ * to sit on top.
+ */
+.brand-ambient {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 340px;
+  pointer-events: none;
+}
+
+.brand-ambient::before,
+.brand-ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.brand-ambient::before {
+  opacity: var(--brand-opacity);
+  background: linear-gradient(135deg, var(--brand-1) 0%, var(--brand-2) var(--brand-mid), var(--brand-3) 100%);
+}
+
+.brand-ambient::after {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--background) 0%, transparent) 10%,
+    color-mix(in srgb, var(--background) 55%, transparent) 50%,
+    var(--background) 85%
+  );
+}
+
+/* The thin version for an Ask thread (the app's AskAmbientBand). */
+.brand-ambient.brand-ambient-band {
+  height: 28px;
+  --brand-opacity: 0.4;
+}
+
+.dark .brand-ambient.brand-ambient-band {
+  --brand-opacity: 0.55;
+}
+
+.brand-ambient.brand-ambient-band::after {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--background) 0%, transparent), var(--background));
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

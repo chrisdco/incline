@@ -261,7 +261,9 @@ export function AskChat({ context }: { context: AskContext }) {
 
   return (
     <div className="flex min-h-[calc(100dvh-10rem)] flex-col">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      {/* The app's Ask ambient: full while idle, a thin band in a thread. Fills the layout's content column. */}
+      <div className={idle ? "brand-ambient" : "brand-ambient brand-ambient-band"} aria-hidden="true" />
+      <div className="relative mb-4 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">Ask</h1>
         <div className="flex items-center gap-1">
           {!idle ? (
@@ -292,7 +294,7 @@ export function AskChat({ context }: { context: AskContext }) {
       </div>
 
       {idle ? (
-        <div className="flex flex-1 flex-col justify-end gap-6 pb-6">
+        <div className="relative flex flex-1 flex-col justify-end gap-6 pb-6">
           <div>
             <p className="text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
             <p className="mt-1 text-2xl font-bold tracking-tight text-balance">What do you want to know about your training?</p>
