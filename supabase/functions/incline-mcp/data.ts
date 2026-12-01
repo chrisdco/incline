@@ -1,6 +1,7 @@
 import { isDumbbellExercise, resolveDumbbellLoad, sanitizeDumbbellLoads } from '../_shared/contracts/coaching/dumbbell-load.ts';
 import { asRepQuality, effectiveRpe } from '../_shared/contracts/coaching/rep-quality.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { recordActivity, takeSnapshot, type RecordInput } from './activity.ts';
 import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
@@ -73,6 +74,14 @@ interface Ctx {
   userId: string;
   /** Token label slug, for `mcp:<client>` attribution. */
   client?: string;
+  /** Who to show in Settings → Connected AI ("Claude Code"); set for MCP calls. */
+  label?: string;
+  tokenId?: string | null;
+}
+
+/** Log a recorded write (Settings → Connected AI lists it and can undo it). */
+function record(ctx: Ctx, a: Omit<RecordInput, 'userId' | 'tokenId' | 'client'>): Promise<void> {
+  return recordActivity(ctx.db, { ...a, userId: ctx.userId, tokenId: ctx.tokenId ?? null, client: ctx.label ?? ctx.client ?? 'AI app' });
 }
 
 const SET_SCAN = 5000;
@@ -355,6 +364,15 @@ async function createRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
     await ctx.db.from('user_templates').update({ deleted_at: now, updated_at: now }).eq('id', templateId);
     return { ok: false, error: 'could not save the routine' };
   }
+  await record(ctx, {
+    tool: 'create_routine',
+    kind: 'routine',
+    targetId: templateId,
+    targetName: input.name,
+    changes: matched.map(({ row, hit }) => `${hit!.name}: ${row.sets}×${row.repsMin === row.repsMax ? row.repsMin : `${row.repsMin}–${row.repsMax}`}`),
+    snapshot: null,
+    appliedAt: now,
+  });
   return {
     ok: true,
     data: {
@@ -362,12 +380,13 @@ async function createRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
       name: input.name,
       estimated_minutes: minutes,
       exercises: matched.map(({ row, hit }) => ({ requested: row.exercise, saved_as: hit!.name, sets: row.sets, reps: `${row.repsMin}-${row.repsMax}` })),
-      note: 'Saved as a new routine. It appears in the Incline app after its next sync (open the app).',
+      note: 'Saved as a new routine. It appears in the Incline app after its next sync (open the app). The user can undo it in Settings → Connected AI.',
     },
   };
 }
 
 const PREVIEW_NOTE = 'Nothing saved yet. Show the user these changes and call again with apply: true only after they agree.';
+const UNDO_NOTE = 'Saved. The Incline app picks it up on its next sync (open the app). The user can undo it in Incline → Settings → Connected AI.';
 
 /**
  * edit_routine: preview by default, write with apply. Same rows and the same
@@ -453,6 +472,9 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
 
   const form = parseRoutineForm({ name, description, rows: formRows });
   if (!form.ok) return form;
+  // What this write replaces, so it can be undone from Settings → Connected AI.
+  const snapshot = await takeSnapshot(ctx.db, ctx.userId, 'routine', input.routineId);
+  if (!snapshot) return { ok: false, error: 'could not load the routine; nothing was saved' };
   const now = new Date().toISOString();
   const { error: tplError } = await ctx.db
     .from('user_templates')
@@ -460,6 +482,8 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
     .eq('id', input.routineId)
     .eq('user_id', ctx.userId);
   if (tplError) return { ok: false, error: 'could not save the routine; nothing was saved' };
+  // Logged before the rows so even a half-saved edit can be undone.
+  await record(ctx, { tool: 'edit_routine', kind: 'routine', targetId: input.routineId, targetName: form.value.name, changes, snapshot, appliedAt: now });
   const { upserts, removedIds } = diffRoutineRows(stored, form.value.rows, () => crypto.randomUUID());
   if (upserts.length) {
     const { error } = await ctx.db
@@ -471,7 +495,7 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
     const { error } = await ctx.db.from('user_template_exercises').update({ deleted_at: now, updated_at: now }).in('id', removedIds).eq('user_id', ctx.userId);
     if (error) return { ok: false, error: 'saved, but removed exercises are still there; try again' };
   }
-  return { ok: true, data: { routine_id: input.routineId, applied: true, changes, note: 'Saved. The Incline app picks it up on its next sync (open the app).' } };
+  return { ok: true, data: { routine_id: input.routineId, applied: true, changes, note: UNDO_NOTE } };
 }
 
 // ---------- programs ----------
@@ -570,6 +594,8 @@ async function editProgram(ctx: Ctx, args: Args): Promise<ToolResult> {
   if (!form.ok) return form;
   if (!input.apply) return { ok: true, data: { program_id: input.programId, applied: false, changes, note: PREVIEW_NOTE } };
 
+  const snapshot = await takeSnapshot(ctx.db, ctx.userId, 'program', input.programId);
+  if (!snapshot) return { ok: false, error: 'could not load the program; nothing was saved' };
   const now = new Date().toISOString();
   const { error: progError } = await ctx.db
     .from('user_programs')
@@ -577,6 +603,7 @@ async function editProgram(ctx: Ctx, args: Args): Promise<ToolResult> {
     .eq('id', input.programId)
     .eq('user_id', ctx.userId);
   if (progError) return { ok: false, error: 'could not save the program; nothing was saved' };
+  await record(ctx, { tool: 'edit_program', kind: 'program', targetId: input.programId, targetName: form.value.name, changes, snapshot, appliedAt: now });
   const { upserts, removedIds } = diffProgramSlots(stored, form.value.slots, () => crypto.randomUUID());
   if (upserts.length) {
     const { error } = await ctx.db
@@ -588,7 +615,7 @@ async function editProgram(ctx: Ctx, args: Args): Promise<ToolResult> {
     const { error } = await ctx.db.from('user_program_workouts').update({ deleted_at: now, updated_at: now }).in('id', removedIds).eq('user_id', ctx.userId);
     if (error) return { ok: false, error: 'saved, but removed workouts are still there; try again' };
   }
-  return { ok: true, data: { program_id: input.programId, applied: true, changes, note: 'Saved. The Incline app picks it up on its next sync (open the app).' } };
+  return { ok: true, data: { program_id: input.programId, applied: true, changes, note: UNDO_NOTE } };
 }
 
 // ---------- workouts ----------

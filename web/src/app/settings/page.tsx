@@ -115,6 +115,14 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
+        <SectionTitle>Connected AI</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
+        <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          Manage connections
+        </Link>
+      </Card>
+
+      <Card>
         <SectionTitle>Synced preferences (read-only)</SectionTitle>
         <p className="mb-2 text-sm text-zinc-500">Account-level prefs sync from mobile. Device settings stay on-device.</p>
         <pre className="overflow-x-auto rounded-xl bg-zinc-100 p-3 text-xs dark:bg-zinc-900">

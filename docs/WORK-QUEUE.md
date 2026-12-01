@@ -99,6 +99,50 @@ Remaining:
 - `skip-in-history`: record skipped exercises on the log (a synced field) so Ask, MCP and web can say "skipped Bench, did Dips instead". Today a skip leaves no trace once finished.
 - `routine-versions-ai`: AI template edits (`template-actions.ts`) save a version too, so every routine change lands in one history.
 
+## Release cadence (from 2026-12-01)
+
+Builds are made on the dev PC (emulator channel), so native builds are cheap
+now; the limit is testing time, not build minutes.
+
+- **OTA (JS-only):** continuous. Merged to `main` → alpha via deploy-alpha.
+  Batch a day's merges into one update when checking on the emulator.
+- **Native build:** about **weekly**, whenever `release/build-N` holds native
+  work worth a phone install. Cycle, ~7 days:
+  1. Days 1–4: features and fixes land (native on `release/build-N`, OTA on `main`).
+  2. Days 5–6: freeze. Polish and nitpicks only; walk the gym loop as a user
+     (AGENTS "Finish like a user would"); the emulator build from the release
+     branch is the check.
+  3. Day 7: merge `release/build-N` → `main` (with the user's OK), build,
+     install on the phone, open `release/build-N+1`.
+- **Slots stay open:** a build's list is filled as work shows up. Anything
+  not ready at freeze moves to the next build rather than holding it.
+- **Buds app:** builds for it are occasional and don't change this cadence;
+  never share the emulator (see the shared-emulator rule).
+
+### Build 4 — next native build (slots open)
+
+Already on `release/build-4`: music mini-bar + fix, expo-updates HTTP cache
+cap (4 MiB) + eviction of an over-size cache (fixes app storage growing to
+~80 MB from old OTA payloads), emulator channel build.
+
+- Features: _open_
+- Polish / fixes: _open_ (from the Build 3 walk-through and alpha use)
+- Freeze: ~5 days after the first slot is filled; build when the freeze walk passes.
+
+## MCP / Connected AI — follow-ups (2026-12-01)
+
+Shipped: activity log + Undo, Connected AI page (app + web), read-only
+tokens, outputSchema on every tool, tool-choice eval set, OAuth one-click
+connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.md).
+
+- `mcp-oauth-enable`: user switches on OAuth in the Clerk dashboard (steps in
+  MCP-PRACTICE "To switch OAuth on"), then set `MCP_OAUTH_ISSUER` and verify a
+  claude.ai custom connector end to end (connect, read, edit preview → apply,
+  undo in Connected AI, disconnect → blocked, allow again).
+- `mcp-oauth-readonly`: per-client access for OAuth rows (Clerk has no custom
+  scopes); a read-only toggle on the Connected AI row.
+- `mcp-activity-retention`: prune `mcp_activity` past 90 days.
+
 ## Build 3 — next native build (planned 2026-11-27)
 
 Native work collects on branch `release/build-3` and merges to `main` once,

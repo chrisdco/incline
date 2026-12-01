@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   ClipboardList,
   Download,
   Dumbbell,
@@ -37,6 +38,7 @@ export const NAV: NavItem[] = [
   { href: "/reports", label: "Reports", key: "t", icon: FileText, section: "review" },
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },
+  { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null },
   { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer" },
 ];
 

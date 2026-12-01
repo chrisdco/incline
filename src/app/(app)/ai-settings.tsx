@@ -344,7 +344,7 @@ export default function AiSettingsScreen() {
           <ListRow
             icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
             title="Connect Claude and others"
-            subtitle="Let your AI apps read your training and save routines"
+            subtitle="What they can read and change, and undo what they did"
             onPress={() => router.push('/(app)/connect-ai' as Href)}
           />
         </Card>
