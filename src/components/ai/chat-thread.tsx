@@ -16,7 +16,14 @@ import { textOf } from '@/contracts/ai/chat';
 import { chatMessagesQuery } from '@/lib/query-keys';
 import { aboutOf, answerCardsFor, followUpsFor, readLines, savedFactsFor } from '@/ai/chat-turn';
 
-import { parseProgressionCard, parseRoutineChange, PROGRESSION_REVIEW_ACTION, ROUTINE_CHANGE_ACTION } from '@/ai/capabilities/propose-tools';
+import {
+  parseProgramChange,
+  parseProgressionCard,
+  parseRoutineChange,
+  PROGRAM_CHANGE_ACTION,
+  PROGRESSION_REVIEW_ACTION,
+  ROUTINE_CHANGE_ACTION,
+} from '@/ai/capabilities/propose-tools';
 import { progressionHref } from '@/components/progression/stalled-section';
 import { Button } from '@/components/ui/button';
 
@@ -54,6 +61,8 @@ const WORKING: Record<string, string> = {
   get_profile: 'Checking your profile…',
   search_exercises: 'Searching exercises…',
   propose_routine_change: 'Drafting a change…',
+  list_programs: 'Looking at your programs…',
+  propose_program_change: 'Drafting a change…',
   get_readiness: 'Checking your sleep and recovery…',
   get_progression_review: 'Checking for stalled lifts…',
   propose_progression_change: 'Weighing a fix…',
@@ -142,6 +151,26 @@ function SuggestedChange({ part }: { part: ProposalPart }) {
           accessibilityHint="Opens the plateau screen to compare and apply"
           onPress={() => router.push(progressionHref(fix.exerciseKey))}>
           Review fix
+        </Button>
+      </View>
+    );
+  }
+  if (part.action === PROGRAM_CHANGE_ACTION) {
+    const plan = parseProgramChange(part.payload);
+    if (!plan) return null;
+    return (
+      <View className="gap-2 rounded-2xl border border-hairline bg-surface1 px-4 py-3" accessible={false}>
+        <View className="flex-row items-center gap-1.5">
+          <Icon icon={AiMark} size={12} color="primary" />
+          <Caption numberOfLines={1}>Suggested change · {plan.programName}</Caption>
+        </View>
+        <Body className="text-foreground">{plan.change}</Body>
+        <Button
+          size="sm"
+          variant="outline"
+          accessibilityHint="Opens the program to review the exact edit before anything changes"
+          onPress={() => router.push(`/program/${plan.programId}?ask=${encodeURIComponent(plan.change)}`)}>
+          Review change
         </Button>
       </View>
     );

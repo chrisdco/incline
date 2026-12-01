@@ -127,6 +127,11 @@ describe('device read tools', () => {
     ]);
     const routines = (await tool('list_routines').run({}, {})) as { routines: { id: string; exercises: number }[] };
     expect(routines.routines).toEqual([{ id: '10', name: 'Push A', exercises: 2, estimated_minutes: 50 }]);
+    await currentDb!.runAsync(`INSERT INTO programs (id, name, description, weeks, is_custom, created_at, updated_at) VALUES (5, 'Block', '', 2, 1, 0, 0)`);
+    await currentDb!.runAsync(`INSERT INTO program_workouts (program_id, template_id, week, day, sort_order) VALUES (5, 10, 1, 1, 0), (5, 10, 2, 1, 0)`);
+    const progs = (await tool('list_programs').run({}, {})) as { programs: { id: string; schedule: string[]; active?: boolean }[] };
+    expect(progs.programs).toEqual([expect.objectContaining({ id: '5', schedule: ['Weeks 1-2: Mon Push A'] })]);
+    expect(progs.programs[0]!.active).toBeUndefined();
     const r = (await tool('get_routine').run({ routine_id: '10' }, {})) as { exercises: { exercise: string; reps: string }[] };
     expect(r.exercises.map((e) => e.reps)).toEqual(['6-8', '12']);
     expect(await tool('get_profile').run({}, {})).toMatchObject({ name: 'Sam', unit: 'kg', goal: 'strength' });
