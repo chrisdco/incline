@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
@@ -97,6 +99,19 @@ export default async function SettingsPage() {
           </button>
           <p className="text-xs text-zinc-500">Syncs to your phone. Suggestions from Claude or Ask always wait for you.</p>
         </form>
+      </Card>
+
+      <Card>
+        <SectionTitle>Your data</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Bring workouts in from Strong or Hevy, or take everything out as a file.</p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/import" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Import
+          </Link>
+          <Link href="/export" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Export
+          </Link>
+        </div>
       </Card>
 
       <Card>

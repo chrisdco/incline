@@ -214,12 +214,6 @@ music / lock-screen rest / splash → size before/after → cover card ships.
   `/ask`. Its thread lives in the browser tab only; app threads are on the
   device. Sync threads (and "AI data use" records) if people use both. The
   web can't propose changes, use memory or read Health; it says so.
-- `next-workout-parity`: the web dashboard leads with the next workout (active
-  program slot for today, else the routine you last finished). The rule is in
-  `web/src/lib/dashboard.ts` and the app's `getTodayProgramSlot` /
-  `getSuggestedTemplate`; move it into `src/contracts/plans` and add it to MCP
-  `get_training_summary` and Ask so all four say the same "next". Bundled
-  (seed) programs aren't on the server, so web falls back to the suggestion.
 - `edit-routine-parity`: the web edits routines through
   `src/contracts/templates/routine-form.ts` (parse + row diff, soft deletes,
   server-clock `updated_at`). MCP only has `create_routine` and Ask has no

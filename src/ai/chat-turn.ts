@@ -12,6 +12,9 @@ import type { AiFailure } from './types';
  */
 export { CHAT_PROMPT_VERSION, HISTORY_MESSAGES, buildChatSystem, sourceLabel, type ChatPromptContext } from '@/contracts/ai/prompt';
 import { HISTORY_MESSAGES, sourceLabel } from '@/contracts/ai/prompt';
+import type { AnswerCard, TrendCard } from '@/contracts/ai/answer-card';
+
+export type { AnswerCard, TrendCard } from '@/contracts/ai/answer-card';
 
 function str(v: Json | undefined): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null;
@@ -182,12 +185,6 @@ export function savedFactsFor(parts: readonly ChatPart[]): { id: string; text: s
   return out;
 }
 
-export interface TrendCard {
-  exercise: string;
-  unit: string;
-  points: number[];
-}
-
 export function trendCardsFor(parts: readonly ChatPart[]): TrendCard[] {
   const out = new Map<string, TrendCard>();
   for (const p of parts) {
@@ -205,17 +202,6 @@ export function trendCardsFor(parts: readonly ChatPart[]): TrendCard[] {
 
 /** Rows a card shows at most: a glance, not a table (the answer has the rest). */
 const CARD_ROWS = { records: 3, muscles: 6, workouts: 3 } as const;
-
-/**
- * T1 catalog cards (ASK-UI.md): what an answer read, drawn by us. Each is
- * built by rules from a tool result (device SQLite), so every number on a
- * card is ours, never the model's. One card per read kind; trends per lift.
- */
-export type AnswerCard =
-  | ({ kind: 'trend' } & TrendCard)
-  | { kind: 'records'; unit: string; rows: { exercise: string; value: number }[] }
-  | { kind: 'muscles'; weeks: number; rows: { muscle: string; average: number }[] }
-  | { kind: 'workouts'; unit: string; rows: { id: string; name: string; date: string; minutes: number; sets: number }[] };
 
 export function answerCardsFor(parts: readonly ChatPart[]): AnswerCard[] {
   const cards: AnswerCard[] = [];

@@ -5,8 +5,10 @@ import { ArrowUp, Square, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AskMark, BrandAmbient } from "@/components/brand-ambient";
 import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
+import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
 import type { ModelMessage } from "../../../src/contracts/ai/chat";
 import { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
 import { buildChatSystem, HISTORY_MESSAGES, sourceLabel } from "../../../src/contracts/ai/prompt";
@@ -29,7 +31,13 @@ export interface AskContext {
   goal: string | null;
   experience: string | null;
   firstName: string | null;
-  starters: string[];
+  /** Insight cards from the Ask brief first (with their number), then plain questions. */
+  starters: { question: string; metric?: string }[];
+  /** The brief's headline (src/contracts/ai/ask-brief), or null under MIN_SESSIONS. */
+  headline: string | null;
+  scene: SceneKind;
+  /** weekKey() on the server, so the dither field matches after hydration. */
+  week: string;
 }
 
 const THREAD_KEY = "incline.ask.thread.v1";
@@ -262,7 +270,7 @@ export function AskChat({ context }: { context: AskContext }) {
   return (
     <div className="flex min-h-[calc(100dvh-10rem)] flex-col">
       {/* The app's Ask ambient: full while idle, a thin band in a thread. Fills the layout's content column. */}
-      <div className={idle ? "brand-ambient" : "brand-ambient brand-ambient-band"} aria-hidden="true" />
+      <BrandAmbient scene={context.scene} week={context.week} band={!idle} />
       <div className="relative mb-4 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">Ask</h1>
         <div className="flex items-center gap-1">
@@ -296,18 +304,20 @@ export function AskChat({ context }: { context: AskContext }) {
       {idle ? (
         <div className="relative flex flex-1 flex-col justify-end gap-6 pb-6">
           <div>
-            <p className="text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
-            <p className="mt-1 text-2xl font-bold tracking-tight text-balance">What do you want to know about your training?</p>
+            <AskMark />
+            <p className="mt-4 text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
+            <p className="mt-1 text-2xl font-bold tracking-tight text-balance">{context.headline ?? "What do you want to know about your training?"}</p>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2" aria-label="Suggested questions">
             {context.starters.map((s) => (
-              <li key={s}>
+              <li key={s.question}>
                 <button
                   type="button"
-                  onClick={() => void send(s)}
+                  onClick={() => void send(s.question)}
                   className="w-full rounded-2xl border border-hairline bg-surface-1 px-4 py-3 text-left text-sm outline-none hover:border-zinc-300 focus-visible:ring-2 focus-visible:ring-teal-600 dark:hover:border-zinc-700"
                 >
-                  {s}
+                  {s.metric ? <span className="mb-0.5 block text-base font-semibold tabular-nums">{s.metric}</span> : null}
+                  {s.question}
                 </button>
               </li>
             ))}

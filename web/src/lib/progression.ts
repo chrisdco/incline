@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { asRepQuality, effectiveRpe } from "../../../src/contracts/coaching/rep-quality";
 /**
  * Plateau review on the web (PROGRESSION.md). Same contract as the app and
@@ -50,7 +51,8 @@ interface DecisionRow {
   resolved_at: string | null;
 }
 
-export async function loadProgressionInputs() {
+/** Cached per request: Ask reads the same sets for its brief and its starters. */
+export const loadProgressionInputs = cache(async () => {
   const { supabase, userId } = await supabaseForUser();
   const [{ data: profile }, { data: logs }, { data: decisionRows }, { data: prefs }] = await Promise.all([
     supabase.from("profiles").select("unit, experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
@@ -134,7 +136,7 @@ export async function loadProgressionInputs() {
   const rawAutonomy = (prefs as { payload?: Record<string, unknown> } | null)?.payload?.progressionAutonomy;
   const autonomy: ProgressionAutonomy = isProgressionAutonomy(rawAutonomy) ? rawAutonomy : "ask";
   return { supabase, userId, norm, decisions, unit, experience, autonomy };
-}
+});
 
 export async function getProgression(): Promise<WebProgression> {
   const { norm, decisions, unit, experience, autonomy } = await loadProgressionInputs();
