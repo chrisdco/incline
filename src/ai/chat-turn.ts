@@ -4,6 +4,7 @@ import { textOf } from '@/contracts/ai/chat';
 import type { AiDataCategory } from '@/contracts/ai/data-use';
 
 import type { AiFailure } from './types';
+import { limitReachedText, parseQuota } from '@/contracts/ai/usage';
 
 /**
  * Pure pieces of one Ask turn: the system prompt, the history the model sees,
@@ -90,6 +91,7 @@ const CODE_TO_FAILURE: Partial<Record<ChatErrorCode, AiFailure>> = {
   consent: 'consent',
   offline: 'offline',
   rate_limited: 'rate_limited',
+  quota: 'rate_limited',
   timeout: 'timeout',
   bad_response: 'invalid_output',
   unavailable: 'unavailable',
@@ -103,12 +105,16 @@ export function outcomeOf(finish: RunFinish, code?: ChatErrorCode): 'ok' | AiFai
 }
 
 /** User-facing line for a turn that failed before any answer. */
-export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 'disabled' | 'off'): string {
+export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 'disabled' | 'off', message = ''): string {
   switch (code) {
+    case 'quota': {
+      const q = parseQuota(message);
+      return q ? limitReachedText(q) : "You've used today's Ask allowance.";
+    }
     case 'offline':
       return "You're offline. Your question is saved; try again when you're connected.";
     case 'rate_limited':
-      return "You've reached today's limit for Ask. It resets tomorrow.";
+      return 'The AI service is busy right now. Try again in a minute.';
     case 'timeout':
       return 'That took too long. Try again.';
     case 'consent':

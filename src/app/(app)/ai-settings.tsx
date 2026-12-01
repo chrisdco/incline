@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Bot, Brain, CheckCircle2, Cloud, History, KeyRound, ShieldCheck, XCircle } from 'lucide-react-native';
+import { ArrowLeft, Bot, Brain, CheckCircle2, Cloud, Gauge, History, KeyRound, ShieldCheck, XCircle } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 
 import { Icon } from '@/components/common/icon';
@@ -296,6 +296,16 @@ export default function AiSettingsScreen() {
             </Card>
           </>
         ) : null}
+
+        <SectionLabel className="mt-6">Usage</SectionLabel>
+        <Card>
+          <ListRow
+            icon={<Icon icon={Gauge} size={18} color="muted-foreground" />}
+            title="AI limits"
+            subtitle="Today's allowance for each AI feature, and asking for more"
+            onPress={() => router.push('/(app)/ai-limit' as Href)}
+          />
+        </Card>
 
         <SectionLabel className="mt-6">Privacy</SectionLabel>
         <Card>

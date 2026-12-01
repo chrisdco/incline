@@ -12,7 +12,7 @@ import type { AiFailure } from '@/ai/types';
 const FIX: Partial<Record<AiFailure, { label: string; href: Href }>> = {
   disabled: { label: 'Turn on AI', href: '/(app)/ai-consent?enable=1' as Href },
   consent: { label: 'Choose a provider', href: '/(app)/ai-consent' as Href },
-  rate_limited: { label: 'Use your own key', href: '/(app)/ai-settings' as Href },
+  rate_limited: { label: 'See limits', href: '/(app)/ai-limit' as Href },
   unavailable: { label: 'AI settings', href: '/(app)/ai-settings' as Href },
 };
 

@@ -1,0 +1,147 @@
+"use server";
+
+import { auth } from "@clerk/nextjs/server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { GRANT_MULTIPLIERS, isMeterId, type LimitRequest, type QuotaInfo, type UsageFlag, type UserUsage } from "../../../src/contracts/ai/usage";
+
+/**
+ * AI limits and the owner's usage dashboard on the web: the same ai-usage
+ * edge function the phone calls (docs/decisions/AI-USAGE.md), with the
+ * user's Clerk session as the Bearer token. Owner/staff checks happen in the
+ * edge function; a 404 there is a 404 here.
+ */
+export type MeterQuota = QuotaInfo & { label: string };
+export interface MyUsage {
+  multiplier: number;
+  meters: MeterQuota[];
+  request: LimitRequest | null;
+}
+
+export interface AdminDay {
+  day: string;
+  requests: number;
+  runs: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_micros: number;
+  errors: number;
+  quota_hits: number;
+  auto_requests: number;
+  users: number;
+}
+export interface AdminModel {
+  model: string | null;
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_micros: number;
+  avg_latency_ms: number | null;
+}
+export interface AdminMeter {
+  surface: string;
+  meter: string;
+  trigger: string;
+  requests: number;
+  cost_micros: number;
+  errors: number | null;
+  cached: number | null;
+  quota_hits: number | null;
+}
+export interface AdminToday {
+  user_id: string;
+  label: string | null;
+  meter: string;
+  used: number;
+  limit: number | null;
+  resets_at: string;
+}
+export interface AdminRequest {
+  id: string;
+  user_id: string;
+  label: string | null;
+  tier: string | null;
+  meter: string;
+  reason: string | null;
+  used: number | null;
+  limit_value: number | null;
+  status: "pending" | "approved" | "denied";
+  granted_multiplier: number | null;
+  created_at: string;
+  resolved_at: string | null;
+  ai_multiplier: number | null;
+}
+export interface AdminUsage {
+  days: number;
+  by_day: AdminDay[];
+  by_model: AdminModel[];
+  by_meter: AdminMeter[];
+  by_user: UserUsage[];
+  today: AdminToday[];
+  requests: AdminRequest[];
+  flags: Record<string, UsageFlag[]>;
+}
+
+function baseUrl(): string {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  if (!url) throw new Error("Supabase env vars are missing");
+  return `${url}/functions/v1/ai-usage`;
+}
+
+async function call(path: string, init: RequestInit = {}): Promise<{ status: number; body: Record<string, unknown> | null }> {
+  const { userId, getToken } = await auth();
+  if (!userId) return { status: 401, body: null };
+  const token = await getToken();
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!token || !anon) return { status: 401, body: null };
+  try {
+    const res = await fetch(`${baseUrl()}${path}`, {
+      ...init,
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}`, apikey: anon, "Content-Type": "application/json" },
+    });
+    return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+export async function getMyUsage(): Promise<MyUsage | null> {
+  const res = await call("/me");
+  return res.status === 200 && res.body ? (res.body as unknown as MyUsage) : null;
+}
+
+export type RequestResult = { ok: true; existing: boolean } | { ok: false; error: string };
+
+export async function requestMoreAction(meter: string, reason: string): Promise<RequestResult> {
+  if (!isMeterId(meter)) return { ok: false, error: "Unknown AI feature." };
+  const res = await call("/request", { method: "POST", body: JSON.stringify({ meter, reason: String(reason ?? "") }) });
+  revalidatePath("/ai-limits");
+  if (res.status === 200) return { ok: true, existing: res.body?.existing === true };
+  return { ok: false, error: "Couldn't send the request. Try again." };
+}
+
+/** null: not owner/staff (the page shows 404). */
+export async function getAdminUsage(days: number): Promise<AdminUsage | "forbidden" | null> {
+  const res = await call(`/admin?days=${Math.min(90, Math.max(1, Math.floor(days) || 14))}`);
+  if (res.status === 404 || res.status === 401) return "forbidden";
+  return res.status === 200 && res.body ? (res.body as unknown as AdminUsage) : null;
+}
+
+const Resolve = z.object({
+  id: z.uuid(),
+  action: z.enum(["approve", "deny"]),
+  multiplier: z.union([z.literal(GRANT_MULTIPLIERS[0]), z.literal(GRANT_MULTIPLIERS[1]), z.literal(GRANT_MULTIPLIERS[2])]).optional(),
+});
+
+export async function resolveRequestAction(input: { id: string; action: "approve" | "deny"; multiplier?: number }): Promise<{ ok: boolean; error?: string }> {
+  const parsed = Resolve.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  const { id, ...body } = parsed.data;
+  const res = await call(`/admin/requests/${id}`, { method: "POST", body: JSON.stringify(body) });
+  revalidatePath("/admin/usage");
+  if (res.status === 200) return { ok: true };
+  if (res.status === 409) return { ok: false, error: "Already handled." };
+  return { ok: false, error: "Couldn't update the request." };
+}

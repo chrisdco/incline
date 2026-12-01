@@ -39,6 +39,9 @@ export function chatErrorFromFetch(err: unknown, signal?: AbortSignal): ChatErro
 
 /** A non-2xx reply. The `ai-chat` 503 `disabled` body is kept: it says why (`access`). */
 export function chatErrorFromStatus(status: number, body: string): ChatError {
+  // Incline's gateway adds `quota` when the person's own allowance ran out; a
+  // provider's 429 (busy, or a BYOK key's own limit) has none.
+  if (status === 429 && body.includes('"quota"')) return { code: 'quota', message: body.slice(0, 400) };
   if (status === 429) return { code: 'rate_limited', message: body.slice(0, 200) };
   if (status === 401 || status === 403 || status === 404) return { code: 'unavailable', message: `HTTP ${status}` };
   if (status === 412) return { code: 'consent', message: body.slice(0, 200) };

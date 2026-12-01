@@ -24,6 +24,8 @@ interface Msg {
   reading?: string | null;
   status?: Status;
   error?: string;
+  /** The person's own daily allowance ran out: offer the limits page, not a retry. */
+  quota?: boolean;
 }
 
 export interface AskContext {
@@ -199,7 +201,7 @@ export function AskChat({ context }: { context: AskContext }) {
               break;
             }
             case "error":
-              patch(answerId, (m) => ({ ...m, reading: null, status: ev.code === "cancelled" ? "stopped" : "error", error: ev.code === "cancelled" ? undefined : askErrorText(ev.code, ev.message) }));
+              patch(answerId, (m) => ({ ...m, reading: null, status: ev.code === "cancelled" ? "stopped" : "error", error: ev.code === "cancelled" ? undefined : askErrorText(ev.code, ev.message), quota: ev.code === "quota" }));
               break;
             case "run_end":
               patch(answerId, (m) => ({ ...m, reading: null, status: m.status === "streaming" ? (ev.finish === "cancelled" ? "stopped" : "done") : m.status }));
@@ -342,9 +344,15 @@ export function AskChat({ context }: { context: AskContext }) {
                 {m.error ? (
                   <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-rose-700 dark:text-rose-300">
                     {m.error}
-                    <button type="button" onClick={() => retry(m.id)} className="font-semibold underline underline-offset-2">
-                      Try again
-                    </button>
+                    {m.quota ? (
+                      <Link href="/ai-limits?meter=chat" className="font-semibold underline underline-offset-2">
+                        See limits
+                      </Link>
+                    ) : (
+                      <button type="button" onClick={() => retry(m.id)} className="font-semibold underline underline-offset-2">
+                        Try again
+                      </button>
+                    )}
                   </p>
                 ) : null}
                 {m.status === "stopped" ? <p className="mt-1 text-xs text-zinc-500">Stopped.</p> : null}

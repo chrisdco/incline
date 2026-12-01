@@ -3,6 +3,7 @@ import { CHAT_READ_TOOLS } from "../../../src/contracts/ai/chat-tools";
 import { AI_CONSENT_HEADER, AI_CONSENT_VERSION } from "../../../src/contracts/ai/consent";
 import type { ToolImpl } from "../../../src/contracts/ai/runtime/loop";
 import { createOpenAiCompatModel } from "../../../src/contracts/ai/runtime/openai-compat";
+import { limitReachedText, parseQuota } from "../../../src/contracts/ai/usage";
 
 /**
  * Ask on the web runs the same loop as the app (src/contracts/ai/runtime):
@@ -89,8 +90,12 @@ export function askErrorText(code: ChatErrorCode, message = ""): string {
   switch (code) {
     case "offline":
       return "You're offline. Your question is still here; try again when you're connected.";
+    case "quota": {
+      const q = parseQuota(message);
+      return q ? limitReachedText(q) : "You've used today's Ask allowance.";
+    }
     case "rate_limited":
-      return "You've reached today's limit for Ask. It resets tomorrow.";
+      return "The AI service is busy right now. Try again in a minute.";
     case "timeout":
       return "That took too long. Try again.";
     case "consent":

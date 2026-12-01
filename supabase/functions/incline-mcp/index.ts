@@ -4,6 +4,8 @@ import { aiActorFlag, aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai
 import { CHAT_READ_TOOLS } from '../_shared/contracts/ai/chat-tools.ts';
 import { accessDenial } from '../_shared/contracts/access/features.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
+import { dailyLimitOf, limitReachedText } from '../_shared/contracts/ai/usage.ts';
+import { quotaFor, recordUsage } from '../_shared/edge/usage.ts';
 import {
   MCP_INSTRUCTIONS,
   MCP_PROTOCOL_VERSIONS,
@@ -42,7 +44,7 @@ const cors: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Expose-Headers': 'WWW-Authenticate',
 };
-const DAILY_CALLS = 600;
+const DAILY_CALLS = dailyLimitOf('mcp');
 const FLAGS_TTL_MS = 60_000;
 
 const INSTRUCTIONS = MCP_INSTRUCTIONS;
@@ -120,12 +122,18 @@ async function handle(db: SupabaseClient, owner: TokenOwner, msg: RpcRequest): P
         p_limit: DAILY_CALLS,
         p_window_seconds: 86_400,
       });
+      const usage = { user_id: owner.userId, surface: 'mcp', meter: 'mcp', provider: owner.label } as const;
       if (allowed !== true) {
-        return rpcResult(id, { content: [{ type: 'text', text: 'Daily limit reached; try again tomorrow.' }], isError: true });
+        await recordUsage(db, { ...usage, status: 'quota' });
+        const q = await quotaFor(db, owner.userId, 'mcp', DAILY_CALLS);
+        const text = `${limitReachedText(q)} The user can ask for more in the Incline app: Settings → AI → AI limits.`;
+        return rpcResult(id, { content: [{ type: 'text', text }], isError: true });
       }
+      const started = Date.now();
       try {
         const ctx = { db, userId: owner.userId, client: clientSlug(owner.label), label: owner.label, tokenId: owner.tokenId };
         const out = await HANDLERS[name]!(ctx, typeof args === 'object' && args ? args : {});
+        await recordUsage(db, { ...usage, status: out.ok ? 'ok' : 'error', latency_ms: Date.now() - started });
         if (!out.ok) return rpcResult(id, { content: [{ type: 'text', text: out.error }], isError: true });
         return rpcResult(id, {
           content: [{ type: 'text', text: JSON.stringify(out.data) }],
@@ -133,6 +141,7 @@ async function handle(db: SupabaseClient, owner: TokenOwner, msg: RpcRequest): P
         });
       } catch (err) {
         console.error('tool failed', name, err instanceof Error ? err.message : err);
+        await recordUsage(db, { ...usage, status: 'error', latency_ms: Date.now() - started });
         return rpcResult(id, { content: [{ type: 'text', text: 'Something went wrong reading Incline data.' }], isError: true });
       }
     }
@@ -258,9 +267,15 @@ async function ask(req: Request, db: SupabaseClient): Promise<Response> {
   const denial = accessDenial(access, 'ai.ask');
   if (denial) return json(503, { ok: false, error: 'disabled', access: denial });
   const { data: allowed } = await db.rpc('ai_task_consume', { p_user: userId, p_task: 'mcp', p_limit: DAILY_CALLS, p_window_seconds: 86_400 });
-  if (allowed !== true) return json(429, { ok: false, error: 'rate_limited' });
+  // Web Ask's data reads share the `mcp` allowance; recorded under the Ask surface.
+  const usage = { user_id: userId, surface: 'ask', meter: 'mcp', req } as const;
+  if (allowed !== true) {
+    await recordUsage(db, { ...usage, status: 'quota' });
+    return json(429, { ok: false, error: 'rate_limited', quota: await quotaFor(db, userId, 'mcp', DAILY_CALLS) });
+  }
   try {
     const out = await HANDLERS[name]!({ db, userId, client: 'web-ask' }, args);
+    await recordUsage(db, { ...usage, status: out.ok ? 'ok' : 'error' });
     return out.ok ? json(200, { ok: true, data: out.data }) : json(200, { ok: false, error: out.error });
   } catch (err) {
     console.error('ask tool failed', name, err instanceof Error ? err.message : err);
