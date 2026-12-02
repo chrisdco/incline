@@ -90,7 +90,20 @@ export async function quotaFor(db: SupabaseClient, userId: string, meter: MeterI
   return quotaOf(meter, (data as RateRow) ?? null, limit);
 }
 
-export type TapEnd = { status: 'ok' | 'cancelled'; model: string | null; input: number; output: number };
+export type TapEnd = {
+  status: 'ok' | 'cancelled';
+  model: string | null;
+  input: number;
+  output: number;
+  /** Prompt tokens the provider served from its cache (0 when it doesn't say). */
+  cached: number;
+  /** Tool names the model asked for in this step. */
+  toolCalls: string[];
+  /** The step's text, up to TAP_TEXT_CHARS, for traces. */
+  text: string;
+};
+
+const TAP_TEXT_CHARS = 2_000;
 
 /**
  * Passes an OpenAI-style SSE body through unchanged and pulls the last
@@ -105,15 +118,26 @@ export function usageTap(body: ReadableStream<Uint8Array>, onDone: (u: TapEnd) =
   let model: string | null = null;
   let input = 0;
   let output = 0;
+  let cached = 0;
+  let text = '';
+  const toolCalls = new Set<string>();
   let done = false;
   const scan = (line: string) => {
-    if (!line.startsWith('data:') || !line.includes('"usage"')) return;
+    if (!line.startsWith('data:') || line.includes('[DONE]')) return;
     try {
-      const chunk = JSON.parse(line.slice(5).trim()) as { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null };
+      const chunk = JSON.parse(line.slice(5).trim()) as {
+        model?: string;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | null;
+        choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ function?: { name?: string } }> } }>;
+      };
       if (chunk.usage) {
         input = Number(chunk.usage.prompt_tokens) || input;
         output = Number(chunk.usage.completion_tokens) || output;
+        cached = Number(chunk.usage.prompt_tokens_details?.cached_tokens) || cached;
       }
+      const delta = chunk.choices?.[0]?.delta;
+      if (delta?.content && text.length < TAP_TEXT_CHARS) text = (text + delta.content).slice(0, TAP_TEXT_CHARS);
+      for (const c of delta?.tool_calls ?? []) if (c?.function?.name) toolCalls.add(c.function.name);
       if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
     } catch {
       // Not JSON: not ours to fix.
@@ -124,7 +148,7 @@ export function usageTap(body: ReadableStream<Uint8Array>, onDone: (u: TapEnd) =
     done = true;
     scan(tail);
     tail = '';
-    await onDone({ status, model, input, output });
+    await onDone({ status, model, input, output, cached, toolCalls: [...toolCalls], text });
   };
   return new ReadableStream<Uint8Array>({
     async pull(controller) {

@@ -15,7 +15,11 @@ import {
 } from '../_shared/contracts/ai/usage.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { routeFor, type ModelRow } from '../_shared/contracts/ai/routing.ts';
-import { catalogRows, decide, DECISION_POOL } from '../_shared/edge/router.ts';
+import { CHAT_TOOLS } from '../_shared/contracts/ai/chat-tools.ts';
+import { toOpenAiTool } from '../_shared/contracts/ai/chat.ts';
+import { buildChatSystem } from '../_shared/contracts/ai/prompt.ts';
+import { addPoolTokens, catalogRows, decide, DECISION_POOL, pickAskTools, refundPool, takePool } from '../_shared/edge/router.ts';
+import { recordTrace } from '../_shared/edge/trace.ts';
 import { upstreams, type Upstream } from '../_shared/edge/upstream.ts';
 import { providerOf } from '../_shared/edge/usage.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
@@ -30,6 +34,13 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
  *   POST /admin/boost           { user_id, multiplier, days } | { user_id, clear: true } (owner / staff)
  *   GET  /admin/providers       → every enabled model row + Decision 1: a live test each, and the models each key lists (owner / staff)
  *   GET  /admin/pools           → today's use of each shared model pool (owner / staff)
+ *   GET  /admin/trace?days=7    → per-call telemetry by day and model (ai_trace_summary)
+ *   POST /admin/ask-probe       { question, deep? } → one Ask step as the owner: Decision 1's
+ *                                 tool pick, the model that answered, its tool calls and text.
+ *                                 Tools are not run (they live on the device).
+ *
+ * Owner tools from a terminal (scripts/ai-check.mjs): send `x-incline-admin: <service role key>`
+ * instead of a user token; the call acts as the owner account.
  *
  * Reads only counts and settings; never any message content.
  */
@@ -324,7 +335,7 @@ async function providers(db: SupabaseClient): Promise<Response> {
     ok: d.ok,
     status: d.ok ? 200 : d.status,
     latency_ms: d.latency_ms,
-    ...(d.ok ? { text: true, usage: d.input_tokens > 0, tool_call: false } : { error: d.error }),
+    ...(d.ok ? { text: true, usage: d.input_tokens > 0, tool_call: false, usage_keys: d.usage_keys } : { error: d.error }),
     models: null,
   } as (typeof results)[number]);
   return json(200, { ok: true, providers: results });
@@ -336,12 +347,141 @@ async function pools(db: SupabaseClient): Promise<Response> {
   return json(200, { ok: true, pools: data ?? [], decision_pool: DECISION_POOL });
 }
 
+async function traceSummary(db: SupabaseClient, url: URL): Promise<Response> {
+  const days = Math.max(1, Math.min(90, Number(url.searchParams.get('days')) || 7));
+  const { data, error } = await db.rpc('ai_trace_summary', { p_days: days });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return json(200, { ok: true, days, rows: data ?? [] });
+}
+
+async function askProbe(db: SupabaseClient, userId: string, body: unknown): Promise<Response> {
+  const b = (body ?? {}) as { question?: unknown; deep?: unknown };
+  const question = typeof b.question === 'string' ? b.question.trim().slice(0, 1_000) : '';
+  if (!question) return json(400, { ok: false, error: 'no_question' });
+  const access = await loadAccess(db, userId, await disabledKeys(db));
+  if (access === 'unavailable') return json(500, { ok: false, error: 'unavailable' });
+  const today = new Date().toISOString().slice(0, 10);
+  const messages = [
+    { role: 'system' as const, content: buildChatSystem({ today, unit: 'kg', canPropose: true, canRemember: true }) },
+    { role: 'user' as const, content: question },
+  ];
+  const allTools = CHAT_TOOLS.map(toOpenAiTool);
+  const picked = await pickAskTools(db, messages, allTools, await disabledKeys(db));
+  const routes = routeFor(await catalogRows(db), 'chat', { tier: access.tier, slots: upstreams(), deep: b.deep === true });
+  const tried: Array<{ row: string | null; model: string; status: string }> = [];
+  for (const up of routes) {
+    if (!(await takePool(db, up.pool))) {
+      tried.push({ row: up.row, model: up.model, status: 'pool_full' });
+      continue;
+    }
+    const started = Date.now();
+    try {
+      const res = await fetch(`${up.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${up.apiKey}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(30_000),
+        body: JSON.stringify({
+          model: up.model,
+          messages,
+          ...(picked.tools.length ? { tools: picked.tools, tool_choice: 'auto' } : {}),
+          max_tokens: 800,
+          temperature: 0.3,
+          ...(up.reasoningEffort ? { reasoning_effort: up.reasoningEffort } : {}),
+        }),
+      });
+      if (!res.ok) {
+        tried.push({ row: up.row, model: up.model, status: `${res.status} ${(await res.text().catch(() => '')).slice(0, 300)}` });
+        await refundPool(db, up.pool);
+        continue;
+      }
+      const out = (await res.json()) as {
+        model?: string;
+        choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ function?: { name?: string; arguments?: string } }> } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+      };
+      const msg = out.choices?.[0]?.message;
+      const calls = (msg?.tool_calls ?? []).map((c) => ({ name: c.function?.name ?? '', args: (c.function?.arguments ?? '').slice(0, 300) }));
+      const input = Number(out.usage?.prompt_tokens) || 0;
+      const output = Number(out.usage?.completion_tokens) || 0;
+      const latency = Date.now() - started;
+      await addPoolTokens(db, up.pool, input + output);
+      await recordTrace(db, {
+        user_id: userId,
+        surface: 'probe',
+        meter: 'chat',
+        status: 'ok',
+        model_row: up.row,
+        pool: up.pool,
+        model: out.model ?? up.model,
+        input_tokens: input,
+        output_tokens: output,
+        cached_tokens: Number(out.usage?.prompt_tokens_details?.cached_tokens) || 0,
+        latency_ms: latency,
+        tools_sent: allTools.length,
+        tools_kept: picked.tools.length,
+        tools_called: calls.map((c) => c.name),
+        decision_ms: picked.decision?.latency_ms ?? null,
+        decision_tokens: picked.decision?.input_tokens ?? null,
+        detail: { question, kept: picked.decision?.kept_names ?? null, scores: picked.decision?.scores ?? null, answer: (msg?.content ?? '').slice(0, 2_000) },
+      });
+      return json(200, {
+        ok: true,
+        row: up.row,
+        model: out.model ?? up.model,
+        tried,
+        decision: picked.decision,
+        tool_calls: calls,
+        text: (msg?.content ?? '').slice(0, 2_000),
+        usage: { input, output, cached: Number(out.usage?.prompt_tokens_details?.cached_tokens) || 0 },
+        latency_ms: latency,
+      });
+    } catch (err) {
+      tried.push({ row: up.row, model: up.model, status: err instanceof Error ? err.message : String(err) });
+      await refundPool(db, up.pool);
+    }
+  }
+  return json(502, { ok: false, error: 'no_model_answered', tried, decision: picked.decision });
+}
+
+let serviceKeyOk: { key: string; at: number } | null = null;
+
+/**
+ * Whether `key` is a service-level key of this project. Asked of the project
+ * itself: only a service key reads `ai_pools` past RLS. Works for the legacy
+ * service role JWT and the new secret keys alike. Cached for 5 minutes.
+ */
+async function isServiceKey(key: string): Promise<boolean> {
+  if (serviceKeyOk && serviceKeyOk.key === key && Date.now() - serviceKeyOk.at < 300_000) return true;
+  const url = Deno.env.get('SUPABASE_URL');
+  if (!url) return false;
+  try {
+    const res = await fetch(`${url}/rest/v1/ai_pools?select=id&limit=1`, {
+      headers: { apikey: key, ...(key.startsWith('ey') ? { Authorization: `Bearer ${key}` } : {}) },
+      signal: AbortSignal.timeout(5_000),
+    });
+    const rows = res.ok ? ((await res.json()) as unknown[]) : [];
+    const ok = Array.isArray(rows) && rows.length > 0;
+    if (ok) serviceKeyOk = { key, at: Date.now() };
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Terminal access for the owner (scripts/ai-check.mjs): the service role key acts as the owner account. */
+async function adminKeyUser(req: Request, db: SupabaseClient): Promise<string | null> {
+  const given = req.headers.get('x-incline-admin')?.trim();
+  if (!given || given.length < 30 || !(await isServiceKey(given))) return null;
+  const { data } = await db.from('account_access').select('user_id').eq('tier', 'owner').eq('status', 'active').limit(1).maybeSingle();
+  return (data as { user_id?: string } | null)?.user_id ?? null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  const userId = await verifyBearerSub(req);
-  if (!userId) return json(401, { ok: false, error: 'unauthorized' });
   const db = serviceClient();
   if (!db) return json(500, { ok: false, error: 'not_configured' });
+  const userId = (await verifyBearerSub(req)) ?? (await adminKeyUser(req, db));
+  if (!userId) return json(401, { ok: false, error: 'unauthorized' });
 
   const url = new URL(req.url);
   const path = url.pathname.replace(/^.*?\/ai-usage/, '').replace(/\/+$/, '') || '/me';
@@ -355,6 +495,8 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && path === '/admin') return adminView(db, url);
     if (req.method === 'GET' && path === '/admin/providers') return providers(db);
     if (req.method === 'GET' && path === '/admin/pools') return pools(db);
+    if (req.method === 'GET' && path === '/admin/trace') return traceSummary(db, url);
+    if (req.method === 'POST' && path === '/admin/ask-probe') return askProbe(db, userId, body);
     if (req.method === 'POST' && path === '/admin/boost') return giveBoost(db, body);
     const m = path.match(/^\/admin\/requests\/([^/]+)$/);
     if (req.method === 'POST' && m) return resolveRequest(db, userId, m[1], body);

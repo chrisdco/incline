@@ -190,16 +190,18 @@ test, and inbox notifications for requests, approvals and boosts
 - Prices in `ai_prices` are list prices entered by hand; check them when a
   provider changes pricing. Gemini free-tier calls are recorded at $0 until a
   paid price row is added.
-- `ai-pools-live-check` (#462): Groq IDs and `reasoning_effort` were checked
-  live. Still to check on `/admin/usage` → Test providers:
-  `gemini-4-hydrogen`, `gemini-flash-latest`, and the Decision 1 call shape
-  (`POST /v1beta/decisions`). If Decision fails, Ask still sends every tool.
-  Watch `x-incline-tools` and the pools card for a few days, then tune
-  `PICK_TOOL_THRESHOLD`.
+- Telemetry and terminal checks are live ([AI-MODELS.md](decisions/AI-MODELS.md)):
+  `ai_trace`, `scripts/ai-check.mjs`, and Model calls on `/admin/usage`.
+  All model IDs and Decision 1 were checked 2026-12-02. Hydrogen and Flash
+  answered 503 "high demand" from Google, so routing fell through. After a
+  week of use, read `ai_trace` detail and tune `PICK_TOOL_THRESHOLD` and the
+  model order.
 - `ai-chat-eval`: there is no eval for Ask's full tool loop. Add one with
   about 20 real questions, scoring the tools called and the answer, so that
   Decision 1's tool picking and model swaps can be measured.
 - `voice-live`: voice mode in Ask on Gemini Live (`gemini-3.8-live`).
+  Plans can work with it too: a `submit_plan` tool whose arguments follow the
+  plan schema (AI-MODELS.md, "Live models").
   - It returns audio plus a text transcript (`output_audio_transcription`).
   - Function calling is async, using Ask's own tools.
   - The client connects with an ephemeral token from `POST /v1beta/auth_tokens`,

@@ -6,7 +6,7 @@ import BoostControl from "@/components/boost-control";
 import ProviderTest from "@/components/provider-test";
 import UsageChart from "@/components/usage-chart";
 import UsageRequests from "@/components/usage-requests";
-import { getAdminUsage, type AdminDay } from "@/lib/usage-actions";
+import { getAdminUsage, getTraceSummary, type AdminDay } from "@/lib/usage-actions";
 import { FLAG_COPY, formatUsd, meterOf, shortUserLabel } from "../../../../../src/contracts/ai/usage";
 import { poolShare } from "../../../../../src/contracts/ai/routing";
 
@@ -71,7 +71,7 @@ const td = "py-1.5 pr-3 tabular-nums";
 export default async function AdminUsagePage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: raw } = await searchParams;
   const days = RANGES.includes(Number(raw) as (typeof RANGES)[number]) ? Number(raw) : 14;
-  const data = await getAdminUsage(days);
+  const [data, trace] = await Promise.all([getAdminUsage(days), getTraceSummary(Math.min(days, 90))]);
   if (data === "forbidden") notFound();
   if (!data) {
     return <p className="text-sm text-zinc-500">Couldn&apos;t load usage. Reload to try again.</p>;
@@ -296,6 +296,54 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
           </ul>
         ) : (
           <p className="text-sm text-zinc-500">No pools set up.</p>
+        )}
+      </Section>
+
+      <Section
+        title="Model calls"
+        note="From ai_trace: tokens per call (and the share the provider served from cache), tools Decision 1 kept of those sent, calls answered without a tool after a pick, and latency. Run scripts/ai-check.mjs for the same numbers in a terminal."
+      >
+        {trace?.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className={th}>Day</th>
+                  <th className={th}>Feature</th>
+                  <th className={th}>Model</th>
+                  <th className={th}>Calls</th>
+                  <th className={th}>Tokens in / out</th>
+                  <th className={th}>Cached</th>
+                  <th className={th}>Tools kept</th>
+                  <th className={th}>No tool</th>
+                  <th className={th}>p50 / p95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trace.map((t) => (
+                  <tr key={`${t.day}-${t.surface}-${t.meter}-${t.model}`} className="border-t border-hairline">
+                    <td className={td}>{t.day.slice(5)}</td>
+                    <td className={td}>{t.surface === "task" ? t.meter : t.surface}</td>
+                    <td className={`${td} max-w-48 truncate`}>{t.model || "—"}</td>
+                    <td className={td}>
+                      {t.ok_calls}/{t.calls}
+                    </td>
+                    <td className={td}>
+                      {t.avg_input} / {t.avg_output}
+                    </td>
+                    <td className={td}>{t.cached_share != null ? `${Math.round(t.cached_share * 100)}%` : "—"}</td>
+                    <td className={td}>{t.avg_tools_sent ? `${(t.avg_tools_kept ?? 0).toFixed(1)} of ${t.avg_tools_sent.toFixed(0)}` : "—"}</td>
+                    <td className={td}>{t.picked_no_tool}</td>
+                    <td className={td}>
+                      {(t.p50_latency_ms / 1000).toFixed(1)}s / {(t.p95_latency_ms / 1000).toFixed(1)}s
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">No model calls recorded in this range.</p>
         )}
       </Section>
 
