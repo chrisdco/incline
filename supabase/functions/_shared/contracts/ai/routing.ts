@@ -235,3 +235,26 @@ export function toolCallNames(deltas: readonly unknown[]): string[] {
   }
   return [...names];
 }
+
+// ------------------------------------------------------------- model escalation (Decision 1)
+
+/** Extra Decision 1 question asked in the same call as the tool pick (no extra request). */
+export const REASONING_KEY = 'needs_deep_reasoning';
+export const REASONING_QUESTION = {
+  type: 'noul' as const,
+  instructions:
+    "Does answering the user's latest message well need careful multi-step reasoning (planning a training block, weighing trade-offs across several weeks of data, diagnosing a stall), rather than a lookup or a short reply?",
+};
+/** Score at or above which Ask moves to the stronger model when the person may use one. */
+export const ESCALATE_AT = 0.8;
+
+/**
+ * Whether this question should go to the `chat_deep` rows even though the
+ * person didn't ask to think harder. Only when a deep row exists for their
+ * tier; the deep route keeps the normal rows behind it, so a full or failing
+ * deep model still answers, and when every model fails Ask stops with "busy".
+ */
+export function shouldEscalate(score: number | null | undefined, rows: readonly ModelRow[] | null, opts: { tier: string; slots: readonly SlotUpstream[] }): boolean {
+  if (score == null || !(score >= ESCALATE_AT)) return false;
+  return routeRows(rows, 'chat_deep', opts).length > 0;
+}

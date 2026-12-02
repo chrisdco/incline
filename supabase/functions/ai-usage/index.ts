@@ -14,7 +14,7 @@ import {
   type UserUsage,
 } from '../_shared/contracts/ai/usage.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
-import { routeFor, type ModelRow } from '../_shared/contracts/ai/routing.ts';
+import { routeFor, shouldEscalate, type ModelRow } from '../_shared/contracts/ai/routing.ts';
 import { CHAT_TOOLS } from '../_shared/contracts/ai/chat-tools.ts';
 import { toOpenAiTool } from '../_shared/contracts/ai/chat.ts';
 import { buildChatSystem } from '../_shared/contracts/ai/prompt.ts';
@@ -367,7 +367,9 @@ async function askProbe(db: SupabaseClient, userId: string, body: unknown): Prom
   ];
   const allTools = CHAT_TOOLS.map(toOpenAiTool);
   const picked = await pickAskTools(db, messages, allTools, await disabledKeys(db));
-  const routes = routeFor(await catalogRows(db), 'chat', { tier: access.tier, slots: upstreams(), deep: b.deep === true });
+  const rows = await catalogRows(db);
+  const escalated = b.deep !== true && shouldEscalate(picked.decision?.reasoning, rows, { tier: access.tier, slots: upstreams() });
+  const routes = routeFor(rows, 'chat', { tier: access.tier, slots: upstreams(), deep: b.deep === true || escalated });
   const tried: Array<{ row: string | null; model: string; status: string }> = [];
   for (const up of routes) {
     if (!(await takePool(db, up.pool))) {
@@ -391,7 +393,6 @@ async function askProbe(db: SupabaseClient, userId: string, body: unknown): Prom
       });
       if (!res.ok) {
         tried.push({ row: up.row, model: up.model, status: `${res.status} ${(await res.text().catch(() => '')).slice(0, 300)}` });
-        await refundPool(db, up.pool);
         continue;
       }
       const out = (await res.json()) as {
@@ -430,6 +431,7 @@ async function askProbe(db: SupabaseClient, userId: string, body: unknown): Prom
         model: out.model ?? up.model,
         tried,
         decision: picked.decision,
+        escalated,
         tool_calls: calls,
         text: (msg?.content ?? '').slice(0, 2_000),
         usage: { input, output, cached: Number(out.usage?.prompt_tokens_details?.cached_tokens) || 0 },

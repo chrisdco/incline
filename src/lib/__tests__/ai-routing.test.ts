@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  shouldEscalate,
+  ESCALATE_AT,
   trimHistory,
   toolCallNames,
   TRIM_TOOL_RESULT_CHARS,
@@ -128,5 +130,21 @@ describe('trimHistory', () => {
 describe('toolCallNames', () => {
   it('collects names across deltas once', () => {
     expect(toolCallNames([{ tool_calls: [{ function: { name: 'get_profile' } }] }, { tool_calls: [{ function: { arguments: '{}' } }] }, { tool_calls: [{ function: { name: 'get_profile' } }] }])).toEqual(['get_profile']);
+  });
+});
+
+describe('shouldEscalate', () => {
+  const slots = [{ id: 'fallback', baseUrl: 'https://g', apiKey: 'k', model: 'm' }];
+  const rows = [
+    { id: 'chat-deep', slot: 'fallback' as const, model: 'gemini-4-hydrogen', uses: ['chat_deep'], tools: true, priority: 5, enabled: true, pool: 'gemini-hydrogen', tiers: ['owner'] },
+  ];
+  it('escalates a hard question when the tier has a deep row', () => {
+    expect(shouldEscalate(ESCALATE_AT, rows, { tier: 'owner', slots })).toBe(true);
+  });
+  it('never escalates below the bar, without a score, or without a deep row for the tier', () => {
+    expect(shouldEscalate(ESCALATE_AT - 0.01, rows, { tier: 'owner', slots })).toBe(false);
+    expect(shouldEscalate(null, rows, { tier: 'owner', slots })).toBe(false);
+    expect(shouldEscalate(0.99, rows, { tier: 'friend', slots })).toBe(false);
+    expect(shouldEscalate(0.99, [{ ...rows[0]!, enabled: false }], { tier: 'owner', slots })).toBe(false);
   });
 });

@@ -213,6 +213,17 @@ test, and inbox notifications for requests, approvals and boosts
   - choosing between progression fixes;
   - skipping the workout note when there is nothing to say;
   - choosing which intent chips to show in Ask.
+- `byok-opencode-zen`: add OpenCode Zen as a BYOK preset
+  (`https://opencode.ai/zen/v1`). Only offer chat-completions models, and test
+  tool calls (AI-MODELS.md, "Bring your own model").
+- `sign-in-with-chatgpt`: let people use their ChatGPT plan in Ask. It needs
+  OpenAI app registration, OAuth with PKCE, and a Responses API adapter.
+  Claude subscriptions can't be used in-app (Anthropic terms); they work
+  through MCP.
+- `escalate-chip`: Decision 1's reasoning score is in every Ask trace.
+  When nobody has a deep row (non-owner, or BYOK), show a chip on hard
+  questions instead, for example "Think harder?", or suggest a stronger BYOK
+  model.
 - `helper-mascot`: a small Incline character that appears with AI moments,
   such as notes, Ask openers and nudges. It needs a design pass first (shape,
   where it may appear, mute switch). No spring motion.
