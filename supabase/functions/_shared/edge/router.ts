@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { isFlagDisabled } from '../contracts/ai/flags.ts';
-import { decisionInput, parseNoulScores, pickTools, PICK_TOOLS_MIN, toolName, toolQuestions, toolsAlreadyCalled, type ModelRow } from '../contracts/ai/routing.ts';
+import { decisionInput, parseNoulScores, pickTools, PICK_TOOLS_MIN, REASONING_KEY, REASONING_QUESTION, toolName, toolQuestions, toolsAlreadyCalled, type ModelRow } from '../contracts/ai/routing.ts';
 
 /**
  * Catalog, shared pools and Decision 1 for the AI edge functions
@@ -94,7 +94,7 @@ export async function decide(
       body: JSON.stringify({ model: DECISION_MODEL, input, questions }),
     });
     if (!res.ok) {
-      await refundPool(db, DECISION_POOL);
+      // Answered with an error: Google may still count it, so the pool keeps it.
       return { ok: false, status: res.status, error: (await res.text().catch(() => '')).slice(0, 300), latency_ms: Date.now() - started };
     }
     const body = (await res.json()) as { answers?: unknown; usage?: Record<string, unknown> };
@@ -115,7 +115,7 @@ export async function decide(
 export interface ToolPick<T> {
   tools: T[];
   /** null when Decision 1 was not asked (few tools, switched off, no key) or failed. */
-  decision: { sent: number; kept: number; latency_ms: number; input_tokens: number; scores: Record<string, number> | null; kept_names: string[] } | null;
+  decision: { sent: number; kept: number; latency_ms: number; input_tokens: number; scores: Record<string, number> | null; kept_names: string[]; reasoning: number | null } | null;
 }
 
 type Msg = { role: string; content: string | null; tool_calls?: unknown[] };
@@ -129,7 +129,8 @@ export async function pickAskTools<T>(db: SupabaseClient, messages: readonly Msg
   if (tools.length < PICK_TOOLS_MIN || isFlagDisabled(disabled, DECISION_TOOLS_FLAG)) return { tools: [...tools], decision: null };
   const input = decisionInput(messages);
   if (!input) return { tools: [...tools], decision: null };
-  const res = await decide(db, input, toolQuestions(tools));
+  // One call answers both: which tools, and whether the question needs a stronger model.
+  const res = await decide(db, input, { ...toolQuestions(tools), [REASONING_KEY]: REASONING_QUESTION });
   if (!res.ok) {
     if (res.error !== 'not_configured') console.error('decision tools failed', res.status, res.error);
     return { tools: [...tools], decision: null };
@@ -138,6 +139,14 @@ export async function pickAskTools<T>(db: SupabaseClient, messages: readonly Msg
   const picked = pickTools(tools, scores, toolsAlreadyCalled(messages));
   return {
     tools: picked,
-    decision: { sent: tools.length, kept: picked.length, latency_ms: res.latency_ms, input_tokens: res.input_tokens, scores, kept_names: picked.map(toolName) },
+    decision: {
+      sent: tools.length,
+      kept: picked.length,
+      latency_ms: res.latency_ms,
+      input_tokens: res.input_tokens,
+      scores,
+      kept_names: picked.map(toolName),
+      reasoning: scores?.[REASONING_KEY] ?? null,
+    },
   };
 }

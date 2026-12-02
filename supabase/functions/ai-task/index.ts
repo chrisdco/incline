@@ -100,6 +100,7 @@ async function generate(
       continue;
     }
     let replied = false;
+    let reached = false;
     const onUsage = (u: UpstreamUsage) => {
       replied = true;
       void addPoolTokens(db, up.pool, u.prompt_tokens + u.completion_tokens);
@@ -132,12 +133,14 @@ async function generate(
           hint = err.message;
           continue;
         }
+        if (err instanceof UpstreamError) reached = true;
         if (err instanceof UpstreamError && err.status === 429) rateLimited = true;
         break; // next upstream
       }
     }
-    // The provider never answered: the request didn't count against its allowance.
-    if (!replied) await refundPool(db, up.pool);
+    // Only a call that never reached the provider (network, timeout) is given back;
+    // an error reply may still count against its allowance, so the pool keeps it.
+    if (!replied && !reached) await refundPool(db, up.pool);
   }
   if (modelReplied) return { ok: false, status: 502, error: 'invalid_model_output' };
   if (poolsFull > 0 && poolsFull === routes.length) return { ok: false, status: 503, error: 'busy' };

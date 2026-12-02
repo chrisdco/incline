@@ -17,6 +17,11 @@ measure it, and how to test it without a browser**.
 | gemini-decision | gemini-decision-1 | 200 RPM, 50K TPM, 10K RPD | 9,500 | Ask tool picking |
 
 - Caps are **totals across everyone**, not per person.
+- **A failed call still counts** whenever the provider answered, even with a
+  429, 503 or 400: providers may count it, so our pool keeps it. Only a call
+  that never reached the provider (a network error or connect timeout) is
+  given back. The person's own meter is different: an Ask step that
+  produced nothing is refunded, so an outage doesn't eat their day.
 - **Groq's 8K tokens a minute is the real limit,** not its daily cap. An Ask
   step is ~1.2K input tokens, so one Groq model serves ~6 steps (2–3
   questions) a minute. A 429 falls through to the next model.
@@ -45,6 +50,7 @@ details are in AI-USAGE.md, "Models and pools".
 | **Task outputs are cached.** Same input, same note or plan, so no model call. | `ai_task_cache` (ai-task) | Already live, recorded as `status = 'cached'`. |
 | **Prompt caching.** Tools keep their order and the system prompt comes first, so providers can reuse the prefix. | provider side | `ai_trace.cached_tokens` measures it (Groq reported ~2% on the first probes). |
 | **Automatic work stops at 70% of a pool.** | `AUTO_POOL_SHARE` | Live. |
+| **Decision 1 moves hard questions to a stronger model.** The same call also scores "needs careful multi-step reasoning". At ≥ 0.8, when the person's tier has a `chat_deep` row (today only the owner, Hydrogen), Ask tries it first. A full or failing deep model falls back to the normal order. When everything fails, Ask stops with "busy". | `shouldEscalate` (routing.ts) | Live. Header `x-incline-escalated`; `detail.reasoning` / `detail.escalated` in the trace. First probe: "What are my PRs?" scored 0.02, a 12-week bench block 0.97. |
 
 ## Telemetry
 
@@ -136,6 +142,19 @@ function checks the key against the project (only a service key can read
 - **Not planned now:** logging meals inside Incline.
 - **Later:** if it comes, Incline should *write* meals to Health Connect, so
   the health app stays the source of truth and other apps see them.
+
+## Bring your own model (checked 2026-12-02)
+
+**Today:** BYOK presets are Groq, OpenRouter, Gemini, OpenAI and Local
+(Ollama / LM Studio). They cover any OpenAI-compatible endpoint that has a
+key. Calls go straight from the device to the provider and aren't metered.
+
+| Option | Can Incline use it? | Caveats |
+|---|---|---|
+| **Claude Pro/Max subscription** | No, not inside Incline. Anthropic's terms allow consumer-plan OAuth only in Claude Code and Claude.ai, enforced since 2026-04-04. | Use Incline *from* Claude instead: the MCP connector already works with any Claude plan. In-app Claude needs an Anthropic **API key** (pay per use). That is the queued `claude-provider` work. |
+| **ChatGPT / Codex subscription** | Possible. OpenAI's "Sign in with ChatGPT" lets partner apps use a Plus/Pro plan, over OAuth (PKCE). OpenCode is a launch partner. | We would have to register as an app with OpenAI. Usage draws on the person's plan, with per-app caps. It likely needs the Responses API, not chat completions, so it takes a small adapter. ChatGPT can also use Incline through MCP. |
+| **OpenCode Zen** | Easy as a BYOK preset: base URL `https://opencode.ai/zen/v1` with an API key (pay per use). | Only models served on `/chat/completions` work with our client; Zen serves GPT models on `/responses` and Claude models on `/messages`. Check tool calls per model with the connection test. |
+| **OpenCode (the app)** | Not a model provider itself. It is a coding agent that *uses* providers. | Nothing to integrate apart from Zen. |
 
 ## Follow-ups (WORK-QUEUE)
 

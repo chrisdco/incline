@@ -9,7 +9,7 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
-import { routeFor, trimHistory } from '../_shared/contracts/ai/routing.ts';
+import { routeFor, shouldEscalate, trimHistory } from '../_shared/contracts/ai/routing.ts';
 import { addPoolTokens, catalogRows, pickAskTools, refundPool, takePool } from '../_shared/edge/router.ts';
 import { DETAIL_CHARS, recordTrace, wantsDetail } from '../_shared/edge/trace.ts';
 import { upstreams } from '../_shared/edge/upstream.ts';
@@ -33,7 +33,7 @@ const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${AI_CONSENT_HEADER}, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}, ${APP_VERSION_HEADER}`,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Expose-Headers': 'x-incline-model, x-incline-tools',
+  'Access-Control-Expose-Headers': 'x-incline-model, x-incline-tools, x-incline-escalated',
 };
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -151,7 +151,6 @@ Deno.serve(async (req) => {
   const slots = upstreams();
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
-  const candidates = routeFor(await catalogRows(db), 'chat', { tier: access.tier, slots, deep: parsed.value.deep });
   // Old questions' tool results are cut, so long chats don't resend them in full every step.
   const trimmed = trimHistory(parsed.value.messages);
   const messages = withPreamble(trimmed.messages);
@@ -162,6 +161,11 @@ Deno.serve(async (req) => {
   const started = Date.now();
   const picked = parsed.value.tools.length ? await pickAskTools(db, parsed.value.messages, parsed.value.tools, disabled) : { tools: [], decision: null };
   const tools = picked.tools;
+  // Decision 1 also judged whether the question needs careful reasoning; if so, and this person
+  // may use the deep rows, try them first (normal rows stay behind as the fallback).
+  const rows = await catalogRows(db);
+  const escalated = !parsed.value.deep && shouldEscalate(picked.decision?.reasoning, rows, { tier: access.tier, slots });
+  const candidates = routeFor(rows, 'chat', { tier: access.tier, slots, deep: parsed.value.deep || escalated });
 
   for (const up of candidates) {
     // Shared daily allowance of this model (ai_pools); full means try the next one.
@@ -225,6 +229,8 @@ Deno.serve(async (req) => {
                   // Steps already taken in this question (0 = first).
                   step: parsed.value.messages.slice(parsed.value.messages.map((m) => m.role).lastIndexOf('user')).filter((m) => m.role === 'assistant').length,
                   deep: parsed.value.deep,
+                  escalated,
+                  reasoning: picked.decision?.reasoning ?? null,
                   kept: picked.decision?.kept_names ?? null,
                   scores: picked.decision?.scores ?? null,
                   answer: text,
@@ -243,13 +249,15 @@ Deno.serve(async (req) => {
         });
         const headers = sseHeaders(up.model);
         if (picked.decision) headers['x-incline-tools'] = `${picked.decision.kept}/${picked.decision.sent}`;
+        if (escalated) headers['x-incline-escalated'] = up.row ?? 'deep';
         return new Response(body, { status: 200, headers });
       }
       if (res.status === 429) rateLimited = true;
       await res.body?.cancel();
-      await refundPool(db, up.pool);
+      // The provider answered (even with an error), so it likely counted the request: the pool keeps it.
     } catch {
       clearTimeout(timer);
+      // No reply reached us (network, connect timeout): most likely never counted, so give it back.
       await refundPool(db, up.pool);
       if (req.signal.aborted) break;
     }
