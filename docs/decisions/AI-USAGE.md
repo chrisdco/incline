@@ -67,7 +67,7 @@ cost, without collecting anything sensitive. Builds on
 - **"Request more":** at most one pending request per person (a partial
   unique index), so the button can't spam.
   - Approving grants ×2, ×3 or ×5 for 1 day, 7 days (the default), 30 days or
-    for good. It never lowers anything: a tester already at ×5 keeps ×5. An
+    for good. It never lowers anything: an owner already at ×4 keeps ×4. An
     account with no `account_access` row gets one at the default tier
     (`free`), so approving never grants features.
   - Endpoints: `ai-usage` `/me`, `/request`, `/admin`,
@@ -135,35 +135,57 @@ cost, without collecting anything sensitive. Builds on
   works / failed, latency, whether tool calls and usage come back, and the
   models the provider lists. The key never leaves the server.
 
+### Models and pools
+
+Rules live in `src/contracts/ai/routing.ts`; tables and the live numbers in
+`supabase/ai-pools.sql`.
+
+- **A pool (`ai_pools`)** is one provider model's free daily allowance
+  (requests and tokens), shared by every person and feature that uses it.
+  Caps sit just under the provider's, and the day follows Pacific time.
+  - Groq `gpt-oss-120b`, `gpt-oss-20b`, `qwen3.8-27b`: 950 requests and 190K tokens each.
+  - Gemini Flash-Lite: 480. Flash: 19. Hydrogen: 19 (owner only). Decision 1: 9,500.
+- **A row (`ai_models`)** says which model serves which use (`chat`,
+  `chat_deep`, `narrate`, `plan_build`, `plan_edit`, `template_edit`), best
+  first by `priority`, with its `pool`, allowed `tiers` and `reasoning_effort`.
+  Ask and every `ai-task` feature read it, so changing a model needs no deploy.
+- **A full pool is skipped.** When every pool for a use is full, the person
+  sees "Incline AI is busy" (HTTP 503 `busy`), never "your limit".
+  - Automatic work (workout notes) stops at 70% of a pool, so people asking
+    keep the rest.
+- **Decision 1 picks Ask's tools.** Before the first step, it scores which of
+  Ask's ~18 tools the question needs, and only those are sent. Tools already
+  called and `get_profile` are always kept. Any failure sends every tool.
+  The `x-incline-tools: kept/sent` header shows the effect.
+  - Kill switch: `insert into ai_flags (key, disabled) values ('decision:tools', true)`.
+- **Owner "Think harder"** (app → AI limits): Ask tries the `chat_deep` row
+  (Hydrogen) first, then the usual models.
+- **Gemini is on.** Google's free tier may use prompts to improve its products
+  and lets reviewers read them. For a personal app of about 10 people this was
+  accepted (2026-12-02). Switch a model off with
+  `update public.ai_models set enabled = false where id = '…'`.
+- **Partial switches:** turn one model off (`ai_models.enabled`), one pool off
+  (`ai_pools.enabled`), one feature for everyone (`ai_flags`), or one feature
+  for one account (`features_off`).
+
+People see the share used ("8% used"), not raw allowances. The owner
+dashboard (`/admin/usage`) shows the counts and a **Model pools today** card.
+
 ### Switching models (no deploy)
 
-> **2026-12-02: the Gemini fallback row is off.** Google's unpaid-tier terms
-> forbid personal data and allow human review and training on prompts, and
-> require Paid Services for EEA/UK/CH users. Ask sends workout history, so
-> Gemini stays off until billing is linked to its Cloud project
-> (`update public.ai_models set enabled = true where id = 'chat-fallback'`).
->
-> People see the share used ("8% used"), not raw allowances, while limits are
-> tuned per model and tier. The owner dashboard keeps the counts.
-
-- `ai_models` decides order and model; `pickChatUpstreams` in `ai-chat`
-  sorts its enabled rows by `priority` and uses `model ?? the slot's env
-  model`.
-  - **Make Gemini the main model:** swap the priorities
-    (`chat-fallback` 10, `chat-primary` 20).
-  - **Change a model:**
-    `update public.ai_models set model = 'gemini-flash-latest' where id = 'chat-fallback';`
-  - Test on `/admin/usage` → Providers first, then run `evals/chat`.
-- Keys, base URLs and env models are function secrets: `AI_*` for the primary
-  slot, `AI_FALLBACK_*` for the fallback.
-  - Primary today: Groq `openai/gpt-oss-20b`.
-  - Fallback: Gemini `gemini-flash-lite-latest` via Google's
-    OpenAI-compatible endpoint (checked 2026-12-02: tool calls and usage
-    both work).
+- **Change a model:**
+  `update public.ai_models set model = '…' where id = 'plan-flash';`
+- **Reorder:** change `priority` (lower goes first).
+- Test on `/admin/usage` → Providers first. It checks every enabled row and
+  Decision 1. Then run the evals (`EVAL_PROVIDER=groq`, one suite at a time,
+  because Groq allows 8K tokens a minute).
+- Keys and base URLs are function secrets: `AI_*` for the primary slot (Groq)
+  and `AI_FALLBACK_*` for the fallback slot (Gemini). Decision 1 uses
+  `AI_DECISION_*`, or the fallback key when that is a Google key.
 - Add each model's paid price to `ai_prices` so cost estimates stay right.
-- **Limit:** there are two slots. A third provider needs a provider registry
-  (slot keys read from `ai_models` instead of two fixed env sets). That is a
-  named follow-up, `ai-provider-registry`.
+- **Limit:** there are two key slots. A third provider needs a provider
+  registry (slot keys read from the catalog). That is a named follow-up,
+  `ai-provider-registry`.
 
 ### Flags (is it genuine, or the app?)
 

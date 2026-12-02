@@ -19,9 +19,9 @@ describe('temporary boosts', () => {
     expect(ended.boostUntil).toBeNull();
   });
 
-  it('never lowers a higher base (tester ×5 with a ×2 boost stays ×5)', () => {
-    const a = resolveAccess(row({ tier: 'tester', ai_boost_multiplier: 2, ai_boost_until: '2026-12-09T00:00:00Z' }), [], NOW);
-    expect(a.aiMultiplier).toBe(5);
+  it('never lowers a higher base (owner ×4 with a ×2 boost stays ×4)', () => {
+    const a = resolveAccess(row({ tier: 'owner', ai_boost_multiplier: 2, ai_boost_until: '2026-12-09T00:00:00Z' }), [], NOW);
+    expect(a.aiMultiplier).toBe(4);
     expect(a.boostUntil).toBeNull();
   });
 

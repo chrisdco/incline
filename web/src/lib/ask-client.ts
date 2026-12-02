@@ -95,7 +95,7 @@ export function askErrorText(code: ChatErrorCode, message = ""): string {
       return q ? limitReachedText(q) : "You've used today's Ask allowance.";
     }
     case "rate_limited":
-      return "The AI service is busy right now. Try again in a minute.";
+      return "Incline AI is busy right now. Try again in a few minutes.";
     case "timeout":
       return "That took too long. Try again.";
     case "consent":

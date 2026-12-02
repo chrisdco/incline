@@ -17,5 +17,7 @@ export function aiErrorFromStatus(status: number, body: string): AiError {
   if (status === 502 && body.includes('invalid_model_output')) return new AiError('invalid_output', body.slice(0, 200));
   // ai-task kill switch: same meaning as the local switch.
   if (status === 503 && body.includes('"disabled"')) return new AiError('disabled', 'switched off remotely');
+  // Every shared model pool is spent for today.
+  if (status === 503 && body.includes('"busy"')) return new AiError('rate_limited', body.slice(0, 200));
   return new AiError('error', `HTTP ${status}: ${body.slice(0, 200)}`);
 }

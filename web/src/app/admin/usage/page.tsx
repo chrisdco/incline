@@ -8,6 +8,7 @@ import UsageChart from "@/components/usage-chart";
 import UsageRequests from "@/components/usage-requests";
 import { getAdminUsage, type AdminDay } from "@/lib/usage-actions";
 import { FLAG_COPY, formatUsd, meterOf, shortUserLabel } from "../../../../../src/contracts/ai/usage";
+import { poolShare } from "../../../../../src/contracts/ai/routing";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "AI usage", robots: { index: false } };
@@ -258,7 +259,47 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
         </Section>
       </div>
 
-      <Section title="Providers" note="Main and fallback AI. Testing sends one tiny request to each.">
+      <Section title="Model pools today" note="Each model's free daily allowance, shared by everyone. Full pools are skipped; when all are full, people see “busy”. Resets at midnight Pacific.">
+        {data.pools?.length ? (
+          <ul className="divide-y divide-hairline">
+            {data.pools.map((p) => {
+              const share = poolShare({ rpd: p.rpd, tpd: p.tpd, requests: n(p.requests), tokens: n(p.tokens) });
+              return (
+                <li key={p.pool} className="flex flex-col gap-1 py-2 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-medium">
+                      {p.pool}
+                      <span className="ml-2 break-all text-xs text-zinc-500">{`${p.provider} · ${p.model}`}</span>
+                    </span>
+                    <span className="text-xs tabular-nums text-zinc-500">
+                      {p.enabled
+                        ? `${fmt.format(n(p.requests))}${p.rpd ? ` of ${fmt.format(p.rpd)}` : ""} requests · ${fmt.format(n(p.tokens))}${p.tpd ? ` of ${fmt.format(p.tpd)}` : ""} tokens`
+                        : "Off"}
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label={`${p.pool} used today`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(share * 100)}
+                    className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+                  >
+                    <div
+                      className={share >= 0.95 ? "h-full rounded-full bg-rose-600" : share >= 0.7 ? "h-full rounded-full bg-amber-500" : "h-full rounded-full bg-teal-600"}
+                      style={{ width: `${Math.round(share * 100)}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-zinc-500">No pools set up.</p>
+        )}
+      </Section>
+
+      <Section title="Providers" note="Every model in use, plus Decision 1. Testing sends one tiny request to each; it doesn't take from the pools.">
         <ProviderTest />
       </Section>
 

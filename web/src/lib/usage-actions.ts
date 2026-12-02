@@ -75,6 +75,16 @@ export interface AdminRequest {
   resolved_at: string | null;
   ai_multiplier: number | null;
 }
+export interface AdminPool {
+  pool: string;
+  provider: string;
+  model: string;
+  rpd: number | null;
+  tpd: number | null;
+  requests: number;
+  tokens: number;
+  enabled: boolean;
+}
 export interface AdminUsage {
   days: number;
   by_day: AdminDay[];
@@ -84,6 +94,8 @@ export interface AdminUsage {
   today: AdminToday[];
   requests: AdminRequest[];
   flags: Record<string, UsageFlag[]>;
+  /** Today's use of each shared model pool (ai_pools). */
+  pools?: AdminPool[];
 }
 
 function baseUrl(): string {
@@ -162,6 +174,8 @@ export async function giveBoostAction(input: { user_id: string; multiplier?: num
 
 export interface ProviderCheck {
   slot: string;
+  /** What the row serves: chat, plan_build, narrate… */
+  uses?: string[];
   provider: string | null;
   model: string;
   ok: boolean;

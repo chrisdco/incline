@@ -52,6 +52,9 @@ interface AiSettingsState {
   /** null = use Incline cloud only. */
   byok: ByokConfig | null;
   setByok: (config: ByokConfig | null) => void;
+  /** Owner only: Ask tries the deep model (gemini-hydrogen pool) first. */
+  deepThinking: boolean;
+  setDeepThinking: (on: boolean) => void;
 }
 
 function isByokConfig(v: unknown): v is ByokConfig {
@@ -70,14 +73,16 @@ export const useAiSettings = create<AiSettingsState>()(
     (set) => ({
       byok: null,
       setByok: (byok) => set({ byok }),
+      deepThinking: false,
+      setDeepThinking: (deepThinking) => set({ deepThinking }),
     }),
     {
       name: 'ai.settings',
       storage: createJSONStorage(() => kvStorage),
-      partialize: (s) => ({ byok: s.byok }),
+      partialize: (s) => ({ byok: s.byok, deepThinking: s.deepThinking }),
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as { byok?: unknown };
-        return { ...current, byok: isByokConfig(p.byok) ? p.byok : null };
+        const p = (persisted ?? {}) as { byok?: unknown; deepThinking?: unknown };
+        return { ...current, byok: isByokConfig(p.byok) ? p.byok : null, deepThinking: p.deepThinking === true };
       },
     },
   ),

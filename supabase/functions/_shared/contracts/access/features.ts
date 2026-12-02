@@ -30,10 +30,10 @@ const SOCIAL: readonly FeatureKey[] = ['social.feed', 'social.follow', 'share.co
 
 /** Defaults per tier (ACCESS.md table). Tune here; overrides live per account. */
 export const TIER_DEFAULTS: Record<Tier, { features: readonly FeatureKey[]; aiMultiplier: number }> = {
-  // Uncapped by tier: the quota ceiling (100) is the clamp; the global breaker still applies.
-  owner: { features: ALL, aiMultiplier: 100 },
-  staff: { features: ALL, aiMultiplier: 5 },
-  tester: { features: ALL, aiMultiplier: 5 },
+  // Sized for a handful of people on free model pools (AI-USAGE.md); an account's own ai_multiplier overrides.
+  owner: { features: ALL, aiMultiplier: 4 },
+  staff: { features: ALL, aiMultiplier: 2 },
+  tester: { features: ALL, aiMultiplier: 1 },
   friend: { features: ['ai.ask', 'ai.narrate', ...SOCIAL], aiMultiplier: 1 },
   free: { features: ['ai.narrate', ...SOCIAL], aiMultiplier: 0.5 },
   pro: { features: ALL, aiMultiplier: 3 },
