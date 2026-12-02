@@ -90,13 +90,22 @@ export async function quotaFor(db: SupabaseClient, userId: string, meter: MeterI
   return quotaOf(meter, (data as RateRow) ?? null, limit);
 }
 
-/** Pulls the last `usage` object out of an OpenAI-style SSE stream without changing it. */
-export function usageTap(onDone: (u: { model: string | null; input: number; output: number }) => Promise<void> | void): TransformStream<Uint8Array, Uint8Array> {
+export type TapEnd = { status: 'ok' | 'cancelled'; model: string | null; input: number; output: number };
+
+/**
+ * Passes an OpenAI-style SSE body through unchanged and pulls the last
+ * `usage` object out of it. `onDone` runs exactly once: 'ok' when the stream
+ * ends, 'cancelled' when the person stops the answer (the client goes away)
+ * or the upstream breaks mid-stream, with whatever usage had arrived by then.
+ */
+export function usageTap(body: ReadableStream<Uint8Array>, onDone: (u: TapEnd) => Promise<void> | void): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
+  const reader = body.getReader();
   let tail = '';
   let model: string | null = null;
   let input = 0;
   let output = 0;
+  let done = false;
   const scan = (line: string) => {
     if (!line.startsWith('data:') || !line.includes('"usage"')) return;
     try {
@@ -110,19 +119,39 @@ export function usageTap(onDone: (u: { model: string | null; input: number; outp
       // Not JSON: not ours to fix.
     }
   };
-  return new TransformStream({
-    transform(bytes, controller) {
-      controller.enqueue(bytes);
-      tail += decoder.decode(bytes, { stream: true });
-      const lines = tail.split('\n');
+  const finish = async (status: TapEnd['status']) => {
+    if (done) return;
+    done = true;
+    scan(tail);
+    tail = '';
+    await onDone({ status, model, input, output });
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let r: ReadableStreamReadResult<Uint8Array>;
+      try {
+        r = await reader.read();
+      } catch (err) {
+        await finish('cancelled');
+        controller.error(err);
+        return;
+      }
+      if (r.done) {
+        await finish('ok');
+        controller.close();
+        return;
+      }
+      controller.enqueue(r.value);
+      tail += decoder.decode(r.value, { stream: true });
+      const lines = tail.split(/\r?\n/);
       tail = lines.pop() ?? '';
       for (const l of lines) scan(l);
       // A pathological line without newlines must not grow forever.
       if (tail.length > 64_000) tail = '';
     },
-    async flush() {
-      scan(tail);
-      await onDone({ model, input, output });
+    async cancel(reason) {
+      await finish('cancelled');
+      await reader.cancel(reason).catch(() => {});
     },
   });
 }

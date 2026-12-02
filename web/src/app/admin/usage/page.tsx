@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import BoostControl from "@/components/boost-control";
+import ProviderTest from "@/components/provider-test";
 import UsageChart from "@/components/usage-chart";
 import UsageRequests from "@/components/usage-requests";
 import { getAdminUsage, type AdminDay } from "@/lib/usage-actions";
@@ -171,6 +173,7 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
                   <th className={th}>Failed</th>
                   <th className={th}>Cost</th>
                   <th className={th}>Flags</th>
+                  <th className={th}>Boost</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
@@ -186,6 +189,9 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
                     <td className={td}>{formatUsd(n(u.cost_micros))}</td>
                     <td className="py-1.5 pr-3 text-xs">
                       {(data.flags[u.user_id] ?? []).map((f) => FLAG_COPY[f]).join(" · ") || <span className="text-zinc-500">—</span>}
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      <BoostControl userId={u.user_id} who={shortUserLabel(u)} boost={n(u.boost_multiplier) || null} until={u.boost_until ?? null} />
                     </td>
                   </tr>
                 ))}
@@ -251,6 +257,10 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
           </table>
         </Section>
       </div>
+
+      <Section title="Providers" note="Main and fallback AI. Testing sends one tiny request to each.">
+        <ProviderTest />
+      </Section>
 
       <Section title="Close to a limit now" note="Open 24-hour windows at 50% or more.">
         {nearToday.length ? (

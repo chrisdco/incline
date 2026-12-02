@@ -81,9 +81,13 @@ questions you can open with one tap. The one action on it is *asking*.
 - **Drawer (☰)**: **New chat**, Tools (Build a plan, Adjust program,
   Deload check, Reports; ordered by the tab Ask came from), Recents
   (long-press to delete; search and rename later), then *What Incline
-  knows* (Phase 3), *AI data use* and *AI settings*. It opens from
-  the button; there's no edge swipe, which would fight Android's back
-  gesture.
+  knows* (Phase 3), *Inbox*, *AI data use* and *AI settings*. It opens from
+  the button or a swipe right anywhere except the 24 px left edge (Android's
+  back gesture owns that); vertical scrolling wins. It's a drawer layout
+  inside the screen, not a Modal: one progress value moves the panel, the
+  scrim and a 36 px shift of the screen behind, with timing curves, never
+  springs, so the panel follows the finger and nothing is left behind when
+  it closes (2026-12-02).
 - **In a thread**: the idle content goes, the header shows the thread title
   and the composer stays put. Anatomy as in AI-CHAT §2.2. The keyboard
   opening on idle also hides the cards, so the composer has room.

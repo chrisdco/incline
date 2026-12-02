@@ -216,6 +216,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
 
   return (
     <View className="flex-1 bg-background">
+      <AskDrawer open={drawer} onOpenChange={setDrawer} onNewChat={() => openChat()}>
       <AskAmbient scene={brief?.scene ?? 'mark'} scrollY={scrollY} />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <BlurTargetView ref={target} style={{ flex: 1 }}>
@@ -336,8 +337,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
           <AskComposer value={draft} onChangeText={setDraft} onSend={send} floating />
         </View>
       </KeyboardAvoidingView>
-
-      <AskDrawer open={drawer} onClose={() => setDrawer(false)} onNewChat={() => openChat()} />
+      </AskDrawer>
     </View>
   );
 }

@@ -172,26 +172,43 @@ read images; Groq rejects image parts for them.
   OpenRouter preset (`anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`)
   with a paid OpenRouter key.
 
-## AI usage and limits — follow-ups (2026-12-01)
+## AI usage and limits — follow-ups (2026-12-02)
 
-Shipped: per-person meters, a limit card in Ask (app + web) with **See limits**,
-the limits screen with **Request more**, usage recording on ai-chat / ai-task /
-incline-mcp, and the owner dashboard at web `/admin/usage`
+Shipped: per-person meters, limit cards, **Request more**, usage recording
+(stopped answers included), the owner dashboard at web `/admin/usage`,
+temporary boosts with lengths, the 80% heads-up and "used · %", a provider
+test, and inbox notifications for requests, approvals and boosts
 ([AI-USAGE.md](decisions/AI-USAGE.md)).
 
-- `usage-owner-notify`: a new request doesn't notify the owner yet; it shows on
-  the dashboard. Add a push or email when one arrives.
-- `usage-cancelled-stream`: when the person stops an Ask answer mid-stream,
-  the stream's end hook may not run, so that call can go unrecorded (its quota
-  is still counted). Record on cancel too.
-- `usage-request-status-push`: tell the person when a request is approved or
-  denied (today they see it the next time they open the limits screen).
-- `gemini-fallback` (owner, no code): set `AI_FALLBACK_BASE_URL`,
-  `AI_FALLBACK_MODEL` and `AI_FALLBACK_API_KEY` on the Supabase project to use
-  Gemini's free tier as the gateway fallback, then add its price row to
-  `ai_prices`. Free-tier prompts may be used by Google to improve products.
+- `ai-provider-registry`: only two provider slots (primary and fallback env
+  sets). To add a third, store slot keys per `ai_models` row (secret names,
+  not values) and let `upstreams()` read them. Do this before a third
+  provider.
+- `ai-consent-router-copy`: consent copy says requests are "routed through
+  Cloudflare AI Gateway". The Gemini fallback calls Google directly. Either
+  route it through the gateway or adjust the copy.
 - Prices in `ai_prices` are list prices entered by hand; check them when a
-  provider changes pricing.
+  provider changes pricing. Gemini free-tier calls are recorded at $0 until a
+  paid price row is added.
+
+## Inbox and notifications (2026-12-02)
+
+Shipped: `inbox_items` with app (`/(app)/inbox`, Profile bell, Ask drawer)
+and web (`/inbox`) screens ([INBOX.md](decisions/INBOX.md)).
+
+- `inbox-push`: Expo push tokens per device, and a `send-push` function fed
+  by new `inbox_items` rows. Per-kind toggles go on the Notifications screen.
+  Needs a native build for the token permission flow; batch it with the next
+  build.
+- `inbox-mutes`: per-kind and per-person mutes (`inbox_mutes`) checked in
+  `inbox_notify`, so the owner can get requests only from chosen people.
+- `inbox-social`: `social.*` kinds and a "Friends" group when following
+  ships (`actor_id` is already stored).
+- `inbox-mcp`: a `get_inbox` tool for Claude/Ask, only if a real need shows
+  up. Today inbox items are account notes, not training data.
+- iOS tab: the Ask drawer's scrim covers the screen but not the iOS tab bar
+  (the drawer lives inside the Ask tab now, no Modal). Check on the next iOS
+  run.
 
 ## Build 3 — next native build (planned 2026-11-27)
 

@@ -45,6 +45,7 @@ cost, without collecting anything sensitive. Builds on
 | `ai_usage` | one per AI request | drill-down, debugging | 90 days |
 | `ai_usage_daily` | one per day × user × surface × meter × model × trigger × status | the dashboard | 400 days |
 | `ai_limit_requests` | one per "request more" | the user, the owner | 180 days after resolved |
+| `account_access.ai_boost_*` | one boost per person | `resolveAccess` | cleared hourly after it ends |
 | `ai_prices` | one per model | cost estimates | — |
 
 - **Writes:** one RPC per request, `ai_usage_record(jsonb)`. It inserts the
@@ -65,12 +66,35 @@ cost, without collecting anything sensitive. Builds on
   is then exactly what the server enforces.
 - **"Request more":** at most one pending request per person (a partial
   unique index), so the button can't spam.
-  - Approving sets the account's `ai_multiplier` to ×2, ×3 or ×5, and never
-    lowers it: a tester already at ×5 keeps ×5. An account with no
-    `account_access` row gets one at the default tier (`free`), so approving
-    never grants features.
+  - Approving grants ×2, ×3 or ×5 for 1 day, 7 days (the default), 30 days or
+    for good. It never lowers anything: a tester already at ×5 keeps ×5. An
+    account with no `account_access` row gets one at the default tier
+    (`free`), so approving never grants features.
   - Endpoints: `ai-usage` `/me`, `/request`, `/admin`,
-    `/admin/requests/:id`. Anyone not owner or staff gets a 404 on `/admin`.
+    `/admin/requests/:id`, `/admin/boost`, `/admin/providers`. Anyone not
+    owner or staff gets a 404 on `/admin*`.
+- **Boosts (temporary grants):**
+  - `account_access.ai_boost_multiplier` and `ai_boost_until`.
+    `resolveAccess` uses the boost only while it runs and only if it beats
+    the base, so it can never lower a limit.
+  - Expiry happens when the row is read, so a late cron run is harmless.
+  - `ai_boost_expire()` (pg_cron, hourly) clears ended boosts and tells the
+    person.
+  - A permanent grant raises `ai_multiplier` instead. A new boost never
+    shortens or lowers a running one; the two merge to the larger multiplier
+    and the later end.
+  - The owner gives, extends or ends one per person on `/admin/usage`
+    (People → Boost), or picks the length when approving a request.
+- **Stopped answers:** `usageTap` wraps the stream and records the call on
+  cancel too, as `status: 'cancelled'`, with the tokens that arrived. A stream
+  that breaks part way is also `cancelled`.
+- **80% heads-up:** `ai_task_consume` writes one inbox item when a
+  person-driven meter (not automatic workout notes) crosses 80% of its limit,
+  once per 24-hour window. The limits screens show "used of limit · %" with
+  the bar turning amber at 80% (`NEAR_LIMIT_SHARE`, `usedText`).
+- **Notifications** go through the inbox ([INBOX.md](INBOX.md)):
+  - owner and staff on a new request;
+  - the person on approve or deny, on a boost given, and when a boost ends.
 
 ### Privacy (what is never stored)
 
@@ -106,6 +130,31 @@ cost, without collecting anything sensitive. Builds on
   - Today's use against each limit.
   - Flags, pending requests, and Approve (×2 / ×3 / ×5) or Deny.
 - **Bring-your-own-key calls** never reach our servers and are not metered.
+- **Providers (web `/admin/usage` → Providers → Test providers):** one tiny
+  streamed call with a tool per configured slot (as Ask makes them), showing
+  works / failed, latency, whether tool calls and usage come back, and the
+  models the provider lists. The key never leaves the server.
+
+### Switching models (no deploy)
+
+- `ai_models` decides order and model; `pickChatUpstreams` in `ai-chat`
+  sorts its enabled rows by `priority` and uses `model ?? the slot's env
+  model`.
+  - **Make Gemini the main model:** swap the priorities
+    (`chat-fallback` 10, `chat-primary` 20).
+  - **Change a model:**
+    `update public.ai_models set model = 'gemini-flash-latest' where id = 'chat-fallback';`
+  - Test on `/admin/usage` → Providers first, then run `evals/chat`.
+- Keys, base URLs and env models are function secrets: `AI_*` for the primary
+  slot, `AI_FALLBACK_*` for the fallback.
+  - Primary today: Groq `openai/gpt-oss-20b`.
+  - Fallback: Gemini `gemini-flash-lite-latest` via Google's
+    OpenAI-compatible endpoint (checked 2026-12-02: tool calls and usage
+    both work).
+- Add each model's paid price to `ai_prices` so cost estimates stay right.
+- **Limit:** there are two slots. A third provider needs a provider registry
+  (slot keys read from `ai_models` instead of two fixed env sets). That is a
+  named follow-up, `ai-provider-registry`.
 
 ### Flags (is it genuine, or the app?)
 
@@ -126,10 +175,7 @@ cost, without collecting anything sensitive. Builds on
   needed.
 - **Prices change by hand:** `ai_prices` is updated by hand when provider
   prices change. A provider pricing feed could fill it later.
-- **Owner notifications:** a request doesn't notify the owner yet. They see
-  it on the dashboard. A push or email to the owner is a follow-up.
-- **Stopped answers:** when the person stops an Ask answer mid-stream, the
-  stream's end hook may not run, so that call can go unrecorded (its quota
-  still counts). Tracked as `usage-cancelled-stream`.
+- **Push:** notifications reach the inbox. Phone push for the same rows is
+  planned in [INBOX.md](INBOX.md).
 - **Paid tiers:** payments later set the tier and multiplier, and the
   limits screen becomes the upgrade screen.

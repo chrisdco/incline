@@ -1,0 +1,107 @@
+/**
+ * In-app inbox (docs/decisions/INBOX.md): server-written items, one list on
+ * every surface. The server stores title and body; this file owns kinds,
+ * labels, filters and where an item opens, so app and web agree.
+ *
+ * New kinds: add here, then the SQL that writes them. A kind the client does
+ * not know still shows (under "Incline"), so an older app never hides an item.
+ */
+export const INBOX_GROUPS = [
+  { id: 'ai', label: 'AI limits' },
+  { id: 'requests', label: 'Requests' },
+  { id: 'incline', label: 'Incline' },
+] as const;
+export type InboxGroup = (typeof INBOX_GROUPS)[number]['id'];
+
+export const INBOX_KINDS = {
+  /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
+  ai_limit_warning: { group: 'ai' },
+  /** A request was approved or not, a boost was given, or a boost ended. */
+  ai_limit_update: { group: 'ai' },
+  /** Owner/staff: someone asked for more AI. */
+  ai_limit_request: { group: 'requests' },
+  /** A note from Incline to everyone or one person. */
+  announcement: { group: 'incline' },
+} as const satisfies Record<string, { group: InboxGroup }>;
+export type InboxKind = keyof typeof INBOX_KINDS;
+
+/** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
+export type InboxLink = 'ai_limits' | 'admin_usage';
+
+export interface InboxItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  data: Record<string, unknown> | null;
+  /** Who caused it (a requester, later a friend); null for Incline itself. */
+  actor_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+/** Columns a client selects (own rows only, RLS); lists add `deleted_at is null`. */
+export const INBOX_COLUMNS = 'id, kind, title, body, link, data, actor_id, created_at, read_at';
+/** Newest first; older items stay until deleted or pruned (180 days). */
+export const INBOX_PAGE = 100;
+
+export function inboxGroupOf(kind: string): InboxGroup {
+  return (INBOX_KINDS as Record<string, { group: InboxGroup }>)[kind]?.group ?? 'incline';
+}
+
+export function inboxGroupLabel(group: InboxGroup): string {
+  return INBOX_GROUPS.find((g) => g.id === group)?.label ?? 'Incline';
+}
+
+export type InboxFilter = 'all' | 'unread' | InboxGroup;
+
+/** "All", "Unread", then only the groups that have items. */
+export function inboxFilters(items: readonly Pick<InboxItem, 'kind'>[]): { id: InboxFilter; label: string }[] {
+  const present = new Set(items.map((i) => inboxGroupOf(i.kind)));
+  return [
+    { id: 'all', label: 'All' },
+    { id: 'unread', label: 'Unread' },
+    ...INBOX_GROUPS.filter((g) => present.has(g.id)).map((g) => ({ id: g.id as InboxFilter, label: g.label })),
+  ];
+}
+
+export function filterInbox<T extends Pick<InboxItem, 'kind' | 'read_at'>>(items: readonly T[], filter: InboxFilter): T[] {
+  if (filter === 'all') return [...items];
+  if (filter === 'unread') return items.filter((i) => !i.read_at);
+  return items.filter((i) => inboxGroupOf(i.kind) === filter);
+}
+
+export function unreadCount(items: readonly Pick<InboxItem, 'read_at'>[]): number {
+  return items.reduce((n, i) => n + (i.read_at ? 0 : 1), 0);
+}
+
+function meterParam(data: InboxItem['data']): string {
+  const m = typeof data?.meter === 'string' && /^[a-z_]{1,32}$/.test(data.meter) ? data.meter : '';
+  return m ? `?meter=${m}` : '';
+}
+
+/** App route for an item, or null (opens nowhere; admin pages live on the web). */
+export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
+  if (item.link === 'ai_limits') return `/(app)/ai-limit${meterParam(item.data)}`;
+  return null;
+}
+
+export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
+  if (item.link === 'ai_limits') return `/ai-limits${meterParam(item.data)}`;
+  if (item.link === 'admin_usage') return '/admin/usage';
+  return null;
+}
+
+/** "Just now", "3 h", "2 d", then a date: short enough for a row. */
+export function inboxAge(iso: string, now: number = Date.now(), locale?: string): string {
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 60_000) return 'Just now';
+  const min = Math.floor(ms / 60_000);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d} d`;
+  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+}
