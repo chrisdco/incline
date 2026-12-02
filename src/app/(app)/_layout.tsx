@@ -42,6 +42,7 @@ export default function AppLayout() {
         <Stack.Screen name="ai-consent" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="ai-data-use" options={{ headerShown: true, title: 'AI data use' }} />
         <Stack.Screen name="ai-limit" options={{ headerShown: true, title: 'AI limits' }} />
+        <Stack.Screen name="inbox" options={{ headerShown: true, title: 'Inbox' }} />
         <Stack.Screen name="ai-memory" options={{ headerShown: true, title: 'What Incline knows' }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Ask' }} />
         <Stack.Screen name="import" options={{ headerShown: false }} />

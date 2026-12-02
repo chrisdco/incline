@@ -14,7 +14,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/components/ui/toast';
-import { isMeterId, REQUEST_REASON_MAX, requestStatusText, resetsInText, usedShare, type MeterId } from '@/contracts/ai/usage';
+import { boostText, isMeterId, NEAR_LIMIT_SHARE, REQUEST_REASON_MAX, requestStatusText, resetsInText, usedShare, usedText, type MeterId } from '@/contracts/ai/usage';
 import { AI_USAGE_KEY, fetchMyUsage, requestMoreAi, type MeterQuota } from '@/lib/ai-usage';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
@@ -32,9 +32,9 @@ function MeterRow({ q }: { q: MeterQuota }) {
         <Text className="min-w-0 flex-1 font-medium" numberOfLines={1}>
           {q.label}
         </Text>
-        <Caption className="tabular-nums">{`${q.used} of ${q.limit}`}</Caption>
+        <Caption className="tabular-nums">{usedText(q)}</Caption>
       </View>
-      <Progress value={share * 100} indicatorClass={share >= 1 ? 'bg-destructive' : undefined} />
+      <Progress value={share * 100} indicatorClass={share >= 1 ? 'bg-destructive' : share >= NEAR_LIMIT_SHARE ? 'bg-warning' : undefined} />
       <Caption className="text-xs">{q.used > 0 ? `Resets ${resetsInText(q.resetsAt)}` : 'Not used in the last 24 hours'}</Caption>
     </View>
   );
@@ -80,6 +80,9 @@ export default function AiLimitScreen() {
         </Caption>
 
         <SectionLabel className="mt-4">Today</SectionLabel>
+        {usage.data && boostText(usage.data.multiplier, usage.data.boost_until) ? (
+          <Caption className="mb-2 text-primary">{boostText(usage.data.multiplier, usage.data.boost_until)}</Caption>
+        ) : null}
         <Card>
           {!isSignedIn ? (
             <Caption className="py-3">Sign in to see your AI limits.</Caption>

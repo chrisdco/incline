@@ -113,12 +113,56 @@ export function usedShare(q: Pick<QuotaInfo, 'used' | 'limit'>): number {
   return q.limit > 0 ? Math.min(1, Math.max(0, q.used / q.limit)) : 0;
 }
 
+/** Share at which the inbox heads-up fires (ai_task_consume in supabase/ai-usage.sql). */
+export const NEAR_LIMIT_SHARE = 0.8;
+
+/** "12 of 150 · 8%": the count people asked to see, with the share. */
+export function usedText(q: Pick<QuotaInfo, 'used' | 'limit'>): string {
+  return `${q.used} of ${q.limit} · ${Math.round(usedShare(q) * 100)}%`;
+}
+
+/** "Boosted to ×3 until 9 Dec", or null when no boost is running. */
+export function boostText(multiplier: number, until: string | null | undefined, locale?: string): string | null {
+  return until ? `Boosted to ×${multiplier} ${boostUntilText(until, locale)}` : null;
+}
+
 // ---------------------------------------------------------------- request more
 
 export const REQUEST_REASON_MAX = 280;
 export type LimitRequestStatus = 'pending' | 'approved' | 'denied';
 /** What the owner can grant: the account's ai_multiplier. */
 export const GRANT_MULTIPLIERS = [2, 3, 5] as const;
+
+/** How long a grant lasts. null: permanent (raises the account's own multiplier). */
+export const GRANT_DAYS = [1, 7, 30, null] as const;
+export type GrantDays = (typeof GRANT_DAYS)[number];
+
+export function isGrantDays(value: unknown): value is GrantDays {
+  return GRANT_DAYS.includes(value as never);
+}
+
+export function grantDaysLabel(days: GrantDays): string {
+  return days === null ? 'Permanent' : days === 1 ? '1 day' : `${days} days`;
+}
+
+/** "until 9 Dec" for a boost's end; the date only, in the reader's locale. */
+export function boostUntilText(until: string, locale?: string): string {
+  return `until ${new Date(until).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}`;
+}
+
+/** Owner/staff "give boost" body: { user_id, multiplier, days } or { user_id, clear: true }. */
+export function parseBoost(
+  body: unknown,
+): { ok: true; userId: string; clear: true } | { ok: true; userId: string; clear: false; multiplier: (typeof GRANT_MULTIPLIERS)[number]; days: GrantDays } | { ok: false; error: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const userId = typeof b.user_id === 'string' ? b.user_id.trim() : '';
+  if (!/^[A-Za-z0-9_:-]{3,100}$/.test(userId)) return { ok: false, error: 'bad_user' };
+  if (b.clear === true) return { ok: true, userId, clear: true };
+  if (!isGrantMultiplier(b.multiplier)) return { ok: false, error: 'bad_multiplier' };
+  const days = b.days === undefined ? null : b.days;
+  if (!isGrantDays(days)) return { ok: false, error: 'bad_days' };
+  return { ok: true, userId, clear: false, multiplier: b.multiplier, days };
+}
 
 export interface LimitRequest {
   id: string;
@@ -128,6 +172,8 @@ export interface LimitRequest {
   created_at: string;
   resolved_at: string | null;
   granted_multiplier: number | null;
+  /** End of a temporary grant; null when permanent or not approved. */
+  granted_until?: string | null;
 }
 
 export function parseLimitRequest(body: unknown): { ok: true; meter: MeterId; reason: string | null } | { ok: false; error: string } {
@@ -141,15 +187,19 @@ export function isGrantMultiplier(value: unknown): value is (typeof GRANT_MULTIP
   return GRANT_MULTIPLIERS.includes(value as never);
 }
 
-export function requestStatusText(r: Pick<LimitRequest, 'status' | 'granted_multiplier'>): string {
+export function requestStatusText(r: Pick<LimitRequest, 'status' | 'granted_multiplier' | 'granted_until'>): string {
   if (r.status === 'pending') return 'Request sent. You will get more once it is approved.';
-  if (r.status === 'approved') return `Approved: your limits are now ×${r.granted_multiplier ?? 1}.`;
+  if (r.status === 'approved') {
+    const until = r.granted_until ? ` ${boostUntilText(r.granted_until)}` : '';
+    return `Approved: your limits are ×${r.granted_multiplier ?? 1}${until}.`;
+  }
   return 'Your last request was not approved.';
 }
 
 // ---------------------------------------------------------------- recording
 
-export type UsageStatus = 'ok' | 'cached' | 'error' | 'quota' | 'busy';
+/** 'cancelled': the person stopped the answer, or the stream broke part way; tokens are what arrived. */
+export type UsageStatus = 'ok' | 'cached' | 'error' | 'quota' | 'busy' | 'cancelled';
 
 /** One request as recorded in ai_usage (never content: see AI-USAGE.md Privacy). */
 export interface UsageEvent {
@@ -214,6 +264,9 @@ export interface UserUsage {
   user_id: string;
   label: string | null;
   tier: string | null;
+  /** Active boost, if any (null once it ends). */
+  boost_multiplier?: number | null;
+  boost_until?: string | null;
   requests: number;
   runs: number;
   chat_requests: number;

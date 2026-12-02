@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { requestMoreAction, type MyUsage } from "@/lib/usage-actions";
-import { isMeterId, REQUEST_REASON_MAX, requestStatusText, resetsInText, usedShare } from "../../../src/contracts/ai/usage";
+import { boostText, isMeterId, NEAR_LIMIT_SHARE, REQUEST_REASON_MAX, requestStatusText, resetsInText, usedShare, usedText } from "../../../src/contracts/ai/usage";
 
 export default function AiLimitsClient({ usage, meter }: { usage: MyUsage | null; meter: string | null }) {
   const [reason, setReason] = useState("");
@@ -32,6 +32,7 @@ export default function AiLimitsClient({ usage, meter }: { usage: MyUsage | null
     <>
       <section aria-labelledby="today" className="rounded-2xl border border-hairline p-4">
         <h2 id="today" className="text-sm font-semibold">Today</h2>
+        {boostText(usage.multiplier, usage.boost_until) ? <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">{boostText(usage.multiplier, usage.boost_until)}</p> : null}
         {meters.length ? (
           <ul className="mt-2 divide-y divide-hairline">
             {meters.map((q) => {
@@ -40,7 +41,7 @@ export default function AiLimitsClient({ usage, meter }: { usage: MyUsage | null
                 <li key={q.meter} className="flex flex-col gap-1.5 py-3">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="truncate text-sm font-medium">{q.label}</span>
-                    <span className="text-sm tabular-nums text-zinc-500">{`${q.used} of ${q.limit}`}</span>
+                    <span className="text-sm tabular-nums text-zinc-500">{usedText(q)}</span>
                   </div>
                   <div
                     role="progressbar"
@@ -51,7 +52,7 @@ export default function AiLimitsClient({ usage, meter }: { usage: MyUsage | null
                     className="h-1.5 overflow-hidden rounded-full bg-surface-2"
                   >
                     <div
-                      className={share >= 1 ? "h-full rounded-full bg-rose-600" : "h-full rounded-full bg-teal-600"}
+                      className={share >= 1 ? "h-full rounded-full bg-rose-600" : share >= NEAR_LIMIT_SHARE ? "h-full rounded-full bg-amber-500" : "h-full rounded-full bg-teal-600"}
                       style={{ width: `${Math.round(share * 100)}%` }}
                     />
                   </div>

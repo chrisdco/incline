@@ -5,6 +5,7 @@ import {
   Download,
   Dumbbell,
   FileText,
+  Inbox,
   Layers,
   LayoutDashboard,
   Ruler,
@@ -39,6 +40,7 @@ export const NAV: NavItem[] = [
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },
   { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null },
+  { href: "/inbox", label: "Inbox", key: "n", icon: Inbox, section: "footer" },
   { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer" },
 ];
 

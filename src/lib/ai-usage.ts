@@ -10,6 +10,8 @@ import type { LimitRequest, MeterId, QuotaInfo } from '@/contracts/ai/usage';
 export type MeterQuota = QuotaInfo & { label: string };
 export interface MyUsage {
   multiplier: number;
+  /** End of an active boost (ISO), else null. */
+  boost_until: string | null;
   meters: MeterQuota[];
   request: LimitRequest | null;
 }

@@ -4,7 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GRANT_MULTIPLIERS, isMeterId, type LimitRequest, type QuotaInfo, type UsageFlag, type UserUsage } from "../../../src/contracts/ai/usage";
+import { GRANT_DAYS, GRANT_MULTIPLIERS, isMeterId, parseBoost, type LimitRequest, type QuotaInfo, type UsageFlag, type UserUsage } from "../../../src/contracts/ai/usage";
 
 /**
  * AI limits and the owner's usage dashboard on the web: the same ai-usage
@@ -15,6 +15,8 @@ import { GRANT_MULTIPLIERS, isMeterId, type LimitRequest, type QuotaInfo, type U
 export type MeterQuota = QuotaInfo & { label: string };
 export interface MyUsage {
   multiplier: number;
+  /** End of an active boost (ISO), else null. */
+  boost_until: string | null;
   meters: MeterQuota[];
   request: LimitRequest | null;
 }
@@ -68,6 +70,7 @@ export interface AdminRequest {
   limit_value: number | null;
   status: "pending" | "approved" | "denied";
   granted_multiplier: number | null;
+  granted_until: string | null;
   created_at: string;
   resolved_at: string | null;
   ai_multiplier: number | null;
@@ -133,9 +136,10 @@ const Resolve = z.object({
   id: z.uuid(),
   action: z.enum(["approve", "deny"]),
   multiplier: z.union([z.literal(GRANT_MULTIPLIERS[0]), z.literal(GRANT_MULTIPLIERS[1]), z.literal(GRANT_MULTIPLIERS[2])]).optional(),
+  days: z.union([z.literal(GRANT_DAYS[0]), z.literal(GRANT_DAYS[1]), z.literal(GRANT_DAYS[2]), z.null()]).optional(),
 });
 
-export async function resolveRequestAction(input: { id: string; action: "approve" | "deny"; multiplier?: number }): Promise<{ ok: boolean; error?: string }> {
+export async function resolveRequestAction(input: { id: string; action: "approve" | "deny"; multiplier?: number; days?: number | null }): Promise<{ ok: boolean; error?: string }> {
   const parsed = Resolve.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
   const { id, ...body } = parsed.data;
@@ -144,4 +148,34 @@ export async function resolveRequestAction(input: { id: string; action: "approve
   if (res.status === 200) return { ok: true };
   if (res.status === 409) return { ok: false, error: "Already handled." };
   return { ok: false, error: "Couldn't update the request." };
+}
+
+/** Give, extend or end a boost for one person (owner/staff; checked by the edge function). */
+export async function giveBoostAction(input: { user_id: string; multiplier?: number; days?: number | null; clear?: boolean }): Promise<{ ok: boolean; error?: string }> {
+  const parsed = parseBoost(input);
+  if (!parsed.ok) return { ok: false, error: "Invalid boost." };
+  const body = parsed.clear ? { user_id: parsed.userId, clear: true } : { user_id: parsed.userId, multiplier: parsed.multiplier, days: parsed.days };
+  const res = await call("/admin/boost", { method: "POST", body: JSON.stringify(body) });
+  revalidatePath("/admin/usage");
+  return res.status === 200 ? { ok: true } : { ok: false, error: "Couldn't save the boost." };
+}
+
+export interface ProviderCheck {
+  slot: string;
+  provider: string | null;
+  model: string;
+  ok: boolean;
+  status: number;
+  latency_ms: number;
+  tool_call?: boolean;
+  text?: boolean;
+  usage?: boolean;
+  error?: string;
+  models: string[] | null;
+}
+
+/** One live test call per configured provider, plus the models each one lists. Costs a few tokens. */
+export async function testProvidersAction(): Promise<ProviderCheck[] | null> {
+  const res = await call("/admin/providers");
+  return res.status === 200 && Array.isArray(res.body?.providers) ? (res.body.providers as ProviderCheck[]) : null;
 }

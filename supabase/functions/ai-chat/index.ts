@@ -190,10 +190,11 @@ Deno.serve(async (req) => {
       clearTimeout(timer);
       if (res.ok && res.body) {
         // Tokens arrive in the stream's last chunk; record them as it closes, unchanged for the client.
-        const tap = usageTap(({ model, input, output }) =>
+        // A stopped answer is recorded too ('cancelled'), with the tokens that arrived before it stopped.
+        const body = usageTap(res.body, ({ status, model, input, output }) =>
           recordUsage(db, {
             ...usage,
-            status: 'ok',
+            status,
             model: model ?? up.model,
             provider: providerOf(up.baseUrl),
             input_tokens: input,
@@ -201,7 +202,7 @@ Deno.serve(async (req) => {
             latency_ms: Date.now() - started,
           }),
         );
-        return new Response(res.body.pipeThrough(tap), { status: 200, headers: sseHeaders(up.model) });
+        return new Response(body, { status: 200, headers: sseHeaders(up.model) });
       }
       if (res.status === 429) rateLimited = true;
       await res.body?.cancel();

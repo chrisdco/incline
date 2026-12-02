@@ -3,7 +3,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { attestedLimit } from '../_shared/contracts/ai/integrity.ts';
 import {
   AI_METERS,
+  isGrantDays,
   isGrantMultiplier,
+  parseBoost,
   parseLimitRequest,
   quotaOf,
   usageFlags,
@@ -12,6 +14,8 @@ import {
   type UserUsage,
 } from '../_shared/contracts/ai/usage.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
+import { upstreams, type Upstream } from '../_shared/edge/upstream.ts';
+import { providerOf } from '../_shared/edge/usage.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 
 /**
@@ -20,7 +24,9 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
  *   GET  /me                    → { ok, meters: QuotaInfo[] (+label), multiplier, request }
  *   POST /request               { meter, reason? } → { ok, request }
  *   GET  /admin?days=14         → { ok, ...ai_usage_admin, flags }       (owner / staff)
- *   POST /admin/requests/:id    { action: 'approve'|'deny', multiplier? } (owner / staff)
+ *   POST /admin/requests/:id    { action: 'approve'|'deny', multiplier?, days? } (owner / staff)
+ *   POST /admin/boost           { user_id, multiplier, days } | { user_id, clear: true } (owner / staff)
+ *   GET  /admin/providers       → each upstream: models it lists + a streamed tool-call test (owner / staff)
  *
  * Reads only counts and settings; never any message content.
  */
@@ -52,7 +58,7 @@ async function disabledKeys(db: SupabaseClient): Promise<string[]> {
   return (data ?? []).map((r: { key: string }) => r.key);
 }
 
-const REQUEST_COLUMNS = 'id, meter, reason, status, created_at, resolved_at, granted_multiplier';
+const REQUEST_COLUMNS = 'id, meter, reason, status, created_at, resolved_at, granted_multiplier, granted_until';
 
 async function latestRequest(db: SupabaseClient, userId: string): Promise<LimitRequest | null> {
   const { data } = await db
@@ -83,6 +89,7 @@ async function me(db: SupabaseClient, userId: string): Promise<Response> {
   return json(200, {
     ok: true,
     multiplier: access.aiMultiplier,
+    boost_until: access.boostUntil,
     meters: meters.map((m) => ({
       ...quotaOf(m.id, byTask.get(m.id) ?? null, attestedLimit(m.daily, access.aiMultiplier, 'off')),
       label: m.label,
@@ -146,29 +153,135 @@ function normalise(u: UserUsage): UserUsage {
   };
 }
 
+/** End of a grant `days` from now, or null for permanent. */
+function untilOf(days: number | null): string | null {
+  return days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
+}
+
+/**
+ * A permanent grant never lowers what the person already has (a tester starts
+ * at ×5), so it is passed as max(base, grant). A temporary one only counts
+ * while it beats the base (resolveAccess), so it is passed as given.
+ */
+async function grantMultiplier(db: SupabaseClient, userId: string, grant: number, until: string | null): Promise<number | 'unavailable'> {
+  if (until) return grant;
+  const current = await loadAccess(db, userId, []);
+  return current === 'unavailable' ? current : Math.max(current.baseMultiplier, grant);
+}
+
 async function resolveRequest(db: SupabaseClient, by: string, id: string, body: unknown): Promise<Response> {
-  const b = (body ?? {}) as { action?: unknown; multiplier?: unknown };
+  const b = (body ?? {}) as { action?: unknown; multiplier?: unknown; days?: unknown };
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json(400, { ok: false, error: 'bad_id' });
   if (b.action !== 'approve' && b.action !== 'deny') return json(400, { ok: false, error: 'bad_action' });
   let multiplier: number | null = null;
+  let until: string | null = null;
   if (b.action === 'approve') {
     if (!isGrantMultiplier(b.multiplier)) return json(400, { ok: false, error: 'bad_multiplier' });
+    const days = b.days === undefined ? null : b.days;
+    if (!isGrantDays(days)) return json(400, { ok: false, error: 'bad_days' });
     const { data: req } = await db.from('ai_limit_requests').select('user_id').eq('id', id).maybeSingle();
     if (!req) return json(404, { ok: false, error: 'not_found' });
-    const current = await loadAccess(db, (req as { user_id: string }).user_id, []);
-    if (current === 'unavailable') return json(500, { ok: false, error: 'unavailable' });
-    // A grant never lowers what the person already has (a tester starts at ×5).
-    multiplier = Math.max(current.aiMultiplier, b.multiplier);
+    until = untilOf(days);
+    const m = await grantMultiplier(db, (req as { user_id: string }).user_id, b.multiplier, until);
+    if (m === 'unavailable') return json(500, { ok: false, error: 'unavailable' });
+    multiplier = m;
   }
   const { data, error } = await db.rpc('ai_limit_resolve', {
     p_id: id,
     p_action: b.action,
     p_multiplier: multiplier,
     p_by: by,
+    p_until: until,
   });
   if (error) return json(500, { ok: false, error: 'unavailable' });
   if (data !== true) return json(409, { ok: false, error: 'already_resolved' });
-  return json(200, { ok: true, multiplier });
+  return json(200, { ok: true, multiplier, until });
+}
+
+/** Give, extend or end someone's boost without waiting for a request. */
+async function giveBoost(db: SupabaseClient, body: unknown): Promise<Response> {
+  const parsed = parseBoost(body);
+  if (!parsed.ok) return json(400, { ok: false, error: parsed.error });
+  if (parsed.clear) {
+    const { error } = await db.rpc('ai_boost_give', { p_user: parsed.userId, p_multiplier: null, p_until: null });
+    return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true, cleared: true });
+  }
+  const until = untilOf(parsed.days);
+  const m = await grantMultiplier(db, parsed.userId, parsed.multiplier, until);
+  if (m === 'unavailable') return json(500, { ok: false, error: 'unavailable' });
+  const { error } = await db.rpc('ai_boost_give', { p_user: parsed.userId, p_multiplier: m, p_until: until });
+  return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true, multiplier: m, until });
+}
+
+/** Model ids an upstream lists (OpenAI `/models`); Gemini prefixes them with `models/`. */
+async function listModels(up: Upstream): Promise<string[] | null> {
+  try {
+    const res = await fetch(`${up.baseUrl}/models`, { headers: { Authorization: `Bearer ${up.apiKey}` }, signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: Array<{ id?: string }> };
+    return (body.data ?? []).map((m) => String(m.id ?? '').replace(/^models\//, '')).filter(Boolean).sort();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One tiny streamed request with a tool, shaped like Ask's, so a provider
+ * that answers text but breaks tools or usage reporting shows up here first.
+ * The key never leaves the server; only ok / error text comes back.
+ */
+async function probe(up: Upstream) {
+  const started = Date.now();
+  const base = { slot: up.id, provider: providerOf(up.baseUrl), model: up.model };
+  try {
+    const res = await fetch(`${up.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${up.apiKey}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({
+        model: up.model,
+        messages: [
+          { role: 'system', content: 'Health check. Call the ping tool once.' },
+          { role: 'user', content: 'ping' },
+        ],
+        tools: [{ type: 'function', function: { name: 'ping', description: 'Health check.', parameters: { type: 'object', properties: {} } } }],
+        tool_choice: 'auto',
+        max_tokens: 256,
+        stream: true,
+        stream_options: { include_usage: true },
+        ...(up.reasoningEffort ? { reasoning_effort: up.reasoningEffort } : {}),
+      }),
+    });
+    if (!res.ok || !res.body) {
+      const text = (await res.text().catch(() => '')).slice(0, 300);
+      return { ...base, ok: false, status: res.status, latency_ms: Date.now() - started, error: text };
+    }
+    const raw = await res.text();
+    let toolCall = false;
+    let text = false;
+    let usage = false;
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+      try {
+        const c = JSON.parse(line.slice(5)) as { choices?: Array<{ delta?: { content?: string; tool_calls?: unknown[] } }>; usage?: unknown };
+        const d = c.choices?.[0]?.delta;
+        if (d?.tool_calls?.length) toolCall = true;
+        if (d?.content) text = true;
+        if (c.usage) usage = true;
+      } catch {
+        // Partial or provider-specific line.
+      }
+    }
+    return { ...base, ok: toolCall || text, status: res.status, latency_ms: Date.now() - started, tool_call: toolCall, text, usage };
+  } catch (err) {
+    return { ...base, ok: false, status: 0, latency_ms: Date.now() - started, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function providers(): Promise<Response> {
+  const ups = upstreams();
+  const results = await Promise.all(ups.map(async (up) => ({ ...(await probe(up)), models: await listModels(up) })));
+  return json(200, { ok: true, providers: results });
 }
 
 Deno.serve(async (req) => {
@@ -188,6 +301,8 @@ Deno.serve(async (req) => {
   if (path.startsWith('/admin')) {
     if (!(await isAdmin(db, userId))) return json(404, { ok: false, error: 'not_found' });
     if (req.method === 'GET' && path === '/admin') return adminView(db, url);
+    if (req.method === 'GET' && path === '/admin/providers') return providers();
+    if (req.method === 'POST' && path === '/admin/boost') return giveBoost(db, body);
     const m = path.match(/^\/admin\/requests\/([^/]+)$/);
     if (req.method === 'POST' && m) return resolveRequest(db, userId, m[1], body);
   }
