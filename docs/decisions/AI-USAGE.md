@@ -137,6 +137,15 @@ cost, without collecting anything sensitive. Builds on
 
 ### Switching models (no deploy)
 
+> **2026-12-02: the Gemini fallback row is off.** Google's unpaid-tier terms
+> forbid personal data and allow human review and training on prompts, and
+> require Paid Services for EEA/UK/CH users. Ask sends workout history, so
+> Gemini stays off until billing is linked to its Cloud project
+> (`update public.ai_models set enabled = true where id = 'chat-fallback'`).
+>
+> People see the share used ("8% used"), not raw allowances, while limits are
+> tuned per model and tier. The owner dashboard keeps the counts.
+
 - `ai_models` decides order and model; `pickChatUpstreams` in `ai-chat`
   sorts its enabled rows by `priority` and uses `model ?? the slot's env
   model`.

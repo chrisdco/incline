@@ -47,8 +47,8 @@ export default function AiLimitsClient({ usage, meter }: { usage: MyUsage | null
                     role="progressbar"
                     aria-label={`${q.label} used`}
                     aria-valuemin={0}
-                    aria-valuemax={q.limit}
-                    aria-valuenow={q.used}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(share * 100)}
                     className="h-1.5 overflow-hidden rounded-full bg-surface-2"
                   >
                     <div

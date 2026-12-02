@@ -115,9 +115,13 @@ export function usedShare(q: Pick<QuotaInfo, 'used' | 'limit'>): number {
 /** Share at which the inbox heads-up fires (ai_task_consume in supabase/ai-usage.sql). */
 export const NEAR_LIMIT_SHARE = 0.8;
 
-/** "12 of 150 · 8%": the count people asked to see, with the share. */
+/**
+ * "8% used". People see the share, not the raw allowance: limits are still
+ * being tuned per model and tier (AI-USAGE.md), and the owner dashboard
+ * keeps the counts.
+ */
 export function usedText(q: Pick<QuotaInfo, 'used' | 'limit'>): string {
-  return `${q.used} of ${q.limit} · ${Math.round(usedShare(q) * 100)}%`;
+  return `${Math.round(usedShare(q) * 100)}% used`;
 }
 
 /** "Boosted to ×3 until 9 Dec", or null when no boost is running. */
