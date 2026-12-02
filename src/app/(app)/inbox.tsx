@@ -7,6 +7,7 @@ import { CheckCheck, Trash2 } from 'lucide-react-native';
 
 import { useAppAuth } from '@/auth/use-app-auth';
 import { Chip } from '@/components/common/chip';
+import { WavyDivider } from '@/components/layout';
 import { Icon } from '@/components/common/icon';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -79,6 +80,12 @@ export default function InboxScreen() {
   const items = useMemo(() => inbox.data ?? [], [inbox.data]);
   const filters = useMemo(() => inboxFilters(items), [items]);
   const shown = useMemo(() => filterInbox(items, filter), [items, filter]);
+  // First read note below unread ones: the wavy "Earlier" break goes above it.
+  const earlierId = useMemo(() => {
+    const firstUnread = shown.findIndex((i) => !i.read_at);
+    if (firstUnread < 0) return null;
+    return shown.find((i, idx) => idx > firstUnread && i.read_at)?.id ?? null;
+  }, [shown]);
   const unreadIds = useMemo(() => items.filter((i) => !i.read_at).map((i) => i.id), [items]);
 
   useLayoutEffect(() => {
@@ -124,7 +131,13 @@ export default function InboxScreen() {
         data={shown}
         keyExtractor={(i) => i.id}
         renderItem={({ item }) => <InboxRow item={item} onOpen={() => open(item)} onDelete={() => void del(item)} />}
-        ItemSeparatorComponent={() => <View className="h-px bg-hairline" />}
+        ItemSeparatorComponent={({ trailingItem }: { trailingItem?: InboxItem }) =>
+          trailingItem && trailingItem.id === earlierId ? (
+            <WavyDivider label="Earlier" className="my-2" />
+          ) : (
+            <View className="h-px bg-hairline" />
+          )
+        }
         contentContainerStyle={SCREEN_CONTENT}
         onRefresh={() => void inbox.refetch()}
         refreshing={inbox.isRefetching}
