@@ -43,8 +43,8 @@ describe('temporary boosts', () => {
     expect(boostText(3, null)).toBeNull();
     expect(boostText(3, '2026-12-09T12:00:00Z', 'en-GB')).toBe('Boosted to ×3 until 9 Dec');
     expect(requestStatusText({ status: 'approved', granted_multiplier: 2, granted_until: null })).toBe('Approved: your limits are ×2.');
-    expect(usedText({ used: 12, limit: 150 })).toBe('12 of 150 · 8%');
-    expect(usedText({ used: 0, limit: 0 })).toBe('0 of 0 · 0%');
+    expect(usedText({ used: 12, limit: 150 })).toBe('8% used');
+    expect(usedText({ used: 0, limit: 0 })).toBe('0% used');
   });
 });
 

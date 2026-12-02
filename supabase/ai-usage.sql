@@ -149,8 +149,8 @@ begin
      and p_limit >= 5 and v_count = ceil(p_limit * 0.8)::integer then
     perform public.inbox_notify(p_user, 'ai_limit_warning',
       'You''ve used 80% of today''s ' || public.ai_meter_label(p_task),
-      v_count || ' of ' || p_limit || '. It resets 24 hours after your first use; you can ask for more on the limits screen.',
-      'ai_limits', jsonb_build_object('meter', p_task, 'used', v_count, 'limit', p_limit), null,
+      'It resets 24 hours after your first use; you can ask for more on the limits screen.',
+      'ai_limits', jsonb_build_object('meter', p_task), null,
       'warn:' || p_task || ':' || (select extract(epoch from r.window_start)::bigint from public.ai_task_rate r where r.user_id = p_user and r.task = p_task));
   end if;
   return v_count <= p_limit;
