@@ -9,6 +9,7 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
 import { isMeterId, triggerOf } from '../_shared/contracts/ai/usage.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage } from '../_shared/edge/usage.ts';
+import { recordTrace } from '../_shared/edge/trace.ts';
 import { TASKS } from './tasks.ts';
 import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage, type UpstreamUsage } from '../_shared/edge/upstream.ts';
 import { AUTO_POOL_SHARE, routeFor, type ModelUse, type RoutedUpstream } from '../_shared/contracts/ai/routing.ts';
@@ -68,7 +69,7 @@ function useStub(): boolean {
   return Deno.env.get('AI_TASK_STUB') === '1' || upstreams().length === 0;
 }
 
-type Meta = { model: string; provider: string; usage: { prompt_tokens: number; completion_tokens: number } };
+type Meta = { model: string; provider: string; row: string | null; pool: string | null; usage: { prompt_tokens: number; completion_tokens: number } };
 type RunResult = { ok: true; output: unknown; meta: Meta | null } | { ok: false; status: number; error: string };
 
 /** Below an attempt's useful minimum, stop rather than start a call that can't finish. */
@@ -105,6 +106,8 @@ async function generate(
       meta = {
         model: u.model,
         provider: up.baseUrl,
+        row: up.row,
+        pool: up.pool,
         usage: {
           prompt_tokens: (meta?.usage.prompt_tokens ?? 0) + u.prompt_tokens,
           completion_tokens: (meta?.usage.completion_tokens ?? 0) + u.completion_tokens,
@@ -235,6 +238,7 @@ Deno.serve(async (req) => {
       // Nothing was produced: give the call back so an outage doesn't eat the day's quota.
       await db.rpc('ai_task_refund', { p_user: userId, p_task: task.id });
       await recordUsage(db, { ...usage, status: result.status === 429 || result.status === 503 ? 'busy' : 'error', latency_ms: Date.now() - started });
+      await recordTrace(db, { user_id: userId, surface: 'task', meter: task.id, status: result.error, latency_ms: Date.now() - started });
       return json(result.status, { ok: false, error: result.error });
     }
     output = result.output;
@@ -250,6 +254,21 @@ Deno.serve(async (req) => {
     output_tokens: used?.usage.completion_tokens ?? 0,
     latency_ms: Date.now() - started,
   });
+
+  if (used) {
+    await recordTrace(db, {
+      user_id: userId,
+      surface: 'task',
+      meter: task.id,
+      status: 'ok',
+      model_row: used.row,
+      pool: used.pool,
+      model: used.model,
+      input_tokens: used.usage.prompt_tokens,
+      output_tokens: used.usage.completion_tokens,
+      latency_ms: Date.now() - started,
+    });
+  }
 
   // Stub output is never cached, so real wording replaces it once a key is set.
   if (!stub) {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  trimHistory,
+  toolCallNames,
+  TRIM_TOOL_RESULT_CHARS,
+  TRIM_NOTE,
   decisionInput,
   parseNoulScores,
   pickTools,
@@ -94,5 +98,35 @@ describe('Ask tool picking', () => {
     expect(parseNoulScores({ answers: { a: { noul: 0.8, confidence: 0.9 }, b: { noul: 2 }, c: { noul: 'x' } } })).toEqual({ a: 0.8, b: 1 });
     expect(parseNoulScores({ answers: {} })).toBeNull();
     expect(parseNoulScores(null)).toBeNull();
+  });
+});
+
+describe('trimHistory', () => {
+  const long = 'x'.repeat(5_000);
+  const msgs = [
+    { role: 'user', content: 'first question' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'a', function: { name: 'list_workouts' } }] },
+    { role: 'tool', content: long, tool_call_id: 'a' },
+    { role: 'assistant', content: 'answer one' },
+    { role: 'user', content: 'second question' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'b', function: { name: 'get_workout' } }] },
+    { role: 'tool', content: long, tool_call_id: 'b' },
+  ];
+  it('cuts tool results from earlier questions only', () => {
+    const { messages, trimmedChars } = trimHistory(msgs);
+    expect(messages).toHaveLength(msgs.length);
+    expect(messages[2]!.content!.length).toBe(TRIM_TOOL_RESULT_CHARS + TRIM_NOTE.length);
+    expect(messages[6]!.content).toBe(long);
+    expect(trimmedChars).toBe(5_000 - TRIM_TOOL_RESULT_CHARS);
+  });
+  it('leaves short results and a single question alone', () => {
+    expect(trimHistory(msgs.slice(4)).trimmedChars).toBe(0);
+    expect(trimHistory([{ role: 'user', content: 'hi' }]).messages[0]!.content).toBe('hi');
+  });
+});
+
+describe('toolCallNames', () => {
+  it('collects names across deltas once', () => {
+    expect(toolCallNames([{ tool_calls: [{ function: { name: 'get_profile' } }] }, { tool_calls: [{ function: { arguments: '{}' } }] }, { tool_calls: [{ function: { name: 'get_profile' } }] }])).toEqual(['get_profile']);
   });
 });

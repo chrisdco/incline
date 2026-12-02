@@ -9,8 +9,9 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
-import { routeFor } from '../_shared/contracts/ai/routing.ts';
+import { routeFor, trimHistory } from '../_shared/contracts/ai/routing.ts';
 import { addPoolTokens, catalogRows, pickAskTools, refundPool, takePool } from '../_shared/edge/router.ts';
+import { DETAIL_CHARS, recordTrace, wantsDetail } from '../_shared/edge/trace.ts';
 import { upstreams } from '../_shared/edge/upstream.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage, usageTap } from '../_shared/edge/usage.ts';
 import { MAX_BODY_BYTES, parseChatRequest, withPreamble } from './request.ts';
@@ -151,7 +152,10 @@ Deno.serve(async (req) => {
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
   const candidates = routeFor(await catalogRows(db), 'chat', { tier: access.tier, slots, deep: parsed.value.deep });
-  const messages = withPreamble(parsed.value.messages);
+  // Old questions' tool results are cut, so long chats don't resend them in full every step.
+  const trimmed = trimHistory(parsed.value.messages);
+  const messages = withPreamble(trimmed.messages);
+  const detail = await wantsDetail(db, userId);
   const aig = Deno.env.get('CF_AIG_TOKEN')?.trim();
   let rateLimited = false;
   let poolsFull = 0;
@@ -193,8 +197,40 @@ Deno.serve(async (req) => {
       if (res.ok && res.body) {
         // Tokens arrive in the stream's last chunk; record them as it closes, unchanged for the client.
         // A stopped answer is recorded too ('cancelled'), with the tokens that arrived before it stopped.
-        const body = usageTap(res.body, async ({ status, model, input, output }) => {
+        const body = usageTap(res.body, async ({ status, model, input, output, cached, toolCalls, text }) => {
           await addPoolTokens(db, up.pool, input + output);
+          const lastUser = [...parsed.value.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+          await recordTrace(db, {
+            user_id: userId,
+            surface: 'ask',
+            meter: 'chat',
+            status,
+            model_row: up.row,
+            pool: up.pool,
+            model: model ?? up.model,
+            input_tokens: input,
+            output_tokens: output,
+            cached_tokens: cached,
+            latency_ms: Date.now() - started,
+            tools_sent: parsed.value.tools.length,
+            tools_kept: tools.length,
+            tools_called: toolCalls,
+            decision_ms: picked.decision?.latency_ms ?? null,
+            decision_tokens: picked.decision?.input_tokens ?? null,
+            trimmed_chars: trimmed.trimmedChars,
+            detail: detail
+              ? {
+                  question: lastUser.slice(0, DETAIL_CHARS),
+                  new_run: newRun,
+                  // Steps already taken in this question (0 = first).
+                  step: parsed.value.messages.slice(parsed.value.messages.map((m) => m.role).lastIndexOf('user')).filter((m) => m.role === 'assistant').length,
+                  deep: parsed.value.deep,
+                  kept: picked.decision?.kept_names ?? null,
+                  scores: picked.decision?.scores ?? null,
+                  answer: text,
+                }
+              : null,
+          });
           await recordUsage(db, {
             ...usage,
             status,

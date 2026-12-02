@@ -193,3 +193,27 @@ export async function testProvidersAction(): Promise<ProviderCheck[] | null> {
   const res = await call("/admin/providers");
   return res.status === 200 && Array.isArray(res.body?.providers) ? (res.body.providers as ProviderCheck[]) : null;
 }
+
+/** One row of ai_trace_summary: how model calls went, per day and model. */
+export interface TraceRow {
+  day: string;
+  surface: string;
+  meter: string;
+  model: string;
+  calls: number;
+  ok_calls: number;
+  avg_input: number;
+  avg_output: number;
+  cached_share: number | null;
+  avg_tools_sent: number | null;
+  avg_tools_kept: number | null;
+  picked_no_tool: number;
+  p50_latency_ms: number;
+  p95_latency_ms: number;
+  trimmed_chars: number;
+}
+
+export async function getTraceSummary(days: number): Promise<TraceRow[] | null> {
+  const res = await call(`/admin/trace?days=${days}`);
+  return res.status === 200 && Array.isArray(res.body?.rows) ? (res.body.rows as TraceRow[]) : null;
+}

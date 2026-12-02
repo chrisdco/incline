@@ -194,3 +194,44 @@ export function parseNoulScores(body: unknown): Record<string, number> | null {
   }
   return Object.keys(out).length ? out : null;
 }
+
+// ------------------------------------------------------------- history trimming
+
+/** Old tool results longer than this are cut; the model can call the tool again. */
+export const TRIM_TOOL_RESULT_CHARS = 1_200;
+export const TRIM_NOTE = '… (older result trimmed; call the tool again if you need all of it)';
+
+/**
+ * Ask resends the whole conversation every step, so a long chat pays for every
+ * earlier tool result again. Results from *earlier questions* (before the
+ * latest user message) are cut to TRIM_TOOL_RESULT_CHARS; the current
+ * question's results stay whole. Order and roles never change, so tool-call
+ * pairing stays valid and prompt prefixes stay cacheable within a question.
+ */
+export function trimHistory<M extends WireMsg>(messages: readonly M[], maxChars = TRIM_TOOL_RESULT_CHARS): { messages: M[]; trimmedChars: number } {
+  let lastUser = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]!.role === 'user') {
+      lastUser = i;
+      break;
+    }
+  }
+  let trimmedChars = 0;
+  const out = messages.map((m, i) => {
+    if (i >= lastUser || m.role !== 'tool' || !m.content || m.content.length <= maxChars + TRIM_NOTE.length) return m;
+    trimmedChars += m.content.length - maxChars;
+    return { ...m, content: m.content.slice(0, maxChars) + TRIM_NOTE };
+  });
+  return { messages: out, trimmedChars };
+}
+
+/** Tool names the model asked for in one streamed step (OpenAI SSE deltas). */
+export function toolCallNames(deltas: readonly unknown[]): string[] {
+  const names = new Set<string>();
+  for (const d of deltas) {
+    for (const c of ((d as { tool_calls?: unknown[] } | null)?.tool_calls ?? []) as Array<{ function?: { name?: unknown } }>) {
+      if (typeof c?.function?.name === 'string' && c.function.name) names.add(c.function.name);
+    }
+  }
+  return [...names];
+}

@@ -137,6 +137,9 @@ cost, without collecting anything sensitive. Builds on
 
 ### Models and pools
 
+The full picture (allowances, telemetry, terminal testing, Live, food) is in
+[AI-MODELS.md](AI-MODELS.md).
+
 Rules live in `src/contracts/ai/routing.ts`; tables and the live numbers in
 `supabase/ai-pools.sql`.
 

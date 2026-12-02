@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { isFlagDisabled } from '../contracts/ai/flags.ts';
-import { decisionInput, parseNoulScores, pickTools, PICK_TOOLS_MIN, toolQuestions, toolsAlreadyCalled, type ModelRow } from '../contracts/ai/routing.ts';
+import { decisionInput, parseNoulScores, pickTools, PICK_TOOLS_MIN, toolName, toolQuestions, toolsAlreadyCalled, type ModelRow } from '../contracts/ai/routing.ts';
 
 /**
  * Catalog, shared pools and Decision 1 for the AI edge functions
@@ -73,7 +73,7 @@ export function decisionConfig(): { url: string; key: string } | null {
   return { url: `${origin}/v1beta/decisions`, key };
 }
 
-export type DecisionResult = { ok: true; answers: unknown; input_tokens: number; latency_ms: number } | { ok: false; status: number; error: string; latency_ms: number };
+export type DecisionResult = { ok: true; answers: unknown; input_tokens: number; usage_keys: string[]; latency_ms: number } | { ok: false; status: number; error: string; latency_ms: number };
 
 /** One Decisions API call (POST /v1beta/decisions). Zero output tokens by design. */
 export async function decide(
@@ -99,9 +99,13 @@ export async function decide(
     }
     const body = (await res.json()) as { answers?: unknown; usage?: Record<string, unknown> };
     const u = body.usage ?? {};
-    const input_tokens = Number(u.input_tokens ?? u.inputTokens ?? u.prompt_tokens ?? u.promptTokenCount) || 0;
+    // Field names differ across Google APIs: take any input/prompt token count it reports.
+    let input_tokens = 0;
+    for (const [k, v] of Object.entries(u)) {
+      if (/(input|prompt)/i.test(k) && /token/i.test(k) && !/cache/i.test(k) && Number.isFinite(Number(v))) input_tokens = Math.max(input_tokens, Number(v));
+    }
     await addPoolTokens(db, DECISION_POOL, input_tokens);
-    return { ok: true, answers: body, input_tokens, latency_ms: Date.now() - started };
+    return { ok: true, answers: body, input_tokens, usage_keys: Object.keys(u), latency_ms: Date.now() - started };
   } catch (err) {
     await refundPool(db, DECISION_POOL);
     return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err), latency_ms: Date.now() - started };
@@ -111,7 +115,7 @@ export async function decide(
 export interface ToolPick<T> {
   tools: T[];
   /** null when Decision 1 was not asked (few tools, switched off, no key) or failed. */
-  decision: { sent: number; kept: number; latency_ms: number; input_tokens: number } | null;
+  decision: { sent: number; kept: number; latency_ms: number; input_tokens: number; scores: Record<string, number> | null; kept_names: string[] } | null;
 }
 
 type Msg = { role: string; content: string | null; tool_calls?: unknown[] };
@@ -130,6 +134,10 @@ export async function pickAskTools<T>(db: SupabaseClient, messages: readonly Msg
     if (res.error !== 'not_configured') console.error('decision tools failed', res.status, res.error);
     return { tools: [...tools], decision: null };
   }
-  const picked = pickTools(tools, parseNoulScores(res.answers), toolsAlreadyCalled(messages));
-  return { tools: picked, decision: { sent: tools.length, kept: picked.length, latency_ms: res.latency_ms, input_tokens: res.input_tokens } };
+  const scores = parseNoulScores(res.answers);
+  const picked = pickTools(tools, scores, toolsAlreadyCalled(messages));
+  return {
+    tools: picked,
+    decision: { sent: tools.length, kept: picked.length, latency_ms: res.latency_ms, input_tokens: res.input_tokens, scores, kept_names: picked.map(toolName) },
+  };
 }
