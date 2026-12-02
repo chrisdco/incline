@@ -114,7 +114,7 @@ export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 
     case 'offline':
       return "You're offline. Your question is saved; try again when you're connected.";
     case 'rate_limited':
-      return 'The AI service is busy right now. Try again in a minute.';
+      return 'Incline AI is busy right now. Try again in a few minutes, or use your own AI key in AI settings.';
     case 'timeout':
       return 'That took too long. Try again.';
     case 'consent':

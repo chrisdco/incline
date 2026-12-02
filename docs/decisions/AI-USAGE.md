@@ -67,7 +67,7 @@ cost, without collecting anything sensitive. Builds on
 - **"Request more":** at most one pending request per person (a partial
   unique index), so the button can't spam.
   - Approving grants ×2, ×3 or ×5 for 1 day, 7 days (the default), 30 days or
-    for good. It never lowers anything: a tester already at ×5 keeps ×5. An
+    for good. It never lowers anything: an owner already at ×4 keeps ×4. An
     account with no `account_access` row gets one at the default tier
     (`free`), so approving never grants features.
   - Endpoints: `ai-usage` `/me`, `/request`, `/admin`,

@@ -20,14 +20,20 @@ export interface Meter {
   trigger: Trigger;
 }
 
-/** Tune limits here; tiers multiply them (ACCESS.md), integrity may lower them (ABUSE.md). */
+/**
+ * Tune limits here; tiers multiply them (ACCESS.md), integrity may lower them
+ * (ABUSE.md). Sized for 5-10 people sharing free provider pools
+ * (routing.ts): `chat` counts model steps (a question is 2-4), so 100 is
+ * about 30 questions. The pools, not these, are the real ceiling.
+ */
 export const AI_METERS: readonly Meter[] = [
-  { id: 'chat', label: 'Ask', feature: 'ai.ask', daily: 150, trigger: 'user' },
-  { id: 'narrate', label: 'Workout notes', feature: 'ai.narrate', daily: 20, trigger: 'auto' },
-  { id: 'template_edit', label: 'Routine changes', feature: 'ai.plans', daily: 30, trigger: 'user' },
-  { id: 'plan_build', label: 'Plan building', feature: 'ai.plans', daily: 10, trigger: 'user' },
-  { id: 'plan_edit', label: 'Plan changes', feature: 'ai.plans', daily: 30, trigger: 'user' },
-  { id: 'mcp', label: 'Claude and other AI apps', feature: 'mcp', daily: 600, trigger: 'user' },
+  { id: 'chat', label: 'Ask', feature: 'ai.ask', daily: 100, trigger: 'user' },
+  { id: 'narrate', label: 'Workout notes', feature: 'ai.narrate', daily: 15, trigger: 'auto' },
+  { id: 'template_edit', label: 'Routine changes', feature: 'ai.plans', daily: 10, trigger: 'user' },
+  { id: 'plan_build', label: 'Plan building', feature: 'ai.plans', daily: 3, trigger: 'user' },
+  { id: 'plan_edit', label: 'Plan changes', feature: 'ai.plans', daily: 10, trigger: 'user' },
+  // Claude reading Incline through MCP: database reads, no model call of ours.
+  { id: 'mcp', label: 'Claude and other AI apps', feature: 'mcp', daily: 300, trigger: 'user' },
 ];
 
 /** The app sends its version in this header; the server keeps it only if it is a plain semver. */

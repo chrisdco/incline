@@ -43,7 +43,7 @@ export function chooseChatModel(inputs: ChainInputs): ChatModelChoice {
     };
   }
   if (inputs.gateway && hasConsent(inputs.consent, { kind: 'incline' })) {
-    const { supabaseUrl, anonKey, getToken } = inputs.gateway;
+    const { supabaseUrl, anonKey, getToken, deep } = inputs.gateway;
     return {
       ok: true,
       model: createOpenAiCompatModel({
@@ -61,6 +61,8 @@ export function chooseChatModel(inputs: ChainInputs): ChatModelChoice {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           };
         },
+        // Owner's "think harder": ai-chat tries the chat_deep rows first.
+        extraBody: deep ? { deep: true } : undefined,
         fetchImpl,
       }),
     };

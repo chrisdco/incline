@@ -22,8 +22,8 @@ const NOW = Date.parse('2026-12-01T12:00:00Z');
 describe('meters', () => {
   it('has unique ids and keeps today\'s base limits', () => {
     expect(new Set(AI_METERS.map((m) => m.id)).size).toBe(AI_METERS.length);
-    expect(dailyLimitOf('chat')).toBe(150);
-    expect(dailyLimitOf('mcp')).toBe(600);
+    expect(dailyLimitOf('chat')).toBe(100);
+    expect(dailyLimitOf('mcp')).toBe(300);
   });
 
   it('marks only app-started work as auto', () => {
@@ -65,6 +65,9 @@ describe('quota body', () => {
   it('maps a gateway 429 with quota to `quota`, a provider 429 to `rate_limited`', () => {
     expect(chatErrorFromStatus(429, body).code).toBe('quota');
     expect(chatErrorFromStatus(429, '{"error":"rate_limited"}').code).toBe('rate_limited');
+    // Every shared pool spent: busy, never "your limit".
+    expect(chatErrorFromStatus(503, '{"error":"busy","pools":"full"}').code).toBe('rate_limited');
+    expect(chatErrorFromStatus(503, '{"error":"disabled"}').code).toBe('disabled');
   });
 
   it('says minutes, hours or soon', () => {

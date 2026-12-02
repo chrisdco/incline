@@ -6,8 +6,8 @@ import { testProvidersAction, type ProviderCheck } from "@/lib/usage-actions";
 
 /**
  * Live check of each configured AI provider: a tiny streamed call with a
- * tool, like Ask's, plus the models it lists. Switching the main model is a
- * row change in ai_models (docs/decisions/AI-USAGE.md, "Switching models").
+ * tool, like Ask's, for every model row plus Decision 1, and the models each
+ * key lists. Switching models is a row change in ai_models (docs/decisions/AI-USAGE.md, "Switching models").
  */
 export default function ProviderTest() {
   const [pending, start] = useTransition();
@@ -32,7 +32,7 @@ export default function ProviderTest() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="font-medium">
                   {p.slot}
-                  <span className="ml-2 break-all text-xs text-zinc-500">{`${p.provider ?? "?"} · ${p.model}`}</span>
+                  <span className="ml-2 break-all text-xs text-zinc-500">{`${p.provider ?? "?"} · ${p.model}${p.uses?.length ? ` · ${p.uses.join(", ")}` : ""}`}</span>
                 </span>
                 <span className={`text-xs tabular-nums ${p.ok ? "text-teal-700 dark:text-teal-400" : "text-red-600 dark:text-red-400"}`}>
                   {p.ok ? `Works · ${(p.latency_ms / 1000).toFixed(1)}s` : `Failed (${p.status || "no answer"})`}
@@ -40,7 +40,9 @@ export default function ProviderTest() {
               </div>
               <p className="text-xs text-zinc-500">
                 {p.ok
-                  ? `Tool call ${p.tool_call ? "yes" : "no"} · usage reported ${p.usage ? "yes" : "no"}`
+                  ? p.slot === "decision"
+                    ? `Answered · usage reported ${p.usage ? "yes" : "no"}`
+                    : `Tool call ${p.tool_call ? "yes" : "no"} · usage reported ${p.usage ? "yes" : "no"}`
                   : (p.error?.slice(0, 200) ?? "")}
               </p>
               {p.models?.length ? (

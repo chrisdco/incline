@@ -7,10 +7,12 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
-import { isMeterId } from '../_shared/contracts/ai/usage.ts';
+import { isMeterId, triggerOf } from '../_shared/contracts/ai/usage.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage } from '../_shared/edge/usage.ts';
 import { TASKS } from './tasks.ts';
 import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage, type UpstreamUsage } from '../_shared/edge/upstream.ts';
+import { AUTO_POOL_SHARE, routeFor, type ModelUse, type RoutedUpstream } from '../_shared/contracts/ai/routing.ts';
+import { addPoolTokens, catalogRows, refundPool, takePool } from '../_shared/edge/router.ts';
 
 /**
  * Generic AI gateway (AI-PLATFORM §1, §10 step 4). POST
@@ -66,18 +68,22 @@ function useStub(): boolean {
   return Deno.env.get('AI_TASK_STUB') === '1' || upstreams().length === 0;
 }
 
-type Meta = { model: string; usage: { prompt_tokens: number; completion_tokens: number } };
+type Meta = { model: string; provider: string; usage: { prompt_tokens: number; completion_tokens: number } };
 type RunResult = { ok: true; output: unknown; meta: Meta | null } | { ok: false; status: number; error: string };
 
 /** Below an attempt's useful minimum, stop rather than start a call that can't finish. */
 const MIN_ATTEMPT_MS = 1_500;
 
 /**
- * Primary then fallback, one repair retry each, all inside one deadline that
- * is shorter than the app's own timeout: once the app has given up, any work
- * here only burns quota.
+ * The task's models in order (routing.ts), one repair retry each, all inside
+ * one deadline that is shorter than the app's own timeout: once the app has
+ * given up, any work here only burns quota. A model whose shared pool is full
+ * is skipped; automatic tasks stop at AUTO_POOL_SHARE of a pool.
  */
 async function generate(
+  db: SupabaseClient,
+  routes: RoutedUpstream[],
+  maxShare: number,
   messages: ChatMessage[],
   parse: (raw: unknown) => { ok: true; value: unknown } | { ok: false; error: string },
   budgetMs: number,
@@ -85,17 +91,26 @@ async function generate(
   const deadline = Date.now() + budgetMs;
   let rateLimited = false;
   let modelReplied = false;
+  let poolsFull = 0;
   let meta: Meta | null = null;
-  const onUsage = (u: UpstreamUsage) => {
-    meta = {
-      model: u.model,
-      usage: {
-        prompt_tokens: (meta?.usage.prompt_tokens ?? 0) + u.prompt_tokens,
-        completion_tokens: (meta?.usage.completion_tokens ?? 0) + u.completion_tokens,
-      },
+  for (const up of routes) {
+    if (!(await takePool(db, up.pool, maxShare))) {
+      poolsFull++;
+      continue;
+    }
+    let replied = false;
+    const onUsage = (u: UpstreamUsage) => {
+      replied = true;
+      void addPoolTokens(db, up.pool, u.prompt_tokens + u.completion_tokens);
+      meta = {
+        model: u.model,
+        provider: up.baseUrl,
+        usage: {
+          prompt_tokens: (meta?.usage.prompt_tokens ?? 0) + u.prompt_tokens,
+          completion_tokens: (meta?.usage.completion_tokens ?? 0) + u.completion_tokens,
+        },
+      };
     };
-  };
-  for (const up of upstreams()) {
     let hint: string | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const remaining = deadline - Date.now();
@@ -118,8 +133,11 @@ async function generate(
         break; // next upstream
       }
     }
+    // The provider never answered: the request didn't count against its allowance.
+    if (!replied) await refundPool(db, up.pool);
   }
   if (modelReplied) return { ok: false, status: 502, error: 'invalid_model_output' };
+  if (poolsFull > 0 && poolsFull === routes.length) return { ok: false, status: 503, error: 'busy' };
   if (rateLimited) return { ok: false, status: 429, error: 'upstream_busy' };
   return { ok: false, status: 502, error: 'upstream_failed' };
 }
@@ -210,11 +228,13 @@ Deno.serve(async (req) => {
     if (!checked.ok) return json(500, { ok: false, error: 'stub_invalid' });
     output = checked.value;
   } else {
-    const result = await generate(task.messages(input.value), (raw) => task.parseOutput(raw, input.value), task.budgetMs);
+    const routes = routeFor(await catalogRows(db), task.id as ModelUse, { tier: access.tier, slots: upstreams() });
+    const maxShare = triggerOf(meter) === 'auto' ? AUTO_POOL_SHARE : 1;
+    const result = await generate(db, routes, maxShare, task.messages(input.value), (raw) => task.parseOutput(raw, input.value), task.budgetMs);
     if (!result.ok) {
       // Nothing was produced: give the call back so an outage doesn't eat the day's quota.
       await db.rpc('ai_task_refund', { p_user: userId, p_task: task.id });
-      await recordUsage(db, { ...usage, status: result.status === 429 ? 'busy' : 'error', latency_ms: Date.now() - started });
+      await recordUsage(db, { ...usage, status: result.status === 429 || result.status === 503 ? 'busy' : 'error', latency_ms: Date.now() - started });
       return json(result.status, { ok: false, error: result.error });
     }
     output = result.output;
@@ -225,7 +245,7 @@ Deno.serve(async (req) => {
     ...usage,
     status: 'ok',
     model: used?.model ?? null,
-    provider: providerOf(upstreams().find((u) => u.model === used?.model)?.baseUrl),
+    provider: providerOf(used?.provider),
     input_tokens: used?.usage.prompt_tokens ?? 0,
     output_tokens: used?.usage.completion_tokens ?? 0,
     latency_ms: Date.now() - started,
@@ -244,5 +264,5 @@ Deno.serve(async (req) => {
   // Bounded cache without a cron: roughly one request in a hundred prunes old rows.
   if (Math.random() < 0.01) void db.rpc('ai_task_cache_prune');
 
-  return json(200, { ok: true, cached: false, promptVersion: task.promptVersion, output, ...(meta ? { meta } : {}) });
+  return json(200, { ok: true, cached: false, promptVersion: task.promptVersion, output, ...(used ? { meta: { model: used.model, usage: used.usage } } : {}) });
 });

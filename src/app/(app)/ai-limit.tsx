@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound } from 'lucide-react-native';
+import { Brain, KeyRound } from 'lucide-react-native';
 
 import { useAppAuth } from '@/auth/use-app-auth';
 import { Icon } from '@/components/common/icon';
@@ -13,10 +13,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { boostText, isMeterId, NEAR_LIMIT_SHARE, REQUEST_REASON_MAX, requestStatusText, resetsInText, usedShare, usedText, type MeterId } from '@/contracts/ai/usage';
 import { AI_USAGE_KEY, fetchMyUsage, requestMoreAi, type MeterQuota } from '@/lib/ai-usage';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { useAiSettings } from '@/ai/byok';
 
 /**
  * AI limits (docs/decisions/AI-USAGE.md): what each AI feature allows per day,
@@ -47,6 +49,8 @@ export default function AiLimitScreen() {
   const { isSignedIn, getToken } = useAppAuth();
   const params = useLocalSearchParams<{ meter?: string }>();
   const usage = useQuery({ queryKey: AI_USAGE_KEY, queryFn: () => fetchMyUsage(getToken), enabled: isSignedIn, staleTime: 0 });
+  const deepThinking = useAiSettings((s) => s.deepThinking);
+  const setDeepThinking = useAiSettings((s) => s.setDeepThinking);
   const [reason, setReason] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -125,6 +129,21 @@ export default function AiLimitScreen() {
                   </Button>
                 </View>
               )}
+            </Card>
+          </>
+        ) : null}
+
+        {usage.data?.tier === 'owner' ? (
+          <>
+            <SectionLabel className="mt-6">Owner</SectionLabel>
+            <Card>
+              <ListRow
+                icon={<Icon icon={Brain} size={18} color="muted-foreground" />}
+                title="Think harder in Ask"
+                subtitle="Ask tries the deep model first (about 20 a day), then the usual ones"
+              >
+                <Switch value={deepThinking} onValueChange={setDeepThinking} accessibilityLabel="Think harder in Ask" />
+              </ListRow>
             </Card>
           </>
         ) : null}

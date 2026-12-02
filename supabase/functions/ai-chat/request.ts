@@ -1,8 +1,8 @@
 /**
  * Request checks for `ai-chat` (AI-CHAT §3.3). Pure, so vitest covers it.
  * The client builds the conversation (the loop runs on the device); the
- * server only bounds it, prepends a safety preamble the client can't remove,
- * and picks the model.
+ * server only bounds it and prepends a safety preamble the client can't
+ * remove. Model choice lives in src/contracts/ai/routing.ts.
  */
 export const MAX_BODY_BYTES = 256_000;
 export const MAX_MESSAGES = 80;
@@ -29,6 +29,8 @@ export interface ChatRequest {
   messages: WireMessage[];
   tools: unknown[];
   maxTokens: number;
+  /** Owner's "think harder": try the chat_deep rows first (routing.ts). Ignored for other tiers. */
+  deep: boolean;
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -42,7 +44,7 @@ function isTool(t: unknown): boolean {
 
 export function parseChatRequest(raw: unknown): Checked<ChatRequest> {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'invalid_body' };
-  const body = raw as { messages?: unknown; tools?: unknown; max_tokens?: unknown };
+  const body = raw as { messages?: unknown; tools?: unknown; max_tokens?: unknown; deep?: unknown };
   if (!Array.isArray(body.messages) || body.messages.length === 0) return { ok: false, error: 'no_messages' };
   if (body.messages.length > MAX_MESSAGES) return { ok: false, error: 'too_many_messages' };
   const messages: WireMessage[] = [];
@@ -62,45 +64,10 @@ export function parseChatRequest(raw: unknown): Checked<ChatRequest> {
   const tools = body.tools === undefined ? [] : body.tools;
   if (!Array.isArray(tools) || tools.length > MAX_TOOLS || !tools.every(isTool)) return { ok: false, error: 'invalid_tools' };
   const asked = typeof body.max_tokens === 'number' && Number.isFinite(body.max_tokens) ? Math.floor(body.max_tokens) : DEFAULT_OUTPUT_TOKENS;
-  return { ok: true, value: { messages, tools, maxTokens: Math.max(64, Math.min(MAX_OUTPUT_TOKENS, asked)) } };
+  return { ok: true, value: { messages, tools, maxTokens: Math.max(64, Math.min(MAX_OUTPUT_TOKENS, asked)), deep: body.deep === true } };
 }
 
 /** The preamble always comes first; the app's own system prompt follows it. */
 export function withPreamble(messages: WireMessage[]): WireMessage[] {
   return [{ role: 'system', content: SAFETY_PREAMBLE }, ...messages];
-}
-
-export interface CatalogRow {
-  id: string;
-  slot: 'primary' | 'fallback';
-  model: string | null;
-  tools: boolean;
-  uses: string[];
-  priority: number;
-  enabled: boolean;
-}
-
-export interface SlotUpstream {
-  id: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  reasoningEffort?: string;
-}
-
-/**
- * Catalog rows (G8) resolved against the env slots that have keys. No usable
- * row (empty table, read error) falls back to the env order, so the catalog
- * can never become an outage.
- */
-export function pickChatUpstreams(rows: CatalogRow[] | null, slots: SlotUpstream[]): SlotUpstream[] {
-  const bySlot = new Map(slots.map((s) => [s.id, s]));
-  const picked = (rows ?? [])
-    .filter((r) => r.enabled && r.tools && r.uses.includes('chat') && bySlot.has(r.slot))
-    .sort((a, b) => a.priority - b.priority)
-    .map((r) => {
-      const s = bySlot.get(r.slot)!;
-      return { ...s, id: r.id, model: r.model ?? s.model };
-    });
-  return picked.length ? picked : slots;
 }

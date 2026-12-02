@@ -59,10 +59,13 @@ This decision extends those. It does not replace them.
 
 ## Default tiers (starting point, tune in data)
 
+Revised 2026-12-02 for 5-10 people on free model pools; see AI-USAGE.md, "Models and pools".
+
 | Tier | Logging + sync | Ask / AI tasks | MCP | Social | AI quota |
 |---|---|---|---|---|---|
-| owner | yes | all | yes | all | uncapped by tier (global breaker still applies) |
-| staff / tester | yes | all | yes | all | ×5 |
+| owner | yes | all | yes | all | ×4 (plus "think harder" in Ask) |
+| staff | yes | all | yes | all | ×2 |
+| tester | yes | all | yes | all | ×1 |
 | friend | yes | Ask, narration | no | all | ×1 |
 | free | yes | narration only | no | feed + follow | ×0.5 |
 | pro | yes | all | yes | all | ×3 |

@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_OUTPUT_TOKENS,
   parseChatRequest,
-  pickChatUpstreams,
   SAFETY_PREAMBLE,
   withPreamble,
-  type CatalogRow,
 } from '../../../supabase/functions/ai-chat/request';
+import { routeFor, type ModelRow } from '@/contracts/ai/routing';
 
 const tool = { type: 'function', function: { name: 'get_profile', description: 'd', parameters: {} } };
 
@@ -51,16 +50,25 @@ describe('ai-chat request checks', () => {
       { id: 'primary', baseUrl: 'https://g', apiKey: 'k', model: 'env-a' },
       { id: 'fallback', baseUrl: 'https://o', apiKey: 'k2', model: 'env-b' },
     ];
-    const row = (o: Partial<CatalogRow>): CatalogRow => ({ id: 'r', slot: 'primary', model: null, tools: true, uses: ['chat'], priority: 10, enabled: true, ...o });
-    const picked = pickChatUpstreams(
+    const row = (o: Partial<ModelRow>): ModelRow => ({ id: 'r', slot: 'primary', model: null, tools: true, uses: ['chat'], priority: 10, enabled: true, ...o });
+    const opts = { tier: 'friend', slots };
+    const picked = routeFor(
       [row({ id: 'b', slot: 'fallback', priority: 5, model: 'big' }), row({ id: 'a' }), row({ id: 'off', enabled: false, priority: 1 }), row({ id: 'notools', tools: false, priority: 1 })],
-      slots,
+      'chat',
+      opts,
     );
     expect(picked.map((p) => [p.id, p.model])).toEqual([
       ['b', 'big'],
       ['a', 'env-a'],
     ]);
-    expect(pickChatUpstreams(null, slots)).toBe(slots);
-    expect(pickChatUpstreams([row({ slot: 'fallback' })], slots.slice(0, 1))).toEqual(slots.slice(0, 1));
+    expect(routeFor(null, 'chat', opts).map((p) => p.id)).toEqual(['primary', 'fallback']);
+    expect(routeFor([row({ slot: 'fallback' })], 'chat', { tier: 'friend', slots: slots.slice(0, 1) }).map((p) => p.id)).toEqual(['primary']);
+  });
+
+  it('reads the owner deep flag', () => {
+    const r = parseChatRequest({ messages: [{ role: 'user', content: 'hi' }], deep: true });
+    expect(r.ok && r.value.deep).toBe(true);
+    const plain = parseChatRequest({ messages: [{ role: 'user', content: 'hi' }], deep: 'yes' });
+    expect(plain.ok && plain.value.deep).toBe(false);
   });
 });

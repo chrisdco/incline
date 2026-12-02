@@ -14,6 +14,8 @@ import {
   type UserUsage,
 } from '../_shared/contracts/ai/usage.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
+import { routeFor, type ModelRow } from '../_shared/contracts/ai/routing.ts';
+import { catalogRows, decide, DECISION_POOL } from '../_shared/edge/router.ts';
 import { upstreams, type Upstream } from '../_shared/edge/upstream.ts';
 import { providerOf } from '../_shared/edge/usage.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
@@ -26,7 +28,8 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
  *   GET  /admin?days=14         → { ok, ...ai_usage_admin, flags }       (owner / staff)
  *   POST /admin/requests/:id    { action: 'approve'|'deny', multiplier?, days? } (owner / staff)
  *   POST /admin/boost           { user_id, multiplier, days } | { user_id, clear: true } (owner / staff)
- *   GET  /admin/providers       → each upstream: models it lists + a streamed tool-call test (owner / staff)
+ *   GET  /admin/providers       → every enabled model row + Decision 1: a live test each, and the models each key lists (owner / staff)
+ *   GET  /admin/pools           → today's use of each shared model pool (owner / staff)
  *
  * Reads only counts and settings; never any message content.
  */
@@ -88,6 +91,7 @@ async function me(db: SupabaseClient, userId: string): Promise<Response> {
   const byTask = new Map(((rates.data ?? []) as Array<{ task: string } & NonNullable<RateRow>>).map((r) => [r.task, r]));
   return json(200, {
     ok: true,
+    tier: access.tier,
     multiplier: access.aiMultiplier,
     boost_until: access.boostUntil,
     meters: meters.map((m) => ({
@@ -131,7 +135,8 @@ async function adminView(db: SupabaseClient, url: URL): Promise<Response> {
   if (error || !data) return json(500, { ok: false, error: 'unavailable' });
   const view = data as { by_user?: UserUsage[] };
   const flags = Object.fromEntries((view.by_user ?? []).map((u) => [u.user_id, usageFlags(normalise(u))]));
-  return json(200, { ok: true, ...view, flags });
+  const pools = await db.rpc('ai_pool_status');
+  return json(200, { ok: true, ...view, flags, pools: pools.error ? [] : (pools.data ?? []) });
 }
 
 /** jsonb sums arrive as numbers or null; the flag rules want numbers. */
@@ -230,9 +235,9 @@ async function listModels(up: Upstream): Promise<string[] | null> {
  * that answers text but breaks tools or usage reporting shows up here first.
  * The key never leaves the server; only ok / error text comes back.
  */
-async function probe(up: Upstream) {
+async function probe(up: Upstream, uses: string[] = []) {
   const started = Date.now();
-  const base = { slot: up.id, provider: providerOf(up.baseUrl), model: up.model };
+  const base = { slot: up.id, provider: providerOf(up.baseUrl), model: up.model, uses };
   try {
     const res = await fetch(`${up.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -278,10 +283,57 @@ async function probe(up: Upstream) {
   }
 }
 
-async function providers(): Promise<Response> {
-  const ups = upstreams();
-  const results = await Promise.all(ups.map(async (up) => ({ ...(await probe(up)), models: await listModels(up) })));
+/**
+ * Every enabled model row once (deduped by slot + model), so a wrong model id
+ * or a provider that breaks tools shows up before people hit it, plus one
+ * Decision 1 call. Each key's model list rides on its slot's first row.
+ * Costs one tiny request per row; these do not take from the pools.
+ */
+async function providers(db: SupabaseClient): Promise<Response> {
+  const slots = upstreams();
+  const rows = ((await catalogRows(db)) ?? []).filter((r: ModelRow) => r.enabled);
+  const seen = new Set<string>();
+  const targets: Array<{ up: Upstream; uses: string[] }> = [];
+  for (const r of [...rows].sort((a, b) => a.priority - b.priority)) {
+    const use = (r.uses[0] ?? 'chat') as Parameters<typeof routeFor>[1];
+    const up = routeFor([{ ...r, tiers: null, uses: [use] }], use, { tier: 'owner', slots }).find((u) => u.row === r.id);
+    if (!up) continue;
+    const key = `${up.baseUrl}|${up.model}`;
+    const uses = rows.filter((x) => x.slot === r.slot && (x.model ?? '') === (r.model ?? '')).flatMap((x) => x.uses);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ up: { ...up, id: r.id }, uses: [...new Set(uses)] });
+  }
+  if (!targets.length) for (const up of slots) targets.push({ up, uses: [] });
+  const listed = new Set<string>();
+  const results = await Promise.all(
+    targets.map(async ({ up, uses }) => {
+      const first = !listed.has(up.baseUrl);
+      listed.add(up.baseUrl);
+      return { ...(await probe(up, uses)), models: first ? await listModels(up) : null };
+    }),
+  );
+  const d = await decide(db, 'User asks: what did I bench last week?', {
+    needs_history: { type: 'noul', instructions: "Does answering need the user's past workouts?" },
+  }, 8_000);
+  results.push({
+    slot: 'decision',
+    provider: 'generativelanguage.googleapis.com',
+    model: 'gemini-decision-1',
+    uses: ['ask tools'],
+    ok: d.ok,
+    status: d.ok ? 200 : d.status,
+    latency_ms: d.latency_ms,
+    ...(d.ok ? { text: true, usage: d.input_tokens > 0, tool_call: false } : { error: d.error }),
+    models: null,
+  } as (typeof results)[number]);
   return json(200, { ok: true, providers: results });
+}
+
+async function pools(db: SupabaseClient): Promise<Response> {
+  const { data, error } = await db.rpc('ai_pool_status');
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return json(200, { ok: true, pools: data ?? [], decision_pool: DECISION_POOL });
 }
 
 Deno.serve(async (req) => {
@@ -301,7 +353,8 @@ Deno.serve(async (req) => {
   if (path.startsWith('/admin')) {
     if (!(await isAdmin(db, userId))) return json(404, { ok: false, error: 'not_found' });
     if (req.method === 'GET' && path === '/admin') return adminView(db, url);
-    if (req.method === 'GET' && path === '/admin/providers') return providers();
+    if (req.method === 'GET' && path === '/admin/providers') return providers(db);
+    if (req.method === 'GET' && path === '/admin/pools') return pools(db);
     if (req.method === 'POST' && path === '/admin/boost') return giveBoost(db, body);
     const m = path.match(/^\/admin\/requests\/([^/]+)$/);
     if (req.method === 'POST' && m) return resolveRequest(db, userId, m[1], body);

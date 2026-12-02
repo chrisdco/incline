@@ -9,6 +9,8 @@ import type { LimitRequest, MeterId, QuotaInfo } from '@/contracts/ai/usage';
  */
 export type MeterQuota = QuotaInfo & { label: string };
 export interface MyUsage {
+  /** Access tier (owner, friend, …); older servers leave it out. */
+  tier?: string;
   multiplier: number;
   /** End of an active boost (ISO), else null. */
   boost_until: string | null;

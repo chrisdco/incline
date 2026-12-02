@@ -85,7 +85,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
     let gateway: Parameters<typeof chooseChatModel>[0]['gateway'] = null;
     if (userId && auth.syncBackendReady()) {
       const env = await import('@/lib/env');
-      gateway = { supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, getToken: supabaseToken(getToken) };
+      gateway = { supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, getToken: supabaseToken(getToken), deep: byokMod.useAiSettings.getState().deepThinking };
     }
     const choice = chooseChatModel({
       byok: byokMod.useAiSettings.getState().byok,

@@ -9,9 +9,11 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
+import { routeFor } from '../_shared/contracts/ai/routing.ts';
+import { addPoolTokens, catalogRows, pickAskTools, refundPool, takePool } from '../_shared/edge/router.ts';
 import { upstreams } from '../_shared/edge/upstream.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage, usageTap } from '../_shared/edge/usage.ts';
-import { MAX_BODY_BYTES, parseChatRequest, pickChatUpstreams, withPreamble, type CatalogRow } from './request.ts';
+import { MAX_BODY_BYTES, parseChatRequest, withPreamble } from './request.ts';
 
 /**
  * Ask chat gateway (AI-CHAT §3.3). POST an OpenAI-style
@@ -20,8 +22,9 @@ import { MAX_BODY_BYTES, parseChatRequest, pickChatUpstreams, withPreamble, type
  * loop runs on the device against local SQLite.
  *
  * Per request: Clerk auth → consent header (5.1.2(i)) → kill switch
- * `task:chat` → bounded body → per-user daily step quota → model catalog (G8,
- * falls back to env slots) → first upstream that opens a stream. The model
+ * `task:chat` → bounded body → per-user daily step quota → Decision 1 picks
+ * the tools the question needs → model catalog and shared pools (routing.ts,
+ * falls back to env slots) → first upstream with room that opens a stream. The model
  * actually used is returned in `x-incline-model`. With AI_TASK_STUB=1 or no
  * keys it streams a fixed reply so the path can be smoke-tested for free.
  */
@@ -29,11 +32,11 @@ const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${AI_CONSENT_HEADER}, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}, ${APP_VERSION_HEADER}`,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Expose-Headers': 'x-incline-model',
+  'Access-Control-Expose-Headers': 'x-incline-model, x-incline-tools',
 };
 
 const DAY_SECONDS = 24 * 60 * 60;
-/** Model steps per day (a turn is up to 5 steps): about 30 turns. Tuned in src/contracts/ai/usage.ts. */
+/** Model steps per day (a question is 2-4 steps). Tuned in src/contracts/ai/usage.ts. */
 const DAILY_STEPS = dailyLimitOf('chat');
 const CACHE_TTL_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -59,15 +62,6 @@ async function disabledKeys(db: SupabaseClient): Promise<string[]> {
   const keys = error ? (flags?.keys ?? []) : (data ?? []).map((r: { key: string }) => r.key);
   flags = { keys, at: Date.now() };
   return keys;
-}
-
-let catalog: { rows: CatalogRow[] | null; at: number } | null = null;
-async function catalogRows(db: SupabaseClient): Promise<CatalogRow[] | null> {
-  if (catalog && Date.now() - catalog.at < CACHE_TTL_MS) return catalog.rows;
-  const { data, error } = await db.from('ai_models').select('id, slot, model, tools, uses, priority, enabled');
-  const rows = error ? (catalog?.rows ?? null) : ((data ?? []) as CatalogRow[]);
-  catalog = { rows, at: Date.now() };
-  return rows;
 }
 
 function sseHeaders(model: string): Record<string, string> {
@@ -156,13 +150,21 @@ Deno.serve(async (req) => {
   const slots = upstreams();
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
-  const candidates = pickChatUpstreams(await catalogRows(db), slots);
+  const candidates = routeFor(await catalogRows(db), 'chat', { tier: access.tier, slots, deep: parsed.value.deep });
   const messages = withPreamble(parsed.value.messages);
   const aig = Deno.env.get('CF_AIG_TOKEN')?.trim();
   let rateLimited = false;
+  let poolsFull = 0;
   const started = Date.now();
+  const picked = parsed.value.tools.length ? await pickAskTools(db, parsed.value.messages, parsed.value.tools, disabled) : { tools: [], decision: null };
+  const tools = picked.tools;
 
   for (const up of candidates) {
+    // Shared daily allowance of this model (ai_pools); full means try the next one.
+    if (!(await takePool(db, up.pool))) {
+      poolsFull++;
+      continue;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CONNECT_TIMEOUT_MS);
     // A client that hangs up stops the upstream too.
@@ -179,7 +181,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           model: up.model,
           messages,
-          ...(parsed.value.tools.length ? { tools: parsed.value.tools, tool_choice: 'auto' } : {}),
+          ...(tools.length ? { tools, tool_choice: 'auto' } : {}),
           max_tokens: parsed.value.maxTokens,
           temperature: 0.3,
           stream: true,
@@ -191,8 +193,9 @@ Deno.serve(async (req) => {
       if (res.ok && res.body) {
         // Tokens arrive in the stream's last chunk; record them as it closes, unchanged for the client.
         // A stopped answer is recorded too ('cancelled'), with the tokens that arrived before it stopped.
-        const body = usageTap(res.body, ({ status, model, input, output }) =>
-          recordUsage(db, {
+        const body = usageTap(res.body, async ({ status, model, input, output }) => {
+          await addPoolTokens(db, up.pool, input + output);
+          await recordUsage(db, {
             ...usage,
             status,
             model: model ?? up.model,
@@ -200,20 +203,26 @@ Deno.serve(async (req) => {
             input_tokens: input,
             output_tokens: output,
             latency_ms: Date.now() - started,
-          }),
-        );
-        return new Response(body, { status: 200, headers: sseHeaders(up.model) });
+          });
+        });
+        const headers = sseHeaders(up.model);
+        if (picked.decision) headers['x-incline-tools'] = `${picked.decision.kept}/${picked.decision.sent}`;
+        return new Response(body, { status: 200, headers });
       }
       if (res.status === 429) rateLimited = true;
       await res.body?.cancel();
+      await refundPool(db, up.pool);
     } catch {
       clearTimeout(timer);
+      await refundPool(db, up.pool);
       if (req.signal.aborted) break;
     }
   }
 
   // Nothing streamed: give the step back so an outage doesn't eat the day's quota.
   await db.rpc('ai_task_refund', { p_user: userId, p_task: 'chat' });
-  await recordUsage(db, { ...usage, status: rateLimited ? 'busy' : 'error', latency_ms: Date.now() - started });
+  await recordUsage(db, { ...usage, status: rateLimited || poolsFull ? 'busy' : 'error', latency_ms: Date.now() - started });
+  // Every model's shared allowance is used up: "busy, try later", not "your limit".
+  if (poolsFull > 0 && poolsFull === candidates.length) return json(503, { ok: false, error: 'busy', pools: 'full' });
   return rateLimited ? json(429, { ok: false, error: 'upstream_busy' }) : json(502, { ok: false, error: 'upstream_failed' });
 });
