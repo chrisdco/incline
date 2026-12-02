@@ -156,6 +156,47 @@ key. Calls go straight from the device to the provider and aren't metered.
 | **OpenCode Zen** | Easy as a BYOK preset: base URL `https://opencode.ai/zen/v1` with an API key (pay per use). | Only models served on `/chat/completions` work with our client; Zen serves GPT models on `/responses` and Claude models on `/messages`. Check tool calls per model with the connection test. |
 | **OpenCode (the app)** | Not a model provider itself. It is a coding agent that *uses* providers. | Nothing to integrate apart from Zen. |
 
+## AI on the phone itself (checked 2026-12-02)
+
+Expo's `expo-ai` package runs the phone's built-in model: Apple Intelligence
+(the Foundation Models framework) on iOS, and Gemini Nano (ML Kit Prompt API,
+through AICore) on Android. It supports text, streaming, JSON-schema output
+and app tools. Nothing leaves the phone, it costs nothing and it works
+offline. `expo-ai` 0.3.0 (2026-11-17) is built against Expo 58, which we're
+on. The docs list it under the next SDK, so pin the version and test it in a
+dev build before trusting it.
+
+It already fits the design. Ask's tools run on the phone's SQLite
+(`src/ai/capabilities`), and providers carry `capabilities.onDevice`. The
+router already keeps only on-device providers when offline (`router.ts`), and
+AI-CHAT.md planned this adapter. Work needed: one provider adapter next to
+`providers/chat.ts`, an "On this phone" choice in AI settings, and data-use
+rows marked "on device".
+
+Caveats:
+- **Few phones have it.** iOS needs iOS 26+ on Apple Intelligence hardware,
+  with it switched on. Android needs a phone whose AICore serves Gemini Nano
+  (recent Pixels and Galaxy flagships, among others), after a model download.
+  The Android version alone tells you nothing; check availability at runtime
+  and hide the option when it says no.
+- **Small model, small context** (a few thousand tokens). Ask's full 18 tools
+  (~2.7K tokens) won't fit. Decision 1 can't trim them offline, so on-device
+  Ask needs its own short tool list, short history, and compact tool results.
+  Expect it to be good at lookups ("what did I bench"), notes and summaries,
+  and weak at planning a block.
+- **Android stops it when the app goes to the background**
+  (`ERR_APP_BACKGROUND`), so it suits short tasks only. Android tool calls
+  are run by the library, not the model's native support, so they're less
+  reliable.
+- **It's a native module.** It needs a native build (a Build N slot) and
+  `kotlinVersion: 2.2.21` in expo-build-properties (minSdk 26 is already
+  set). The emulator has no Gemini Nano, so testing needs a real supported
+  phone.
+
+Suggested order: workout notes and summaries first (offline, short, no
+tools), then offline Ask with a small read-only tool set, and plans last, if
+ever.
+
 ## Follow-ups (WORK-QUEUE)
 
 - `ai-chat-eval`: full multi-step Ask eval, with tools run on fixture data.

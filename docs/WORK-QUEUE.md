@@ -717,7 +717,11 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
   write workouts; readiness rule (#7).
 - [ ] **6. Nutrition logging:** grounded in Open Food Facts and USDA;
   two-way sync with Samsung Health through Health Connect.
-- [ ] **7. On-device:** SDK 59 + `expo-ai` adapter.
+- [ ] **7. On-device:** `expo-ai` adapter (0.3.0 builds on Expo 58; no
+  SDK 59 wait). Steps: (a) notes and summaries offline; (b) offline Ask
+  with a small read-only tool set; plans later. It needs a native build slot
+  and a real supported phone (no Gemini Nano on the emulator). Caveats are
+  in AI-MODELS.md, "AI on the phone itself".
 
 ## P2 — Coaching & intelligence
 
