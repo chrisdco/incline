@@ -2,6 +2,7 @@
  * Every MCP tool declares an outputSchema, and the shared shape functions
  * produce structuredContent that matches it (clients may validate it).
  */
+import { shapeHelp } from '@/contracts/help/help';
 import { describe, expect, it } from 'vitest';
 
 import { OUTPUT_SCHEMAS } from '@/contracts/mcp/output-schemas';
@@ -72,6 +73,8 @@ describe('outputSchema', () => {
       ['get_changelog', shapeChangelog(1, 0)],
       ['list_programs', shapeProgramList([{ id: 'p', name: 'Block', description: '', weeks: 4, activeSinceDay: 100, slots: [{ week: 1, day: 1, sortOrder: 0, name: 'Upper' }] }], 109)],
       ['get_memory', shapeMemory([], now)],
+      ['get_help', shapeHelp('how do I import from strong')],
+      ['get_help', shapeHelp('zzz')],
     ];
     for (const [tool, out] of cases) expect(check(OUTPUT_SCHEMAS[tool]!, wire(out)), tool).toEqual([]);
   });

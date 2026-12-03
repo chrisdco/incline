@@ -131,6 +131,22 @@ Rules:
 - **Data use:** a photo turn records the `photo` category in the AI data log.
 - **MCP:** not applicable (Claude reads photos in its own app).
 
+### 3.7 App help and "Open" (shipped 2026-12-03)
+
+- `get_help` is a read tool on every surface (app Ask, web Ask through
+  `incline-mcp/ask`, Claude via MCP). Entries live in
+  `src/contracts/help/help.ts`; each is one or two sentences and names a
+  screen id from `SCREENS`.
+- Cost: nothing in the system prompt; the tool is picked only for help
+  questions (Decision 1) and returns at most 3 entries (~150 tokens). No
+  match returns a note telling the model to say it doesn't know.
+- The **Open** button comes from the tool result (`helpScreenOf`), not from
+  the model, so it can only point at a registered screen. Web shows it only
+  when the screen has a web path.
+- Screen context is an attachment (`kind: 'screen'`, ref = screen id), sent
+  as one line, `[Asked from the Settings screen]`, and shown as the usual
+  chip on the question. Today only Settings search (no match) attaches it.
+
 ## 3A. Layers, seams and longevity
 
 The AI field changes every few months: SDK majors, protocols (MCP, MCP Apps, AG-UI, A2A), models, on-device runtimes. The rule that keeps us safe is **own the contracts, rent the libraries**. Every library sits behind one of our types, so replacing it is one adapter, not a rewrite.

@@ -42,7 +42,7 @@ export const AI_DATA_CATEGORY_LABEL: Record<AiDataCategory, string> = {
   message: 'Your message',
   photo: 'Your photo',
   health: 'Health data',
-  app_info: 'App release notes',
+  app_info: 'App notes and help',
 };
 
 /**

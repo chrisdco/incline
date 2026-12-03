@@ -129,6 +129,14 @@ export const TOOLS: ToolDef[] = [
     annotations: READ,
   },
   {
+    name: 'get_help',
+    title: 'How to use Incline',
+    description:
+      'Short answers to "how do I… / where is…" questions about the Incline app (settings, import, export, reminders, Health, connecting Claude). Returns up to 3 matches; if none match, say you do not know instead of guessing a screen.',
+    inputSchema: obj({ question: { type: 'string', description: "the user's question, in their words" } }, ['question']),
+    annotations: READ,
+  },
+  {
     name: 'search_exercises',
     title: 'Search exercises',
     description: 'Find exercises by name in the user\'s library (bundled, catalog and custom). Use the returned names in create_routine.',

@@ -40,8 +40,9 @@ export interface ToolResultPart {
 }
 
 /** What "Ask about this" attached: a pointer the model resolves with its read tools, never data. */
-export type AboutKind = 'exercise' | 'workout' | 'routine' | 'insight';
-export const ABOUT_KINDS: readonly AboutKind[] = ['exercise', 'workout', 'routine', 'insight'];
+/** 'screen': asked from an app screen (ref = a help ScreenId), for "how do I…" questions. */
+export type AboutKind = 'exercise' | 'workout' | 'routine' | 'insight' | 'screen';
+export const ABOUT_KINDS: readonly AboutKind[] = ['exercise', 'workout', 'routine', 'insight', 'screen'];
 
 export interface ContextPart {
   type: 'context';
