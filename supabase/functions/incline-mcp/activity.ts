@@ -52,6 +52,9 @@ export interface RecordInput {
   appliedAt: string;
 }
 
+/** Changes stay listed (and undoable) this long in Connected AI. */
+export const ACTIVITY_KEEP_DAYS = 90;
+
 /** Best effort: a failed log line never fails the write the user agreed to. */
 export async function recordActivity(db: SupabaseClient, a: RecordInput): Promise<void> {
   const { error } = await db.from('mcp_activity').insert({
@@ -67,6 +70,10 @@ export async function recordActivity(db: SupabaseClient, a: RecordInput): Promis
     applied_at: a.appliedAt,
   });
   if (error) console.error('activity record failed', error.message);
+  // Keep ACTIVITY_KEEP_DAYS: prune this person's older rows on each write (cheap: indexed by user and date).
+  const cutoff = new Date(Date.now() - ACTIVITY_KEEP_DAYS * 86_400_000).toISOString();
+  const { error: pruneError } = await db.from('mcp_activity').delete().eq('user_id', a.userId).lt('created_at', cutoff);
+  if (pruneError) console.error('activity prune failed', pruneError.message);
 }
 
 export async function listActivity(db: SupabaseClient, userId: string, limit = 50): Promise<ActivityItem[]> {

@@ -13,7 +13,8 @@ import { useAppAuth } from '@/auth/use-app-auth';
 import { useChatRun } from '@/ai/use-chat-run';
 import type { ChatMessageRecord, ChatPart, ContextPart, ProposalPart, SourcePart } from '@/contracts/ai/chat';
 import { textOf } from '@/contracts/ai/chat';
-import { chatMessagesQuery } from '@/lib/query-keys';
+import { chatMessagesQuery, chatThreadQuery } from '@/lib/query-keys';
+import { Chip } from '@/components/common/chip';
 import { aboutOf, answerCardsFor, followUpsFor, readLines, savedFactsFor } from '@/ai/chat-turn';
 
 import {
@@ -277,7 +278,11 @@ function UserRow({ text, about }: { text: string; about: ContextPart | null }) {
 export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }: { threadUuid: string; initialQuestion?: string; initialAbout?: ContextPart | null }) {
   const { userId, getToken } = useAppAuth();
   const { data: messages = [] } = useQuery(chatMessagesQuery(threadUuid));
-  const run = useChatRun({ threadUuid, messages, getToken, userId });
+  const { data: thread } = useQuery(chatThreadQuery(threadUuid));
+  // Chosen before the first message; after that the saved thread decides.
+  const [tempChoice, setTempChoice] = useState(false);
+  const memoryOff = thread ? thread.memoryOff : tempChoice;
+  const run = useChatRun({ threadUuid, messages, getToken, userId, memoryOff });
   const [draft, setDraft] = useState('');
   const asked = useRef(false);
   const target = useBlurTarget();
@@ -311,6 +316,10 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
               <SuggestionChip key={s} label={s} onPress={() => submit(s)} />
             ))}
           </View>
+          <View className="flex-row items-center gap-2">
+            <Chip label="Temporary chat" size="sm" selected={tempChoice} onPress={() => setTempChoice((v) => !v)} />
+            {tempChoice ? <Caption className="flex-1">Doesn&apos;t use or save memory.</Caption> : null}
+          </View>
         </View>
       ) : (
         <FlashList
@@ -340,7 +349,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           onSend={submit}
           running={run.running}
           onStop={run.stop}
-          placeholder={empty ? 'Ask about your training' : 'Ask a follow-up'}
+          placeholder={empty ? 'Ask about your training' : memoryOff ? 'Follow-up · temporary chat' : 'Ask a follow-up'}
         />
       </View>
     </KeyboardAvoidingView>

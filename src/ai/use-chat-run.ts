@@ -28,6 +28,8 @@ export function useChatRun(opts: {
   messages: readonly ChatMessageRecord[];
   getToken: GetToken;
   userId: string | null | undefined;
+  /** Temporary chat: memory is neither read nor saved (AI-CHAT §5). */
+  memoryOff?: boolean;
 }) {
   const [state, setState] = useState<ChatRunState>(IDLE);
   const controller = useRef<AbortController | null>(null);

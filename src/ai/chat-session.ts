@@ -59,6 +59,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
     await appendChatMessages(
       threadUuid,
       assistant ? [userMsg, { ...assistant, role: 'assistant', promptVersion: CHAT_PROMPT_VERSION }] : [userMsg],
+      { memoryOff },
     );
     // Swap the live rows for saved ones only once they've loaded: no flicker.
     const [{ queryClient }, { chatMessagesQuery }] = await Promise.all([import('@/lib/query-client'), import('@/lib/query-keys')]);

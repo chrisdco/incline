@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { buildAskBrief } from '@/ai/ask-brief';
 import { readRecentSets } from '@/ai/capabilities/read-tools';
-import { getChatMessages, listChatThreads, searchChatThreadUuids } from '@/db/queries/chat';
+import { getChatMessages, getChatThread, listChatThreads, searchChatThreadUuids } from '@/db/queries/chat';
 import { listExercises } from '@/db/queries/exercises';
 import { listMemoryFacts } from '@/db/queries/memory';
 import { getSessionExerciseNotes } from '@/db/queries/session-notes';
@@ -148,6 +148,13 @@ export function chatSearchQuery(q: string) {
     queryKey: dbKey(TABLES.chat, 'search', q),
     queryFn: () => searchChatThreadUuids(q),
     enabled: q.trim().length >= 2,
+  });
+}
+
+export function chatThreadQuery(threadUuid: string) {
+  return queryOptions({
+    queryKey: dbKey(TABLES.chat, 'thread', threadUuid),
+    queryFn: () => getChatThread(threadUuid),
   });
 }
 

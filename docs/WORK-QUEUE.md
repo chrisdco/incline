@@ -68,8 +68,8 @@ MCP), facts in the Ask prompt, "Saved to memory · Undo", What Incline knows.
   `src/contracts/ai/memory.ts`.
 - `memory-extract`: end-of-thread extraction proposing ADD / UPDATE / DELETE
   as `suggested` facts (one cheap call after a quiet thread).
-- `memory-temporary-chat`: composer toggle; sets `memory_off` (plumbed:
-  `executeChatTurn({ memoryOff })` skips reading and `remember`).
+- [x] `memory-temporary-chat`: "Temporary chat" chip on a new Ask thread;
+  saved as the thread's `memory_off`, so memory is neither read nor saved.
 - `memory-feedback`: rejecting the same exercise twice suggests "avoids X".
 - `memory-decay`: "still true?" for goals/constraints after 8 weeks.
 
@@ -143,7 +143,8 @@ connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.
   undo in Connected AI, disconnect → blocked, allow again).
 - `mcp-oauth-readonly`: per-client access for OAuth rows (Clerk has no custom
   scopes); a read-only toggle on the Connected AI row.
-- `mcp-activity-retention`: prune `mcp_activity` past 90 days.
+- [x] `mcp-activity-retention`: rows past 90 days are pruned on each write
+  (`ACTIVITY_KEEP_DAYS`).
 
 ## Ask — images and more providers (logged 2026-12-01)
 
@@ -213,9 +214,8 @@ test, and inbox notifications for requests, approvals and boosts
   - choosing between progression fixes;
   - skipping the workout note when there is nothing to say;
   - choosing which intent chips to show in Ask.
-- `byok-opencode-zen`: add OpenCode Zen as a BYOK preset
-  (`https://opencode.ai/zen/v1`). Only offer chat-completions models, and test
-  tool calls (AI-MODELS.md, "Bring your own model").
+- [x] `byok-opencode-zen`: shipped as the OpenCode Zen preset (default
+  `deepseek-v4.1-flash`, paid key; Zen's free models only work inside OpenCode).
 - `sign-in-with-chatgpt`: let people use their ChatGPT plan in Ask. It needs
   OpenAI app registration, OAuth with PKCE, and a Responses API adapter.
   Claude subscriptions can't be used in-app (Anthropic terms); they work
