@@ -27,6 +27,7 @@ const ABOUT_NOUN: Record<ContextPart['kind'], string> = {
   workout: 'logged workout',
   routine: 'routine',
   insight: 'insight from the Ask screen',
+  screen: 'app screen',
 };
 
 /** The attached thing, if any, on a user turn. */
@@ -46,6 +47,8 @@ export function userContentFor(parts: readonly ChatPart[]): string {
   if (!about) return text;
   const label = about.label.replace(/["[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   const ref = about.ref && /^[\w-]{1,40}$/.test(about.ref) ? ` (id ${about.ref})` : '';
+  // One short line, no data: lets get_help answer "here" questions.
+  if (about.kind === 'screen') return `[Asked from the ${label} screen]\n${text}`;
   return `[About this ${ABOUT_NOUN[about.kind]}: "${label}"${ref}]\n${text}`;
 }
 
@@ -166,6 +169,9 @@ export function readLines(parts: readonly ChatPart[]): string[] {
         break;
       case 'get_changelog':
         line = "Checked what's new in Incline";
+        break;
+      case 'get_help':
+        line = 'Checked the Incline help';
         break;
       case 'get_progression_review':
         line = `Checked ${arr(r.stalled).length} stalled ${arr(r.stalled).length === 1 ? 'lift' : 'lifts'}`;

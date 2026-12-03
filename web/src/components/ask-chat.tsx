@@ -14,6 +14,7 @@ import { ASK_IMAGE_EDGE, ASK_IMAGE_QUALITY, fitImage, PHOTO_EARLIER, userContent
 import { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
 import { buildChatSystem, HISTORY_MESSAGES, sourceLabel } from "../../../src/contracts/ai/prompt";
 import { runChatTurn } from "../../../src/contracts/ai/runtime/loop";
+import { helpScreenOf, SCREENS, type HelpScreen } from "../../../src/contracts/help/help";
 
 type Status = "streaming" | "done" | "error" | "stopped";
 interface Msg {
@@ -23,6 +24,8 @@ interface Msg {
   /** A photo sent with the question. The pixels live only in this tab (an object URL); after a reload it shows as "Photo". */
   photo?: { url: string | null; width: number; height: number };
   sources?: string[];
+  /** A help answer's screen on the web app (get_help), shown as an Open link. */
+  open?: { label: string; href: string };
   /** Tool currently being read, for the live "Looking at…" line. */
   reading?: string | null;
   status?: Status;
@@ -104,6 +107,7 @@ function PhotoTile({ photo }: { photo: NonNullable<Msg["photo"]> }) {
 }
 
 const TOOL_VERB: Record<string, string> = {
+  get_help: "Checking the Incline help",
   get_exercise_history: "Reading the lift's history",
   get_personal_records: "Checking your records",
   get_training_summary: "Counting sets per muscle",
@@ -236,7 +240,12 @@ export function AskChat({ context }: { context: AskContext }) {
               break;
             case "tool_result":
               if (!ev.isError) sources.add(sourceLabel(ev.name, ev.result));
-              patch(answerId, (m) => ({ ...m, sources: [...sources] }));
+              {
+                const id = ev.isError ? null : helpScreenOf(ev.name, ev.result);
+                const screen: HelpScreen | null = id ? SCREENS[id] : null;
+                const open = screen?.web ? { label: `Open ${screen.name}`, href: screen.web } : undefined;
+                patch(answerId, (m) => ({ ...m, sources: [...sources], ...(open && !m.open ? { open } : {}) }));
+              }
               break;
             case "part": {
               const part = ev.part;
@@ -402,6 +411,11 @@ export function AskChat({ context }: { context: AskContext }) {
                   </p>
                 ) : null}
                 {m.status === "stopped" ? <p className="mt-1 text-xs text-zinc-500">Stopped.</p> : null}
+                {m.open && m.status !== "streaming" ? (
+                  <Link href={m.open.href} className="mt-2 inline-flex rounded-full border border-hairline px-3 py-1 text-xs font-semibold hover:bg-surface-2">
+                    {m.open.label}
+                  </Link>
+                ) : null}
                 {m.sources && m.sources.length > 0 && m.status !== "streaming" ? (
                   <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
                     <span>Looked at</span>

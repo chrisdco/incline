@@ -17,6 +17,7 @@ import type { ChatMessageRecord, ChatPart, ContextPart, ImagePart, ProposalPart,
 import { textOf } from '@/contracts/ai/chat';
 import { chatMessagesQuery, chatThreadQuery } from '@/lib/query-keys';
 import { Chip } from '@/components/common/chip';
+import { helpScreenOf, SCREENS, type ScreenId } from '@/contracts/help/help';
 import { aboutOf, answerCardsFor, followUpsFor, readLines, savedFactsFor } from '@/ai/chat-turn';
 
 import {
@@ -68,6 +69,7 @@ const WORKING: Record<string, string> = {
   propose_program_change: 'Drafting a change…',
   get_readiness: 'Checking your sleep and recovery…',
   get_progression_review: 'Checking for stalled lifts…',
+  get_help: 'Checking the Incline help…',
   propose_progression_change: 'Weighing a fix…',
   get_memory: 'Checking what you asked me to remember…',
   remember: 'Saving to memory…',
@@ -218,6 +220,9 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
   const text = textOf(parts);
   const sources = parts.filter((p): p is SourcePart => p.type === 'source');
   const notices = parts.filter((p) => p.type === 'notice');
+  const opens = [...new Set(parts.flatMap((p) => (p.type === 'tool_result' && !p.isError ? [helpScreenOf(p.name, p.result)] : [])))].filter(
+    (s): s is ScreenId => s !== null,
+  );
   const done = new Set(parts.flatMap((p) => (p.type === 'tool_result' ? [p.callId] : [])));
   const working = parts.filter((p) => p.type === 'tool_call' && !done.has(p.id)).map((p) => (p as { name: string }).name);
   const workingLine = live ? (working.length ? (WORKING[working[0]!] ?? 'Reading your data…') : text ? null : 'Thinking…') : null;
@@ -236,6 +241,7 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
       {live ? null : answerCardsFor(parts).map((c) => <AnswerCardView key={c.kind === 'trend' ? `trend:${c.exercise}` : c.kind} card={c} />)}
       {live ? null : parts.filter((p): p is ProposalPart => p.type === 'proposal').map((p) => <SuggestedChange key={p.proposalId} part={p} />)}
       {live ? null : savedFactsFor(parts).map((f) => <MemorySavedChip key={f.id} id={f.id} text={f.text} />)}
+      {live ? null : opens.slice(0, 2).map((s) => <OpenScreenButton key={s} screen={s} />)}
       {workingLine ? <ThinkingShimmer label={workingLine} /> : null}
       {notices.map((n, i) =>
         n.type !== 'notice' ? null : n.code === 'quota' ? (
@@ -261,6 +267,17 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** "Open Settings" under a help answer: a registered screen only, never a model-made route. */
+function OpenScreenButton({ screen }: { screen: ScreenId }) {
+  const router = useRouter();
+  const s = SCREENS[screen];
+  return (
+    <Button variant="tonal" size="sm" className="self-start" onPress={() => router.push(s.href as Href)}>
+      {`Open ${s.name}`}
+    </Button>
   );
 }
 
