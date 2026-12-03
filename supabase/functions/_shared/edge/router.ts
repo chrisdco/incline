@@ -118,7 +118,7 @@ export interface ToolPick<T> {
   decision: { sent: number; kept: number; latency_ms: number; input_tokens: number; scores: Record<string, number> | null; kept_names: string[]; reasoning: number | null } | null;
 }
 
-type Msg = { role: string; content: string | null; tool_calls?: unknown[] };
+type Msg = { role: string; content: unknown; tool_calls?: unknown[] };
 
 /**
  * Ask sends ~18 tool descriptions (~2.7K tokens) on every step. Decision 1

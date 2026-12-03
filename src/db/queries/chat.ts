@@ -135,7 +135,8 @@ export async function appendChatMessages(
     const exists = await tx.getFirstAsync<{ uuid: string }>(`SELECT uuid FROM chat_threads WHERE uuid = ?`, threadUuid);
     if (!exists) {
       const firstUser = messages.find((m) => m.role === 'user');
-      const title = threadTitleFrom(firstUser ? firstUser.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : '') || 'New chat';
+      const hasPhoto = !!firstUser?.parts.some((p) => p.type === 'image');
+      const title = threadTitleFrom(firstUser ? firstUser.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : '') || (hasPhoto ? 'Photo' : 'New chat');
       await tx.runAsync(
         `INSERT INTO chat_threads (uuid, title, context_kind, context_id, memory_off, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         threadUuid,

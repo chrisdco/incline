@@ -14,6 +14,7 @@ import { addPoolTokens, catalogRows, pickAskTools, refundPool, takePool } from '
 import { DETAIL_CHARS, recordTrace, wantsDetail } from '../_shared/edge/trace.ts';
 import { upstreams } from '../_shared/edge/upstream.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage, usageTap } from '../_shared/edge/usage.ts';
+import { contentText, hasImages } from '../_shared/contracts/ai/images.ts';
 import { MAX_BODY_BYTES, parseChatRequest, withPreamble } from './request.ts';
 
 /**
@@ -165,7 +166,13 @@ Deno.serve(async (req) => {
   // may use the deep rows, try them first (normal rows stay behind as the fallback).
   const rows = await catalogRows(db);
   const escalated = !parsed.value.deep && shouldEscalate(picked.decision?.reasoning, rows, { tier: access.tier, slots });
-  const candidates = routeFor(rows, 'chat', { tier: access.tier, slots, deep: parsed.value.deep || escalated });
+  // A photo in the question: only models that can see (chat_vision rows).
+  const vision = hasImages(parsed.value.messages);
+  const candidates = routeFor(rows, 'chat', { tier: access.tier, slots, deep: parsed.value.deep || escalated, vision });
+  if (vision && candidates.length === 0) {
+    await db.rpc('ai_task_refund', { p_user: userId, p_task: 'chat' });
+    return json(503, { ok: false, error: 'no_vision' });
+  }
 
   for (const up of candidates) {
     // Shared daily allowance of this model (ai_pools); full means try the next one.
@@ -203,7 +210,7 @@ Deno.serve(async (req) => {
         // A stopped answer is recorded too ('cancelled'), with the tokens that arrived before it stopped.
         const body = usageTap(res.body, async ({ status, model, input, output, cached, toolCalls, text }) => {
           await addPoolTokens(db, up.pool, input + output);
-          const lastUser = [...parsed.value.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+          const lastUser = contentText([...parsed.value.messages].reverse().find((m) => m.role === 'user')?.content);
           await recordTrace(db, {
             user_id: userId,
             surface: 'ask',
@@ -230,6 +237,7 @@ Deno.serve(async (req) => {
                   step: parsed.value.messages.slice(parsed.value.messages.map((m) => m.role).lastIndexOf('user')).filter((m) => m.role === 'assistant').length,
                   deep: parsed.value.deep,
                   escalated,
+                  vision,
                   reasoning: picked.decision?.reasoning ?? null,
                   kept: picked.decision?.kept_names ?? null,
                   scores: picked.decision?.scores ?? null,

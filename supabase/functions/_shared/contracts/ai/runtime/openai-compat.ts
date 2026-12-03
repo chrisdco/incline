@@ -46,6 +46,7 @@ export function chatErrorFromStatus(status: number, body: string): ChatError {
   if (status === 401 || status === 403 || status === 404) return { code: 'unavailable', message: `HTTP ${status}` };
   if (status === 412) return { code: 'consent', message: body.slice(0, 200) };
   if (status === 502 && body.includes('invalid_model_output')) return { code: 'bad_response', message: body.slice(0, 200) };
+  if (status === 503 && body.includes('"no_vision"')) return { code: 'no_vision', message: body.slice(0, 200) };
   if (status === 503 && body.includes('"disabled"')) return { code: 'disabled', message: body.slice(0, 200) };
   // Every shared model pool is spent for today: busy, not the person's limit.
   if (status === 503 && body.includes('"busy"')) return { code: 'rate_limited', message: body.slice(0, 200) };

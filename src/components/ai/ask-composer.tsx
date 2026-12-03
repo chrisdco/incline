@@ -7,6 +7,9 @@ import {
   ArrowUp,
   BarChart3,
   CalendarRange,
+  Camera,
+  ImageIcon,
+  X,
   Dumbbell,
   Gauge,
   History,
@@ -18,6 +21,9 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 
+import { Image } from 'expo-image';
+
+import { pickAskImage, type AskImage } from '@/ai/ask-image';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption } from '@/components/common/text';
 import { useHoldToTalk, type VoiceProblem } from '@/ai/voice';
@@ -27,7 +33,12 @@ import { Tappable } from '@/components/ui/tappable';
 import { cn } from '@/lib/cn';
 import { motionDuration } from '@/styles/motion';
 
-type MenuItem = { label: string; icon: LucideIcon } & ({ text: string } | { href: Href });
+type MenuItem = { label: string; icon: LucideIcon } & ({ text: string } | { href: Href } | { photo: 'library' | 'camera' });
+
+const PHOTO: MenuItem[] = [
+  { label: 'Photo', photo: 'library', icon: ImageIcon },
+  { label: 'Camera', photo: 'camera', icon: Camera },
+];
 
 /** Quick questions drop into the input; tools open their screen. Attach (exercise, workout, routine) joins in Phase 2. */
 const ASK: MenuItem[] = [
@@ -94,6 +105,8 @@ export function AskComposer({
   placeholder = 'Ask about your training',
   footnote,
   floating,
+  image,
+  onImage,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -103,12 +116,15 @@ export function AskComposer({
   placeholder?: string;
   footnote?: string;
   floating?: boolean;
+  /** The photo attached to the next question; with `onImage`, the menu offers Photo and Camera. */
+  image?: AskImage | null;
+  onImage?: (image: AskImage | null) => void;
 }) {
   const router = useRouter();
   const { height } = useWindowDimensions();
   const shell = useRef<ComponentRef<typeof View>>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const canSend = !!value.trim();
+  const canSend = !!value.trim() || !!image;
   const { toast } = useToast();
   const voice = useHoldToTalk({
     onPartial: onChangeText,
@@ -122,16 +138,45 @@ export function AskComposer({
   });
   const showMic = voice.available && !running && (!canSend || voice.listening);
 
+  const attach = async (source: 'library' | 'camera') => {
+    const res = await pickAskImage(source);
+    if (res.ok) onImage?.(res.image);
+    else if (res.reason === 'permission')
+      toast({
+        title: source === 'camera' ? 'Camera access is off' : 'Photo access is off',
+        variant: 'destructive',
+        action: { label: 'Settings', onPress: () => void Linking.openSettings() },
+      });
+    else if (res.reason === 'failed') toast({ title: "Couldn't load that photo", variant: 'destructive' });
+  };
+
   const openMenu = () => shell.current?.measureInWindow((x, y) => setAnchor({ x, y }));
   const close = () => setAnchor(null);
   const pick = (item: MenuItem) => {
     close();
     if ('text' in item) onChangeText(item.text);
+    else if ('photo' in item) void attach(item.photo);
     else router.push(item.href);
   };
 
   return (
     <View>
+      {image ? (
+        <View className="mb-2 flex-row">
+          <View className="overflow-hidden rounded-xl border border-divider">
+            <Image source={{ uri: image.uri }} style={{ width: 64, height: 64 }} contentFit="cover" accessibilityLabel="Attached photo" />
+          </View>
+          <Tappable
+            onPress={() => onImage?.(null)}
+            hitSlop={8}
+            pressedOpacity={0.55}
+            accessibilityRole="button"
+            accessibilityLabel="Remove photo"
+            className="-ml-3 -mt-2 h-6 w-6 items-center justify-center rounded-full bg-surface3">
+            <Icon icon={X} size={14} color="foreground" />
+          </Tappable>
+        </View>
+      ) : null}
       <View
         ref={shell}
         className={cn(
@@ -172,7 +217,7 @@ export function AskComposer({
           </Pressable>
         ) : (
         <Tappable
-          onPress={() => (running ? onStop?.() : onSend(value))}
+          onPress={() => (running ? onStop?.() : onSend(value.trim() ? value : ''))}
           disabled={!running && !canSend}
           pressedOpacity={0.55}
           accessibilityRole="button"
@@ -197,6 +242,14 @@ export function AskComposer({
               style={{ left: anchor.x, bottom: height - anchor.y + MENU_GAP, width: MENU_W, transformOrigin: 'bottom left' }}>
               {/* Swallows taps so the backdrop doesn't close the menu under a row. */}
               <Pressable>
+                {onImage ? (
+                  <>
+                    {PHOTO.map((item) => (
+                      <MenuRow key={item.label} item={item} onPress={() => pick(item)} />
+                    ))}
+                    <View className="mx-3 my-1 h-px bg-divider" />
+                  </>
+                ) : null}
                 {ASK.map((item) => (
                   <MenuRow key={item.label} item={item} onPress={() => pick(item)} />
                 ))}

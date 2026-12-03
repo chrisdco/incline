@@ -108,6 +108,8 @@ export function askErrorText(code: ChatErrorCode, message = ""): string {
       return "Ask is turned off right now. Try again later.";
     case "cancelled":
       return "Stopped.";
+    case "no_vision":
+      return "Couldn't read the photo: no model that can see images is free right now. Try again later, or ask in words.";
     default:
       return "Couldn't get an answer. Try again.";
   }

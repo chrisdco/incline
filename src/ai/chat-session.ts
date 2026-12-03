@@ -1,3 +1,5 @@
+import { userContent } from '@/contracts/ai/images';
+import type { AskImage } from './ask-image';
 import type { ChatErrorCode, ChatMessageRecord, ChatPart, ContextPart, RunFinish } from '@/contracts/ai/chat';
 import type { AiUsage } from '@/contracts/ai/data-use';
 import { appendChatMessages } from '@/db/queries/chat';
@@ -33,6 +35,8 @@ export interface ChatTurnInput {
   signal: AbortSignal;
   /** Temporary / memory-off thread: no facts read or written. */
   memoryOff?: boolean;
+  /** A photo with this question (ask-image.ts); sent once, never stored with pixels. */
+  image?: AskImage | null;
   /** The answer so far; called as parts change. */
   onParts: (parts: ChatPart[]) => void;
 }
@@ -51,8 +55,16 @@ function notice(text: string, code: string): ChatPart {
  * notice in the saved answer. Resolves once the saved rows are loaded.
  */
 export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
-  const { threadUuid, text, about, messages, getToken, userId, signal, onParts, memoryOff = false } = input;
-  const userMsg = { role: 'user' as const, parts: [...(about ? [about] : []), { type: 'text' as const, text }] as ChatPart[] };
+  const { threadUuid, text, about, image, messages, getToken, userId, signal, onParts, memoryOff = false } = input;
+  const userMsg = {
+    role: 'user' as const,
+    parts: [
+      ...(about ? [about] : []),
+      // Stored without pixels: the phone's cache file is for showing it in the thread.
+      ...(image ? [{ type: 'image' as const, width: image.width, height: image.height, uri: image.uri }] : []),
+      ...(text ? [{ type: 'text' as const, text }] : []),
+    ] as ChatPart[],
+  };
   let live: ChatPart[] = [];
 
   const save = async (assistant: { parts: ChatPart[]; model?: string; provider?: string } | null) => {
@@ -135,7 +147,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       model: choice.model,
       system,
       history: historyFor(messages),
-      user: userContentFor(userMsg.parts),
+      user: userContent(userContentFor(userMsg.parts), image ? [image.dataUrl] : []),
       tools: [
         ...deviceReadTools(),
         ...deviceHealthTools(useSettings.getState()),
@@ -151,7 +163,8 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       }
       if (ev.type === 'error') errorCode = ev.code;
       // Errors get readable copy instead of the raw transport message.
-      live = applyChatEvent(live, ev.type === 'error' ? { ...ev, message: chatErrorText(ev.code, ev.message) } : ev);
+      // With a photo, a plain failure is most often a model that can't read images.
+      live = applyChatEvent(live, ev.type === 'error' ? { ...ev, message: chatErrorText(image && ev.code === 'error' ? 'no_vision' : ev.code, ev.message) } : ev);
       onParts(live);
     }
 
@@ -165,6 +178,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       latencyMs: Date.now() - started,
       parts,
       memoryUsed: usedFacts.length > 0,
+      photo: !!image,
     });
     await save(parts.length ? { parts, model: usage?.model ?? choice.model.model, provider: choice.model.providerId } : null);
   } catch {
@@ -197,6 +211,7 @@ async function recordTurn(t: {
   latencyMs: number;
   parts: readonly ChatPart[];
   memoryUsed?: boolean;
+  photo?: boolean;
 }): Promise<void> {
   const { reportAiEvent } = await import('./report');
   await reportAiEvent({
@@ -215,6 +230,6 @@ async function recordTurn(t: {
         outputTokens: t.usage?.outputTokens,
       },
     ],
-    dataCategories: categoriesFor(t.parts, t.memoryUsed ? ['memory'] : []),
+    dataCategories: categoriesFor(t.parts, [...(t.memoryUsed ? (['memory'] as const) : []), ...(t.photo ? (['photo'] as const) : [])]),
   });
 }

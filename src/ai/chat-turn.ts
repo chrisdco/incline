@@ -1,3 +1,4 @@
+import { PHOTO_EARLIER } from '@/contracts/ai/images';
 import type { ChatErrorCode, ChatMessageRecord, ChatPart, ContextPart, Json, ModelMessage, RunFinish, SourcePart } from '@/contracts/ai/chat';
 import { findTool } from '@/contracts/ai/chat-tools';
 import { textOf } from '@/contracts/ai/chat';
@@ -53,7 +54,8 @@ export function historyFor(messages: readonly ChatMessageRecord[], limit = HISTO
   const out: ModelMessage[] = [];
   for (const m of messages) {
     if (m.role === 'system') continue;
-    const text = (m.role === 'user' ? userContentFor(m.parts) : textOf(m.parts)).trim();
+    const hadPhoto = m.role === 'user' && m.parts.some((p) => p.type === 'image');
+    const text = [m.role === 'user' ? userContentFor(m.parts) : textOf(m.parts), hadPhoto ? PHOTO_EARLIER : ''].filter(Boolean).join('\n').trim();
     if (!text) continue;
     out.push(m.role === 'user' ? { role: 'user', content: text } : { role: 'assistant', content: text });
   }
@@ -125,6 +127,8 @@ export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 
       return 'Ask is turned off right now. Try again later.';
     case 'unavailable':
       return 'Sign in, or add your own AI key in AI settings, to use Ask.';
+    case 'no_vision':
+      return "Couldn't read the photo: no model that can see images is free right now, or your chosen model can't read photos. Try again later, or ask in words.";
     default:
       return "Couldn't get an answer. Try again.";
   }

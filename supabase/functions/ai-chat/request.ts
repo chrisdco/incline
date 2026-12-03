@@ -4,7 +4,10 @@
  * server only bounds it and prepends a safety preamble the client can't
  * remove. Model choice lives in src/contracts/ai/routing.ts.
  */
-export const MAX_BODY_BYTES = 256_000;
+import { checkUserContent, MAX_ASK_IMAGES, type ModelContent } from '../_shared/contracts/ai/images.ts';
+
+/** Room for two downscaled photos (images.ts) next to a long conversation. */
+export const MAX_BODY_BYTES = 1_200_000;
 export const MAX_MESSAGES = 80;
 export const MAX_TOOLS = 24;
 export const MAX_OUTPUT_TOKENS = 1_500;
@@ -20,7 +23,8 @@ export const SAFETY_PREAMBLE = [
 type Role = 'system' | 'user' | 'assistant' | 'tool';
 export interface WireMessage {
   role: Role;
-  content: string | null;
+  /** User turns may carry photos as OpenAI content parts (images.ts); everything else is text. */
+  content: string | ModelContent[] | null;
   tool_calls?: unknown[];
   tool_call_id?: string;
 }
@@ -48,11 +52,18 @@ export function parseChatRequest(raw: unknown): Checked<ChatRequest> {
   if (!Array.isArray(body.messages) || body.messages.length === 0) return { ok: false, error: 'no_messages' };
   if (body.messages.length > MAX_MESSAGES) return { ok: false, error: 'too_many_messages' };
   const messages: WireMessage[] = [];
+  let images = 0;
   for (const m of body.messages) {
     const msg = m as { role?: unknown; content?: unknown; tool_calls?: unknown; tool_call_id?: unknown } | null;
     if (!msg || typeof msg.role !== 'string' || !ROLES.has(msg.role)) return { ok: false, error: 'invalid_message' };
-    if (msg.content !== null && typeof msg.content !== 'string') return { ok: false, error: 'invalid_message' };
-    const out: WireMessage = { role: msg.role as Role, content: (msg.content as string | null) ?? null };
+    if (msg.role === 'user' && Array.isArray(msg.content)) {
+      const checked = checkUserContent(msg.content);
+      if (!checked.ok) return { ok: false, error: 'invalid_image' };
+      images += checked.images;
+    } else if (msg.content !== null && msg.content !== undefined && typeof msg.content !== 'string') {
+      return { ok: false, error: 'invalid_message' };
+    }
+    const out: WireMessage = { role: msg.role as Role, content: (msg.content as string | ModelContent[] | null) ?? null };
     if (msg.role === 'assistant' && Array.isArray(msg.tool_calls)) out.tool_calls = msg.tool_calls;
     if (msg.role === 'tool') {
       if (typeof msg.tool_call_id !== 'string') return { ok: false, error: 'invalid_message' };
@@ -60,6 +71,7 @@ export function parseChatRequest(raw: unknown): Checked<ChatRequest> {
     }
     messages.push(out);
   }
+  if (images > MAX_ASK_IMAGES) return { ok: false, error: 'too_many_images' };
   if (messages[messages.length - 1]!.role === 'assistant') return { ok: false, error: 'invalid_message' };
   const tools = body.tools === undefined ? [] : body.tools;
   if (!Array.isArray(tools) || tools.length > MAX_TOOLS || !tools.every(isTool)) return { ok: false, error: 'invalid_tools' };

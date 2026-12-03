@@ -152,3 +152,14 @@ update public.ai_models set model = 'openai/gpt-oss-120b', pool = 'groq-120b', r
 update public.ai_models set model = 'gemini-flash-lite-latest', pool = 'gemini-flash-lite', priority = 20,
        note = 'Ask, second choice (largest free pool)', updated_at = now()
  where id = 'chat-fallback';
+
+-- Photos in Ask (src/contracts/ai/images.ts): a question with a photo goes only
+-- to these rows. Groq's Qwen 3.8 reads images and calls tools (checked
+-- 2026-12-01); Gemini Flash-Lite is the second choice.
+insert into public.ai_models (id, provider, slot, model, uses, tools, json_schema, context_tokens, cost_tier, retention, priority, pool, tiers, reasoning_effort, note)
+values
+  ('vision-qwen',       'Groq',          'primary',  'qwen/qwen3.8-27b',         '{chat_vision}', true, false, 131072,  1, 'Groq: not used for training; transient processing',                          10, 'groq-qwen',         null, 'none', 'Ask with a photo'),
+  ('vision-flash-lite', 'Google Gemini', 'fallback', 'gemini-flash-lite-latest', '{chat_vision}', true, false, 1000000, 1, 'Gemini free tier: Google may use prompts and answers to improve its products', 20, 'gemini-flash-lite', null, null,   'Ask with a photo, second choice')
+on conflict (id) do update set provider = excluded.provider, slot = excluded.slot, model = excluded.model, uses = excluded.uses,
+  tools = excluded.tools, retention = excluded.retention, priority = excluded.priority, pool = excluded.pool,
+  reasoning_effort = excluded.reasoning_effort, note = excluded.note, updated_at = now();

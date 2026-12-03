@@ -47,6 +47,7 @@ import { AiHero } from './ai-hero';
 import { AnswerCardView } from './answer-cards';
 import { AskAmbient } from './ask-ambient';
 import { AskComposer } from './ask-composer';
+import { handOffAskImage, type AskImage } from '@/ai/ask-image';
 import { AskDrawer } from './ask-drawer';
 import { SuggestionChip } from './suggestion-chip';
 
@@ -191,9 +192,17 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
     const text = q?.trim();
     router.push(`/(app)/chat/${newUuid()}${text ? `?q=${encodeURIComponent(text)}` : ''}` as Href);
   };
+  const [image, setImage] = useState<AskImage | null>(null);
   const send = (t: string) => {
-    if (!t.trim()) return;
-    openChat(t);
+    if (!t.trim() && !image) return;
+    if (image) {
+      // The new thread picks the photo up on open and sends it with the question.
+      const id = newUuid();
+      handOffAskImage(id, image);
+      const text = t.trim();
+      router.push(`/(app)/chat/${id}${text ? `?q=${encodeURIComponent(text)}` : ''}` as Href);
+      setImage(null);
+    } else openChat(t);
     setDraft('');
   };
 
@@ -334,7 +343,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
 
         <EdgeBlur edge="bottom" height={insets.bottom + DOCK_H + 28} target={target} />
         <View className="absolute left-0 right-0 px-3" style={{ bottom: insets.bottom + 8 }}>
-          <AskComposer value={draft} onChangeText={setDraft} onSend={send} floating />
+          <AskComposer value={draft} onChangeText={setDraft} onSend={send} floating image={image} onImage={setImage} />
         </View>
       </KeyboardAvoidingView>
       </AskDrawer>

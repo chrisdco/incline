@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { ArrowUp, Square, SquarePen } from "lucide-react";
+import { ArrowUp, ImagePlus, Square, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
 import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
 import type { ModelMessage } from "../../../src/contracts/ai/chat";
+import { ASK_IMAGE_EDGE, ASK_IMAGE_QUALITY, fitImage, PHOTO_EARLIER, userContent } from "../../../src/contracts/ai/images";
 import { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
 import { buildChatSystem, HISTORY_MESSAGES, sourceLabel } from "../../../src/contracts/ai/prompt";
 import { runChatTurn } from "../../../src/contracts/ai/runtime/loop";
@@ -19,6 +20,8 @@ interface Msg {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** A photo sent with the question. The pixels live only in this tab (an object URL); after a reload it shows as "Photo". */
+  photo?: { url: string | null; width: number; height: number };
   sources?: string[];
   /** Tool currently being read, for the live "Looking at…" line. */
   reading?: string | null;
@@ -49,7 +52,9 @@ function loadThread(): Msg[] {
     const raw = sessionStorage.getItem(THREAD_KEY);
     const parsed = raw ? (JSON.parse(raw) as Msg[]) : [];
     // A reload mid-answer leaves a half answer: keep it, marked as stopped.
-    return Array.isArray(parsed) ? parsed.map((m) => (m.status === "streaming" ? { ...m, status: "stopped", reading: null } : m)) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((m) => ({ ...m, ...(m.photo ? { photo: { ...m.photo, url: null } } : {}), ...(m.status === "streaming" ? { status: "stopped" as const, reading: null } : {}) }))
+      : [];
   } catch {
     return [];
   }
@@ -62,6 +67,40 @@ function saveThread(msgs: Msg[]) {
   } catch {
     // storage full or blocked: the thread lives for this page only
   }
+}
+
+interface Attached {
+  url: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/** Downscales a picked image to the same size and quality as the app (images.ts), as a JPEG data URL. Drops EXIF. */
+async function readPhoto(file: File): Promise<Attached | null> {
+  if (!file.type.startsWith("image/")) return null;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = fitImage(bitmap.width, bitmap.height, ASK_IMAGE_EDGE);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const dataUrl = canvas.toDataURL("image/jpeg", ASK_IMAGE_QUALITY);
+    const blob = await (await fetch(dataUrl)).blob();
+    return { url: URL.createObjectURL(blob), dataUrl, width, height };
+  } catch {
+    return null;
+  }
+}
+
+function PhotoTile({ photo }: { photo: NonNullable<Msg["photo"]> }) {
+  if (!photo.url) return <span className="ml-auto block w-fit rounded-xl border border-hairline px-3 py-1.5 text-xs text-zinc-500">Photo</span>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
+    <img src={photo.url} alt="Your photo" width={photo.width} height={photo.height} className="ml-auto block h-auto max-h-60 w-44 rounded-2xl border border-hairline object-cover" />
+  );
 }
 
 const TOOL_VERB: Record<string, string> = {
@@ -119,6 +158,9 @@ export function AskChat({ context }: { context: AskContext }) {
   const [consent, setConsent] = useState<boolean | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
+  const [photo, setPhoto] = useState<Attached | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -147,17 +189,18 @@ export function AskChat({ context }: { context: AskContext }) {
   const patch = useCallback((id: string, fn: (m: Msg) => Msg) => setMsgs((ms) => ms.map((m) => (m.id === id ? fn(m) : m))), []);
 
   const send = useCallback(
-    async (question: string) => {
+    async (question: string, image: Attached | null = null) => {
       const q = question.trim();
-      if (!q || busy) return;
+      if ((!q && !image) || busy) return;
       const history: ModelMessage[] = msgs
-        .filter((m) => m.text.trim() && m.status !== "error")
-        .map((m): ModelMessage => (m.role === "user" ? { role: "user", content: m.text } : { role: "assistant", content: m.text }))
+        .filter((m) => (m.text.trim() || m.photo) && m.status !== "error")
+        .map((m): ModelMessage => (m.role === "user" ? { role: "user", content: m.photo ? `${m.text}${PHOTO_EARLIER}` : m.text } : { role: "assistant", content: m.text }))
         .slice(-HISTORY_MESSAGES);
       const answerId = crypto.randomUUID();
+      setPhoto(null);
       setMsgs((ms) => [
         ...ms,
-        { id: crypto.randomUUID(), role: "user", text: q },
+        { id: crypto.randomUUID(), role: "user", text: q, ...(image ? { photo: { url: image.url, width: image.width, height: image.height } } : {}) },
         { id: answerId, role: "assistant", text: "", sources: [], reading: null, status: "streaming" },
       ]);
       setDraft("");
@@ -180,7 +223,7 @@ export function AskChat({ context }: { context: AskContext }) {
             canRemember: false,
           }),
           history,
-          user: q,
+          user: userContent(q, image ? [image.dataUrl] : []),
           tools: askTools(token),
           signal: controller.signal,
         })) {
@@ -222,7 +265,9 @@ export function AskChat({ context }: { context: AskContext }) {
 
   const retry = (answerId: string) => {
     const i = msgs.findIndex((m) => m.id === answerId);
-    const question = msgs[i - 1]?.role === "user" ? msgs[i - 1].text : "";
+    const asked = msgs[i - 1]?.role === "user" ? msgs[i - 1] : null;
+    const question = asked?.text ?? "";
+    // A photo can't be resent after it left the composer: retry asks in words only.
     if (!question) return;
     setMsgs((ms) => ms.filter((_, j) => j !== i && j !== i - 1));
     void send(question);
@@ -329,8 +374,9 @@ export function AskChat({ context }: { context: AskContext }) {
         <ol className="flex flex-1 flex-col gap-5 pb-6" aria-live="polite" aria-relevant="additions text">
           {msgs.map((m) =>
             m.role === "user" ? (
-              <li key={m.id} className="ml-auto max-w-[85%] rounded-2xl bg-surface-2 px-4 py-2.5 text-sm whitespace-pre-wrap">
-                {m.text}
+              <li key={m.id} className="ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
+                {m.photo ? <PhotoTile photo={m.photo} /> : null}
+                {m.text ? <p className="rounded-2xl bg-surface-2 px-4 py-2.5 text-sm whitespace-pre-wrap">{m.text}</p> : null}
               </li>
             ) : (
               <li key={m.id} className="max-w-prose">
@@ -376,11 +422,55 @@ export function AskChat({ context }: { context: AskContext }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void send(draft);
+          void send(draft, photo);
         }}
         className="sticky bottom-3 z-10"
       >
+        {photo ? (
+          <div className="mb-2 flex items-start gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
+            <img src={photo.url} alt="Photo to send" className="h-16 w-16 rounded-xl border border-hairline object-cover" />
+            <button
+              type="button"
+              onClick={() => setPhoto(null)}
+              aria-label="Remove photo"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-zinc-500 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+        {photoError ? (
+          <p role="alert" className="mb-2 text-xs text-rose-700 dark:text-rose-300">
+            {photoError}
+          </p>
+        ) : null}
         <div className="flex items-end gap-2 rounded-3xl border border-hairline bg-surface-1 p-2 pl-4 shadow-sm focus-within:border-teal-600">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              const read = await readPhoto(file);
+              setPhotoError(read ? null : "Couldn't open that photo. Try a JPEG or PNG.");
+              if (read) setPhoto(read);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={busy}
+            aria-label="Add a photo"
+            className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50"
+          >
+            <ImagePlus size={18} aria-hidden="true" />
+          </button>
           <label htmlFor="ask-input" className="sr-only">
             Ask about your training
           </label>
@@ -392,7 +482,7 @@ export function AskChat({ context }: { context: AskContext }) {
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void send(draft);
+                void send(draft, photo);
               }
             }}
             rows={1}
@@ -412,11 +502,11 @@ export function AskChat({ context }: { context: AskContext }) {
           ) : (
             <button
               type="submit"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() && !photo}
               aria-label="Send"
               className={cn(
                 "flex h-9 w-9 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-teal-600",
-                draft.trim() ? "bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300" : "bg-surface-2 text-zinc-500",
+                draft.trim() || photo ? "bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300" : "bg-surface-2 text-zinc-500",
               )}
             >
               <ArrowUp size={18} aria-hidden="true" />

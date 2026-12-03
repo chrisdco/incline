@@ -1,4 +1,5 @@
 import type { ChatEvent, ChatPart, Json, ModelMessage, ModelPort, RunFinish, ToolSpec } from '../chat';
+import type { ModelContent } from '../images';
 import { addUsage, type AiUsage } from '../data-use';
 
 /**
@@ -23,7 +24,8 @@ export interface RunTurnOptions {
   system: string;
   /** Earlier turns, already in model shape (running summary + last N). */
   history: ModelMessage[];
-  user: string;
+  /** The question: text, or text plus photos (images.ts `userContent`). */
+  user: string | ModelContent[];
   tools: readonly ToolImpl[];
   maxSteps?: number;
   maxTokens?: number;

@@ -12,9 +12,12 @@
  *   sees "busy", never "your limit".
  * - Automatic work (workout notes) stops at AUTO_POOL_SHARE, so it can never
  *   take the last of a pool from someone who asked a question.
+ *
+ * - `chat_vision` rows answer a question that carries a photo (images.ts).
  */
+import { contentText } from './images.ts';
 
-export type ModelUse = 'chat' | 'chat_deep' | 'narrate' | 'template_edit' | 'plan_build' | 'plan_edit';
+export type ModelUse = 'chat' | 'chat_deep' | 'chat_vision' | 'narrate' | 'template_edit' | 'plan_build' | 'plan_edit';
 
 export interface ModelRow {
   id: string;
@@ -48,12 +51,13 @@ export const AUTO_POOL_SHARE = 0.7;
 /** Rows for one use, in order, resolved against the slots that have keys. */
 export function routeRows(rows: readonly ModelRow[] | null, use: ModelUse, opts: { tier: string; slots: readonly SlotUpstream[] }): RoutedUpstream[] {
   const bySlot = new Map(opts.slots.map((s) => [s.id, s]));
-  const wantsTools = use === 'chat' || use === 'chat_deep';
+  const chatUse = use === 'chat' || use === 'chat_deep' || use === 'chat_vision';
+  const wantsTools = chatUse;
   return (rows ?? [])
     .filter(
       (r) =>
         r.enabled &&
-        (r.uses.includes(use) || (use !== 'chat' && use !== 'chat_deep' && r.uses.includes('task'))) &&
+        (r.uses.includes(use) || (!chatUse && r.uses.includes('task'))) &&
         (!wantsTools || r.tools) &&
         bySlot.has(r.slot) &&
         (!r.tiers?.length || r.tiers.includes(opts.tier)),
@@ -75,8 +79,10 @@ export function routeRows(rows: readonly ModelRow[] | null, use: ModelUse, opts:
 export function routeFor(
   rows: readonly ModelRow[] | null,
   use: ModelUse,
-  opts: { tier: string; slots: readonly SlotUpstream[]; deep?: boolean },
+  opts: { tier: string; slots: readonly SlotUpstream[]; deep?: boolean; vision?: boolean },
 ): RoutedUpstream[] {
+  // A photo needs a model that can see: only vision rows, and no env fallback (it would fail or ignore the photo).
+  if (opts.vision && (use === 'chat' || use === 'chat_vision')) return routeRows(rows, 'chat_vision', opts);
   const main = routeRows(rows, use, opts);
   const picked = opts.deep && use === 'chat' ? [...routeRows(rows, 'chat_deep', opts), ...main] : main;
   return picked.length ? picked : opts.slots.map((s) => ({ ...s, row: null, pool: null }));
@@ -110,7 +116,7 @@ export const PICK_TOOL_THRESHOLD = 0.2;
 export const ALWAYS_TOOLS: readonly string[] = ['get_profile'];
 
 type WireTool = { type?: string; function?: { name?: string; description?: string } };
-type WireMsg = { role: string; content: string | null; tool_calls?: unknown[] };
+type WireMsg = { role: string; content: unknown; tool_calls?: unknown[] };
 
 export function toolName(t: unknown): string {
   return String((t as WireTool | null)?.function?.name ?? '');
@@ -139,11 +145,11 @@ export function decisionInput(messages: readonly WireMsg[], maxChars = 2_000): s
   let before: string | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (user === null && m.role === 'user' && m.content) {
-      user = m.content;
+    if (user === null && m.role === 'user' && contentText(m.content)) {
+      user = contentText(m.content);
       for (let j = i - 1; j >= 0; j--) {
         const p = messages[j]!;
-        if (p.role === 'assistant' && p.content) {
+        if (p.role === 'assistant' && typeof p.content === 'string' && p.content) {
           before = p.content;
           break;
         }
@@ -218,7 +224,7 @@ export function trimHistory<M extends WireMsg>(messages: readonly M[], maxChars 
   }
   let trimmedChars = 0;
   const out = messages.map((m, i) => {
-    if (i >= lastUser || m.role !== 'tool' || !m.content || m.content.length <= maxChars + TRIM_NOTE.length) return m;
+    if (i >= lastUser || m.role !== 'tool' || typeof m.content !== 'string' || m.content.length <= maxChars + TRIM_NOTE.length) return m;
     trimmedChars += m.content.length - maxChars;
     return { ...m, content: m.content.slice(0, maxChars) + TRIM_NOTE };
   });

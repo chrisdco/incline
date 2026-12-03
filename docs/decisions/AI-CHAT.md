@@ -123,6 +123,14 @@ Rules:
 4. Thread history: the last N turns in full plus a **running summary** of older turns. The summary is made by a cheap call when the thread passes about 20 turns.
 5. Tool schemas: only the tools that fit the context. During a session there are no plan-edit tools.
 
+### 3.6 Photos (shipped 2026-12-03)
+- **Where:** the app's "+" menu (Photo, Camera) and an image button on web. Up to `MAX_ASK_IMAGES` per question; the app and web send one.
+- **On the device:** downscale to a 1024 px long edge, JPEG 0.7 (`src/contracts/ai/images.ts`). Re-encoding drops EXIF, so location never leaves the phone.
+- **On the wire:** the question's content becomes OpenAI parts, text plus an `image_url` data URL. `ai-chat` accepts only small base64 JPEG/PNG/WebP data URLs (never a remote URL, so the provider can't be made to fetch one) and routes the turn to the `chat_vision` rows only. With no vision row free it answers 503 `no_vision` and refunds the step.
+- **Stored:** the thread keeps an `image` part with width, height and the phone's cache path, never the pixels. Later turns tell the model "[photo shared earlier]"; the photo is not resent. Web keeps the picture only in the open tab.
+- **Data use:** a photo turn records the `photo` category in the AI data log.
+- **MCP:** not applicable (Claude reads photos in its own app).
+
 ## 3A. Layers, seams and longevity
 
 The AI field changes every few months: SDK majors, protocols (MCP, MCP Apps, AG-UI, A2A), models, on-device runtimes. The rule that keeps us safe is **own the contracts, rent the libraries**. Every library sits behind one of our types, so replacing it is one adapter, not a rewrite.
