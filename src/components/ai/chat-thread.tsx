@@ -318,7 +318,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           </View>
           <View className="flex-row items-center gap-2">
             <Chip label="Temporary chat" size="sm" selected={tempChoice} onPress={() => setTempChoice((v) => !v)} />
-            {tempChoice ? <Caption className="flex-1">Doesn't use or save memory.</Caption> : null}
+            {tempChoice ? <Caption className="flex-1">Doesn&apos;t use or save memory.</Caption> : null}
           </View>
         </View>
       ) : (
