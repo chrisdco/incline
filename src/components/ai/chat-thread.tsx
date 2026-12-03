@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { BlurTargetView } from 'expo-blur';
-import { Check, Paperclip } from 'lucide-react-native';
+import { Check, ImageIcon, Paperclip } from 'lucide-react-native';
+import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 
@@ -11,7 +12,8 @@ import { Body, Caption, Text } from '@/components/common/text';
 import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { useChatRun } from '@/ai/use-chat-run';
-import type { ChatMessageRecord, ChatPart, ContextPart, ProposalPart, SourcePart } from '@/contracts/ai/chat';
+import { takeAskImage, type AskImage } from '@/ai/ask-image';
+import type { ChatMessageRecord, ChatPart, ContextPart, ImagePart, ProposalPart, SourcePart } from '@/contracts/ai/chat';
 import { textOf } from '@/contracts/ai/chat';
 import { chatMessagesQuery, chatThreadQuery } from '@/lib/query-keys';
 import { Chip } from '@/components/common/chip';
@@ -72,20 +74,23 @@ const WORKING: Record<string, string> = {
 };
 
 type Row =
-  | { key: string; kind: 'user'; text: string; about: ContextPart | null }
+  | { key: string; kind: 'user'; text: string; about: ContextPart | null; image: ImagePart | null }
   | { key: string; kind: 'assistant'; parts: readonly ChatPart[]; live: boolean };
 
 function rowsFor(
   messages: readonly ChatMessageRecord[],
   pendingUser: string | null,
   pendingAbout: ContextPart | null,
+  pendingImage: ImagePart | null,
   live: readonly ChatPart[],
   running: boolean,
 ): Row[] {
   const rows: Row[] = messages.map((m) =>
-    m.role === 'user' ? { key: m.id, kind: 'user', text: textOf(m.parts), about: aboutOf(m.parts) } : { key: m.id, kind: 'assistant', parts: m.parts, live: false },
+    m.role === 'user'
+      ? { key: m.id, kind: 'user', text: textOf(m.parts), about: aboutOf(m.parts), image: m.parts.find((p): p is ImagePart => p.type === 'image') ?? null }
+      : { key: m.id, kind: 'assistant', parts: m.parts, live: false },
   );
-  if (pendingUser) rows.push({ key: 'pending-user', kind: 'user', text: pendingUser, about: pendingAbout });
+  if (pendingUser !== null && (pendingUser || pendingImage)) rows.push({ key: 'pending-user', kind: 'user', text: pendingUser, about: pendingAbout, image: pendingImage });
   if (running) rows.push({ key: 'live', kind: 'assistant', parts: live, live: true });
   return rows;
 }
@@ -259,18 +264,41 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
   );
 }
 
-function UserRow({ text, about }: { text: string; about: ContextPart | null }) {
+/** The photo sent with a question. The file lives in the phone's cache; once it's gone, a plain tile says so. */
+function PhotoTile({ image }: { image: ImagePart }) {
+  const [failed, setFailed] = useState(!image.uri);
+  const w = 180;
+  const h = Math.round(Math.min(240, Math.max(100, (w * image.height) / Math.max(1, image.width))));
+  if (failed) {
+    return (
+      <View className="flex-row items-center gap-1.5 rounded-xl border border-hairline bg-surface1 px-3 py-2" accessibilityLabel="Photo, no longer on this phone">
+        <Icon icon={ImageIcon} size={14} color="muted-foreground" />
+        <Caption>Photo</Caption>
+      </View>
+    );
+  }
+  return (
+    <View className="overflow-hidden rounded-2xl border border-hairline">
+      <Image source={{ uri: image.uri }} style={{ width: w, height: h }} contentFit="cover" onError={() => setFailed(true)} accessibilityLabel="Your photo" />
+    </View>
+  );
+}
+
+function UserRow({ text, about, image }: { text: string; about: ContextPart | null; image: ImagePart | null }) {
   return (
     <View className="items-end gap-1.5 py-2">
+      {image ? <PhotoTile image={image} /> : null}
       {about ? (
         <View className="max-w-[85%] flex-row items-center gap-1.5 rounded-full border border-hairline bg-surface1 px-3 py-1" accessibilityLabel={`About ${about.label}`}>
           <Icon icon={Paperclip} size={12} color="muted-foreground" />
           <Caption numberOfLines={1}>{about.label}</Caption>
         </View>
       ) : null}
-      <View className="max-w-[85%] rounded-2xl rounded-br-md bg-primary/10 px-4 py-2.5">
-        <Body className="text-foreground">{text}</Body>
-      </View>
+      {text ? (
+        <View className="max-w-[85%] rounded-2xl rounded-br-md bg-primary/10 px-4 py-2.5">
+          <Body className="text-foreground">{text}</Body>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -288,21 +316,33 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
   const target = useBlurTarget();
   const { send } = run;
 
-  // A starter from the Ask screen (or "Ask about this", with its attachment) is sent once, on open.
+  const [image, setImage] = useState<AskImage | null>(null);
+
+  // A starter from the Ask screen (or "Ask about this", with its attachment, or a photo) is sent once, on open.
   const opening = useRef(initialAbout);
   useEffect(() => {
-    if (!initialQuestion || asked.current) return;
+    if (asked.current) return;
+    const photo = takeAskImage(threadUuid);
+    if (!initialQuestion && !photo) return;
     asked.current = true;
-    send(initialQuestion, opening.current);
-  }, [initialQuestion, send]);
+    send(initialQuestion ?? '', opening.current, photo);
+  }, [initialQuestion, send, threadUuid]);
 
-  const rows = useMemo(() => rowsFor(messages, run.pendingUser, run.pendingAbout, run.parts, run.running), [messages, run.pendingUser, run.pendingAbout, run.parts, run.running]);
+  const pendingImagePart = useMemo<ImagePart | null>(
+    () => (run.pendingImage ? { type: 'image', width: run.pendingImage.width, height: run.pendingImage.height, uri: run.pendingImage.uri } : null),
+    [run.pendingImage],
+  );
+  const rows = useMemo(
+    () => rowsFor(messages, run.pendingUser, run.pendingAbout, pendingImagePart, run.parts, run.running),
+    [messages, run.pendingUser, run.pendingAbout, pendingImagePart, run.parts, run.running],
+  );
   const empty = rows.length === 0;
 
   const submit = (text: string) => {
-    if (!text.trim() || run.running) return;
+    if ((!text.trim() && !image) || run.running) return;
     setDraft('');
-    run.send(text);
+    setImage(null);
+    run.send(text, null, image);
   };
 
   return (
@@ -328,7 +368,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           getItemType={(r) => r.kind}
           renderItem={({ item, index }) =>
             item.kind === 'user' ? (
-              <UserRow text={item.text} about={item.about} />
+              <UserRow text={item.text} about={item.about} image={item.image} />
             ) : (
               <AssistantRow parts={item.parts} live={item.live} onFollowUp={index === rows.length - 1 && !run.running ? submit : undefined} />
             )
@@ -350,6 +390,8 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           running={run.running}
           onStop={run.stop}
           placeholder={empty ? 'Ask about your training' : memoryOff ? 'Follow-up · temporary chat' : 'Ask a follow-up'}
+          image={image}
+          onImage={setImage}
         />
       </View>
     </KeyboardAvoidingView>

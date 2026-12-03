@@ -148,11 +148,15 @@ connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.
 
 ## Ask — images and more providers (logged 2026-12-01)
 
-Today Ask is text-only: `ModelMessage.content` is a string and there is no
-attach button. Default models (gateway and the Groq preset, gpt-oss-20b) can't
-read images; Groq rejects image parts for them.
-
-- `ask-images`: photo/screenshot input in Ask (app + web).
+- [x] `ask-images`: photo/screenshot input in Ask (app + web). Shipped
+  2026-12-03: "+" → Photo / Camera in the app, an image button on web; the
+  gateway sends photo turns only to `chat_vision` rows (Groq Qwen 3.8 27B,
+  then Gemini Flash-Lite) and says `no_vision` when none is free. See
+  AI-CHAT §3.6.
+- `ask-images-byok-caps`: with BYOK, a model that can't see fails and Ask
+  shows the "couldn't read the photo" line. Next: read the provider's
+  `/models` modalities where it reports them and grey out Photo up front.
+- Design notes kept from the plan:
   - Contract: `content` becomes string or parts, with an image part sent as an
     OpenAI `image_url` data URL. Downscale on device (long edge ≈1024 px,
     JPEG). Groq needs at least 32 px per side.
