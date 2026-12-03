@@ -177,6 +177,31 @@ connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.
   OpenRouter preset (`anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`)
   with a paid OpenRouter key.
 
+## Ask — app help (logged 2026-12-03)
+
+Adopted from the Subito assistant study, kept usage-light.
+
+- [x] `ask-help`: `get_help` (app, web Ask, MCP) answers "how do I…" from
+  `src/contracts/help/help.ts`: top 3 short entries, "I don't know" outside
+  them, no help text in the system prompt. Help answers carry an **Open**
+  button (app screen; web link when the web app has it), derived on the
+  client from the tool result. Settings search with no match offers "Ask how
+  to do it" with the Settings screen attached. 3 help questions in
+  `ai-check suite`. See AI-CHAT §3.7.
+- `ask-help-entries`: grow HELP as support questions come in (aim 40–50);
+  every new screen or moved setting updates its entry in the same PR.
+- `ask-screen-anywhere`: Ask opens only from the four tabs today, and the
+  Ask screen already tailors its doors to the tab. If Ask gets an entry on
+  pushed screens (Settings, Health…), attach `kind: 'screen'` there the same
+  way Settings search does, via `screenForPath`.
+- `ask-permission-modes`: let the user pick how much Ask may do, like
+  Claude's modes: *Suggest* (today: every change is a card you apply),
+  *Auto* for low-risk edits (rename, reorder, swap with undo), *Manual*
+  (read-only). Test with the eval suite first; Ask stays Suggest until then.
+- `ask-highlight`: point at the button to tap next on the current screen
+  (registry of highlightable ids per screen, model picks only from that
+  list). Parked: worth it only once help questions show people get lost.
+
 ## AI usage and limits — follow-ups (2026-12-02)
 
 Shipped: per-person meters, limit cards, **Request more**, usage recording

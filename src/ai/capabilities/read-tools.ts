@@ -26,6 +26,7 @@ import { rankSearch } from '@/contracts/search/exercise-search';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy } from '@/contracts/coaching/progression';
 import { shapeMemory } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
+import { shapeHelp } from '@/contracts/help/help';
 import { dayNumberOf, shapeNextWorkout } from '@/contracts/plans/next-workout';
 import { shapeProgramList } from '@/contracts/plans/program-list';
 import { loadProgressionInputs } from '@/db/queries/progression-read';
@@ -417,6 +418,12 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
 
   async get_changelog(_db, args) {
     return shapeChangelog(argDays(args), Date.now());
+  },
+
+  async get_help(_db, args) {
+    const question = argText(args, 'question', 200);
+    if (!question) throw new ToolInputError('question is required');
+    return shapeHelp(question);
   },
 
   async search_exercises(db, args) {
