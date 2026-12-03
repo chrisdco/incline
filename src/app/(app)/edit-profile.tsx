@@ -4,11 +4,10 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { documentDirectory, makeDirectoryAsync, copyAsync } from 'expo-file-system/legacy';
-import { ArrowLeft, Camera } from 'lucide-react-native';
+import { Camera } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption } from '@/components/common/text';
+import { Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/common/chip';
@@ -21,6 +20,7 @@ import { saveProfile } from '@/db/queries';
 import { EXPERIENCE_LABELS, GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { ExperienceLevel, Goal } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -101,11 +101,7 @@ export default function EditProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Edit profile</Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title="Edit profile" />
 
       <ScrollView
         contentContainerStyle={SCREEN_CONTENT}

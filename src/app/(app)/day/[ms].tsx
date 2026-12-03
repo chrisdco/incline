@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft } from 'lucide-react-native';
-import { IconButton } from '@/components/ui/icon-button';
 
 import { Body, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
@@ -19,9 +17,10 @@ import {
 import { useSettings } from '@/store/settings-store';
 import { useProfile } from '@/hooks/use-data';
 import { useToast } from '@/components/ui/toast';
-import { SCREEN_CONTENT, SCREEN_HEADER } from '@/lib/layout';
+import { SCREEN_CONTENT } from '@/lib/layout';
 import { parseDayParam } from '@/lib/route-params';
 import type { FeedWorkoutLog } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 /** Day detail: every completed workout for a calendar date, styled like the home feed. */
 export default function DayScreen() {
@@ -83,15 +82,10 @@ export default function DayScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className={`${SCREEN_HEADER} flex-row items-center gap-2`}>
-        <IconButton icon={ChevronLeft} color="muted-foreground" accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <View className="flex-1">
-          <Body className="text-lg font-semibold text-foreground">{dateLabel}</Body>
-          {items ? (
-            <Caption>{items.length} workout{items.length !== 1 ? 's' : ''}</Caption>
-          ) : null}
-        </View>
-      </View>
+      <ScreenHeader
+        title={dateLabel}
+        subtitle={items ? `${items.length} workout${items.length !== 1 ? 's' : ''}` : undefined}
+      />
 
       {items === null ? (
         <View className="px-4 pt-4">

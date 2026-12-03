@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { PrimaryActivityIndicator } from '@/components/common/primary-activity-indicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
+import { Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tappable } from '@/components/ui/tappable';
@@ -56,6 +56,7 @@ import { workingSetVolume } from '@/lib/session-ghost';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { MuscleDistribution, WorkoutPhoto } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const SUMMARY_TABLES = [...TABLES.coaching, 'exercise_images', 'workout_photos'] as const;
 const NO_SPLIT: MuscleSplit[] = [];
@@ -297,14 +298,11 @@ export default function SummaryScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <View className="items-center">
-          <Body className="font-semibold text-foreground">{log.name}</Body>
-          <Caption>{formatFullDateTime(log.startedAt)}</Caption>
-        </View>
-        <IconButton icon={MoreHorizontal} size={22} accessibilityLabel="Workout options" onPress={() => setMenuOpen(true)} className="-my-1.5 -mr-2" />
-      </View>
+      <ScreenHeader
+        title={log.name}
+        subtitle={formatFullDateTime(log.startedAt)}
+        right={<IconButton icon={MoreHorizontal} size={22} accessibilityLabel="Workout options" onPress={() => setMenuOpen(true)} />}
+      />
 
       <View className="px-4 pb-1">
         <SessionPhotoStrip photos={photos} onAdd={(uris) => void onAddPhotos(uris)} onRemove={(id) => void onRemovePhoto(id)} />

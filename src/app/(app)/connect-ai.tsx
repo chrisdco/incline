@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bot, Copy, Eye, History, PencilLine, Plus, RotateCcw, Share2, Trash2, Undo2 } from 'lucide-react-native';
+import { Bot, Copy, Eye, History, PencilLine, Plus, RotateCcw, Share2, Trash2, Undo2 } from 'lucide-react-native';
 
 import { useAppAuth } from '@/auth/use-app-auth';
 import { Chip } from '@/components/common/chip';
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption } from '@/components/common/text';
 import { ListRow, SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -39,6 +37,7 @@ import {
   undoMcpActivity,
   type McpToken,
 } from '@/lib/mcp-tokens';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 /**
  * Connected AI (MCP, #242): the same page as the web's /connected-ai.
@@ -67,7 +66,6 @@ function activitySubtitle(a: ActivityItem): string {
 }
 
 export default function ConnectAiScreen() {
-  const router = useRouter();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isSignedIn, getToken } = useAppAuth();
@@ -152,10 +150,7 @@ export default function ConnectAiScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Connected AI</Body>
-      </View>
+      <ScreenHeader title="Connected AI" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
         <Caption className="mb-2">Let Claude and other AI apps read your training and, if you allow it, update your routines.</Caption>

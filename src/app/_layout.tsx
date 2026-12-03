@@ -45,6 +45,7 @@ import { useSettings } from '@/store/settings-store';
 import { Image } from 'expo-image';
 import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
+import { stackHeader } from '@/components/layout/screen-header';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -189,6 +190,7 @@ function AppShell() {
                   <Stack
                     screenOptions={{
                       headerShown: false,
+                      header: stackHeader,
                       contentStyle: { backgroundColor: navBackground, paddingBottom: navBarInset },
                     }}>
                   <Stack.Screen name="index" options={{ contentStyle: { backgroundColor: navBackground } }} />

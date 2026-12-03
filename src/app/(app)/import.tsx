@@ -6,11 +6,10 @@ import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { readAsStringAsync } from 'expo-file-system/legacy';
-import { ArrowLeft, FileUp } from 'lucide-react-native';
+import { FileUp } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
-import { Body, Caption } from '@/components/common/text';
+import { Caption } from '@/components/common/text';
 import { Chip } from '@/components/common/chip';
 import { ListRow, Section, SectionLabel, StatBlock } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -25,6 +24,7 @@ import { distinctExerciseNames, importStats, planWorkouts } from '@/lib/import/p
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { catalogQuery } from '@/lib/query-keys';
 import { useSettings } from '@/store/settings-store';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 type Row =
   | { kind: 'label'; id: string; label: string }
@@ -224,10 +224,7 @@ export default function ImportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Import from Strong / Hevy</Body>
-      </View>
+      <ScreenHeader title="Import from Strong / Hevy" />
 
       <FlashList
         data={rows}
