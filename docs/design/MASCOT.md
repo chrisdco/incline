@@ -8,6 +8,8 @@ Code: `src/contracts/visual/mascot.ts` (geometry, moods, idle beats, shared by
 app and web), `src/components/common/mascot.tsx` (app),
 `web/src/components/mascot.tsx` (web).
 
+Why it looks like this, and what the user ruled out: [decisions/CHARACTER.md](../decisions/CHARACTER.md).
+
 ## Rules
 
 - **Icon-sized.** Draw it on a 24 box and show it at 16–28 px inside an
@@ -58,3 +60,10 @@ MCP has no visual surface; Claude doesn't see the character.
 Pick the mood by meaning, keep the size within 16–28 px, and pass the old
 icon as `fallback` so Off still looks right. Don't put it in the live
 session's set rows: the gym loop stays plain.
+
+## Checking a change
+
+Run `node --experimental-strip-types scripts/mascot-preview.mts out.html` and
+look at the 24 px row in light and dark. Each mood must read differently at
+that size; this is how weak glance/think moods and Notch's tiny face were
+caught before #471 merged.
