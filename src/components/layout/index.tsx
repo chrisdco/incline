@@ -208,3 +208,5 @@ export function Num({
     </Text>
   );
 }
+
+export { WavyDivider } from './wavy-divider';
