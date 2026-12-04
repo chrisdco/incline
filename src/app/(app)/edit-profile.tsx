@@ -21,6 +21,7 @@ import { EXPERIENCE_LABELS, GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { ExperienceLevel, Goal } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -151,7 +152,7 @@ export default function EditProfileScreen() {
             <Caption>Bodyweight ({unit === 'metric' ? 'kg' : 'lb'})</Caption>
             <Input
               value={bodyweight}
-              onChangeText={setBodyweight}
+              onChangeText={(t) => setBodyweight(cleanDecimalInput(t))}
               placeholder="Optional"
               keyboardType="decimal-pad"
             />
