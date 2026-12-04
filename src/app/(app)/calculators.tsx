@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
-import { IconButton } from '@/components/ui/icon-button';
 
 import { Body, Caption, Hero } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
@@ -14,6 +12,7 @@ import { PlateCalculator } from '@/components/workout/plate-calculator';
 import { useSettings } from '@/store/settings-store';
 import { estimated1RM } from '@/db/calc';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const TARGET_REPS = [1, 2, 3, 5, 8, 10, 12];
 
@@ -76,16 +75,12 @@ function OneRepMax() {
 
 /** 1RM and plate calculators on one screen (`?tab=plates` opens plates). */
 export default function CalculatorScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>(params.tab === 'plates' ? 'plates' : 'oneRm');
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Calculators</Body>
-      </View>
+      <ScreenHeader title="Calculators" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SegmentedControl<Tab>

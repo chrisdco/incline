@@ -3,10 +3,9 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Award, ChevronRight, Share2 } from 'lucide-react-native';
+import { Award, ChevronRight, Share2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Hero } from '@/components/common/text';
 import { PrimaryActivityIndicator } from
 '@/components/common/primary-activity-indicator';
@@ -32,6 +31,7 @@ import { METRIC_ICONS } from '@/lib/metric-icons';
 import { cn } from '@/lib/cn';
 import { shareHandleFromName } from '@/lib/share-chrome';
 import type { MonthSeriesPoint, Unit } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 type SparkMetric = 'sessions' | 'duration' | 'volume' | 'sets';
 
@@ -142,11 +142,7 @@ export default function MonthReportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-lg font-semibold text-foreground">{label.replace(/ \d+$/, '')} Report</Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title={`${label.replace(/ \d+$/, '')} report`} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT_CTA} showsVerticalScrollIndicator={false}>
         <Hero className="text-display">{label}</Hero>

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
 
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,6 +22,7 @@ import {
   setProgramDay,
 } from '@/db/queries';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const DAY_LABEL = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -106,13 +105,7 @@ export default function ProgramAdjustScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">
-          {activeKind ? KIND_COPY[activeKind].screenTitle : 'Adjust this week'}
-        </Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title={activeKind ? KIND_COPY[activeKind].screenTitle : 'Adjust this week'} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Caption className="mb-4">

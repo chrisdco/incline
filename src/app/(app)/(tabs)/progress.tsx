@@ -232,7 +232,12 @@ export default function ProgressScreen() {
                       ))}
                     </ListGroup>
                   ) : (
-                    <EmptyState title="No records yet" description="Log a few workouts to see your PRs." />
+                    <EmptyState
+                      title="No records yet"
+                      description="Your best lifts show up here after a few workouts."
+                      actionLabel="Start a workout"
+                      onAction={() => router.navigate('/(app)/(tabs)')}
+                    />
                   )}
                 </Section>
 
@@ -294,8 +299,8 @@ export default function ProgressScreen() {
                   ? 'Try a wider date range or clear exercise / template filters.'
                   : 'Complete a workout to start building your history.'
               }
-              actionLabel={historyFiltered ? 'Clear filters' : undefined}
-              onAction={historyFiltered ? clearHistoryFilters : undefined}
+              actionLabel={historyFiltered ? 'Clear filters' : 'Start a workout'}
+              onAction={historyFiltered ? clearHistoryFilters : () => router.navigate('/(app)/(tabs)')}
             />
           ) : null
         }
