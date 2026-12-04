@@ -78,7 +78,9 @@ export function Landing() {
       </section>
 
       <section className={`${WRAP} py-20 text-center md:py-32`} aria-labelledby="cta-title">
-        <Mascot mood="excited" size={44} />
+        <span className="flex justify-center">
+          <Mascot mood="excited" size={44} />
+        </span>
         <h2 id="cta-title" className="font-display mx-auto mt-5 max-w-3xl text-5xl md:text-7xl">
           Your next set is waiting.
         </h2>
@@ -238,15 +240,15 @@ function LogSection() {
         <div
           role="img"
           aria-label="An enlarged set row: set 2 with effort 8, last time 80 kg for 5, this time 80 kg for 5, completed"
-          className="mt-14 grid grid-cols-[3rem_1fr_auto_auto_3.5rem] items-center gap-3 rounded-3xl bg-teal-600/10 px-4 py-6 sm:gap-6 sm:px-8 md:grid-cols-[4rem_1fr_auto_auto_4.5rem] dark:bg-teal-400/10"
+          className="mt-14 grid grid-cols-[2.5rem_1fr_1fr_3rem] items-center gap-3 rounded-3xl bg-teal-600/10 px-4 py-6 sm:grid-cols-[4rem_1.2fr_1fr_1fr_4.5rem] sm:gap-6 sm:px-8 dark:bg-teal-400/10"
         >
           <span className="flex flex-col items-center">
             <span className="font-display text-4xl md:text-5xl">2</span>
             <span className="text-sm text-muted">@8</span>
           </span>
-          <span className="text-center text-base text-muted sm:text-xl">80 kg × 5</span>
-          <span className="font-display text-5xl md:text-7xl">80</span>
-          <span className="font-display text-5xl text-muted md:text-7xl">×5</span>
+          <span className="hidden text-center text-xl text-muted sm:block">80 kg × 5</span>
+          <span className="font-display text-center text-5xl md:text-7xl">80</span>
+          <span className="font-display text-center text-5xl text-muted md:text-7xl">×5</span>
           <span className="flex h-12 w-12 items-center justify-center justify-self-end rounded-full bg-teal-600 text-white md:h-14 md:w-14 dark:bg-teal-400 dark:text-zinc-950">
             <Check size={26} strokeWidth={3} aria-hidden="true" />
           </span>
