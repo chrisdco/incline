@@ -29,13 +29,13 @@ export function CharacterPlayground() {
     <div className="grid gap-6 rounded-3xl border border-hairline bg-surface-1 p-5 md:grid-cols-[minmax(0,14rem)_1fr] md:p-8">
       <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-surface-2 py-10">
         <Mascot look={look} mood={mood} size={88} />
-        <p className="font-mono text-xs text-muted" aria-live="polite">
-          {MASCOT_STYLE_COPY[look].label} · {MASCOT_MOOD_COPY[mood]}
+        <p className="text-sm text-muted" aria-live="polite">
+          {MASCOT_STYLE_COPY[look].label}, {MASCOT_MOOD_COPY[mood].toLowerCase()}
         </p>
       </div>
       <div className="flex flex-col gap-5">
         <fieldset>
-          <legend className="font-mono text-[11px] tracking-wide text-muted uppercase">Look</legend>
+          <legend className="text-sm font-semibold">Look</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {MASCOT_STYLES.map((s) => (
               <button
@@ -44,7 +44,7 @@ export function CharacterPlayground() {
                 aria-pressed={look === s}
                 onClick={() => setLook(s)}
                 className={cn(
-                  "inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm font-medium",
+                  "inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600",
                   look === s ? "border-foreground bg-surface-2" : "border-hairline hover:bg-surface-2",
                 )}
               >
@@ -55,7 +55,7 @@ export function CharacterPlayground() {
           </div>
         </fieldset>
         <fieldset>
-          <legend className="font-mono text-[11px] tracking-wide text-muted uppercase">Mood</legend>
+          <legend className="text-sm font-semibold">Mood</legend>
           <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
             {SHOWN.map((m) => (
               <button
@@ -66,7 +66,7 @@ export function CharacterPlayground() {
                 title={MASCOT_MOOD_COPY[m]}
                 onClick={() => setMood(m)}
                 className={cn(
-                  "flex h-14 items-center justify-center rounded-xl border",
+                  "flex h-14 items-center justify-center rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600",
                   mood === m ? "border-teal-600 bg-teal-50 dark:border-teal-400 dark:bg-teal-950" : "border-hairline hover:bg-surface-2",
                 )}
               >

@@ -3,7 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "next-themes";
 import { auth } from "@clerk/nextjs/server";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { ClerkThemed } from "@/components/clerk-themed";
@@ -15,6 +15,8 @@ import { DEFAULT_MASCOT } from "../../../src/contracts/visual/mascot";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+/** Display only: headlines and big numbers on the landing page (web/DESIGN.md). */
+const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"] });
 
 export const metadata: Metadata = {
   title: { default: "Incline: a strength log that explains itself", template: "%s · Incline" },
@@ -35,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { userId } = await auth();
   const look = userId ? await getMascot() : DEFAULT_MASCOT;
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${archivo.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground md:flex">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ClerkThemed>

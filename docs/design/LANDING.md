@@ -7,37 +7,44 @@ full width.
 
 ## Structure
 
-1. **Hero**: the promise on the left, the product on the right. The product
-   is real components (`BodyHeatMap`, `Mascot`) with sample data, not a
-   screenshot, so it never goes stale against the app's look.
-2. **Surfaces strip**: Phone, Web, Ask, Claude. The surface-parity rule from
-   AGENTS.md, told to visitors.
-3. **Chapters**: Log, Understand, Ask, Yours. Each is a heading plus three
-   features.
-4. **Character**: the playground (pick a look and a mood). The only place it's
-   drawn big.
-5. **Call to action** and footer.
+Design tokens and rules: `web/DESIGN.md`.
+
+1. **Hero**: "Beat last time." on the left. On the right, a phone drawn in HTML
+   showing a sample session, with the current set lifted out and enlarged.
+   That lifted row holds the page's one motion moment: 80 becomes 82.5 and the
+   character turns excited (`hero-lift.tsx`).
+2. **Idea**: one paragraph that starts in full ink and continues muted.
+3. **Log**: one set row blown up, with four notes about what each part does.
+4. **Everywhere**: one stalled lift as the web card, the phone, Ask and Claude
+   each show it. This is the surface-parity rule, told to visitors.
+5. **Understand**: the body map, the stalled sentence and example recap numbers.
+6. **Ask**: Claude and Ask, built around the approval step.
+7. **Quotes**: hidden while `LANDING_QUOTES` is empty. Add only real quotes.
+8. **Yours**: a plain list (import, export, offline, Health Connect, undo).
+9. **Character** playground, then the call to action and the footer.
 
 ## Adding to it
 
-All copy lives in `web/src/lib/landing.ts`. A new feature is one entry in a
-chapter; a new area is a new chapter. Every line must be true of what has
-shipped (no roadmap). Icons map by key in `landing.tsx`.
+All copy and sample data live in `web/src/lib/landing.ts`. Every line must be
+true of what has shipped (no roadmap). Sample numbers are labelled as
+examples on the page. Layouts vary per section on purpose; don't fold them into
+a grid of identical cards.
 
 ## Where the look comes from
 
-Taken as principles, not copied:
+Studied live in December 2026, then rebuilt from Incline's own parts:
 
-- **Linear / Vercel**: the product as the picture, tight heavy type, one accent.
-- **Things / Cultured Code**: calm, generous spacing, short sentences.
-- **Arc / Raycast**: one moment of personality. For Incline that's the character.
-- **Oura / Whoop**: data that's explained, not just plotted ("why", not "what").
+- **Hevy**: a phone with one set row lifted out and enlarged, and a short
+  stacked headline. We use it for the hero.
+- **Linear**: the real product fills the first screen. One big paragraph,
+  bold then grey. Sections are a heading, a short paragraph and the product.
+- **Raycast**: a short centred line, real app windows, one glow.
+- **Things**: a calm, light page, and the same app on phone and Mac side by side.
+- **Oura**: a two-beat outcome headline, and a single stat with its footnote.
 
 ## Fonts
 
-Geist (sans) and Geist Mono, the same as the app. Display text is Geist
-ExtraBold with tight tracking; small labels and numbers use Geist Mono. No
-extra display face: the character carries the personality, and one family
-keeps the app, the web and the landing page the same brand. Revisit only if a
-headline style needs something Geist can't do, and then add it to headlines
-only.
+Geist for everything, the same as the app, plus **Archivo** (condensed,
+heavy) for landing headlines and big numbers only (`font-display`). Geist
+ExtraBold read like every other SaaS page. Condensed numerals look like a
+plate stack or a gym whiteboard and make the weight the hero.

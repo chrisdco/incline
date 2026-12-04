@@ -1,97 +1,66 @@
 /**
- * What the landing page says Incline is. Content only, so adding a feature is
- * one entry here, not a layout change (docs/design/LANDING.md). Keep every
- * line true of the shipped app; no roadmap promises.
+ * What the landing page says Incline is. Content only, so a new feature is
+ * an entry here, not a layout change (docs/design/LANDING.md, web/DESIGN.md).
+ * Keep every line true of the shipped app; no roadmap promises. Numbers in
+ * mockups are samples and are labelled as such on the page.
  */
 
-export type LandingIcon =
-  | "log"
-  | "plan"
-  | "progress"
-  | "stall"
-  | "ask"
-  | "claude"
-  | "health"
-  | "web"
-  | "import"
-  | "offline"
-  | "photos"
-  | "reports";
-
-export interface LandingFeature {
-  icon: LandingIcon;
-  title: string;
-  body: string;
-}
-
-export interface LandingChapter {
-  id: string;
-  /** Small label above the heading, e.g. "01 · Log". */
-  eyebrow: string;
-  title: string;
-  lede: string;
-  features: LandingFeature[];
-}
-
 export const LANDING_HERO = {
-  eyebrow: "Strength training log",
-  title: "Lift, log, and get honest answers.",
+  title: "Beat last time.",
   lede:
-    "Incline is a fast, offline workout log that tells you what's working, what stalled and why, in plain words. On your phone, on the web, and inside Claude.",
+    "Incline shows your last session next to every set, then tells you in plain words what's moving, what stalled and what to try next. On your phone, on the web and inside Claude.",
+  note: "The phone app is in private alpha. The web app uses the same account.",
 } as const;
 
-/** The page's spine: each chapter is one job Incline does for you. */
-export const LANDING_CHAPTERS: LandingChapter[] = [
-  {
-    id: "log",
-    eyebrow: "01 · Log",
-    title: "Built for the gym floor.",
-    lede: "Big targets, last time's numbers in line, and nothing to wait for.",
-    features: [
-      { icon: "offline", title: "Works offline", body: "Your phone holds the log. Basements and bad signal don't lose a set." },
-      { icon: "log", title: "Last time, in line", body: "Every set shows what you did last session, so you know what to beat." },
-      { icon: "plan", title: "Routines and programs", body: "Plan the week once; Today shows what's next, rest days included." },
-    ],
-  },
-  {
-    id: "understand",
-    eyebrow: "02 · Understand",
-    title: "Progress you can read.",
-    lede: "Not just charts. Incline says what changed and what to do about it.",
-    features: [
-      { icon: "progress", title: "Sets per muscle", body: "A body map of where the work went this week, against the week before." },
-      { icon: "stall", title: "Stalled lifts, with a fix", body: "When a lift stops moving, you get the likely cause and one change to try." },
-      { icon: "reports", title: "Week and month recaps", body: "Records, streaks and volume, summed up when the week is done." },
-    ],
-  },
-  {
-    id: "ask",
-    eyebrow: "03 · Ask",
-    title: "Ask about your own training.",
-    lede: "Ask reads your log, not the internet's average lifter, and shows its working.",
-    features: [
-      { icon: "ask", title: "Ask in the app", body: "\"Why did my bench stall?\" gets an answer from your own sessions." },
-      { icon: "claude", title: "Connect Claude", body: "Claude can read your log and draft routines. You approve every change, and can undo it." },
-      { icon: "photos", title: "Photos too", body: "Send a photo of a machine or a whiteboard program and ask about it." },
-    ],
-  },
-  {
-    id: "yours",
-    eyebrow: "04 · Yours",
-    title: "Your data, everywhere you are.",
-    lede: "One log behind every screen, and you can take it with you.",
-    features: [
-      { icon: "web", title: "A web app", body: "Plan routines and review progress on a bigger screen. It syncs both ways." },
-      { icon: "health", title: "Health Connect", body: "Save workouts to Health Connect, and let logged calories and protein inform your readiness." },
-      { icon: "import", title: "Import and export", body: "Bring your history from Hevy or Strong. Export everything as CSV any time." },
-    ],
-  },
-];
+/** The idea in one Linear-style paragraph: the first sentence in full ink, the rest muted. */
+export const LANDING_IDEA = {
+  lead: "Most workout apps remember what you lifted.",
+  rest:
+    " Incline also reads it back to you: which muscles got the work, which lift stopped moving, and the one change most likely to get it going again. The same answer on every screen you use.",
+} as const;
 
-/** Where the same log shows up; mirrors the surface-parity rule in AGENTS.md. */
-export const LANDING_SURFACES = [
-  { name: "Phone", body: "Log sessions, offline first." },
-  { name: "Web", body: "Plan and review on a big screen." },
-  { name: "Ask", body: "Questions about your own training." },
-  { name: "Claude", body: "Your log as a connector, with undo." },
+/** A sample session for the phone mockups (not anyone's data). */
+export const SAMPLE_SETS = [
+  { n: "W", prev: "40 kg × 8", kg: "40", reps: "8", done: true },
+  { n: "1", prev: "80 kg × 5", kg: "80", reps: "5", done: true },
+  { n: "2", prev: "80 kg × 5", kg: "80", reps: "5", done: true, rpe: "@8" },
+  { n: "3", prev: "80 kg × 5", kg: "82.5", reps: "5", done: false },
 ] as const;
+
+/** Callouts around the enlarged set row in the Log section. */
+export const LOG_NOTES = [
+  { title: "Last time, as text", body: "What you did last session sits in the row, so the number to beat is never a tap away." },
+  { title: "Warm-ups stay out of the way", body: "Mark a set W and it doesn't count toward records or volume." },
+  { title: "Effort under the number", body: "Rate a set once and @8 appears under it. Change it from the set menu." },
+  { title: "Rest starts on the tick", body: "Completing a set starts the rest timer, and you get a ping when it's up, even with the phone locked." },
+] as const;
+
+/** One fact, said by every surface (the surface-parity rule in AGENTS.md). */
+export const LANDING_FACT = {
+  phone: "Bench press hasn't moved in 3 sessions",
+  web: { title: "Bench press", status: "Stalled", detail: "80 kg × 5 for 3 sessions" },
+  ask: {
+    q: "Why has my bench stalled?",
+    a: "Three sessions at 80 kg × 5, and your chest sets fell from 14 to 9 a week. Add a set on Thursday, then try 82.5 kg.",
+  },
+  claude: {
+    q: "How's my pressing going?",
+    a: "Overhead press is still climbing. Bench has stalled at 80 kg × 5 for three sessions, likely because chest volume dropped. Want me to add a set to Thursday's routine?",
+  },
+} as const;
+
+/** The plain list at the end: ownership, not features. */
+export const LANDING_YOURS = [
+  { title: "Bring your history", body: "Import from Hevy or Strong, records and all." },
+  { title: "Take it with you", body: "Export every set as CSV whenever you want." },
+  { title: "Works offline", body: "Your phone holds the log. Basements and bad signal don't lose a set." },
+  { title: "Health Connect", body: "Save workouts to Health Connect, and let logged calories and protein inform your readiness." },
+  { title: "Undo for AI", body: "Every change Claude or Ask makes is listed in Settings, and you can undo it." },
+  { title: "Your call on the character", body: "Pick a look, or turn it off." },
+] as const;
+
+/**
+ * Real words from real people only. Empty until there are some, and the
+ * section stays hidden while it is.
+ */
+export const LANDING_QUOTES: { quote: string; name: string; detail?: string }[] = [];

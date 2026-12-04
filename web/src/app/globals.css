@@ -133,6 +133,7 @@
   --color-muted: var(--muted);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-archivo), var(--font-geist-sans), system-ui, sans-serif;
 }
 
 /*
@@ -163,4 +164,27 @@ body {
   h1 {
     text-wrap: balance;
   }
+}
+
+/* Landing display type (web/DESIGN.md): condensed, heavy, tight. */
+.font-display {
+  font-stretch: 78%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.95;
+}
+
+/* The landing hero's one moment: weight and face swap once, no tween. */
+.lift-before,
+.lift-after {
+  grid-area: 1 / 1;
+}
+.lift-after {
+  visibility: hidden;
+}
+[data-lifted="true"] .lift-before {
+  visibility: hidden;
+}
+[data-lifted="true"] .lift-after {
+  visibility: visible;
 }
