@@ -145,9 +145,9 @@ export default function InboxScreen() {
           ) : inbox.isError ? (
             <ErrorState onRetry={() => void inbox.refetch()} />
           ) : filter !== 'all' && items.length ? (
-            <EmptyState title="Nothing here" description="Try another filter." />
+            <EmptyState mood="glance" title="Nothing here" description="Try another filter." />
           ) : (
-            <EmptyState title="All caught up" description="Notes about your account and AI limits arrive here." />
+            <EmptyState mood="happy" title="All caught up" description="Notes about your account and AI limits arrive here." />
           )
         }
       />

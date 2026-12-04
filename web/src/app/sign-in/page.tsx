@@ -3,6 +3,8 @@ import { ClipboardList, Dumbbell, TrendingUp } from "lucide-react";
 
 import { BrandAmbient } from "@/components/brand-ambient";
 import { InclineMark } from "@/components/incline-mark";
+import { Mascot } from "@/components/mascot";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { weekKey } from "../../../../src/contracts/visual/ask-scenes";
 
@@ -34,15 +36,16 @@ function SignInSkeleton() {
 // app's Ask fades in from the top; the accent appears once, on the button.
 export default function SignInPage() {
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 py-6 md:px-8">
       <BrandAmbient scene="mark" week={weekKey()} />
       <div className="relative flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex items-center gap-2.5 rounded-xl">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
             <InclineMark size={34} />
           </span>
           <span className="text-lg font-extrabold tracking-tight">Incline</span>
-        </div>
+          <Mascot mood="idle" size={22} />
+        </Link>
         <ThemeToggle />
       </div>
 

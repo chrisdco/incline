@@ -156,7 +156,7 @@ export default function AppearanceScreen() {
             </View>
           ) : null}
           <Caption className="mt-2 px-1 text-xs">
-            Shows up small in Ask, on rest days and when you set a record. Synced to the web.
+            Shows up small on Home, in Ask, sign-in, empty screens, rest days and records. Tap it to say hi. Synced to the web.
           </Caption>
         </Section>
       </ScrollView>

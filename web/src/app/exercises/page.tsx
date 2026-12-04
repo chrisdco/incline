@@ -70,7 +70,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
       <div>
         <h2 className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">Catalog ({catalog.length})</h2>
         {catalog.length === 0 ? (
-          <EmptyState title="No exercises found" description="Try a different search." />
+          <EmptyState mood="glance" title="No exercises found" description="Try a different search." />
         ) : (
           <div className="flex flex-col gap-2">
             {catalog.map((ex) => (

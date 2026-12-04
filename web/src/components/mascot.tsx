@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
+  DEFAULT_MASCOT,
   idleBeat,
   isRestingMood,
   MASCOT_MOOD_COPY,
@@ -34,24 +35,34 @@ function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => true);
 }
 
+/** The signed-in person's look, set once by the root layout; signed out it's the default. */
+const LookContext = createContext<MascotPref>(DEFAULT_MASCOT);
+
+export function MascotLookProvider({ look, children }: { look: MascotPref; children: ReactNode }) {
+  return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
+}
+
 /**
  * Incline's little character, same geometry as the app
  * (src/contracts/visual/mascot.ts, docs/design/MASCOT.md). Mood changes swap
  * the drawing outright; resting moods blink or glance unless motion is reduced.
  */
 export function Mascot({
-  look,
+  look: lookProp,
   mood,
   size = 24,
   fallback = null,
   tappable = false,
 }: {
-  look: MascotPref;
+  /** Force a look (Settings previews); otherwise the person's choice. */
+  look?: MascotPref;
   mood: MascotMood;
   size?: number;
   fallback?: ReactNode;
   tappable?: boolean;
 }) {
+  const contextLook = useContext(LookContext);
+  const look = lookProp ?? contextLook;
   const reduced = useReducedMotion();
   const [beat, setBeat] = useState<MascotMood | null>(null);
   const idle = look !== "off" && !reduced && isRestingMood(mood);

@@ -234,9 +234,13 @@ test, and inbox notifications for requests, approvals and boosts
 - `mascot-squiggle-range`: give the Squiggle look more range (the user wants
   it to carry more emotion than eyes alone): per-mood wave shapes beyond
   amplitude (a dip for concerned, a spike for a record), maybe a mouth.
-- `mascot-more-places`: candidates once it has settled: inbox nudges,
-  empty states (#470's shared empty state), the deload screen (concerned),
-  streak milestones (happy). Keep each one icon-sized and optional.
+- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
+  states and the web sidebar are done. Still open: the deload screen
+  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
+  Keep each one icon-sized, optional, and one per screen.
+- `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
+  real product screenshots or a short screen recording once the UI settles,
+  an app-store / alpha sign-up link when there is one, and Open Graph images.
 - Food: Health Connect nutrition (kcal and protein, yesterday and the 7-day
   average) already reaches Ask through `get_readiness`. Meal logging inside
   Incline is not built, and is not planned until someone asks for it.

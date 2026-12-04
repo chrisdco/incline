@@ -87,7 +87,7 @@ export default function MuscleDistributionScreen() {
         ) : error ? (
           <ErrorState onRetry={refetch} />
         ) : !stats || stats.muscleDistribution.length === 0 ? (
-          <EmptyState title="No muscle data" description="Complete a few workouts to see distribution." />
+          <EmptyState mood="idle" title="No muscle data" description="Complete a few workouts to see distribution." />
         ) : (
           <View className="gap-5">
             <View className="flex-row gap-3">

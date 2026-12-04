@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useGoogleSignIn } from '@/auth/use-google-sign-in';
 import { Heading, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
+import { Mascot } from '@/components/common/mascot';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { motionControl } from '@/styles/motion';
@@ -136,7 +137,11 @@ export default function SignInScreen() {
               accessibilityIgnoresInvertColors
               accessible={false}
             />
-            <Heading className="mt-4 text-center">Incline</Heading>
+            <View className="mt-4 flex-row items-center justify-center gap-2">
+              <Heading className="text-center">Incline</Heading>
+              {/* Reacts to the sign-in itself: works while you wait, worries on an error. */}
+              <Mascot mood={error ? 'concerned' : loading || googleLoading ? 'think' : 'idle'} size={26} tappable />
+            </View>
             <Caption className="mt-2 text-center">Sign in to continue your training.</Caption>
           </View>
 

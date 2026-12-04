@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { auth } from "@clerk/nextjs/server";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
 import { getDashboard, getMascot, getMuscleSplit, type WindowTotals } from "@/lib/queries";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { BodyHeatMap } from "@/components/body-heat-map";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import { WhatsNew } from "@/components/whats-new";
+import { Landing } from "@/components/landing/landing";
 import { plateauSentence } from "../../../src/contracts/coaching/progression";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +30,14 @@ function SectionSkeleton({ className }: { className?: string }) {
  * where the work went, what needs a look. Header data (profile, totals, next
  * workout) loads together; the heavier sections stream in behind it.
  */
-export default async function DashboardPage() {
+export default async function HomePage() {
+  // Signed out, "/" is the landing page; signed in, it's your dashboard.
+  const { userId } = await auth();
+  if (!userId) return <Landing />;
+  return <DashboardPage />;
+}
+
+async function DashboardPage() {
   const [dashboard, next, look] = await Promise.all([getDashboard(), getNextWorkout(), getMascot()]);
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";

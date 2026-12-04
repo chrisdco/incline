@@ -36,6 +36,11 @@ keep them when changing the design.
   `concerned` on errors, `excited` on records, `sleep` on rest days), never
   randomly. Randomness is only for idle beat timing.
 - **Not in the gym loop.** Session rows, set rows and pickers stay plain.
+- **Present, not loud (Dec 2026, #473).** The user asked for it in "a lot of
+  places" so the product feels unique: it now greets you on Home and sign-in,
+  reacts during sign-in, sits in the web sidebar, and fills empty, error and
+  not-found screens. Still one face per screen, still icon-sized; the landing
+  page is the only place it's drawn big, as a showcase.
 
 ## Evaluation (keep doing this)
 
@@ -53,5 +58,7 @@ change:
 ## Open questions
 
 - Squiggle range: per-mood wave shapes (dip, spike, wobble), possibly a mouth.
-- More places (`mascot-more-places`): inbox, empty states, deload, streaks.
+- More places (`mascot-more-places`): deload screen (concerned), streak
+  milestones (happy), inbox nudges. Empty states, sign-in, Home, Not found
+  and errors are done (#473).
 - Whether `surprised` and `focused` earn a place or get cut.

@@ -15,7 +15,6 @@ export async function setMascotAction(formData: FormData): Promise<void> {
   await supabase
     .from("user_preferences")
     .upsert({ user_id: userId, payload, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-  revalidatePath("/settings");
-  revalidatePath("/ask");
-  revalidatePath("/");
+  // The layout hands the look to every page (sidebar, empty states), so refresh it too.
+  revalidatePath("/", "layout");
 }

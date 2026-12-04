@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Subtitle, Body, Caption } from './text';
 import { AlertTriangle } from 'lucide-react-native';
 import { Icon } from './icon';
+import { Mascot } from './mascot';
+import type { MascotMood } from '@/contracts/visual/mascot';
 
 /**
  * Empty / error / loading states. Composed everywhere lists appear so the
@@ -13,6 +15,7 @@ import { Icon } from './icon';
  */
 export function EmptyState({
   icon,
+  mood,
   title,
   description,
   actionLabel,
@@ -20,6 +23,8 @@ export function EmptyState({
   className,
 }: {
   icon?: ReactNode;
+  /** Show the character in this mood instead (icon stays the Off fallback). Not in pickers or the session. */
+  mood?: MascotMood;
   title: string;
   description?: string;
   actionLabel?: string;
@@ -28,7 +33,13 @@ export function EmptyState({
 }) {
   return (
     <View className={cn('items-center justify-center px-6 py-12', className)}>
-      {icon ? <View className="mb-4">{icon}</View> : null}
+      {mood ? (
+        <View className="mb-4">
+          <Mascot mood={mood} size={28} fallback={icon ?? null} />
+        </View>
+      ) : icon ? (
+        <View className="mb-4">{icon}</View>
+      ) : null}
       <Subtitle className="text-center">{title}</Subtitle>
       {description ? <Body className="mt-1.5 text-center text-muted-foreground">{description}</Body> : null}
       {actionLabel && onAction ? (
@@ -53,6 +64,9 @@ export function ErrorState({
 }) {
   return (
     <View className={cn('items-center justify-center px-6 py-12', className)}>
+      <View className="mb-4">
+        <Mascot mood="concerned" size={28} />
+      </View>
       <Subtitle className="text-center">{title}</Subtitle>
       <Body className="mt-1.5 text-center text-muted-foreground">{description}</Body>
       {onRetry ? <Button variant="outline" size="sm" className="mt-5" onPress={onRetry}>Try again</Button> : null}

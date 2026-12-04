@@ -210,7 +210,13 @@ export default function HomeScreen() {
 
   const renderHeader = () => (
     <View className="px-4">
-      <Caption>{greeting()} · {today}</Caption>
+      <View className="flex-row items-center gap-1.5">
+        {/* One face per screen: on a rest day it sleeps on the Today card instead. */}
+        {todaySlot?.isRestDay ? null : (
+          <Mascot mood={weeklyWorkoutGoal > 0 && weekSessions >= weeklyWorkoutGoal ? 'happy' : 'idle'} size={20} tappable />
+        )}
+        <Caption>{greeting()} · {today}</Caption>
+      </View>
       <Hero className="mt-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
       {hasData && weekInsightLine ? (
         <Caption className="mt-2">{weekInsightLine}</Caption>

@@ -2,19 +2,24 @@ import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "next-themes";
+import { auth } from "@clerk/nextjs/server";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { ClerkThemed } from "@/components/clerk-themed";
 import { CommandPalette } from "@/components/command-palette";
 import { Sidebar, DesktopUserButton } from "@/components/sidebar";
+import { MascotLookProvider } from "@/components/mascot";
+import { getMascot } from "@/lib/queries";
+import { DEFAULT_MASCOT } from "../../../src/contracts/visual/mascot";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Incline Web",
-  description: "Review your training: workouts, routines, progress and measurements.",
+  title: { default: "Incline: a strength log that explains itself", template: "%s · Incline" },
+  description:
+    "Log lifts fast, offline. See what's working, what stalled and why, in plain words. On your phone, the web, and in Claude.",
   applicationName: "Incline",
   appleWebApp: { capable: true, title: "Incline", statusBarStyle: "default" },
 };
@@ -27,11 +32,16 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { userId } = await auth();
+  const look = userId ? await getMascot() : DEFAULT_MASCOT;
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground md:flex">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ClerkThemed>
+          <MascotLookProvider look={look}>
+          {userId ? (
+            <>
             <CommandPalette />
             <Sidebar />
           <div className="relative min-w-0 flex-1">
@@ -48,6 +58,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <main id="main">{children}</main>
             </div>
           </div>
+            </>
+          ) : (
+            // Signed out: the landing page and sign-in own the whole width.
+            <div className="relative min-w-0 flex-1">
+              <main id="main">{children}</main>
+            </div>
+          )}
+          </MascotLookProvider>
           </ClerkThemed>
         </ThemeProvider>
         {/* Both load after hydration; no cookies, no PII. */}

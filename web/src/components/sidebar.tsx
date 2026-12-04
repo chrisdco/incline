@@ -8,6 +8,7 @@ import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { NAV, NAV_SECTIONS, isActive, type NavItem } from "@/lib/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Mascot } from "@/components/mascot";
 import { OPEN_PALETTE_EVENT, PaletteButton } from "@/components/command-palette";
 
 export function Sidebar() {
@@ -20,6 +21,7 @@ export function Sidebar() {
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r border-zinc-200 bg-white md:flex dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center gap-2 px-5 pt-6 pb-2">
           <span className="text-xl font-extrabold tracking-tight">Incline</span>
+          <Mascot mood="idle" size={22} tappable />
           <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-900 dark:text-teal-300">WEB</span>
         </div>
         <div className="px-3 pt-2">
@@ -44,7 +46,10 @@ export function Sidebar() {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white/90 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-950/90">
         <div className="flex items-center justify-between px-4 py-3">
-          <span className="text-lg font-extrabold tracking-tight">Incline</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-lg font-extrabold tracking-tight">Incline</span>
+            <Mascot mood="idle" size={20} tappable />
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
