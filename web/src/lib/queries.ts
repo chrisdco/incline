@@ -21,6 +21,7 @@ import type {
   SetEntryRow,
   WorkoutLogRow,
 } from "./types";
+import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
 
 const NOT_DELETED = "deleted_at.is.null";
 
@@ -619,6 +620,12 @@ export async function getMeasurementMetrics(): Promise<string[]> {
   const { supabase, userId } = await authed();
   const { data } = await supabase.from("body_measurements").select("metric").eq("user_id", userId).is("deleted_at", null).limit(1000);
   return [...new Set(((data ?? []) as { metric: string }[]).map((r) => r.metric))];
+}
+
+/** The person's character look (Appearance → Character), validated; 'eyes' by default. */
+export async function getMascot(): Promise<MascotPref> {
+  const prefs = await getPrefs().catch(() => ({}) as Record<string, unknown>);
+  return isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
 }
 
 export async function getPrefs(): Promise<Record<string, unknown>> {

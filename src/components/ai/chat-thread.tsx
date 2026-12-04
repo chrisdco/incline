@@ -8,6 +8,8 @@ import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
+import { cn } from '@/lib/cn';
 import { Body, Caption, Text } from '@/components/common/text';
 import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
 import { useAppAuth } from '@/auth/use-app-auth';
@@ -236,14 +238,20 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
       {live ? null : answerCardsFor(parts).map((c) => <AnswerCardView key={c.kind === 'trend' ? `trend:${c.exercise}` : c.kind} card={c} />)}
       {live ? null : parts.filter((p): p is ProposalPart => p.type === 'proposal').map((p) => <SuggestedChange key={p.proposalId} part={p} />)}
       {live ? null : savedFactsFor(parts).map((f) => <MemorySavedChip key={f.id} id={f.id} text={f.text} />)}
-      {workingLine ? <ThinkingShimmer label={workingLine} /> : null}
+      {workingLine ? (
+        <View className="flex-row items-center gap-2">
+          <Mascot mood="think" size={18} />
+          <ThinkingShimmer label={workingLine} />
+        </View>
+      ) : null}
       {notices.map((n, i) =>
         n.type !== 'notice' ? null : n.code === 'quota' ? (
           <QuotaNotice key={i} text={n.text} />
         ) : (
-          <Caption key={i} className={n.level === 'error' ? 'text-destructive' : undefined}>
-            {n.text}
-          </Caption>
+          <View key={i} className="flex-row items-start gap-2">
+            {n.level === 'error' ? <Mascot mood="concerned" size={18} /> : null}
+            <Caption className={cn('flex-1', n.level === 'error' ? 'text-destructive' : undefined)}>{n.text}</Caption>
+          </View>
         ),
       )}
       {sources.length ? (

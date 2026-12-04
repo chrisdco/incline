@@ -3,6 +3,9 @@ import Link from "next/link";
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
+import { setMascotAction } from "@/lib/prefs-actions";
+import { DEFAULT_MASCOT, isMascotPref, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
+import { Mascot } from "@/components/mascot";
 import { AUTONOMY_COPY, PROGRESSION_AUTONOMY, isProgressionAutonomy } from "../../../../src/contracts/coaching/progression";
 import DangerZone from "@/components/danger-zone";
 import { SaveProfileButton } from "@/components/save-button";
@@ -98,6 +101,36 @@ export default async function SettingsPage() {
             Save
           </button>
           <p className="text-xs text-zinc-500">Syncs to your phone. Suggestions from Claude or Ask always wait for you.</p>
+        </form>
+      </Card>
+
+      <Card>
+        <SectionTitle>Character</SectionTitle>
+        <form action={setMascotAction} className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm text-zinc-500">Shows up small in Ask, on rest days and on records. Syncs to your phone.</legend>
+            {([...MASCOT_STYLES, "off"] as MascotPref[]).map((m) => (
+              <label key={m} className="flex items-center gap-3 text-sm">
+                <input
+                  type="radio"
+                  name="mascot"
+                  value={m}
+                  defaultChecked={(isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT) === m}
+                  className="accent-teal-600"
+                />
+                <span className="inline-flex size-7 items-center justify-center">
+                  {m === "off" ? <span className="size-1.5 rounded-full bg-zinc-400" /> : <Mascot look={m} mood="happy" size={24} />}
+                </span>
+                <span>
+                  <span className="font-medium">{MASCOT_STYLE_COPY[m].label}</span>
+                  <span className="block text-zinc-500">{MASCOT_STYLE_COPY[m].hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <button className="self-start rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Save
+          </button>
         </form>
       </Card>
 

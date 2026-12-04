@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskMark, BrandAmbient } from "@/components/brand-ambient";
+import { Mascot } from "@/components/mascot";
+import type { MascotPref } from "../../../src/contracts/visual/mascot";
 import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
 import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
@@ -43,6 +45,8 @@ export interface AskContext {
   scene: SceneKind;
   /** weekKey() on the server, so the dither field matches after hydration. */
   week: string;
+  /** The person's character look (src/contracts/visual/mascot). */
+  mascot: MascotPref;
 }
 
 const THREAD_KEY = "incline.ask.thread.v1";
@@ -351,7 +355,10 @@ export function AskChat({ context }: { context: AskContext }) {
       {idle ? (
         <div className="relative flex flex-1 flex-col justify-end gap-6 pb-6">
           <div>
-            <AskMark />
+            <div className="flex items-end justify-between">
+              <AskMark />
+              <Mascot look={context.mascot} mood="idle" size={24} tappable />
+            </div>
             <p className="mt-4 text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
             <p className="mt-1 text-2xl font-bold tracking-tight text-balance">{context.headline ?? "What do you want to know about your training?"}</p>
           </div>
@@ -382,13 +389,15 @@ export function AskChat({ context }: { context: AskContext }) {
               <li key={m.id} className="max-w-prose">
                 {m.text ? <RichText text={m.text} /> : null}
                 {m.status === "streaming" && !m.text ? (
-                  <p className="text-sm text-zinc-500">
+                  <p className="flex items-center gap-2 text-sm text-zinc-500">
+                    <Mascot look={context.mascot} mood="think" size={18} />
                     <span className="animate-pulse motion-reduce:animate-none">{m.reading ?? "Thinking"}…</span>
                   </p>
                 ) : null}
                 {m.status === "streaming" && m.text && m.reading ? <p className="mt-1 text-xs text-zinc-500">{m.reading}…</p> : null}
                 {m.error ? (
                   <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-rose-700 dark:text-rose-300">
+                    <Mascot look={context.mascot} mood="concerned" size={18} />
                     {m.error}
                     {m.quota ? (
                       <Link href="/ai-limits?meter=chat" className="font-semibold underline underline-offset-2">
