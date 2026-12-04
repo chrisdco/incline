@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Moon, Smartphone, Sun } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { Body, Caption } from '@/components/common/text';
 import { Chip } from '@/components/common/chip';
 import { ListGroup, ListRow, Section } from '@/components/layout';
@@ -12,12 +13,17 @@ import { ACCENT_THEMES, ACCENT_THEME_LIST, CLASSIC_ACCENTS, isAuroraAccent } fro
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { cn } from '@/lib/cn';
+import { MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotMood, type MascotPref } from '@/contracts/visual/mascot';
 import { NATIVE_NEUTRALS } from '@/styles/tokens';
 import { motionControl } from '@/styles/motion';
 
-/** Mode, skin and accent, split out of Settings. */
+/** A few moods so the picker shows range, not just a resting face. */
+const MOOD_STRIP: MascotMood[] = ['happy', 'think', 'excited', 'surprised', 'concerned', 'sleep'];
+const CHARACTER_OPTIONS: MascotPref[] = [...MASCOT_STYLES, 'off'];
+
+/** Mode, skin, accent and character, split out of Settings. */
 export default function AppearanceScreen() {
-  const { themeMode, accentTheme, lastClassicAccent, setThemeMode, setAccentTheme, applyThemePreset } = useSettings();
+  const { themeMode, accentTheme, lastClassicAccent, setThemeMode, setAccentTheme, applyThemePreset, mascot, setMascot } = useSettings();
   const scheme = useAppColorScheme();
   const selectedAccent = ACCENT_THEME_LIST.find((t) => t.id === accentTheme) ?? ACCENT_THEME_LIST[0];
   const auroraActive = isAuroraAccent(accentTheme);
@@ -112,6 +118,46 @@ export default function AppearanceScreen() {
               })}
             </View>
           </Card>
+        </Section>
+        <Section title="Character">
+          <ListGroup>
+            {CHARACTER_OPTIONS.map((option) => {
+              const selected = mascot === option;
+              const copy = MASCOT_STYLE_COPY[option];
+              return (
+                <Pressable
+                  key={option}
+                  onPress={() => setMascot(option)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${copy.label} character`}
+                  className="flex-row items-center gap-3 py-3 active:opacity-70">
+                  <View className="h-9 w-9 items-center justify-center">
+                    {option === 'off' ? (
+                      <View className="h-2 w-2 rounded-full bg-muted-foreground" />
+                    ) : (
+                      <Mascot mood="idle" size={28} styleOverride={option} still={!selected} />
+                    )}
+                  </View>
+                  <View className="min-w-0 flex-1">
+                    <Body className="font-medium text-foreground">{copy.label}</Body>
+                    <Caption className="mt-0.5">{copy.hint}</Caption>
+                  </View>
+                  {selected ? <Icon icon={Check} size={18} color="primary" /> : null}
+                </Pressable>
+              );
+            })}
+          </ListGroup>
+          {mascot !== 'off' ? (
+            <View className="mt-3 flex-row justify-between px-2" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {MOOD_STRIP.map((m) => (
+                <Mascot key={m} mood={m} size={24} styleOverride={mascot} still />
+              ))}
+            </View>
+          ) : null}
+          <Caption className="mt-2 px-1 text-xs">
+            Shows up small in Ask, on rest days and when you set a record. Synced to the web.
+          </Caption>
         </Section>
       </ScrollView>
     </SafeAreaView>

@@ -6,6 +6,7 @@ import {
   sanitizeDumbbellLoads,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { DEFAULT_ACCENT_THEME } from '@/lib/accent-themes';
 
 export const ACCOUNT_PREF_KEYS = [
@@ -24,6 +25,7 @@ export const ACCOUNT_PREF_KEYS = [
   'progressionAutonomy',
   'dumbbellLoadDefault',
   'exerciseDumbbellLoads',
+  'mascot',
 ] as const;
 
 export const ACCOUNT_PREFS_ROW = 'prefs';
@@ -51,6 +53,8 @@ export type AccountPrefsPayload = {
   dumbbellLoadDefault: DumbbellLoad;
   /** exerciseRefKey → 'each' | 'total'; overrides the default per exercise. */
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
+  /** The little character's look, or 'off' (contracts/visual/mascot). */
+  mascot: MascotPref;
 };
 
 export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
@@ -69,6 +73,7 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
   dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
   exerciseDumbbellLoads: {},
+  mascot: DEFAULT_MASCOT,
 };
 
 export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPayload {
@@ -114,6 +119,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
       ? state.dumbbellLoadDefault
       : DUMBBELL_LOAD_DEFAULT,
     exerciseDumbbellLoads: sanitizeDumbbellLoads(state.exerciseDumbbellLoads),
+    mascot: isMascotPref(state.mascot) ? state.mascot : DEFAULT_MASCOT,
   };
 }
 

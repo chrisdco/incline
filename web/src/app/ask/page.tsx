@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { AskChat, type AskContext } from "@/components/ask-chat";
-import { getProfile } from "@/lib/queries";
+import { getMascot, getProfile } from "@/lib/queries";
 import { getProgression, loadProgressionInputs } from "@/lib/progression";
 import { buildAskBrief, MIN_SESSIONS } from "../../../../src/contracts/ai/ask-brief";
 import { weekKey } from "../../../../src/contracts/visual/ask-scenes";
@@ -22,10 +22,11 @@ const FALLBACK_STARTERS = [
  * any account can ask (ASK-UI.md). No model call.
  */
 export default async function AskPage() {
-  const [profile, inputs, progression] = await Promise.all([
+  const [profile, inputs, progression, mascot] = await Promise.all([
     getProfile(),
     loadProgressionInputs().catch(() => null),
     getProgression().catch(() => null),
+    getMascot(),
   ]);
   const brief = inputs ? buildAskBrief(inputs.norm, inputs.unit) : null;
   const ready = brief !== null && brief.sessions >= MIN_SESSIONS && brief.cards.length > 0;
@@ -45,6 +46,7 @@ export default async function AskPage() {
     headline: ready ? brief.headline : null,
     scene: brief?.scene ?? "mark",
     week: weekKey(),
+    mascot,
   };
   return <AskChat context={context} />;
 }

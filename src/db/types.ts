@@ -1,3 +1,4 @@
+import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
 import type { ProgressionAutonomy } from '@/contracts/coaching/progression';
@@ -290,6 +291,8 @@ export interface Settings {
   dismissedAnnouncementIds: string[];
   /** Show last-session comparison on workout preview and live session. */
   showSessionGhost: boolean;
+  /** The little character's look, or 'off' (contracts/visual/mascot). Synced. */
+  mascot: MascotPref;
   /**
    * Per-exercise display unit, keyed by `exerciseRefKey`. Absent = follow
    * `unit`. Display only: stored loads are always kg (TECH-DECISIONS §15).

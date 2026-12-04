@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Play, Plus, ArrowRight, Dumbbell } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 
 import { Hero, Body, Caption } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
@@ -236,6 +237,7 @@ export default function HomeScreen() {
           <TodayCard
             eyebrow={`Today · ${todaySlot.program.name}`}
             title="Rest day"
+            titleAccessory={<Mascot mood="sleep" size={24} />}
             meta="No session scheduled. Start something else when you're ready."
             actionLabel="Quick start"
             actionVariant="outline"

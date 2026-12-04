@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
-import { getDashboard, getMuscleSplit, type WindowTotals } from "@/lib/queries";
+import { getDashboard, getMascot, getMuscleSplit, type WindowTotals } from "@/lib/queries";
+import { Mascot } from "@/components/mascot";
+import type { MascotPref } from "../../../src/contracts/visual/mascot";
 import { getNextWorkout, type NextWorkout } from "@/lib/dashboard";
 import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets } from "@/lib/muscle-review";
@@ -27,7 +29,7 @@ function SectionSkeleton({ className }: { className?: string }) {
  * workout) loads together; the heavier sections stream in behind it.
  */
 export default async function DashboardPage() {
-  const [dashboard, next] = await Promise.all([getDashboard(), getNextWorkout()]);
+  const [dashboard, next, look] = await Promise.all([getDashboard(), getNextWorkout(), getMascot()]);
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
   const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
@@ -43,7 +45,7 @@ export default async function DashboardPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <NextWorkoutCard next={next} className="md:col-span-2" />
+        <NextWorkoutCard next={next} look={look} className="md:col-span-2" />
         <WeekCard last={dashboard.last7} prev={dashboard.prev7} unit={unit} />
       </div>
 
@@ -92,13 +94,15 @@ export default async function DashboardPage() {
   );
 }
 
-function NextWorkoutCard({ next, className }: { next: NextWorkout; className?: string }) {
+function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: MascotPref; className?: string }) {
   const eyebrow = next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
   if (next.restDay) {
     return (
       <Card className={className}>
         <SectionTitle>{eyebrow}</SectionTitle>
-        <p className="text-lg font-semibold">Rest day</p>
+        <p className="flex items-center gap-2 text-lg font-semibold">
+          Rest day <Mascot look={look} mood="sleep" size={24} />
+        </p>
         <p className="mt-1 text-sm text-zinc-500">Nothing scheduled today. Start something else from the app when you&apos;re ready.</p>
       </Card>
     );

@@ -8,6 +8,7 @@ import { PrimaryActivityIndicator } from '@/components/common/primary-activity-i
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tappable } from '@/components/ui/tappable';
 
@@ -344,7 +345,7 @@ export default function SummaryScreen() {
           </View>
           {prs.length > 0 ? (
             <View className="flex-row items-center gap-1 rounded-full bg-warning/15 px-2.5 py-1">
-              <Icon icon={Medal} size={14} color="warning" />
+              <Mascot mood="excited" size={16} fallback={<Icon icon={Medal} size={14} color="warning" />} />
               <Caption className="font-medium text-foreground">{prs.length} PR{prs.length === 1 ? '' : 's'}</Caption>
             </View>
           ) : null}

@@ -228,9 +228,15 @@ test, and inbox notifications for requests, approvals and boosts
   When nobody has a deep row (non-owner, or BYOK), show a chip on hard
   questions instead, for example "Think harder?", or suggest a stronger BYOK
   model.
-- `helper-mascot`: a small Incline character that appears with AI moments,
-  such as notes, Ask openers and nudges. It needs a design pass first (shape,
-  where it may appear, mute switch). No spring motion.
+- [x] `helper-mascot`: shipped as an icon-sized character with four looks
+  (Eyes default, Pill, Notch, Squiggle) plus Off, 11 moods, synced pref,
+  app + web ([MASCOT.md](design/MASCOT.md)).
+- `mascot-squiggle-range`: give the Squiggle look more range (the user wants
+  it to carry more emotion than eyes alone): per-mood wave shapes beyond
+  amplitude (a dip for concerned, a spike for a record), maybe a mouth.
+- `mascot-more-places`: candidates once it has settled: inbox nudges,
+  empty states (#470's shared empty state), the deload screen (concerned),
+  streak milestones (happy). Keep each one icon-sized and optional.
 - Food: Health Connect nutrition (kcal and protein, yesterday and the 7-day
   average) already reaches Ask through `get_readiness`. Meal logging inside
   Incline is not built, and is not planned until someone asks for it.

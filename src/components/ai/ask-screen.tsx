@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { Body, Caption, Label, Subtitle, Text } from '@/components/common/text';
 import { ListGroup, ListRow, SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -237,7 +238,10 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
             onScroll={onScroll}
             scrollEventThrottle={16}>
             <View>
-              <Label>{now}</Label>
+              <View className="flex-row items-center justify-between">
+                <Label>{now}</Label>
+                <Mascot mood={slot?.isRestDay ? 'sleep' : 'idle'} size={24} tappable />
+              </View>
               <Text className="mt-2 font-serif text-4xl text-foreground" accessibilityRole="header">
                 {headline}
               </Text>
