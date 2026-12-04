@@ -89,3 +89,26 @@ export async function deleteBodyMeasurement(id: number): Promise<void> {
     }
   });
 }
+
+/** Undo for deleteBodyMeasurement: back in the list and re-synced. */
+export async function restoreBodyMeasurement(id: number): Promise<void> {
+  const now = Date.now();
+  await mutate(['body_measurements'], async (tx) => {
+    await tx.runAsync('UPDATE body_measurements SET deleted_at = NULL, updated_at = ? WHERE id = ?', now, id);
+    const row = await tx.getFirstAsync<{ uuid: string | null; metric: string; value: number; unit: string; recorded_at: number; created_at: number }>(
+      'SELECT uuid, metric, value, unit, recorded_at, created_at FROM body_measurements WHERE id = ?',
+      id,
+    );
+    if (row?.uuid) {
+      await enqueueSync('body_measurements', row.uuid, 'upsert', {
+        metric: row.metric,
+        value: row.value,
+        unit: row.unit,
+        recorded_at: row.recorded_at,
+        created_at: row.created_at,
+        updated_at: now,
+        deleted_at: null,
+      }, tx);
+    }
+  });
+}

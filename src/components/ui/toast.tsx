@@ -65,6 +65,14 @@ const DEFAULT_DURATION: Record<ToastVariant, number | null> = {
   destructive: null,
 };
 
+/** An action (Undo) needs time to reach with a thumb: never under 6s. */
+const ACTION_MIN_MS = 6000;
+
+function defaultDuration(variant: ToastVariant, hasAction: boolean): number | null {
+  const base = DEFAULT_DURATION[variant];
+  return hasAction && base != null ? Math.max(base, ACTION_MIN_MS) : base;
+}
+
 const variantIcon = {
   default: null,
   success: CheckCircle2,
@@ -91,9 +99,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<ToastItem[]>([]);
   const idRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Swallows the outer dismiss when the action press bubbles through it —
-  // nested Pressables both fire, and the second dismiss would eat the queue.
-  const actionFiredRef = useRef(false);
   const insets = useSafeAreaInsets();
   const insetOverride = useToastInset((s) => s.bottom);
   const current = queue[0] ?? null;
@@ -122,7 +127,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         description: t.description,
         variant,
         action: t.action,
-        durationMs: t.durationMs !== undefined ? t.durationMs : DEFAULT_DURATION[variant],
+        durationMs: t.durationMs !== undefined ? t.durationMs : defaultDuration(variant, !!t.action),
       }];
       return next.slice(-3);
     });
@@ -153,30 +158,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {current ? (
           <View className="items-center px-6">
             <Animated.View entering={FadeInDown.duration(220)} exiting={FadeOutDown.duration(160)}>
-              <Pressable
-                onPress={() => {
-                  if (actionFiredRef.current) {
-                    actionFiredRef.current = false;
-                    return;
-                  }
-                  dismiss();
-                }}
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-                accessibilityLabel={`${current.title}${current.description ? `. ${current.description}` : ''}. Tap to dismiss.`}
-                className="flex-row items-center gap-2.5 rounded-2xl border border-border bg-card px-4 py-3 shadow-lg">
-                {IconGlyph ? <Icon icon={IconGlyph} size={18} color={variantIconColor[current.variant]} /> : null}
-                {/* shrink, not flex-1: the pill is shrink-wrapped (items-center), so flex-1 collapses the title to zero width. */}
-                <View className="min-w-0 shrink">
-                  <Text className="text-sm font-semibold text-foreground">{current.title}</Text>
-                  {current.description ? <Text className="mt-0.5 text-xs text-muted-foreground">{current.description}</Text> : null}
-                </View>
+              {/* Body and action are siblings, not nested Pressables: the action
+                  owns its own touch, so Undo can never be eaten by the dismiss. */}
+              <View className="flex-row items-center gap-2.5 rounded-2xl border border-border bg-card py-3 pl-4 pr-3 shadow-lg">
+                <Pressable
+                  onPress={dismiss}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  accessibilityLabel={`${current.title}${current.description ? `. ${current.description}` : ''}. Tap to dismiss.`}
+                  className="min-w-0 shrink flex-row items-center gap-2.5">
+                  {IconGlyph ? <Icon icon={IconGlyph} size={18} color={variantIconColor[current.variant]} /> : null}
+                  {/* shrink, not flex-1: the pill is shrink-wrapped (items-center), so flex-1 collapses the title to zero width. */}
+                  <View className="min-w-0 shrink">
+                    <Text className="text-sm font-semibold text-foreground">{current.title}</Text>
+                    {current.description ? <Text className="mt-0.5 text-xs text-muted-foreground">{current.description}</Text> : null}
+                  </View>
+                </Pressable>
                 {current.action ? (
                   <Pressable
                     onPress={() => {
-                      actionFiredRef.current = true;
-                      current.action?.onPress();
+                      const run = current.action?.onPress;
                       dismiss();
+                      run?.();
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={current.action.label}
@@ -185,7 +188,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     <Text className="text-xs font-semibold text-primary-text">{current.action.label}</Text>
                   </Pressable>
                 ) : null}
-              </Pressable>
+              </View>
             </Animated.View>
           </View>
         ) : null}
