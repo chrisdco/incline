@@ -44,7 +44,12 @@ Studied live in December 2026, then rebuilt from Incline's own parts:
 
 ## Fonts
 
-Geist for everything, the same as the app, plus **Archivo** (condensed,
-heavy) for landing headlines and big numbers only (`font-display`). Geist
-ExtraBold read like every other SaaS page. Condensed numerals look like a
-plate stack or a gym whiteboard and make the weight the hero.
+Geist for everything, the same as the app, plus **Bricolage Grotesque** (heavy,
+slightly condensed) for landing headlines and big numbers only
+(`font-display`). Archivo was tried first and read too plain.
+
+## Screenshots
+
+The hero phone and the frames take either live HTML or a real screenshot
+(`AndroidFrame src=`). Real screenshots go in `web/public/landing/`, taken from
+an account with real history, never from the test account.

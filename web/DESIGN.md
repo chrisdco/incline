@@ -37,8 +37,10 @@ No second accent. Teal never fills a large area; the gradient stays behind the h
 
 ## Type
 
-- **Archivo** (variable, condensed at `font-stretch: 78%`, weight 800):
-  `font-display`. Use it for headlines and big numbers only, never for body text.
+- **Bricolage Grotesque** (variable: weight 800, `wdth` 88%, `opsz` 96,
+  tight tracking): `font-display`. Headlines and big numbers only, never body
+  text. It has more character than a neutral grotesk and stays legible at
+  poster sizes.
 - **Geist** for everything else. Tabular numbers everywhere.
 
 Scale for the landing page: display 64/56 (hero), 48 (big numerals), 40 (section
@@ -63,12 +65,19 @@ case. No all-caps labels, no mono labels, no eyebrows.
   bar with three dots). They are drawn in HTML, not screenshots, so they
   follow light and dark mode.
 
-## Motion
+## Motion and libraries
 
-There is one moment on the page: the hero weight changes from 80 to 82.5 and
-the character's face changes once, with no tween, the same abrupt change the
-app uses. No springs, no scroll reveals. With reduced motion the final state
-shows at once.
+- The hero moment: 80 becomes 82.5 and the face changes, abruptly.
+- The gym-floor carousel: Embla (about 7 kB). It moves only when you drag
+  or click, with no autoplay. The active slide is lit by a teal glow and a
+  border beam.
+- The web frame in "Everywhere" tilts flat as it scrolls in.
+
+Patterns are borrowed from the current copy-in libraries: Magic UI (Android
+and Safari frames, border beam), Aceternity (container scroll tilt) and beUI
+(pill tabs). They're rebuilt in CSS where possible (`border-beam`,
+`scroll-tilt` in globals.css), so the page ships no animation runtime. No
+springs. Reduced motion turns the beam and the tilt off.
 
 ## Content rules
 

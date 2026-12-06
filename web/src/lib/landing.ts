@@ -9,7 +9,7 @@ export const LANDING_HERO = {
   title: "Beat last time.",
   lede:
     "Incline shows your last session next to every set, then tells you in plain words what's moving, what stalled and what to try next. On your phone, on the web and inside Claude.",
-  note: "The phone app is in private alpha. The web app uses the same account.",
+  note: "Android, in alpha. The web app uses the same account.",
 } as const;
 
 /** The idea in one Linear-style paragraph: the first sentence in full ink, the rest muted. */
@@ -27,13 +27,20 @@ export const SAMPLE_SETS = [
   { n: "3", prev: "80 kg × 5", kg: "82.5", reps: "5", done: false },
 ] as const;
 
-/** Callouts around the enlarged set row in the Log section. */
+/** The gym-floor carousel: one logging detail per slide (gym-floor.tsx draws each visual). */
 export const LOG_NOTES = [
-  { title: "Last time, as text", body: "What you did last session sits in the row, so the number to beat is never a tap away." },
-  { title: "Warm-ups stay out of the way", body: "Mark a set W and it doesn't count toward records or volume." },
-  { title: "Effort under the number", body: "Rate a set once and @8 appears under it. Change it from the set menu." },
-  { title: "Rest starts on the tick", body: "Completing a set starts the rest timer, and you get a ping when it's up, even with the phone locked." },
+  { visual: "prev", title: "Last time, in the row", body: "What you did last session sits next to every set, so the number to beat is never a tap away." },
+  { visual: "rest", title: "Rest starts on the tick", body: "Completing a set starts the rest timer, and you get a ping when it's up, even with the phone locked." },
+  { visual: "rpe", title: "Effort in one tap", body: "Rate a set once and @8 appears under its number. Change it later from the set menu." },
+  { visual: "warmup", title: "Warm-ups stay out of the way", body: "Mark a set W and it doesn't count toward records or volume." },
+  { visual: "offline", title: "Works offline", body: "Your phone holds the log. Basements and bad signal don't lose a set; it syncs when you're back." },
 ] as const;
+
+/**
+ * The always-latest Android build (supabase/functions/app-release, see
+ * docs/decisions/RELEASES.md). Same link as the dashboard's What's new.
+ */
+export const ANDROID_URL = "https://hgzihfjzfwdemjaeledc.supabase.co/functions/v1/app-release";
 
 /** One fact, said by every surface (the surface-parity rule in AGENTS.md). */
 export const LANDING_FACT = {

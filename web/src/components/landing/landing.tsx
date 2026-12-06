@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Plug, Timer } from "lucide-react";
+import { Check, Download, Plug, Timer } from "lucide-react";
 
 import { BrandAmbient } from "@/components/brand-ambient";
 import { BodyHeatMap } from "@/components/body-heat-map";
@@ -13,19 +13,22 @@ import {
   LANDING_IDEA,
   LANDING_QUOTES,
   LANDING_YOURS,
-  LOG_NOTES,
+  ANDROID_URL,
   SAMPLE_SETS,
 } from "@/lib/landing";
 import { weekKey } from "../../../../src/contracts/visual/ask-scenes";
 import { CharacterPlayground } from "./character-playground";
+import { AndroidFrame, BrowserFrame } from "./device-frames";
+import { GymFloor } from "./gym-floor";
 import { HeroLift } from "./hero-lift";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 md:px-8";
-const LIFTED = "shadow-[0_30px_80px_-40px_rgb(0_0_0/0.35)]";
+const WIDE = "mx-auto w-full max-w-7xl px-5 md:px-8";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600";
 const PRIMARY = `inline-flex h-11 items-center rounded-full bg-foreground px-5 text-sm font-semibold text-background hover:opacity-85 ${FOCUS}`;
 const SECONDARY = `inline-flex h-11 items-center rounded-full border border-hairline bg-surface-1 px-5 text-sm font-semibold hover:bg-surface-2 ${FOCUS}`;
-const H2 = "font-display text-4xl md:text-5xl";
+const H2 = "font-display text-5xl md:text-6xl";
+const NAV_LINK = `hidden rounded-full px-3 py-2 text-sm font-medium text-foreground/80 hover:bg-surface-2 hover:text-foreground md:inline ${FOCUS}`;
 
 /**
  * The signed-out front door (docs/design/LANDING.md, web/DESIGN.md). The
@@ -38,19 +41,24 @@ export function Landing() {
     <div className="relative overflow-x-clip">
       <BrandAmbient scene="mark" week={weekKey()} />
 
-      <header className={`${WRAP} relative flex items-center justify-between py-5`}>
-        <Link href="/" className={`flex items-center gap-2.5 rounded-xl ${FOCUS}`} aria-label="Incline home">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
-            <InclineMark size={34} />
-          </span>
-          <span className="text-lg font-extrabold tracking-tight">Incline</span>
-        </Link>
-        <nav aria-label="Landing" className="flex items-center gap-1 sm:gap-2">
-          <a href="#log" className={`hidden rounded-full px-3 py-2 text-sm text-muted hover:text-foreground md:inline ${FOCUS}`}>How it works</a>
-          <a href="#character" className={`hidden rounded-full px-3 py-2 text-sm text-muted hover:text-foreground md:inline ${FOCUS}`}>The character</a>
-          <ThemeToggle />
-          <Link href="/sign-in" className={`rounded-full px-3 py-2 text-sm font-semibold ${FOCUS}`}>Sign in</Link>
-        </nav>
+      {/* Sticky and frosted, so the links stay readable over the dot ambient. */}
+      <header className="landing-nav sticky top-0 z-40 border-b border-hairline/70">
+        <div className={`${WRAP} flex h-16 items-center justify-between`}>
+          <Link href="/" className={`flex items-center gap-2 rounded-xl ${FOCUS}`} aria-label="Incline home">
+            <InclineMark size={30} />
+            <span className="text-lg font-extrabold tracking-tight">Incline</span>
+          </Link>
+          <nav aria-label="Landing" className="flex items-center gap-1">
+            <a href="#log" className={NAV_LINK}>How it works</a>
+            <a href="#everywhere" className={NAV_LINK}>Everywhere</a>
+            <a href="#character" className={NAV_LINK}>The character</a>
+            <ThemeToggle />
+            <Link href="/sign-in" className={`rounded-full px-3 py-2 text-sm font-semibold hover:bg-surface-2 ${FOCUS}`}>Sign in</Link>
+            <a href={ANDROID_URL} className={`ml-1 hidden h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background hover:opacity-85 sm:inline-flex ${FOCUS}`}>
+              <Download size={15} aria-hidden="true" /> Get the app
+            </a>
+          </nav>
+        </div>
       </header>
 
       <Hero />
@@ -62,7 +70,7 @@ export function Landing() {
       <Quotes />
       <Yours />
 
-      <section id="character" className={`${WRAP} scroll-mt-6 py-20 md:py-28`} aria-labelledby="character-title">
+      <section id="character" className={`${WRAP} scroll-mt-20 py-20 md:py-28`} aria-labelledby="character-title">
         <div className="max-w-2xl">
           <h2 id="character-title" className={`${H2} flex items-center gap-4`}>
             A little company. <Mascot mood="wink" size={40} />
@@ -84,9 +92,12 @@ export function Landing() {
         <h2 id="cta-title" className="font-display mx-auto mt-5 max-w-3xl text-5xl md:text-7xl">
           Your next set is waiting.
         </h2>
-        <p className="mx-auto mt-4 max-w-md text-muted">Sign in with your Incline account to see your training on the web.</p>
-        <div className="mt-8 flex justify-center">
-          <Link href="/sign-in" className={PRIMARY}>Open Incline</Link>
+        <p className="mx-auto mt-4 max-w-md text-muted">The Android app is in alpha. One account works on your phone and on the web.</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <a href={ANDROID_URL} className={`${PRIMARY} gap-2`}>
+            <Download size={16} aria-hidden="true" /> Get it for Android
+          </a>
+          <Link href="/sign-in" className={SECONDARY}>Open the web app</Link>
         </div>
       </section>
 
@@ -109,17 +120,19 @@ function Hero() {
         <h1 className="font-display text-7xl sm:text-8xl lg:text-[7.5rem]">{LANDING_HERO.title}</h1>
         <p className="mt-6 max-w-xl text-lg text-muted md:text-xl">{LANDING_HERO.lede}</p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Link href="/sign-in" className={PRIMARY}>Open Incline</Link>
-          <a href="#log" className={SECONDARY}>See how it works</a>
+          <a href={ANDROID_URL} className={`${PRIMARY} gap-2`}>
+            <Download size={16} aria-hidden="true" /> Get it for Android
+          </a>
+          <Link href="/sign-in" className={SECONDARY}>Open the web app</Link>
         </div>
         <p className="mt-4 text-xs text-muted">{LANDING_HERO.note}</p>
       </div>
 
       {/* The phone, with its current set lifted out and enlarged (Hevy's move). */}
       <div className="relative mx-auto w-full max-w-[26rem] lg:mr-0">
-        <PhoneFrame className="ml-auto w-[17.5rem] sm:w-[19rem]">
+        <AndroidFrame className="ml-auto w-[17.5rem] drop-shadow-[0_40px_60px_rgb(0_0_0/0.25)] sm:w-[19rem]">
           <SessionScreen />
-        </PhoneFrame>
+        </AndroidFrame>
         <div className="absolute right-6 -bottom-10 left-0 sm:right-16 sm:-left-6 lg:-left-16">
           <HeroLift />
         </div>
@@ -128,31 +141,14 @@ function Hero() {
   );
 }
 
-function PhoneFrame({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("rounded-[2.5rem] border border-hairline bg-zinc-900 p-2 dark:bg-zinc-800", LIFTED, className)}>
-      <div className="overflow-hidden rounded-[2rem] bg-surface-1">{children}</div>
-    </div>
-  );
-}
-
-function BrowserFrame({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("overflow-hidden rounded-xl border border-hairline bg-surface-1", LIFTED, className)}>
-      <div className="flex items-center gap-1.5 border-b border-hairline bg-surface-2 px-3 py-2.5" aria-hidden="true">
-        <span className="h-2.5 w-2.5 rounded-full bg-hairline" />
-        <span className="h-2.5 w-2.5 rounded-full bg-hairline" />
-        <span className="h-2.5 w-2.5 rounded-full bg-hairline" />
-      </div>
-      {children}
-    </div>
-  );
-}
-
 /** A sample session screen, laid out like set-row.tsx (number, prev as text, kg, reps, tick). */
 function SessionScreen() {
   return (
-    <div role="img" aria-label="Example session: bench press, a warm-up and two working sets done, the third set next" className="px-4 pt-5 pb-24">
+    <div role="img" aria-label="Example session: bench press, a warm-up and two working sets done, the third set next" className="px-4 pt-3 pb-24">
+      <div className="flex items-center justify-between pb-4 text-[10px] font-semibold" aria-hidden="true">
+        <span>9:41</span>
+        <span className="h-2 w-5 rounded-sm bg-foreground/70" />
+      </div>
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">Push A</p>
         <p className="flex items-center gap-1 text-xs text-muted">
@@ -228,7 +224,7 @@ function Idea() {
 
 function LogSection() {
   return (
-    <section id="log" className="scroll-mt-6 border-y border-hairline bg-surface-1 py-20 md:py-28" aria-labelledby="log-title">
+    <section id="log" className="scroll-mt-20 border-y border-hairline bg-surface-1 py-20 md:py-28" aria-labelledby="log-title">
       <div className={WRAP}>
         <h2 id="log-title" className={`${H2} max-w-2xl`}>Built for the gym floor.</h2>
         <p className="mt-4 max-w-xl text-lg text-muted">
@@ -236,32 +232,9 @@ function LogSection() {
           doesn&apos;t cost you a set.
         </p>
 
-        {/* One row, blown up, with what each part does around it. */}
-        <div
-          role="img"
-          aria-label="An enlarged set row: set 2 with effort 8, last time 80 kg for 5, this time 80 kg for 5, completed"
-          className="mt-14 grid grid-cols-[2.5rem_1fr_1fr_3rem] items-center gap-3 rounded-3xl bg-teal-600/10 px-4 py-6 sm:grid-cols-[4rem_1.2fr_1fr_1fr_4.5rem] sm:gap-6 sm:px-8 dark:bg-teal-400/10"
-        >
-          <span className="flex flex-col items-center">
-            <span className="font-display text-4xl md:text-5xl">2</span>
-            <span className="text-sm text-muted">@8</span>
-          </span>
-          <span className="hidden text-center text-xl text-muted sm:block">80 kg × 5</span>
-          <span className="font-display text-center text-5xl md:text-7xl">80</span>
-          <span className="font-display text-center text-5xl text-muted md:text-7xl">×5</span>
-          <span className="flex h-12 w-12 items-center justify-center justify-self-end rounded-full bg-teal-600 text-white md:h-14 md:w-14 dark:bg-teal-400 dark:text-zinc-950">
-            <Check size={26} strokeWidth={3} aria-hidden="true" />
-          </span>
+        <div className="mt-12">
+          <GymFloor />
         </div>
-
-        <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-          {LOG_NOTES.map((n) => (
-            <div key={n.title} className="border-t border-foreground/80 pt-4">
-              <dt className="font-semibold">{n.title}</dt>
-              <dd className="mt-1.5 text-sm text-muted">{n.body}</dd>
-            </div>
-          ))}
-        </dl>
       </div>
     </section>
   );
@@ -272,70 +245,104 @@ function LogSection() {
 /** One fact, four surfaces: the parity promise made concrete, each in its own form. */
 function Everywhere() {
   const f = LANDING_FACT;
+  const lifts = [
+    { name: "Squat", trend: "Up 5 kg in 4 weeks", tone: "up" },
+    { name: "Overhead press", trend: "Up 2.5 kg", tone: "up" },
+    { name: f.web.title, trend: f.web.detail, tone: "stalled" },
+    { name: "Deadlift", trend: "Holding at 140 kg × 3", tone: "flat" },
+  ] as const;
   return (
-    <section className={`${WRAP} py-20 md:py-28`} aria-labelledby="everywhere-title">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_1fr] lg:gap-16">
-        <div>
-          <h2 id="everywhere-title" className={H2}>One log. Four places that agree.</h2>
-          <p className="mt-4 text-lg text-muted">
-            Your phone, the web app, Ask and Claude read the same log, so they tell you the same thing. Here&apos;s one
-            stalled lift, as each of them puts it.
-          </p>
-          <p className="mt-3 text-xs text-muted">Sample data.</p>
-        </div>
+    <section id="everywhere" className={`${WIDE} scroll-mt-20 py-20 md:py-28`} aria-labelledby="everywhere-title">
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <h2 id="everywhere-title" className={`${H2} max-w-3xl`}>One log. Four places that agree.</h2>
+        <p className="max-w-md text-lg text-muted">
+          Your phone, the web app, Ask and Claude read the same log, so they say the same thing. Here&apos;s one stalled
+          lift, as each of them puts it. <span className="text-sm">(Sample data.)</span>
+        </p>
+      </div>
 
-        <div className="relative grid gap-5 sm:grid-cols-6">
-          {/* Web: a card with the flat line that gives it away. */}
-          <BrowserFrame className="sm:col-span-4">
-            <div className="p-5">
+      <div className="mt-12 grid gap-5 lg:grid-cols-12">
+        {/* Web: the progress page, where the flat line gives it away. Tilts flat as it scrolls in. */}
+        <BrowserFrame className="scroll-tilt lg:col-span-7 lg:row-span-3">
+          <div className="grid gap-6 p-5 md:p-7">
+            <div className="flex items-center justify-between">
+              <p className="font-display text-2xl md:text-3xl">Progress</p>
+              <span className="text-sm text-muted">Last 8 weeks</span>
+            </div>
+            <div className="rounded-2xl border border-hairline p-5">
               <div className="flex items-center justify-between">
                 <p className="font-semibold">{f.web.title}</p>
                 <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                   {f.web.status}
                 </span>
               </div>
-              <svg viewBox="0 0 240 64" className="mt-4 h-16 w-full" aria-hidden="true">
+              <svg viewBox="0 0 400 110" className="mt-4 h-28 w-full md:h-36" aria-hidden="true">
+                {[20, 55, 90].map((y) => (
+                  <line key={y} x1="0" x2="400" y1={y} y2={y} strokeWidth="1" className="stroke-hairline" />
+                ))}
                 <polyline
-                  points="0,56 30,50 60,44 90,36 120,28 150,22 180,22 210,22 240,22"
+                  points="0,96 50,86 100,74 150,62 200,50 250,40 300,40 350,40 400,40"
                   fill="none"
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                   strokeLinejoin="round"
                   strokeLinecap="round"
                   className="stroke-teal-600 dark:stroke-teal-400"
                 />
-                <line x1="150" y1="22" x2="240" y2="22" strokeWidth="10" strokeLinecap="round" className="stroke-amber-500/25" />
+                <line x1="250" y1="40" x2="400" y2="40" strokeWidth="14" strokeLinecap="round" className="stroke-amber-500/25" />
               </svg>
               <p className="mt-2 text-sm text-muted">{f.web.detail}</p>
             </div>
-          </BrowserFrame>
-
-          {/* Phone: a notification-sized line, the way it reaches you. */}
-          <div className="flex items-center gap-3 self-center rounded-2xl border border-hairline bg-surface-1 p-4 sm:col-span-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
-              <InclineMark size={30} />
-            </span>
-            <p className="text-sm font-medium">{f.phone}</p>
+            <ul className="divide-y divide-hairline">
+              {lifts.map((l) => (
+                <li key={l.name} className="flex items-center justify-between py-3 text-sm">
+                  <span className="font-medium">{l.name}</span>
+                  <span
+                    className={cn(
+                      l.tone === "up" && "text-teal-700 dark:text-teal-300",
+                      l.tone === "stalled" && "font-semibold text-amber-700 dark:text-amber-300",
+                      l.tone === "flat" && "text-muted",
+                    )}
+                  >
+                    {l.trend}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
+        </BrowserFrame>
 
-          {/* Ask: a conversation. */}
-          <div className="rounded-3xl border border-hairline bg-surface-1 p-5 sm:col-span-3">
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-surface-2 px-3.5 py-2 text-sm">{f.ask.q}</p>
-            <div className="mt-3 flex gap-2.5">
-              <span className="mt-0.5 shrink-0">
-                <Mascot mood="think" size={22} />
-              </span>
-              <p className="text-sm">{f.ask.a}</p>
-            </div>
-          </div>
-
-          {/* Claude: the connector, answering in its own voice. */}
-          <div className="rounded-3xl bg-zinc-900 p-5 text-zinc-50 sm:col-span-3 dark:bg-zinc-800">
-            <p className="flex items-center gap-2 text-xs text-zinc-300">
-              <Plug size={13} aria-hidden="true" /> Claude, using Incline
+        {/* Phone: a notification, the way it reaches you. */}
+        <div className="flex items-center gap-3 rounded-3xl border border-hairline bg-surface-1 p-4 lg:col-span-5">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
+            <InclineMark size={34} />
+          </span>
+          <div className="min-w-0">
+            <p className="flex justify-between gap-3 text-xs text-muted">
+              <span>Incline</span>
+              <span>now</span>
             </p>
-            <p className="mt-3 text-sm font-semibold">{f.claude.q}</p>
-            <p className="mt-2 text-sm text-zinc-200">{f.claude.a}</p>
+            <p className="text-sm font-semibold">{f.phone}</p>
           </div>
+        </div>
+
+        {/* Ask: a conversation in the app. */}
+        <div className="rounded-3xl border border-hairline bg-surface-1 p-5 lg:col-span-5">
+          <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-surface-2 px-3.5 py-2 text-sm">{f.ask.q}</p>
+          <div className="mt-3 flex gap-2.5">
+            <span className="mt-0.5 shrink-0">
+              <Mascot mood="think" size={22} />
+            </span>
+            <p className="text-sm">{f.ask.a}</p>
+          </div>
+        </div>
+
+        {/* Claude: the connector, answering in its own voice. */}
+        <div className="rounded-3xl bg-zinc-900 p-5 text-zinc-50 lg:col-span-5 dark:bg-zinc-800">
+          <p className="flex items-center gap-2 text-xs text-zinc-300">
+            <Plug size={13} aria-hidden="true" /> Claude, using Incline
+          </p>
+          <p className="mt-3 text-sm font-semibold">{f.claude.q}</p>
+          <p className="mt-2 text-sm text-zinc-200">{f.claude.a}</p>
         </div>
       </div>
     </section>
