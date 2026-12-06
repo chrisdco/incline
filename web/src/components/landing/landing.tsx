@@ -45,7 +45,7 @@ export function Landing() {
       <header className="landing-nav sticky top-0 z-40 border-b border-hairline/70">
         <div className={`${WRAP} flex h-16 items-center justify-between`}>
           <Link href="/" className={`flex items-center gap-2 rounded-xl ${FOCUS}`} aria-label="Incline home">
-            <InclineMark size={30} />
+            <InclineMark size={26} />
             <span className="text-lg font-extrabold tracking-tight">Incline</span>
           </Link>
           <nav aria-label="Landing" className="flex items-center gap-1">
@@ -314,7 +314,7 @@ function Everywhere() {
         {/* Phone: a notification, the way it reaches you. */}
         <div className="flex items-center gap-3 rounded-3xl border border-hairline bg-surface-1 p-4 lg:col-span-5">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
-            <InclineMark size={34} />
+            <InclineMark size={44} />
           </span>
           <div className="min-w-0">
             <p className="flex justify-between gap-3 text-xs text-muted">
