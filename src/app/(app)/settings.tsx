@@ -9,6 +9,7 @@ import {
 } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
+import { AskAboutButton } from '@/components/ai/ask-about-button';
 import { PhotoStorageRow } from '@/components/account/photo-storage-row';
 import { GymsSettingsRow } from '@/components/gyms/gyms-settings-row';
 import { useAiSettings } from '@/ai/byok';
@@ -235,7 +236,15 @@ export default function SettingsScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
         {query.trim() && found.empty ? (
-          <Caption className="mt-6 text-center">No settings match “{query.trim()}”.</Caption>
+          <View className="mt-6 items-center gap-3">
+            <Caption className="text-center">No settings match “{query.trim()}”.</Caption>
+            {/* Search found nothing: Ask answers from the app help (get_help), or says it doesn't know. */}
+            <AskAboutButton
+              about={{ kind: 'screen', label: 'Settings', ref: 'settings' }}
+              label="Ask how to do it"
+              question={`In Incline, how do I ${query.trim().slice(0, 80)}?`}
+            />
+          </View>
         ) : null}
         {found.elsewhere.length > 0 ? (
           <Section title="On other screens" className="mt-4">

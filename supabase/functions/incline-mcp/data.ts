@@ -5,6 +5,7 @@ import { recordActivity, takeSnapshot, type RecordInput } from './activity.ts';
 import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
+import { shapeHelp } from '../_shared/contracts/help/help.ts';
 import { SEED_EXERCISES } from '../_shared/contracts/catalog/seed-exercises.ts';
 import { rankSearch } from '../_shared/contracts/search/exercise-search.ts';
 import {
@@ -1070,8 +1071,16 @@ async function getChangelog(_ctx: Ctx, args: Args): Promise<ToolResult> {
   return { ok: true, data: shapeChangelog(argDays(args), Date.now()) };
 }
 
+/** App help, not user data: the same entries Ask reads on the phone. */
+async function getHelp(_ctx: Ctx, args: Args): Promise<ToolResult> {
+  const question = argText(args, 'question', 200);
+  if (!question) return { ok: false, error: 'question is required' };
+  return { ok: true, data: shapeHelp(question) };
+}
+
 export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResult>> = {
   get_changelog: getChangelog,
+  get_help: getHelp,
   get_memory: getMemory,
   get_profile: getProfile,
   list_routines: listRoutines,
