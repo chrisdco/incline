@@ -144,7 +144,16 @@ export default async function SettingsPage() {
           <Link href="/export" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
             Export
           </Link>
+          <Link href="/privacy" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Privacy
+          </Link>
         </div>
+        <p className="mt-3 text-sm text-zinc-500">
+          Want your account and data gone?{" "}
+          <Link href="/privacy#delete" className="font-medium text-foreground underline underline-offset-4 hover:text-teal-600 focus-visible:ring-2 focus-visible:ring-teal-600">
+            How to delete your account
+          </Link>
+        </p>
       </Card>
 
       <Card>
