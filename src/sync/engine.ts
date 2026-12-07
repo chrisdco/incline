@@ -28,7 +28,9 @@ import { drainPhotoBlobs, enqueuePhotoBlob, localPhotoPath } from './photo-blobs
 import { File } from 'expo-file-system';
 import { kvStorage } from '@/db/kv';
 import { ACTIVE_PROGRAM_KEY } from '@/db/queries/programs';
-import { applyRemoteAccountPrefs } from '@/store/settings-store';
+import { applyRemoteAccountPrefs, useSettings } from '@/store/settings-store';
+import { hideSeedTemplates } from '@/db/queries/templates';
+import type { Tx } from '@/db/write';
 import { ACCOUNT_PREFS_UPDATED_AT_KEY } from './account-prefs';
 
 export async function applyRemoteRow(
@@ -130,6 +132,8 @@ export async function applyRemoteRow(
         ? (remote.payload as Record<string, unknown>)
         : remote;
     applyRemoteAccountPrefs(payload);
+    // Built-in routines deleted on another device (#195): the pref is their tombstone.
+    await hideSeedTemplates(db as unknown as Tx, useSettings.getState().hiddenSeedTemplates);
     await kvStorage.setItem(ACCOUNT_PREFS_UPDATED_AT_KEY, String(updatedAt));
     return 'ok';
   }

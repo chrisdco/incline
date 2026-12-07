@@ -513,7 +513,7 @@ export default function TemplateEditorScreen() {
       </Dialog>
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen} title="Delete routine?"
-        description="This cannot be undone."
+        description="This cannot be undone. Past workouts keep their history."
         footer={
           <>
             <Button variant="outline" onPress={() => setDeleteOpen(false)}>Cancel</Button>

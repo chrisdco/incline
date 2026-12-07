@@ -26,8 +26,9 @@ export function exerciseRefFromRow(exerciseId: number, row: ExerciseRefRow | nul
     return { ref: 'custom', exerciseUuid: row.uuid };
   }
   if (row.external_id) return { ref: 'catalog', externalId: row.external_id };
-  // Seed exercises without external_id: use stable local name key is fragile;
-  // prefer catalog_seed:{id} only as last resort for bundled seeds.
+  // Built-ins store `seed:<id>` since migration 029 (#196). This only covers a
+  // row that somehow missed it, and yields the same key; never 'unknown',
+  // which would push a ref no device can resolve.
   return { ref: 'catalog', externalId: `seed:${exerciseId}` };
 }
 
@@ -58,20 +59,23 @@ export async function resolveExerciseRef(ref: ExerciseRef): Promise<number | nul
     return row?.id ?? null;
   }
   if (ref.ref === 'catalog') {
-    if (ref.externalId.startsWith('seed:')) {
-      const id = Number(ref.externalId.slice(5));
-      if (!Number.isFinite(id)) return null;
-      const row = await db.getFirstAsync<{ id: number }>(
-        'SELECT id FROM exercises WHERE id = ? AND deleted_at IS NULL',
-        id,
-      );
-      return row?.id ?? null;
-    }
     const row = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM exercises WHERE external_id = ? AND deleted_at IS NULL',
       ref.externalId,
     );
-    return row?.id ?? null;
+    if (row) return row.id;
+    // Legacy: a built-in not yet backfilled. Only ever a seed row, never
+    // whatever exercise happens to hold that integer id (#196).
+    if (ref.externalId.startsWith('seed:')) {
+      const id = Number(ref.externalId.slice(5));
+      if (!Number.isInteger(id)) return null;
+      const seed = await db.getFirstAsync<{ id: number }>(
+        "SELECT id FROM exercises WHERE id = ? AND is_custom = 0 AND source = 'seed' AND external_id IS NULL AND deleted_at IS NULL",
+        id,
+      );
+      return seed?.id ?? null;
+    }
+    return null;
   }
   return null;
 }
