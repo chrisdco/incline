@@ -1,9 +1,9 @@
 import { useDeferredValue, useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight,
+  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
   Dumbbell,
 } from 'lucide-react-native';
@@ -16,6 +16,7 @@ import { useAiSettings } from '@/ai/byok';
 import { byokPreset, type ByokConfig } from '@/ai/byok-presets';
 import { applyAppUpdate, checkForAppUpdate, updatesEnabled } from '@/features/updates';
 import { formatRelease, releaseDetails, releaseInfo } from '@/lib/release';
+import { PRIVACY_URL } from '@/lib/web-link';
 import { newDotIds } from '@/contracts/releases/whats-new';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
@@ -104,6 +105,16 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
                 Check
               </Button>
             )}
+          </ListRow>
+        ) : null}
+        {show('privacy') ? (
+          <ListRow
+            icon={<Icon icon={Shield} size={18} color="muted-foreground" />}
+            title="Privacy"
+            subtitle="What we collect and how to delete your account"
+            accessibilityLabel="Privacy, opens in your browser"
+            onPress={() => void Linking.openURL(PRIVACY_URL)}>
+            <Icon icon={ExternalLink} size={18} color="muted-foreground" />
           </ListRow>
         ) : null}
       </ListGroup>
@@ -583,7 +594,7 @@ export default function SettingsScreen() {
 
         <AccountSection show={show} />
 
-        {show('version') || show('changelog') || show('updates') ? <AboutSection show={show} /> : null}
+        {show('version') || show('changelog') || show('updates') || show('privacy') ? <AboutSection show={show} /> : null}
 
         {__DEV__ ? (
           <Section title="Dev tools">

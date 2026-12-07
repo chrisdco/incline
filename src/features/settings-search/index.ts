@@ -61,6 +61,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'version', title: 'Version', section: 'About', keywords: ['build', 'build number', 'release', 'about', 'runtime', 'channel', 'copy', 'share'] },
   { id: 'changelog', title: "What's new", section: 'About', keywords: ['changelog', 'release notes', 'new features', 'history', 'updates'] },
   { id: 'updates', title: 'App updates', section: 'About', keywords: ['update', 'check for updates', 'ota', 'new version'] },
+  { id: 'privacy', title: 'Privacy', section: 'About', keywords: ['privacy policy', 'data', 'delete account', 'gdpr', 'health connect', 'contact'] },
 
   // On other screens.
   { id: 'n-reminders', title: 'Workout reminders', section: 'Notifications', route: NOTIFS, keywords: ['remind', 'schedule'] },
