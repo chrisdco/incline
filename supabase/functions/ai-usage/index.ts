@@ -35,6 +35,7 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
  *   GET  /admin/providers       → every enabled model row + Decision 1: a live test each, and the models each key lists (owner / staff)
  *   GET  /admin/pools           → today's use of each shared model pool (owner / staff)
  *   GET  /admin/trace?days=7    → per-call telemetry by day and model (ai_trace_summary)
+ *   GET  /admin/help-misses?days=30 → help questions nothing answered (ai_help_miss_summary)
  *   POST /admin/ask-probe       { question, deep? } → one Ask step as the owner: Decision 1's
  *                                 tool pick, the model that answered, its tool calls and text.
  *                                 Tools are not run (they live on the device).
@@ -354,6 +355,13 @@ async function traceSummary(db: SupabaseClient, url: URL): Promise<Response> {
   return json(200, { ok: true, days, rows: data ?? [] });
 }
 
+async function helpMisses(db: SupabaseClient, url: URL): Promise<Response> {
+  const days = Math.max(1, Math.min(90, Number(url.searchParams.get('days')) || 30));
+  const { data, error } = await db.rpc('ai_help_miss_summary', { p_days: days });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return json(200, { ok: true, days, rows: data ?? [] });
+}
+
 async function askProbe(db: SupabaseClient, userId: string, body: unknown): Promise<Response> {
   const b = (body ?? {}) as { question?: unknown; deep?: unknown };
   const question = typeof b.question === 'string' ? b.question.trim().slice(0, 1_000) : '';
@@ -498,6 +506,7 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && path === '/admin/providers') return providers(db);
     if (req.method === 'GET' && path === '/admin/pools') return pools(db);
     if (req.method === 'GET' && path === '/admin/trace') return traceSummary(db, url);
+    if (req.method === 'GET' && path === '/admin/help-misses') return helpMisses(db, url);
     if (req.method === 'POST' && path === '/admin/ask-probe') return askProbe(db, userId, body);
     if (req.method === 'POST' && path === '/admin/boost') return giveBoost(db, body);
     const m = path.match(/^\/admin\/requests\/([^/]+)$/);

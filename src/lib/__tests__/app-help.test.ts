@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELP, SCREENS, helpScreenOf, isScreenId, screenForPath, searchHelp, shapeHelp } from '@/contracts/help/help';
+import { HELP, SCREENS, helpMissesIn, helpMissWords, helpScreenOf, isScreenId, screenForPath, searchHelp, shapeHelp } from '@/contracts/help/help';
 
 describe('app help (get_help)', () => {
   it('every entry points at a real, openable screen', () => {
@@ -68,5 +68,34 @@ describe('help precision (from live checks)', () => {
   it('links web only where the web screen has the setting', () => {
     expect(shapeHelp('change the rest timer').answers[0]).not.toHaveProperty('web');
     expect(shapeHelp('switch kg to lb').answers[0]).toMatchObject({ screen: 'settings', web: '/settings' });
+  });
+});
+
+describe('help misses (owner list)', () => {
+  const miss = '<tool_data>' + JSON.stringify(shapeHelp('how do I add a superset?')) + '</tool_data>';
+  const hit = '<tool_data>' + JSON.stringify(shapeHelp('import from hevy')) + '</tool_data>';
+  const call = (id: string, name = 'get_help') => ({ id, type: 'function', function: { name, arguments: '{}' } });
+
+  it('keeps words only', () => {
+    expect(helpMissWords('How do I add a superset, John?')).toBe('add superset john');
+    expect(helpMissWords('how do I')).toBeNull();
+  });
+
+  it('finds misses in the newest step only, once', () => {
+    const step = [
+      { role: 'user', content: 'how do I add a superset?' },
+      { role: 'assistant', content: '', tool_calls: [call('a'), call('b', 'get_profile')] },
+      { role: 'tool', tool_call_id: 'a', content: miss },
+      { role: 'tool', tool_call_id: 'b', content: '<tool_data>{"answers":[],"query":"x y"}</tool_data>' },
+    ];
+    expect(helpMissesIn(step)).toEqual(['add superset']);
+    // The final answer's request: the miss is no longer the newest step.
+    expect(helpMissesIn([...step, { role: 'assistant', content: 'Not sure.' }, { role: 'user', content: 'ok' }])).toEqual([]);
+  });
+
+  it('ignores hits and junk', () => {
+    expect(helpMissesIn([{ role: 'assistant', content: '', tool_calls: [call('a')] }, { role: 'tool', tool_call_id: 'a', content: hit }])).toEqual([]);
+    expect(helpMissesIn([{ role: 'assistant', content: '', tool_calls: [call('a')] }, { role: 'tool', tool_call_id: 'a', content: '<tool_data>{"answ' }])).toEqual([]);
+    expect(helpMissesIn([{ role: 'user', content: 'hi' }])).toEqual([]);
   });
 });

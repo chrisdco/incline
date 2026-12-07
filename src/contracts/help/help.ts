@@ -180,3 +180,51 @@ export function helpScreenOf(name: string, result: unknown): ScreenId | null {
   const first = Array.isArray(answers) ? (answers[0] as { screen?: unknown } | undefined)?.screen : undefined;
   return isScreenId(first) && SCREENS[first].href ? first : null;
 }
+
+/**
+ * Help misses (owner dashboard): the words of a help question nothing
+ * answered, so the next entries come from real questions. Stop words out, at
+ * most 6 words and 60 characters, no other text from the chat.
+ */
+export function helpMissWords(question: string): string | null {
+  const words = tokens(question).slice(0, 6).join(' ').slice(0, 60).trim();
+  return words || null;
+}
+
+type WireLike = { role: string; content?: unknown; tool_calls?: unknown[]; tool_call_id?: string };
+
+/**
+ * get_help misses among the newest tool results in an Ask request (the ones
+ * after the last assistant turn), so a miss counts once even though later
+ * steps resend it. Results arrive fenced (`<tool_data>…</tool_data>`).
+ */
+export function helpMissesIn(messages: readonly WireLike[]): string[] {
+  let last = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]!.role === 'assistant') {
+      last = i;
+      break;
+    }
+  }
+  if (last < 0) return [];
+  const helpIds = new Set<string>();
+  for (const c of messages[last]!.tool_calls ?? []) {
+    const call = c as { id?: unknown; function?: { name?: unknown } } | null;
+    if (call?.function?.name === 'get_help' && typeof call.id === 'string') helpIds.add(call.id);
+  }
+  if (!helpIds.size) return [];
+  const out: string[] = [];
+  for (const m of messages.slice(last + 1)) {
+    if (m.role !== 'tool' || !m.tool_call_id || !helpIds.has(m.tool_call_id) || typeof m.content !== 'string') continue;
+    try {
+      const r = JSON.parse(m.content.replace(/^<tool_data>/, '').replace(/<\/tool_data>$/, '')) as { query?: unknown; answers?: unknown };
+      if (Array.isArray(r.answers) && r.answers.length === 0 && typeof r.query === 'string') {
+        const w = helpMissWords(r.query);
+        if (w) out.push(w);
+      }
+    } catch {
+      // Not ours, or truncated: skip.
+    }
+  }
+  return out.slice(0, 2);
+}
