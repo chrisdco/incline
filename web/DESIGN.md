@@ -109,11 +109,11 @@ Sentence case. No all-caps labels, no mono labels, no eyebrows.
   - `compare-bars`: Progress, volume by day, this week against last;
   - `donut-chart`: Progress, where the last 30 days' sets went;
   - `copy-prompt-box`: Connected AI, the one-time setup code;
-  - `timeline`: Connected AI, changes AI apps made, by day, with Undo.
+  - `timeline`: Connected AI, changes AI apps made, by day, with Undo;
+  - `changelog-entry`: /changelog, one entry per day, tags from each item's
+    `kind` (KIND_LABELS in the whats-new contract).
 
   Waiting on a home:
-  - `changelog-entry`, for the changelog page, once release notes say new,
-    improved or fixed;
   - `ring-stats`, for weekly goals, once there are goals to close.
 
   Read the registry JSON before copying one, and check it uses no springs.

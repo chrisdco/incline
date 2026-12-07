@@ -26,7 +26,7 @@ import {
   type RemedyPlan,
 } from '../coaching/progression.ts';
 import type { PlanExperience } from '../plans/rules.ts';
-import { changelog, levelOf, WHATS_NEW, type WhatsNewItem } from '../releases/whats-new.ts';
+import { changelog, kindOf, levelOf, WHATS_NEW, type WhatsNewItem } from '../releases/whats-new.ts';
 
 /** One completed set, source-agnostic. Weights in kg. */
 export interface NormSet {
@@ -460,6 +460,7 @@ export function shapeChangelog(days: number, now: number, pack: readonly WhatsNe
       items: d.items.map((i) => ({
         title: i.title,
         summary: i.body,
+        kind: kindOf(i),
         level: levelOf(i),
         ...(i.bullets?.length ? { details: i.bullets } : {}),
         ...(i.native ? { needs_new_build: true } : {}),

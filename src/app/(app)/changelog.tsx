@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tappable } from '@/components/ui/tappable';
 import { WHATS_NEW_ICONS } from '@/components/whats-new/icons';
 import { needsNewerBuild } from '@/components/whats-new/needs-build';
-import { changelog, levelOf, newDotIds, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { changelog, KIND_LABELS, kindOf, levelOf, newDotIds, type WhatsNewItem } from '@/contracts/releases/whats-new';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
 
@@ -67,6 +67,8 @@ export default function ChangelogScreen() {
 function ChangelogRow({ item, isNew, onOpen }: { item: WhatsNewItem; isNew: boolean; onOpen?: () => void }) {
   const Icon = WHATS_NEW_ICONS[item.icon] ?? Activity;
   const level = levelOf(item);
+  // "New" here already means unseen, so only Improved and Fixed get a kind tag.
+  const kind = kindOf(item);
   const body = (
     <View className="flex-row gap-3 py-2.5">
       <View className={level === 'note' ? 'size-8 items-center justify-center rounded-xl bg-muted' : 'size-8 items-center justify-center rounded-xl bg-primary/10'}>
@@ -76,6 +78,7 @@ function ChangelogRow({ item, isNew, onOpen }: { item: WhatsNewItem; isNew: bool
         <View className="flex-row flex-wrap items-center gap-2">
           <Body className="font-semibold text-foreground">{item.title}</Body>
           {level === 'must-read' ? <Badge variant="warning">Important</Badge> : isNew ? <Badge>New</Badge> : null}
+          {kind !== 'new' ? <Badge variant="outline">{KIND_LABELS[kind]}</Badge> : null}
         </View>
         <Caption>{item.body}</Caption>
         {needsNewerBuild(item) ? <Caption>Needs the latest app build</Caption> : null}

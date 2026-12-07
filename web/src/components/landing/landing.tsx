@@ -113,6 +113,9 @@ export function Landing() {
               <li>
                 <Link href="/privacy" className={`rounded hover:text-foreground ${FOCUS}`}>Privacy</Link>
               </li>
+              <li>
+                <Link href="/changelog" className={`rounded hover:text-foreground ${FOCUS}`}>Changelog</Link>
+              </li>
             </ul>
           </nav>
         </div>
