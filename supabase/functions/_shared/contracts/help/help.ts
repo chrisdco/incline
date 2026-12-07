@@ -83,18 +83,20 @@ export interface HelpEntry {
   a: string;
   /** Where the answer happens: the "Open" button. */
   screen?: ScreenId;
+  /** The web screen doesn't have this (web Settings has only some rows): no web link. */
+  appOnly?: true;
   keywords: readonly string[];
 }
 
 export const HELP: readonly HelpEntry[] = [
   { id: 'import', q: 'Import my history from Strong or Hevy', a: 'Settings → Your data → Import from Strong / Hevy, then pick the CSV you exported from that app. Also on the web app.', screen: 'import', keywords: ['import', 'strong', 'hevy', 'csv', 'migrate', 'move', 'transfer', 'history'] },
   { id: 'export', q: 'Download or export my data', a: 'Settings → Your data → Download your data. Also on the web app.', screen: 'export', keywords: ['export', 'download', 'csv', 'json', 'data', 'copy'] },
-  { id: 'backup', q: 'Back up or restore my workouts', a: 'Settings → Backup → Backup & restore.', screen: 'settings', keywords: ['backup', 'restore', 'sync', 'cloud', 'new phone', 'lost'] },
+  { id: 'backup', appOnly: true, q: 'Back up or restore my workouts', a: 'Settings → Backup → Backup & restore.', screen: 'settings', keywords: ['backup', 'restore', 'sync', 'cloud', 'new phone', 'lost'] },
   { id: 'units', q: 'Switch between kg and lb', a: 'Settings → Basics → Units.', screen: 'settings', keywords: ['kg', 'lb', 'lbs', 'pounds', 'kilograms', 'units', 'metric', 'imperial'] },
-  { id: 'rest', q: 'Change the rest timer', a: 'Settings → Rest timer: default rest, auto-start, and alerts.', screen: 'settings', keywords: ['rest', 'timer', 'countdown', 'break', 'alert', 'sound'] },
+  { id: 'rest', appOnly: true, q: 'Change the rest timer', a: 'Settings → Rest timer: default rest, auto-start, and alerts.', screen: 'settings', keywords: ['rest', 'timer', 'countdown', 'break', 'alert', 'sound'] },
   { id: 'dark', q: 'Turn on dark mode or change the accent color', a: 'Settings → Appearance for light or dark and the accent color.', screen: 'appearance', keywords: ['dark', 'light', 'theme', 'accent', 'color', 'colour', 'night'] },
-  { id: 'goal', q: 'Set my weekly workout goal', a: 'Settings → Basics → Weekly workout goal. Week start day is right below it.', screen: 'settings', keywords: ['weekly', 'goal', 'target', 'sessions', 'week', 'start', 'monday', 'sunday'] },
-  { id: 'dumbbell', q: 'Log dumbbell weight per hand or as a pair', a: 'Settings → During a workout → Dumbbell weight.', screen: 'settings', keywords: ['dumbbell', 'per hand', 'pair', 'total', 'db'] },
+  { id: 'goal', appOnly: true, q: 'Set my weekly workout goal', a: 'Settings → Basics → Weekly workout goal. Week start day is right below it.', screen: 'settings', keywords: ['weekly', 'goal', 'target', 'sessions', 'week', 'start', 'monday', 'sunday'] },
+  { id: 'dumbbell', appOnly: true, q: 'Log dumbbell weight per hand or as a pair', a: 'Settings → During a workout → Dumbbell weight.', screen: 'settings', keywords: ['dumbbell', 'per hand', 'pair', 'total', 'db'] },
   { id: 'reminders', q: 'Get workout reminders or turn notifications off', a: 'Notifications screen (Settings → Notifications): reminders, Sunday digest, monthly recap, streak and abandoned-session alerts.', screen: 'notifications', keywords: ['reminder', 'remind', 'notification', 'alerts', 'push', 'digest', 'streak', 'mute'] },
   { id: 'health', q: 'Connect Health Connect for sleep and recovery', a: 'Health screen (Settings → Health): manage permissions, and choose whether Ask can use it.', screen: 'health', keywords: ['health', 'connect', 'sleep', 'hrv', 'heart', 'steps', 'recovery', 'readiness', 'samsung', 'fit'] },
   { id: 'connect-claude', q: 'Use Incline from Claude or ChatGPT', a: 'AI coaching → Connect Claude and others gives the connector link and lists every change an assistant made, with undo.', screen: 'connect_ai', keywords: ['claude', 'chatgpt', 'mcp', 'connector', 'connect', 'assistant', 'integration'] },
@@ -112,11 +114,11 @@ export const HELP: readonly HelpEntry[] = [
   { id: 'photos', q: 'Take progress photos', a: 'Profile → Progress photos.', screen: 'progress_photos', keywords: ['photo', 'progress', 'picture', 'selfie'] },
   { id: 'calculators', q: 'Work out a 1RM or plates to load', a: 'Profile → Calculators (1RM and plates).', screen: 'calculators', keywords: ['1rm', 'calculator', 'plates', 'plate', 'barbell', 'max'] },
   { id: 'whats-new', q: "What's new in the app", a: "Settings → About → What's new.", screen: 'changelog', keywords: ['new', 'changelog', 'update', 'release', 'version'] },
-  { id: 'delete', q: 'Delete my account or clear history', a: 'Settings → Your data → Clear workout history, or Settings → Account → Delete account.', screen: 'settings', keywords: ['delete', 'account', 'clear', 'erase', 'reset', 'wipe', 'remove'] },
+  { id: 'delete', appOnly: true, q: 'Delete my account or clear history', a: 'Settings → Your data → Clear workout history, or Settings → Account → Delete account.', screen: 'settings', keywords: ['delete', 'account', 'clear', 'erase', 'reset', 'wipe', 'remove'] },
   { id: 'ask-photo', q: 'Send a photo to Ask', a: 'Tap the photo button in the Ask box. It works with models that can see images.', screen: 'ask', keywords: ['photo', 'image', 'picture', 'camera', 'ask', 'vision'] },
 ];
 
-const STOP = new Set(['how', 'do', 'i', 'can', 'the', 'a', 'an', 'my', 'to', 'in', 'on', 'of', 'is', 'it', 'and', 'or', 'where', 'what', 'with', 'for', 'me', 'you', 'incline', 'app']);
+const STOP = new Set(['turn', 'off', 'on', 'get', 'set', 'use', 'change', 'up', 'over', 'how', 'do', 'i', 'can', 'the', 'a', 'an', 'my', 'to', 'in', 'on', 'of', 'is', 'it', 'and', 'or', 'where', 'what', 'with', 'for', 'me', 'you', 'incline', 'app']);
 
 function tokens(s: string): string[] {
   return s
@@ -139,8 +141,11 @@ export function searchHelp(query: string, max = 3, entries: readonly HelpEntry[]
     }
     return { e, score };
   });
+  // Only answers close to the best one: a weak extra costs tokens and can mislead.
+  const top = Math.max(0, ...scored.map((s) => s.score));
+  const floor = Math.max(2, Math.ceil(top * 0.6));
   return scored
-    .filter((s) => s.score >= 2)
+    .filter((s) => s.score >= floor)
     .sort((a, b) => b.score - a.score)
     .slice(0, max)
     .map((s) => s.e);
@@ -159,7 +164,7 @@ export function shapeHelp(query: string) {
     answers: hits.map((h) => ({
       q: h.q,
       a: h.a,
-      ...(h.screen ? { screen: h.screen, ...webOf(h.screen) } : {}),
+      ...(h.screen ? { screen: h.screen, ...(h.appOnly ? {} : webOf(h.screen)) } : {}),
     })),
     ...(hits.length ? {} : { note: "No help entry matches. Say you don't know rather than guessing where it is." }),
   };
