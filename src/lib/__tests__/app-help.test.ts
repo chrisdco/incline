@@ -58,3 +58,15 @@ describe('Open button from a get_help result', () => {
     expect(helpScreenOf('get_help', null)).toBeNull();
   });
 });
+
+describe('help precision (from live checks)', () => {
+  it('drops weak extras next to a strong match', () => {
+    expect(searchHelp('how do I move my workouts over from Hevy?').map((h) => h.id)).toEqual(['import']);
+    expect(searchHelp('turn off the sound when rest ends').map((h) => h.id)).toEqual(['rest']);
+  });
+
+  it('links web only where the web screen has the setting', () => {
+    expect(shapeHelp('change the rest timer').answers[0]).not.toHaveProperty('web');
+    expect(shapeHelp('switch kg to lb').answers[0]).toMatchObject({ screen: 'settings', web: '/settings' });
+  });
+});
