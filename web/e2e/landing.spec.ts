@@ -81,6 +81,8 @@ test("keyboard: every stop shows a focus ring", async ({ page }) => {
   await open(page);
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press("Tab");
+    // Controls that fade in on focus take 200ms; judge them after it.
+    await page.waitForTimeout(250);
     const f = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
