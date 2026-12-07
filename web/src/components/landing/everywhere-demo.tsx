@@ -71,7 +71,7 @@ export function EverywhereDemo() {
 
       <div className="relative grid gap-5 sm:grid-cols-6">
         {/* Phone: a notification-sized line, the way it reaches you. */}
-        <div onClick={() => pick(1)} className={cn("flex items-center gap-3 self-center rounded-2xl border border-hairline bg-surface-1 p-4 sm:col-span-2 sm:order-2", card(1))}>
+        <div onClick={() => pick(1)} className={cn("flex items-center gap-3 self-center rounded-2xl border border-hairline bg-surface-1 p-4 sm:col-span-6", card(1))}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-50 dark:bg-surface-2">
             <InclineMark size={22} />
           </span>
@@ -85,7 +85,7 @@ export function EverywhereDemo() {
         </div>
 
         {/* Web: a card with the flat line that gives it away. */}
-        <BrowserFrame onClick={() => pick(2)} className={cn("sm:order-1 sm:col-span-4", card(2))}>
+        <BrowserFrame onClick={() => pick(2)} className={cn("sm:col-span-6", card(2))}>
           <div className="p-5">
             <div className="flex items-center justify-between">
               <p className="font-semibold">{f.web.title}</p>
@@ -122,7 +122,7 @@ export function EverywhereDemo() {
         </BrowserFrame>
 
         {/* Ask: a conversation, typed out. */}
-        <div onClick={() => pick(3)} className={cn("rounded-3xl border border-hairline bg-surface-1 p-5 sm:order-3 sm:col-span-3", card(3))}>
+        <div onClick={() => pick(3)} className={cn("rounded-3xl border border-hairline bg-surface-1 p-5 sm:col-span-3", card(3))}>
           <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-surface-2 px-3.5 py-2 text-sm">{f.ask.q}</p>
           <div className="mt-3 flex gap-2.5">
             <span className="mt-0.5 shrink-0">
@@ -133,7 +133,7 @@ export function EverywhereDemo() {
         </div>
 
         {/* Claude: the connector, answering in its own voice. */}
-        <div onClick={() => pick(4)} className={cn("rounded-3xl bg-zinc-900 p-5 text-zinc-50 sm:order-4 sm:col-span-3 dark:bg-zinc-800", card(4))}>
+        <div onClick={() => pick(4)} className={cn("rounded-3xl bg-zinc-900 p-5 text-zinc-50 sm:col-span-3 dark:bg-zinc-800", card(4))}>
           <p className="flex items-center gap-2 text-xs text-zinc-300">
             <Plug size={13} aria-hidden="true" /> Claude, using Incline
           </p>
@@ -141,6 +141,7 @@ export function EverywhereDemo() {
           <p className="mt-2 text-sm text-zinc-200">{f.claude.a}</p>
         </div>
       </div>
+      <p className="mt-3 text-right text-xs text-muted">Sample data</p>
     </div>
   );
 }

@@ -95,7 +95,21 @@ Sentence case. No all-caps labels, no mono labels, no eyebrows.
   Magic UI, Motion Primitives, Animate UI and beUI are built on, so their
   components can be copied in. **Tweens only**: every transition is
   `{ type: "tween" }` with an ease-out curve. No springs, no bounce.
-- **Embla** for the gym-floor carousel. It never moves on its own.
+- **Embla** for the gym-floor carousel. It never moves on its own. A
+  sideways trackpad scroll moves it (embla-carousel-wheel-gestures);
+  vertical scroll stays the page's.
+- **UI Stacks** (uistacks.dev, free tier, MIT). Its components are copied
+  into `src/components/ui-stacks/`, each with a header saying what changed
+  (springs become tweens). They read `--fg`, `--surface`, `--series-1` and
+  so on, which a bridge in globals.css points at our tokens: teal for
+  series, amber (never red) for a dip. In use:
+  - `stats-band`: the landing page's week recap;
+  - `stat-card`: the dashboard's 7-day volume, with a scrubbable line
+    against the week before.
+
+  Next candidates: `copy-prompt-box` (Connected AI setup), `changelog-entry`
+  (the changelog page), `compare-bars` and `ring-stats` (Progress). Read
+  the registry JSON before copying one, and check it uses no springs.
 - **CSS** where it's enough: the border beam and the demo fingertip
   (globals.css).
 

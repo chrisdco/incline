@@ -50,7 +50,7 @@ export function ProgressPanel() {
             size="sm"
             counts={{ chest: 9, shoulders: 8, triceps: 6, quads: 12, hamstrings: 6, back: 10, biceps: 4 }}
             label="Example body map: legs and back most worked, chest lighter"
-            className="self-center"
+            className="self-center lg:[&_svg]:h-40"
           />
           <div>
             <div className="flex items-baseline justify-between">

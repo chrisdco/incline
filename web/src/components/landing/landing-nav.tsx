@@ -92,7 +92,7 @@ export function LandingNav() {
           <span className="text-base leading-none font-semibold tracking-tight">Incline</span>
         </Link>
 
-        <nav aria-label="Sections" className="hidden md:block" onMouseLeave={() => setHover(null)}>
+        <nav aria-label="Sections" className="hidden lg:block" onMouseLeave={() => setHover(null)}>
           <ul className="flex items-center">
             {LANDING_NAV.map((l) => {
               const on = active === l.id;
@@ -137,7 +137,7 @@ export function LandingNav() {
             href={ANDROID_URL}
             className={`hidden h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background hover:opacity-85 sm:inline-flex ${FOCUS}`}
           >
-            <Download size={15} aria-hidden="true" /> Get the app
+            <Download size={15} aria-hidden="true" /> Get it for Android
           </a>
           <button
             ref={buttonRef}
@@ -146,7 +146,7 @@ export function LandingNav() {
             aria-expanded={open}
             aria-controls={menuId}
             aria-label={open ? "Close menu" : "Open menu"}
-            className={`flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-2 md:hidden ${FOCUS}`}
+            className={`flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-2 lg:hidden ${FOCUS}`}
           >
             {open ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
           </button>
@@ -162,7 +162,7 @@ export function LandingNav() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={TWEEN}
-            className="landing-island mx-auto mt-2 max-w-5xl rounded-3xl border border-hairline p-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.4)] md:hidden"
+            className="landing-island mx-auto mt-2 max-w-5xl rounded-3xl border border-hairline p-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.4)] lg:hidden"
           >
             <nav aria-label="Sections">
               <ul>

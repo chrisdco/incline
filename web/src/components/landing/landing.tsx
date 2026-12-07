@@ -21,6 +21,7 @@ import { HeroDemo } from "./hero-demo";
 import { InstallQr } from "./install-qr";
 import { LandingNav } from "./landing-nav";
 import { ProgressPanel } from "./progress-panel";
+import { StatsBand } from "@/components/ui-stacks/stats-band";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 md:px-8";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600";
@@ -187,7 +188,6 @@ function Everywhere() {
             Your phone, the web app, Ask and Claude read the same log, so they tell you the same thing. Here&apos;s one
             stalled lift, as each of them puts it.
           </p>
-          <p className="mt-3 text-xs text-muted">Sample data.</p>
         </div>
         <EverywhereDemo />
       </div>
@@ -197,12 +197,15 @@ function Everywhere() {
 
 /* ---------------------------------------------------------------- understand */
 
+/** The example week's recap (sample numbers, labelled on the band). */
+const RECAP = [
+  { value: 4, label: "Sessions", detail: "Mon, Tue, Thu, Sat" },
+  { value: 62, label: "Working sets", detail: "Warm-ups not counted" },
+  { value: 2, label: "Records", detail: "Squat and row" },
+  { value: 9, label: "Chest sets", detail: "Down from 14, so bench stalled" },
+];
+
 function Understand() {
-  const recap = [
-    { n: "4", label: "sessions" },
-    { n: "62", label: "working sets" },
-    { n: "2", label: "records" },
-  ];
   return (
     <section className="border-y border-hairline bg-surface-1 py-16 md:py-28" aria-labelledby="understand-title">
       <div className={`${WRAP} grid items-center gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14`}>
@@ -218,17 +221,16 @@ function Understand() {
             Not just charts. A body map of where the work went, stalled lifts with a likely cause and one fix, and a recap
             when the week is done.
           </p>
-          <dl className="mt-10 flex flex-wrap gap-x-12 gap-y-6" aria-label="Example week recap">
-            {recap.map((r) => (
-              <div key={r.label} className="flex flex-col-reverse">
-                <dt className="mt-1 text-sm text-muted">{r.label}</dt>
-                <dd className="font-display text-5xl md:text-6xl">{r.n}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-xs text-muted">An example week.</p>
         </div>
         <ProgressPanel />
+      </div>
+      <div className={`${WRAP} mt-12 md:mt-16`}>
+        <StatsBand
+          // No title: the band's title is an h2, and this sits under the section's own.
+          eyebrow="Sample data"
+          description="When the week is done, a recap: the numbers that mattered, and the one thing to change."
+          stats={RECAP}
+        />
       </div>
     </section>
   );

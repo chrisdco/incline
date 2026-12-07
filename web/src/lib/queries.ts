@@ -130,6 +130,8 @@ export interface WindowTotals {
   sessions: number;
   volume: number;
   minutes: number;
+  /** Running volume total at the end of each of the window's 7 days, oldest first. */
+  cumulative: number[];
 }
 
 /**
@@ -238,10 +240,18 @@ export async function getDashboard(): Promise<DashboardData> {
       const t = new Date(l.started_at).getTime();
       return t >= from && t < to;
     });
+    // Same logs, bucketed by day (no extra query), then summed into a running total.
+    const byDay = new Array<number>(7).fill(0);
+    for (const l of inWindow) {
+      const d = Math.min(6, Math.max(0, Math.floor((new Date(l.started_at).getTime() - from) / DAY)));
+      byDay[d] += vol(l);
+    }
+    let run = 0;
     return {
       sessions: inWindow.length,
       volume: inWindow.reduce((a, l) => a + vol(l), 0),
       minutes: Math.round(inWindow.reduce((a, l) => a + (l.duration_seconds ?? 0), 0) / 60),
+      cumulative: byDay.map((v) => (run += v)),
     };
   };
   return {

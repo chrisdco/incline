@@ -39,7 +39,7 @@ export function HeroDemo() {
         <DemoFinger finger={finger} />
       </div>
       <div className="mt-3 flex items-center justify-end gap-3 text-xs text-muted">
-        <span>Sample data.</span>
+        <span>Sample data</span>
         {canPlay ? <DemoControl paused={userPaused} onToggle={togglePause} label="the demo" /> : null}
       </div>
     </div>
