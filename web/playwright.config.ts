@@ -22,7 +22,11 @@ export default defineConfig({
     baseURL: REMOTE ?? `http://localhost:${PORT}`,
     trace: "on-first-retry",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // Signs the test user in once; authed.spec.ts reuses the saved session.
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"] },
+  ],
   webServer: REMOTE
     ? undefined
     : {

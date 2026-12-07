@@ -78,7 +78,7 @@ export function GymFloor() {
             type="button"
             aria-label="Previous"
             onClick={() => api?.scrollPrev()}
-            disabled={index === 0}
+            disabled={!api || index === 0}
             className={cn("flex h-11 w-11 items-center justify-center rounded-full border border-hairline hover:bg-surface-2 disabled:opacity-35", FOCUS)}
           >
             <ChevronLeft size={18} aria-hidden="true" />
@@ -87,7 +87,7 @@ export function GymFloor() {
             type="button"
             aria-label="Next"
             onClick={() => api?.scrollNext()}
-            disabled={index === LOG_NOTES.length - 1}
+            disabled={!api || index === LOG_NOTES.length - 1}
             className={cn("flex h-11 w-11 items-center justify-center rounded-full border border-hairline hover:bg-surface-2 disabled:opacity-35", FOCUS)}
           >
             <ChevronRight size={18} aria-hidden="true" />

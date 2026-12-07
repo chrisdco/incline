@@ -10,4 +10,7 @@ export function needsKeys() {
   });
 }
 
+/** Saved session of the throwaway test user (written by auth.setup.ts, gitignored). */
+export const AUTH_FILE = "playwright/.auth/user.json";
+
 export { expect };

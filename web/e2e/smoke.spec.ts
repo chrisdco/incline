@@ -11,11 +11,10 @@ test("signed-out root shows the landing page", async ({ page }) => {
 
 test("sign-in page renders", async ({ page }) => {
   await page.goto("/sign-in");
-  await expect(page.getByText("Sign in with the same account as the mobile app.")).toBeVisible();
+  await expect(page.getByText("Sign in with the same account you use in the Incline app.")).toBeVisible();
 });
 
-test("unknown route shows not-found", async ({ page }) => {
-  await page.goto("/sign-in");
+test("unknown route sends a signed-out visitor to sign-in", async ({ page }) => {
   await page.goto("/no-such-route-xyz");
-  await expect(page.getByText("Not found", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in/);
 });

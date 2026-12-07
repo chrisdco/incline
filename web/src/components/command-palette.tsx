@@ -38,6 +38,9 @@ export function CommandPalette() {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
   const { resolvedTheme, setTheme } = useTheme();
+  // The theme is only known in the browser; the server renders a neutral label
+  // so hydration matches (a mismatch here tore down the page's streamed sections).
+  const hydrated = useSyncExternalStore(noop, () => true, () => false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -144,7 +147,7 @@ export function CommandPalette() {
     const q = query.trim();
     const pages: Item[] = NAV.map((n) => ({ id: `page:${n.href}`, group: "Pages", href: n.href, label: n.label, hint: `G ${n.key.toUpperCase()}` }));
     const actions: Item[] = [
-      { id: "action:theme", group: "Actions", href: "", label: resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode", hint: "D", run: toggleTheme },
+      { id: "action:theme", group: "Actions", href: "", label: hydrated ? (resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode") : "Switch theme", hint: "D", run: toggleTheme },
     ];
     const rest: Item[] = [
       ...(index?.routines ?? []).map((r) => ({ ...r, id: `r:${r.href}`, group: "Routines" })),
@@ -154,7 +157,7 @@ export function CommandPalette() {
     if (!q) return [...pages, ...actions, ...rest.filter((i) => i.group === "Recent workouts").slice(0, 5)];
     const ex: Item[] = exercises.map((e) => ({ ...e, id: `e:${e.href}`, group: "Exercises" }));
     return [...pages, ...actions, ...rest].filter((i) => matches(i.label, q)).slice(0, 30).concat(ex);
-  }, [query, index, exercises, resolvedTheme, toggleTheme]);
+  }, [query, index, exercises, resolvedTheme, toggleTheme, hydrated]);
 
   const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 

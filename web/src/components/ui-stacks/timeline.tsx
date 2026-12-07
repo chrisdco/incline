@@ -178,7 +178,7 @@ export function Timeline({
             {g.day && (
               // The pill sits on the rail and hides it; the gap above and below matches the dots.
               <h3 id={`${uid}-d${gi}`} className="flex pb-3">
-                <span className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-[12px] font-medium leading-4 text-fg-muted">{g.day}</span>
+                <span className="inline-flex h-6 items-center rounded-full bg-subtle px-2.5 text-[12px] font-medium leading-4 text-fg-muted">{g.day}</span>
               </h3>
             )}
             <ol className="flex flex-col">
