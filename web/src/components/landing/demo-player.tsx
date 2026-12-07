@@ -190,7 +190,8 @@ export function DemoControl({
       className={cn(
         "flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-1/90 text-muted backdrop-blur transition-opacity duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600",
         // Paused stays visible, so the way back to play is never hidden.
-        !paused && "focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/demo:opacity-100",
+        !paused &&
+          "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/demo:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100",
         className,
       )}
     >
