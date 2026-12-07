@@ -105,11 +105,18 @@ Sentence case. No all-caps labels, no mono labels, no eyebrows.
   series, amber (never red) for a dip. In use:
   - `stats-band`: the landing page's week recap;
   - `stat-card`: the dashboard's 7-day volume, with a scrubbable line
-    against the week before.
+    against the week before;
+  - `compare-bars`: Progress, volume by day, this week against last;
+  - `donut-chart`: Progress, where the last 30 days' sets went;
+  - `copy-prompt-box`: Connected AI, the one-time setup code;
+  - `timeline`: Connected AI, changes AI apps made, by day, with Undo.
 
-  Next candidates: `copy-prompt-box` (Connected AI setup), `changelog-entry`
-  (the changelog page), `compare-bars` and `ring-stats` (Progress). Read
-  the registry JSON before copying one, and check it uses no springs.
+  Waiting on a home:
+  - `changelog-entry`, for the changelog page, once release notes say new,
+    improved or fixed;
+  - `ring-stats`, for weekly goals, once there are goals to close.
+
+  Read the registry JSON before copying one, and check it uses no springs.
 - **CSS** where it's enough: the border beam and the demo fingertip
   (globals.css).
 

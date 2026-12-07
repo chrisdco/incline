@@ -124,6 +124,8 @@ export interface DashboardData {
   /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
   last7: WindowTotals;
   prev7: WindowTotals;
+  /** Volume per day, Monday first: this week (null for days still to come) and last week. */
+  weekByDay: { current: (number | null)[]; previous: number[] };
 }
 
 export interface WindowTotals {
@@ -254,12 +256,26 @@ export async function getDashboard(): Promise<DashboardData> {
       cumulative: byDay.map((v) => (run += v)),
     };
   };
+  // This Monday-week and the one before, per day, from the same logs (no extra query).
+  const current: (number | null)[] = new Array(7).fill(0);
+  const previous: number[] = new Array(7).fill(0);
+  const prevStart = ws - 7 * DAY;
+  for (const l of logs) {
+    const t = new Date(l.started_at).getTime();
+    if (t < prevStart) continue;
+    const d = Math.min(6, Math.floor((t - (t >= ws ? ws : prevStart)) / DAY));
+    if (t >= ws) current[d] = (current[d] ?? 0) + vol(l);
+    else previous[d] += vol(l);
+  }
+  const todayIndex = Math.min(6, Math.floor((now - ws) / DAY));
+  for (let d = todayIndex + 1; d < 7; d++) current[d] = null;
   return {
     profile,
     totalSessions,
     totalVolume,
     last7: windowTotals(now - 7 * DAY, now + DAY),
     prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
+    weekByDay: { current, previous },
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
     streakWeeks,

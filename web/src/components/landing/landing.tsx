@@ -110,6 +110,9 @@ export function Landing() {
               <li>
                 <Link href="/sign-in" className={`rounded hover:text-foreground ${FOCUS}`}>Open the web app</Link>
               </li>
+              <li>
+                <Link href="/privacy" className={`rounded hover:text-foreground ${FOCUS}`}>Privacy</Link>
+              </li>
             </ul>
           </nav>
         </div>

@@ -366,16 +366,19 @@ music / lock-screen rest / splash → size before/after → cover card ships.
 ## Web — remaining (2026-11-30)
 
 - `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
-  - **Privacy policy page.** Needs a public contact address and the final
-    list of processors: Clerk, Supabase, Vercel, Sentry and the AI
-    providers behind the gateway. It must name each Health Connect type and
-    its use (HEALTH.md). Account deletion is still flagged off, so the policy
-    can't promise self-serve deletion yet.
+  - ~~Privacy policy page~~ shipped at `/privacy` (2026-12-07), with
+    `#delete` for Play's deletion URL. Left: link it from the app
+    (Settings, About) and from web Settings, and put both URLs in Play
+    Console. When account deletion goes live, rewrite its "Deleting your
+    account" section.
   - **Terms.** Needs owner decisions on liability and governing law.
   - **"Scan to install" QR** next to the Android button. It's blocked on
     approving a QR generator (the `qrcode` package, used once to write a
     static SVG).
-  - **Changelog page** from the `get_changelog` source.
+  - **Changelog page** from the `get_changelog` source, laid out with UI
+    Stacks `changelog-entry`. That needs a `kind` (new, improved, fixed) on
+    each item in `src/contracts/releases/whats-new.ts`, so the app, MCP and
+    the page tag changes the same way.
   - **FAQ**, true today only.
   - **Pricing line**, the owner to decide.
   - **More demo scenes:** Ask (typed question, then a streamed answer) and

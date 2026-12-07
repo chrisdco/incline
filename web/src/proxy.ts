@@ -1,7 +1,8 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-// The share image too: link previews are fetched signed out.
-const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "/opengraph-image(.*)"]);
+// The share image too (link previews are fetched signed out), and the
+// privacy policy (Play Console links to it).
+const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "/opengraph-image(.*)", "/privacy"]);
 
 // "/" is public: signed out it's the landing page, signed in the dashboard.
 // Other signed-out visits go to our own /sign-in, not Clerk's hosted page.
