@@ -37,15 +37,26 @@ No second accent. Teal never fills a large area; the gradient stays behind the h
 
 ## Type
 
-- **Bricolage Grotesque** (variable: weight 800, `wdth` 88%, `opsz` 96,
-  tight tracking): `font-display`. Headlines and big numbers only, never body
-  text. It has more character than a neutral grotesk and stays legible at
-  poster sizes.
-- **Geist** for everything else. Tabular numbers everywhere.
+One family: **Geist**, for body and headlines alike. Hierarchy comes from size
+and ink (foreground or muted), not weight. That's where Linear, Vercel and
+Raycast converge (measured in docs/design/LANDING-V3.md §1); the earlier
+Bricolage 800 shouted, so nothing got focus.
 
-Scale for the landing page: display 64/56 (hero), 48 (big numerals), 40 (section
-headings), 20 (lede), 16 (body), 14 (secondary), 12 (fine print). Sentence
-case. No all-caps labels, no mono labels, no eyebrows.
+`font-display` is Geist 600 with -4.5% tracking and 1.02 leading, for
+headlines and big numbers only. Body text is 400 and labels 500. Numbers are
+tabular everywhere.
+
+| Step | Size (mobile / desktop) | Use |
+|---|---|---|
+| Hero | 60 / 88 | The h1, once |
+| Section | 36 / 56 | Each section's h2 |
+| Numeral | 72 / 96 | Big sample numbers in slides |
+| Title | 24 / 30 | Slide and card titles |
+| Lede | 18 / 20 | The paragraph under a heading |
+| Body | 16 | Everything else |
+| Small | 14 / 12 | Secondary, then fine print |
+
+Sentence case. No all-caps labels, no mono labels, no eyebrows.
 
 ## Spacing and shape
 
@@ -67,17 +78,26 @@ case. No all-caps labels, no mono labels, no eyebrows.
 
 ## Motion and libraries
 
-- The hero moment: 80 becomes 82.5 and the face changes, abruptly.
-- The gym-floor carousel: Embla (about 7 kB). It moves only when you drag
-  or click, with no autoplay. The active slide is lit by a teal glow and a
-  border beam.
-- The web frame in "Everywhere" tilts flat as it scrolls in.
+- **Scripted demos** (docs/design/LANDING-V3.md §3.5). Every moving screen
+  is an HTML replica driven by a script in `src/lib/landing-demos.ts`:
+  - the hero (phone and web together);
+  - "Everywhere" (the fact travels);
+  - each gym-floor slide.
 
-Patterns are borrowed from the current copy-in libraries: Magic UI (Android
-and Safari frames, border beam), Aceternity (container scroll tilt) and beUI
-(pill tabs). They're rebuilt in CSS where possible (`border-beam`,
-`scroll-tilt` in globals.css), so the page ships no animation runtime. No
-springs. Reduced motion turns the beam and the tilt off.
+  Change a demo by editing its steps; the components only draw state. The
+  player (`demo-player.tsx`):
+  - plays only on screen and in a visible tab;
+  - loops;
+  - has a pause button;
+  - shows the final frame, still, with reduced motion.
+- **Motion** (motion.dev) for interface transitions: the nav's hover pill,
+  the gym tabs' sliding highlight, the mobile menu. It's the runtime that
+  Magic UI, Motion Primitives, Animate UI and beUI are built on, so their
+  components can be copied in. **Tweens only**: every transition is
+  `{ type: "tween" }` with an ease-out curve. No springs, no bounce.
+- **Embla** for the gym-floor carousel. It never moves on its own.
+- **CSS** where it's enough: the border beam and the demo fingertip
+  (globals.css).
 
 ## Content rules
 

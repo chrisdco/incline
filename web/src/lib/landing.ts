@@ -12,20 +12,20 @@ export const LANDING_HERO = {
   note: "Android, in alpha. The web app uses the same account.",
 } as const;
 
+/** Section links in the nav, in page order (ids are the sections' ids). */
+export const LANDING_NAV = [
+  { id: "log", label: "How it works" },
+  { id: "everywhere", label: "Everywhere" },
+  { id: "ask", label: "Ask" },
+  { id: "character", label: "The character" },
+] as const;
+
 /** The idea in one Linear-style paragraph: the first sentence in full ink, the rest muted. */
 export const LANDING_IDEA = {
   lead: "Most workout apps remember what you lifted.",
   rest:
     " Incline also reads it back to you: which muscles got the work, which lift stopped moving, and the one change most likely to get it going again. The same answer on every screen you use.",
 } as const;
-
-/** A sample session for the phone mockups (not anyone's data). */
-export const SAMPLE_SETS = [
-  { n: "W", prev: "40 kg × 8", kg: "40", reps: "8", done: true },
-  { n: "1", prev: "80 kg × 5", kg: "80", reps: "5", done: true },
-  { n: "2", prev: "80 kg × 5", kg: "80", reps: "5", done: true, rpe: "@8" },
-  { n: "3", prev: "80 kg × 5", kg: "82.5", reps: "5", done: false },
-] as const;
 
 /** The gym-floor carousel: one logging detail per slide (gym-floor.tsx draws each visual). */
 export const LOG_NOTES = [

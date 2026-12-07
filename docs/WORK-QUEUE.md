@@ -365,6 +365,22 @@ music / lock-screen rest / splash → size before/after → cover card ships.
 
 ## Web — remaining (2026-11-30)
 
+- `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
+  - **Privacy policy page.** Needs a public contact address and the final
+    list of processors: Clerk, Supabase, Vercel, Sentry and the AI
+    providers behind the gateway. It must name each Health Connect type and
+    its use (HEALTH.md). Account deletion is still flagged off, so the policy
+    can't promise self-serve deletion yet.
+  - **Terms.** Needs owner decisions on liability and governing law.
+  - **"Scan to install" QR** next to the Android button. It's blocked on
+    approving a QR generator (the `qrcode` package, used once to write a
+    static SVG).
+  - **Changelog page** from the `get_changelog` source.
+  - **FAQ**, true today only.
+  - **Pricing line**, the owner to decide.
+  - **More demo scenes:** Ask (typed question, then a streamed answer) and
+    import from Hevy/Strong.
+
 - `search-relevance` ([#448](https://github.com/chrisdco/incline/issues/448)):
   step 1 shipped (one ranker in `src/contracts/search` for app, web, MCP and
   Ask; vocabulary like abs→core; golden tests on the real catalog). Next:
