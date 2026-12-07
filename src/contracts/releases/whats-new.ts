@@ -18,6 +18,15 @@ export type WhatsNewIcon = 'trending' | 'heart' | 'mic' | 'share' | 'widget' | '
  */
 export type WhatsNewLevel = 'note' | 'announce' | 'must-read';
 
+/**
+ * What kind of change an item is, for the changelog's tags. Default `new`.
+ * `improved`: something that existed works better; `fixed`: a bug is gone.
+ */
+export type WhatsNewKind = 'new' | 'improved' | 'fixed';
+
+/** Tag text per kind; every surface (app, web, MCP, Ask) says the same words. */
+export const KIND_LABELS: Record<WhatsNewKind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
+
 export interface WhatsNewItem {
   /** Stable; doubles as the seen flag. Never reuse an id. */
   id: string;
@@ -43,14 +52,36 @@ export interface WhatsNewItem {
   nativeModule?: string;
   /** Default `announce`. */
   level?: WhatsNewLevel;
+  /** Default `new`. */
+  kind?: WhatsNewKind;
 }
 
 export function levelOf(item: WhatsNewItem): WhatsNewLevel {
   return item.level ?? 'announce';
 }
 
+export function kindOf(item: WhatsNewItem): WhatsNewKind {
+  return item.kind ?? 'new';
+}
+
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
+  {
+    id: 'web-changelog-v1',
+    addedAt: '2026-12-07',
+    icon: 'sparkles',
+    level: 'note',
+    title: 'Every update, on the web',
+    body: 'The full changelog now has its own page on the web, with each change marked New, Improved or Fixed.',
+  },
+  {
+    id: 'privacy-link-v1',
+    addedAt: '2026-12-07',
+    icon: 'shield',
+    level: 'note',
+    title: 'Privacy, one tap away',
+    body: 'Settings → About → Privacy opens what Incline collects and how to delete your account.',
+  },
   // Build cover (#410 c): one card per native build, naming what needed the
   // install. Feature cards for the same build follow it.
   {
@@ -79,6 +110,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   },
   {
     id: 'abandoned-ping-v2',
+    kind: 'improved',
     addedAt: '2026-11-27',
     icon: 'wrench',
     level: 'note',
@@ -87,6 +119,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   },
   {
     id: 'health-status-v1',
+    kind: 'improved',
     addedAt: '2026-11-27',
     icon: 'heart',
     level: 'note',
@@ -113,6 +146,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   },
   {
     id: 'fix-workout-not-found',
+    kind: 'fixed',
     addedAt: '2026-11-27',
     icon: 'wrench',
     level: 'note',
@@ -156,6 +190,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   },
   {
     id: 'share-v2',
+    kind: 'improved',
     addedAt: '2026-11-16',
     icon: 'share',
     title: 'Better workout cards',
@@ -164,6 +199,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
   },
   {
     id: 'widgets-v2',
+    kind: 'improved',
     addedAt: '2026-11-16',
     icon: 'widget',
     title: 'Widgets that resize',

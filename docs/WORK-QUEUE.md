@@ -402,10 +402,11 @@ music / lock-screen rest / splash → size before/after → cover card ships.
   - **"Scan to install" QR** next to the Android button. It's blocked on
     approving a QR generator (the `qrcode` package, used once to write a
     static SVG).
-  - **Changelog page** from the `get_changelog` source, laid out with UI
-    Stacks `changelog-entry`. That needs a `kind` (new, improved, fixed) on
-    each item in `src/contracts/releases/whats-new.ts`, so the app, MCP and
-    the page tag changes the same way.
+  - ~~**Changelog page**~~ shipped: public `/changelog` (UI Stacks
+    `changelog-entry`), items carry `kind` (new, improved, fixed) in the
+    whats-new contract; the app's changelog shows Improved/Fixed, and
+    `get_changelog` (MCP, Ask) returns `kind`. Linked from the landing
+    footer and the dashboard's What's new.
   - **FAQ**, true today only.
   - **Pricing line**, the owner to decide.
   - **More demo scenes:** Ask (typed question, then a streamed answer) and

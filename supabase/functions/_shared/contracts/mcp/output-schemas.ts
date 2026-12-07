@@ -51,7 +51,7 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   get_progression_review: obj({ unit, rule_version: { type: ['integer', 'string'] }, stalled: arr(obj({ exercise: str, exercise_ref: str, status: str }, ['exercise'])) }, ['unit', 'stalled']),
   get_memory: obj({ facts: arr(obj({ id: str, kind: str, text: str }, ['id', 'kind', 'text'])), awaiting_review: int }, ['facts']),
   get_help: obj({ query: str, answers: arr(obj({ q: str, a: str, screen: str, web: str }, ['q', 'a'])), note: str }, ['query', 'answers']),
-  get_changelog: obj({ days: int, since: str, updates: arr(obj({ date: str, items: arr(obj({ title: str, summary: str, level: str }, ['title'])) }, ['date', 'items'])), note: str }, ['days', 'updates']),
+  get_changelog: obj({ days: int, since: str, updates: arr(obj({ date: str, items: arr(obj({ title: str, summary: str, kind: { type: 'string', enum: ['new', 'improved', 'fixed'] }, level: str }, ['title'])) }, ['date', 'items'])), note: str }, ['days', 'updates']),
   search_exercises: obj({ exercises: arr(obj({ name: str, primary_muscle: nullable('string'), equipment: nullable('string'), source: { type: 'string', enum: ['custom', 'bundled', 'catalog'] } }, ['name'])) }, ['exercises']),
   create_routine: obj({ routine_id: str, name: str, estimated_minutes: num, exercises: arr(obj({ requested: str, saved_as: str, sets: int, reps: str })), note: str }, ['routine_id', 'name']),
   propose_progression_change: obj({ queued: bool, exercise: str, verdict: str, change: str, note: str }, ['queued', 'exercise', 'verdict']),

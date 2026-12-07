@@ -145,3 +145,15 @@ test("privacy: linked from the footer, public, names the contact", async ({ page
   await expect(page.locator("#delete")).toBeAttached();
   await expect(page.getByRole("link", { name: /@/ }).first()).toBeVisible();
 });
+
+test("changelog: linked from the footer, public, tags each change", async ({ page }) => {
+  await open(page);
+  await page.locator("footer").getByRole("link", { name: "Changelog" }).click();
+  await expect(page).toHaveURL(/\/changelog$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
+  await expect(page.getByText("Fixed", { exact: true }).first()).toBeVisible();
+  const toggle = page.getByRole("button", { name: /^What's in Build/ }).first();
+  await toggle.click();
+  // Open, the same button reads "Less".
+  await expect(page.getByRole("button", { name: "Less", exact: true })).toHaveAttribute("aria-expanded", "true");
+});
