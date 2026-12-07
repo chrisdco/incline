@@ -261,9 +261,13 @@ test, and inbox notifications for requests, approvals and boosts
 - `mascot-squiggle-range`: give the Squiggle look more range (the user wants
   it to carry more emotion than eyes alone): per-mood wave shapes beyond
   amplitude (a dip for concerned, a spike for a record), maybe a mouth.
-- `mascot-more-places`: candidates once it has settled: inbox nudges,
-  empty states (#470's shared empty state), the deload screen (concerned),
-  streak milestones (happy). Keep each one icon-sized and optional.
+- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
+  states and the web sidebar are done. Still open: the deload screen
+  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
+  Keep each one icon-sized, optional, and one per screen.
+- `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
+  real product screenshots or a short screen recording once the UI settles,
+  an app-store / alpha sign-up link when there is one, and Open Graph images.
 - Food: Health Connect nutrition (kcal and protein, yesterday and the 7-day
   average) already reaches Ask through `get_readiness`. Meal logging inside
   Incline is not built, and is not planned until someone asks for it.
@@ -387,6 +391,25 @@ and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
 ## Web — remaining (2026-11-30)
+
+- `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
+  - ~~Privacy policy page~~ shipped at `/privacy` (2026-12-07), with
+    `#delete` for Play's deletion URL. Left: link it from the app
+    (Settings, About) and from web Settings, and put both URLs in Play
+    Console. When account deletion goes live, rewrite its "Deleting your
+    account" section.
+  - **Terms.** Needs owner decisions on liability and governing law.
+  - **"Scan to install" QR** next to the Android button. It's blocked on
+    approving a QR generator (the `qrcode` package, used once to write a
+    static SVG).
+  - **Changelog page** from the `get_changelog` source, laid out with UI
+    Stacks `changelog-entry`. That needs a `kind` (new, improved, fixed) on
+    each item in `src/contracts/releases/whats-new.ts`, so the app, MCP and
+    the page tag changes the same way.
+  - **FAQ**, true today only.
+  - **Pricing line**, the owner to decide.
+  - **More demo scenes:** Ask (typed question, then a streamed answer) and
+    import from Hevy/Strong.
 
 - `search-relevance` ([#448](https://github.com/chrisdco/incline/issues/448)):
   step 1 shipped (one ranker in `src/contracts/search` for app, web, MCP and

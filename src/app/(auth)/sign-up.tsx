@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useGoogleSignIn } from '@/auth/use-google-sign-in';
 import { Heading, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
+import { Mascot } from '@/components/common/mascot';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { motionControl } from '@/styles/motion';
 
@@ -90,9 +91,12 @@ export default function SignUpScreen() {
             style={{ width: 80, height: 80, borderRadius: 16 }}
             resizeMode="contain"
           />
-          <Heading className="mt-4 text-center">
-            {pendingVerification ? 'Verify email' : 'Create account'}
-          </Heading>
+          <View className="mt-4 flex-row items-center justify-center gap-2">
+            <Heading className="text-center">
+              {pendingVerification ? 'Verify email' : 'Create account'}
+            </Heading>
+            <Mascot mood={error ? 'concerned' : loading ? 'think' : pendingVerification ? 'glance' : 'happy'} size={26} tappable />
+          </View>
           <Caption className="mt-2 text-center">
             {pendingVerification
               ? `We sent a code to ${emailAddress}`

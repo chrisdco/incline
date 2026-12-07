@@ -2,6 +2,7 @@ import { Activity, HeartPulse, LayoutGrid, LogIn, Mic, Settings, Share2, ShieldC
 
 import { changelog, levelOf, WHATS_NEW, type WhatsNewIcon } from "../../../src/contracts/releases/whats-new";
 import { Badge, Card, SectionTitle } from "@/components/ui";
+import { ANDROID_URL } from "@/lib/landing";
 
 const ICONS: Record<WhatsNewIcon, LucideIcon> = {
   trending: TrendingUp,
@@ -17,7 +18,7 @@ const ICONS: Record<WhatsNewIcon, LucideIcon> = {
 };
 
 /** Always the newest build (RELEASES.md); never names one, so it doesn't go stale. */
-const APP_URL = "https://hgzihfjzfwdemjaeledc.supabase.co/functions/v1/app-release";
+const APP_URL = ANDROID_URL;
 
 /**
  * Dashboard "What's new": the same pack as the app's carousel

@@ -233,6 +233,7 @@ export default function ProgressScreen() {
                     </ListGroup>
                   ) : (
                     <EmptyState
+                      mood="idle"
                       title="No records yet"
                       description="Your best lifts show up here after a few workouts."
                       actionLabel="Start a workout"
@@ -292,6 +293,7 @@ export default function ProgressScreen() {
             <ErrorState onRetry={() => void history.refresh()} />
           ) : history.items.length === 0 && !history.loading ? (
             <EmptyState
+              mood={historyFiltered ? 'glance' : 'idle'}
               icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
               title={historyFiltered ? 'No matching workouts' : 'No workouts logged'}
               description={

@@ -8,6 +8,8 @@ import { formatVolume, formatWeight } from "@/lib/format";
 import { StalledLifts } from "@/components/stalled-lifts";
 import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets, type ReviewTone } from "@/lib/muscle-review";
+import { DonutChart } from "@/components/ui-stacks/donut-chart";
+import { WeekCompare } from "@/components/week-compare";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +74,8 @@ export default async function ProgressPage() {
         <Card><Stat label="All-time volume" value={formatVolume(dashboard.totalVolume, unit)} /></Card>
       </div>
 
+      <WeekCompare current={dashboard.weekByDay.current} previous={dashboard.weekByDay.previous} unit={unit} />
+
       <Card>
         <SectionTitle>Stalled lifts</SectionTitle>
         <Suspense fallback={<ChartSkeleton />}>
@@ -86,12 +90,9 @@ export default async function ProgressPage() {
         </Suspense>
       </Card>
 
-      <Card>
-        <SectionTitle>Muscles — last 30 days</SectionTitle>
-        <Suspense fallback={<ChartSkeleton />}>
-          <MusclesSection />
-        </Suspense>
-      </Card>
+      <Suspense fallback={<ChartSkeleton />}>
+        <MusclesSection />
+      </Suspense>
 
       <Card>
         <SectionTitle>Records — all-time bests</SectionTitle>
@@ -160,9 +161,27 @@ async function MusclesSection() {
     previous: foldMuscles(muscles60).map((m) => ({ muscle: m.muscle, sets: m.sets - (recent.get(m.muscle) ?? 0) })),
   });
   const topMuscleSets = muscles30.reduce((a, m) => a + m.sets, 0);
-  if (muscles30.length === 0) return <p className="text-sm text-zinc-500">No working sets in range.</p>;
+  if (muscles30.length === 0)
+    return (
+      <Card>
+        <SectionTitle>Muscles — last 30 days</SectionTitle>
+        <p className="text-sm text-zinc-500">No working sets in range.</p>
+      </Card>
+    );
+  // The donut takes the five biggest and folds the rest into Other (it reads best with 3 to 6 slices).
+  const top = current.slice().sort((a, b) => b.sets - a.sets);
+  const rest = top.slice(5).reduce((a, m) => a + m.sets, 0);
+  const slices = [
+    ...top.slice(0, 5).map((m) => ({ label: m.muscle.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), value: m.sets })),
+    ...(rest > 0 ? [{ label: "Other", value: rest }] : []),
+  ];
   return (
-    <>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">
+      {slices.length >= 2 ? (
+        <DonutChart title="Where your sets went" description="Working sets, last 30 days" totalLabel="Sets" slices={slices} />
+      ) : null}
+      <Card>
+      <SectionTitle>Muscles — last 30 days</SectionTitle>
       <div className="flex flex-col gap-2">
         {muscles30.slice(0, 10).map((m) => (
           <div key={m.muscle} className="flex items-center gap-3" role="progressbar" aria-valuenow={m.sets} aria-valuemin={0} aria-valuemax={Math.max(1, muscles30[0].sets)} aria-label={`${m.muscle.replace(/_/g, " ")}: ${m.sets} sets`}>
@@ -190,7 +209,8 @@ async function MusclesSection() {
           </ul>
         </div>
       ) : null}
-    </>
+      </Card>
+    </div>
   );
 }
 

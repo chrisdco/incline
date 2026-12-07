@@ -3,7 +3,7 @@ import { Alert, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight,
+  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight,
   TrendingUp,
   Dumbbell,
 } from 'lucide-react-native';
@@ -18,6 +18,8 @@ import { applyAppUpdate, checkForAppUpdate, updatesEnabled } from '@/features/up
 import { formatRelease, releaseDetails, releaseInfo } from '@/lib/release';
 import { newDotIds } from '@/contracts/releases/whats-new';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
+import { MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { searchSettings } from '@/features/settings-search';
@@ -145,6 +147,7 @@ export default function SettingsScreen() {
     workoutRemindersEnabled, weeklyDigestEnabled,
     monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled,
     exerciseMediaStyle, exerciseMediaAnimation, devExerciseMediaOverride,
+    mascot,
     setUnit, setThemeMode, setHaptics, setRestSound, setAutoStartRest, setDefaultRestSeconds, setShowWarmUpSets, setShowRpe,
     setShowSessionGhost,
     setProgressionAutonomy,
@@ -261,7 +264,7 @@ export default function SettingsScreen() {
             </ListGroup>
           </Section>
         ) : null}
-        {showAny(['mode', 'theme']) ? (
+        {showAny(['mode', 'theme', 'character']) ? (
           <Section title="Appearance" className="mt-4">
             <ListGroup>
               {show('mode') ? (
@@ -278,6 +281,14 @@ export default function SettingsScreen() {
                   icon={<Icon icon={Palette} size={18} color="muted-foreground" />}
                   title="Theme and accent"
                   subtitle={accentSummary}
+                  onPress={() => router.push('/(app)/appearance' as Href)}
+                />
+              ) : null}
+              {show('character') ? (
+                <ListRow
+                  icon={<Mascot mood="idle" size={20} fallback={<Icon icon={Smile} size={18} color="muted-foreground" />} />}
+                  title="Character"
+                  subtitle={MASCOT_STYLE_COPY[mascot].label}
                   onPress={() => router.push('/(app)/appearance' as Href)}
                 />
               ) : null}

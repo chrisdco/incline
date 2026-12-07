@@ -84,6 +84,7 @@ export default function MuscleDistributionScreen() {
           <ErrorState onRetry={refetch} />
         ) : !stats || stats.muscleDistribution.length === 0 ? (
           <EmptyState
+            mood="idle"
             title="No sets in this range"
             description="Finished workouts show here as sets per muscle."
             actionLabel="Start a workout"

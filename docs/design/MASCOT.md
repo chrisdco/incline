@@ -42,23 +42,30 @@ Why it looks like this, and what the user ruled out: [decisions/CHARACTER.md](..
 
 | Mood | Meaning | Used at |
 |---|---|---|
-| idle | watching | Ask header (app + web) |
-| blink, glance | idle beats | automatic |
-| think | working | Ask's "Reading…" line (app + web) |
-| happy | pleased | Settings previews |
+| idle | watching | Ask header (app + web); Home greeting (app); web sidebar wordmark; sign-in (app idle, web header); onboarding welcome; Settings → Character row; empty states with nothing yet (app + web) |
+| blink, glance | idle beats / "looking" | automatic; empty states for a search or filter with no match (app + web); sign-up while verifying |
+| think | working | Ask's "Reading…" line (app + web); sign-in/up while it signs you in; onboarding AI step (falls back to the sparkle) |
+| happy | pleased | Home greeting once the weekly goal is met; inbox "All caught up"; onboarding once you type a name; sign-up |
 | excited | a record | Summary "N PRs" pill (app); falls back to the medal |
-| surprised | something unexpected | not placed yet |
+| surprised | something unexpected | Not found (app + web) |
 | focused | heads down | not placed yet (live session is off limits for now) |
-| wink | tap reaction | Ask header tap |
-| concerned | something went wrong | Ask error lines (app + web) |
+| wink | tap reaction | any `tappable` placement |
+| concerned | something went wrong | Ask error lines, every ErrorState (app), the error page (web), sign-in/up errors |
 | sleep | rest | Home rest-day card (app + web dashboard), Ask header on rest days (app) |
+
+The landing page (`web/src/components/landing/`) is the one place it's drawn
+big (88 px playground, 36 px beside headings), to show the range to
+visitors. Inside the product it stays 16–28 px.
 
 MCP has no visual surface; Claude doesn't see the character.
 
 ## Adding a place
 
 Pick the mood by meaning, keep the size within 16–28 px, and pass the old
-icon as `fallback` so Off still looks right. Don't put it in the live
+icon as `fallback` so Off still looks right. **One face per screen**: if a
+screen already shows it (Home on a rest day shows it on the Today card), the
+other spot stays plain. Empty states opt in with `mood` (app `EmptyState`);
+pickers and anything reachable mid-session don't. Don't put it in the live
 session's set rows: the gym loop stays plain.
 
 ## Checking a change

@@ -25,7 +25,7 @@ export default function MilestonesScreen() {
           {unlockedCount}/{achievements.length} unlocked
         </Caption>
         {achievements.length === 0 ? (
-          <EmptyState title="No milestones yet" description="Log workouts to unlock badges." />
+          <EmptyState mood="idle" title="No milestones yet" description="Log workouts to unlock badges." />
         ) : (
           <View className="flex-row flex-wrap gap-3">
             {achievements.map((a) => (

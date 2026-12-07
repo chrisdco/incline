@@ -11,6 +11,7 @@ import { SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { useToast } from '@/components/ui/toast';
 import { BrandFade, InclineMark } from '@/components/brand/incline-mark';
 import { INCLINE_AI_PROCESSORS, useAiConsent } from '@/ai/consent';
@@ -139,7 +140,11 @@ export default function OnboardingScreen() {
                   <InitialsAvatar name={name} size={64} />
                 </View>
               ) : null}
-              <Heading className="text-center">Welcome to Incline</Heading>
+              {/* Perks up once you type your name; Off shows nothing extra. */}
+              <View className="flex-row items-center justify-center gap-2">
+                <Heading className="text-center">Welcome to Incline</Heading>
+                <Mascot mood={name.trim() ? 'happy' : 'idle'} size={26} tappable />
+              </View>
               <Body className="mt-2 text-center text-muted-foreground">
                 Your personal strength training companion.
               </Body>
@@ -246,7 +251,7 @@ export default function OnboardingScreen() {
             <Animated.View entering={FadeInRight.duration(300)} className="flex-1 pt-10">
               <View className="items-center">
                 <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/15">
-                  <Icon icon={Sparkles} size={26} color="primary" />
+                  <Mascot mood="think" size={28} fallback={<Icon icon={Sparkles} size={26} color="primary" />} />
                 </View>
               </View>
               <Heading className="mt-4 text-center">Coaching with AI</Heading>

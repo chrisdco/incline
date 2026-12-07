@@ -124,7 +124,77 @@
   background: linear-gradient(to bottom, color-mix(in srgb, var(--background) 0%, transparent), var(--background));
 }
 
+/*
+ * UI Stacks bridge (src/components/ui-stacks/): the names its components read,
+ * pointed at our tokens. Teal is the series/selection colour; "down" is amber,
+ * never red, the way the app shows a dip.
+ */
+:root {
+  --bg: var(--background);
+  --fg: var(--foreground);
+  --fg-muted: var(--muted);
+  --fg-subtle: var(--muted);
+  --surface: var(--surface-1);
+  --track: var(--hairline);
+  --track-strong: #d4d4d8;
+  --select: #0d9488;
+  --series-1: #0d9488;
+  --success-text: #0f766e;
+  --danger-text: #b45309;
+  --shadow-card: 0 0 0 1px var(--hairline);
+  --raised: var(--surface-1);
+  --subtle: var(--surface-2);
+  --edge: var(--hairline);
+  --border: var(--hairline);
+  --border-soft: #00000014;
+  --inverse: #232327;
+  --inverse-fg: #ffffff;
+  --select-soft: #0d948814;
+  --select-text: #0f766e;
+  --success-soft: #0d94881a;
+  --warning-soft: #f59e0b1f;
+  --warning-text: #b45309;
+  --danger-soft: #f59e0b1f;
+  --shadow-hairline: 0 0 0 1px var(--hairline);
+  --shadow-control: 0 0 0 1px var(--hairline);
+  --shadow-btn-secondary: 0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-overlay: 0 0 0 1px var(--hairline), 0 12px 32px rgb(0 0 0 / 0.14);
+}
+
+.dark {
+  --track-strong: #3f3f46;
+  --select: #2dd4bf;
+  --series-1: #2dd4bf;
+  --success-text: #5eead4;
+  --danger-text: #fcd34d;
+  --border-soft: #ffffff14;
+  --inverse: #f5f5f7;
+  --inverse-fg: #111113;
+  --select-soft: #2dd4bf1f;
+  --select-text: #5eead4;
+  --success-soft: #2dd4bf24;
+  --warning-soft: #fcd34d24;
+  --warning-text: #fcd34d;
+  --danger-soft: #fcd34d24;
+  --shadow-btn-secondary: inset 0 0 0 1px var(--hairline);
+  --shadow-overlay: 0 0 0 1px var(--hairline), 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
 @theme inline {
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-surface: var(--surface);
+  --color-danger-text: var(--danger-text);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-raised: var(--raised);
+  --color-subtle: var(--subtle);
+  --color-success-soft: var(--success-soft);
+  --color-success-text: var(--success-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-text: var(--warning-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-select-soft: var(--select-soft);
+  --color-select-text: var(--select-text);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface-1: var(--surface-1);
@@ -133,6 +203,7 @@
   --color-muted: var(--muted);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-geist-sans), system-ui, sans-serif;
 }
 
 /*
@@ -162,5 +233,95 @@ body {
 @layer base {
   h1 {
     text-wrap: balance;
+  }
+}
+
+/*
+ * Landing display type (web/DESIGN.md, type scale). Geist, the same family as
+ * the body: hierarchy comes from size and ink, not weight. Semibold with tight
+ * tracking is where Linear, Vercel and Raycast converge (docs/design/LANDING-V3.md).
+ */
+.font-display {
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+/* A row that scrolls sideways without showing a bar (the gym tabs on phones). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The landing nav island once raised: near-solid surface, light blur behind. */
+.landing-island {
+  background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+}
+
+/*
+ * Border beam (after Magic UI's BorderBeam, in CSS instead of Motion): a
+ * teal light that runs round the active card's edge.
+ */
+.border-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid transparent;
+  mask: linear-gradient(transparent, transparent) padding-box, linear-gradient(#000, #000) border-box;
+  mask-composite: intersect;
+  pointer-events: none;
+}
+.border-beam::after {
+  content: "";
+  position: absolute;
+  width: 140px;
+  aspect-ratio: 1;
+  background: linear-gradient(to left, #2dd4bf, #0d9488, transparent);
+  offset-path: rect(0 auto auto 0 round 140px);
+  animation: border-beam 7s linear infinite;
+}
+@keyframes border-beam {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam::after {
+    animation: none;
+  }
+}
+
+/* Demo fingertip (demo-player.tsx): glides between targets, rings on a tap. */
+.demo-finger {
+  transition:
+    transform 480ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms linear;
+}
+.demo-finger-dot {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 45%, transparent);
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.35);
+}
+.demo-finger-press {
+  animation: demo-press 380ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes demo-press {
+  40% {
+    transform: scale(0.72);
+    background: color-mix(in srgb, #0d9488 45%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-finger {
+    display: none;
   }
 }

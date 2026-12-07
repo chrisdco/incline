@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { auth } from "@clerk/nextjs/server";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
 import { getDashboard, getMascot, getMuscleSplit, type WindowTotals } from "@/lib/queries";
@@ -13,7 +14,9 @@ import { cn } from "@/lib/cn";
 import { BodyHeatMap } from "@/components/body-heat-map";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import { WhatsNew } from "@/components/whats-new";
+import { Landing } from "@/components/landing/landing";
 import { plateauSentence } from "../../../src/contracts/coaching/progression";
+import { WeekVolumeCard } from "@/components/week-volume-card";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +31,14 @@ function SectionSkeleton({ className }: { className?: string }) {
  * where the work went, what needs a look. Header data (profile, totals, next
  * workout) loads together; the heavier sections stream in behind it.
  */
-export default async function DashboardPage() {
+export default async function HomePage() {
+  // Signed out, "/" is the landing page; signed in, it's your dashboard.
+  const { userId } = await auth();
+  if (!userId) return <Landing />;
+  return <DashboardPage />;
+}
+
+async function DashboardPage() {
   const [dashboard, next, look] = await Promise.all([getDashboard(), getNextWorkout(), getMascot()]);
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
@@ -169,28 +179,39 @@ function Delta({ now, before, format }: { now: number; before: number; format: (
   );
 }
 
+/**
+ * Last 7 days: volume leads as a stat card (week-volume-card.tsx), workouts
+ * and time trained sit under it as plain rows.
+ */
 function WeekCard({ last, prev, unit }: { last: WindowTotals; prev: WindowTotals; unit: string }) {
   const rows = [
     { label: "Workouts", now: last.sessions, before: prev.sessions, show: (n: number) => String(n) },
-    { label: "Volume", now: last.volume, before: prev.volume, show: (n: number) => formatVolume(n, unit) },
     { label: "Time trained", now: last.minutes, before: prev.minutes, show: (n: number) => (n >= 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n} min`) },
   ];
   return (
-    <Card>
-      <SectionTitle>Last 7 days</SectionTitle>
-      <dl className="flex flex-col gap-3">
-        {rows.map((r) => (
-          <div key={r.label}>
-            <dt className="text-xs text-zinc-500">{r.label}</dt>
-            <dd className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="text-xl font-bold tracking-tight tabular-nums">{r.show(r.now)}</span>
-              <Delta now={r.now} before={r.before} format={r.show} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-3 text-[11px] text-zinc-500">Compared with the 7 days before.</p>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <WeekVolumeCard
+        volume={last.volume}
+        prevVolume={prev.volume}
+        cumulative={last.cumulative}
+        prevCumulative={prev.cumulative}
+        unit={unit}
+      />
+      <Card>
+        <dl className="flex flex-col gap-3">
+          {rows.map((r) => (
+            <div key={r.label}>
+              <dt className="text-xs text-zinc-500">{r.label}</dt>
+              <dd className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="text-xl font-bold tracking-tight tabular-nums">{r.show(r.now)}</span>
+                <Delta now={r.now} before={r.before} format={r.show} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-[11px] text-zinc-500">Compared with the 7 days before.</p>
+      </Card>
+    </div>
   );
 }
 

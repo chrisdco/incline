@@ -3,8 +3,6 @@
 import { useState, useTransition } from "react";
 import {
   Bot,
-  Check,
-  Copy,
   Eye,
   History,
   PencilLine,
@@ -34,6 +32,8 @@ import {
   type McpToken,
 } from "@/lib/mcp-actions";
 import { Card, SectionTitle } from "@/components/ui";
+import { CopyPromptBox } from "@/components/ui-stacks/copy-prompt-box";
+import { Timeline, type TimelineEvent } from "@/components/ui-stacks/timeline";
 import { cn } from "@/lib/cn";
 
 const GROUPS = capabilityGroups();
@@ -46,6 +46,27 @@ const chip = (on: boolean) =>
       ? "border-teal-600 bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200"
       : "border-hairline hover:bg-surface-2",
   );
+
+/** "Today", "Yesterday" or "Dec 3": the timeline's day label. */
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const days = Math.round(
+    (new Date(today.toDateString()).getTime() -
+      new Date(d.toDateString()).getTime()) /
+      86_400_000,
+  );
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function fmtTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -71,7 +92,6 @@ export default function ConnectedAiClient({
   const [fresh, setFresh] = useState<{ token: string; label: string } | null>(
     null,
   );
-  const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<{
     text: string;
     tone: "error" | "ok";
@@ -85,21 +105,8 @@ export default function ConnectedAiClient({
       const res = await mintTokenAction(label, access);
       if (res.ok) {
         setFresh({ token: res.token, label: res.label });
-        setCopied(false);
       } else setMessage({ text: res.error, tone: "error" });
     });
-
-  const copy = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(setupText(serverUrl, token));
-      setCopied(true);
-    } catch {
-      setMessage({
-        text: "Couldn't copy. Select the text and copy it instead.",
-        tone: "error",
-      });
-    }
-  };
 
   const revoke = (t: McpToken) => {
     if (!window.confirm(`Disconnect ${t.label}? It stops working right away.`))
@@ -197,22 +204,15 @@ export default function ConnectedAiClient({
             Shown once. Anyone with this code can reach your training data, so
             use it only in your own apps.
           </p>
-          <pre className="mt-3 overflow-x-auto rounded-xl bg-surface-2 p-3 text-xs whitespace-pre-wrap break-all">
-            {setupText(serverUrl, fresh.token)}
-          </pre>
+          {/* UI Stacks copy box: the setup, one Copy, a clear Copied. */}
+          <CopyPromptBox
+            className="mt-3"
+            prompt={setupText(serverUrl, fresh.token)}
+            label={`Setup for ${fresh.label}`}
+            copyLabel="Copy setup"
+            copiedLabel="Copied"
+          />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void copy(fresh.token)}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600"
-            >
-              {copied ? (
-                <Check aria-hidden className="size-4" />
-              ) : (
-                <Copy aria-hidden className="size-4" />
-              )}
-              {copied ? "Copied" : "Copy setup"}
-            </button>
             <button
               type="button"
               onClick={() => setFresh(null)}
@@ -346,45 +346,55 @@ export default function ConnectedAiClient({
             here, with Undo.
           </p>
         ) : (
-          <ul className="divide-y divide-hairline">
-            {activity.map((a) => (
-              <li key={a.id} className="flex items-start gap-3 py-2.5">
-                <History
-                  aria-hidden
-                  className="mt-0.5 size-4 shrink-0 text-zinc-500"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{activityTitle(a)}</p>
-                  <p className="text-xs text-zinc-500">
-                    {a.undone_at
-                      ? `Undone ${fmtDate(a.undone_at)}`
-                      : fmtDate(a.created_at)}
-                  </p>
-                  {a.changes.length ? (
-                    <ul className="mt-1 list-disc pl-4 text-xs text-zinc-500">
-                      {a.changes.slice(0, 6).map((c, i) => (
-                        <li key={i}>{c}</li>
-                      ))}
-                      {a.changes.length > 6 ? (
-                        <li>{`+${a.changes.length - 6} more`}</li>
-                      ) : null}
-                    </ul>
-                  ) : null}
-                </div>
-                {canUndo(a) ? (
-                  <button
-                    type="button"
-                    onClick={() => undo(a)}
-                    disabled={busy !== null}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50"
-                  >
-                    <Undo2 aria-hidden className="size-4" />
-                    {busy === a.id ? "Undoing…" : "Undo"}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          // UI Stacks timeline: one dot per change, grouped by day, newest first.
+          <Timeline
+            aria-label="Changes made by AI apps"
+            visible={8}
+            moreLabel={(n) => `Show ${n} more`}
+            events={activity.map(
+              (a): TimelineEvent => ({
+                id: a.id,
+                title: activityTitle(a),
+                day: dayLabel(a.created_at),
+                time: fmtTime(a.created_at),
+                dateTime: a.created_at,
+                icon: a.undone_at ? (
+                  <Undo2 aria-hidden className="size-4" />
+                ) : (
+                  <History aria-hidden className="size-4" />
+                ),
+                tone: a.undone_at ? "neutral" : "select",
+                body: (
+                  <div className="flex flex-col gap-2">
+                    {a.undone_at ? (
+                      <p className="text-xs text-zinc-500">{`Undone ${fmtDate(a.undone_at)}`}</p>
+                    ) : null}
+                    {a.changes.length ? (
+                      <ul className="list-disc pl-4 text-xs text-zinc-500">
+                        {a.changes.slice(0, 6).map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                        {a.changes.length > 6 ? (
+                          <li>{`+${a.changes.length - 6} more`}</li>
+                        ) : null}
+                      </ul>
+                    ) : null}
+                    {canUndo(a) ? (
+                      <button
+                        type="button"
+                        onClick={() => undo(a)}
+                        disabled={busy !== null}
+                        className="inline-flex items-center gap-1.5 self-start rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50"
+                      >
+                        <Undo2 aria-hidden className="size-4" />
+                        {busy === a.id ? "Undoing…" : "Undo"}
+                      </button>
+                    ) : null}
+                  </div>
+                ),
+              }),
+            )}
+          />
         )}
       </Card>
     </>
