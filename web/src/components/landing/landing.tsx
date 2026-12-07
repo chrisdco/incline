@@ -18,6 +18,7 @@ import { CharacterPlayground } from "./character-playground";
 import { GymFloor } from "./gym-floor";
 import { EverywhereDemo } from "./everywhere-demo";
 import { HeroDemo } from "./hero-demo";
+import { InstallQr } from "./install-qr";
 import { LandingNav } from "./landing-nav";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 md:px-8";
@@ -48,7 +49,7 @@ export function Landing() {
       <Quotes />
       <Yours />
 
-      <section id="character" className={`${WRAP} scroll-mt-24 py-20 md:py-28`} aria-labelledby="character-title">
+      <section id="character" className={`${WRAP} scroll-mt-24 py-16 md:py-28`} aria-labelledby="character-title">
         <div className="max-w-2xl">
           <h2 id="character-title" className={`${H2} flex items-center gap-4`}>
             A little company. <Mascot mood="wink" size={40} />
@@ -63,7 +64,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section className={`${WRAP} py-20 text-center md:py-32`} aria-labelledby="cta-title">
+      <section className={`${WRAP} py-16 text-center md:py-32`} aria-labelledby="cta-title">
         <span className="flex justify-center">
           <Mascot mood="excited" size={44} />
         </span>
@@ -77,6 +78,7 @@ export function Landing() {
           </a>
           <Link href="/sign-in" className={SECONDARY}>Open the web app</Link>
         </div>
+        <InstallQr className="mt-10 hidden justify-center lg:flex" />
       </section>
 
       <footer className="border-t border-hairline">
@@ -118,7 +120,7 @@ export function Landing() {
 
 function Hero() {
   return (
-    <section className={`${WRAP} relative grid items-center gap-12 pt-10 pb-20 md:pt-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 lg:pb-28`}>
+    <section className={`${WRAP} relative grid items-center gap-12 pt-8 pb-12 md:pt-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 lg:pb-28`}>
       <div>
         <h1 className="font-display text-6xl sm:text-7xl lg:text-[5.5rem]">{LANDING_HERO.title}</h1>
         <p className="mt-6 max-w-xl text-lg text-muted md:text-xl">{LANDING_HERO.lede}</p>
@@ -129,6 +131,7 @@ function Hero() {
           <Link href="/sign-in" className={SECONDARY}>Open the web app</Link>
         </div>
         <p className="mt-4 text-xs text-muted">{LANDING_HERO.note}</p>
+        <InstallQr className="mt-10 hidden lg:flex" />
       </div>
 
       {/* Phone in front, web behind, one script driving both (hero-demo.tsx). */}
@@ -141,7 +144,7 @@ function Hero() {
 
 function Idea() {
   return (
-    <section className={`${WRAP} py-20 md:py-28`} aria-label="What Incline is">
+    <section className={`${WRAP} py-12 md:py-28`} aria-label="What Incline is">
       <p className="max-w-4xl text-2xl leading-snug font-semibold tracking-tight md:text-4xl md:leading-tight">
         {LANDING_IDEA.lead}
         <span className="text-muted">{LANDING_IDEA.rest}</span>
@@ -154,7 +157,7 @@ function Idea() {
 
 function LogSection() {
   return (
-    <section id="log" className="scroll-mt-24 border-y border-hairline bg-surface-1 py-20 md:py-28" aria-labelledby="log-title">
+    <section id="log" className="scroll-mt-24 border-y border-hairline bg-surface-1 py-16 md:py-28" aria-labelledby="log-title">
       <div className={WRAP}>
         <h2 id="log-title" className={`${H2} max-w-2xl`}>Built for the gym floor.</h2>
         <p className="mt-4 max-w-xl text-lg text-muted">
@@ -175,7 +178,7 @@ function LogSection() {
 /** One fact, four surfaces: the parity promise made concrete, played in order (everywhere-demo.tsx). */
 function Everywhere() {
   return (
-    <section id="everywhere" className={`${WRAP} scroll-mt-24 py-20 md:py-28`} aria-labelledby="everywhere-title">
+    <section id="everywhere" className={`${WRAP} scroll-mt-24 py-16 md:py-28`} aria-labelledby="everywhere-title">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,24rem)_1fr] lg:gap-16">
         <div className="lg:pt-12">
           <h2 id="everywhere-title" className={H2}>One log. Four places that agree.</h2>
@@ -200,7 +203,7 @@ function Understand() {
     { n: "2", label: "records" },
   ];
   return (
-    <section className="border-y border-hairline bg-surface-1 py-20 md:py-28" aria-labelledby="understand-title">
+    <section className="border-y border-hairline bg-surface-1 py-16 md:py-28" aria-labelledby="understand-title">
       <div className={`${WRAP} grid items-center gap-14 lg:grid-cols-[1fr_auto]`}>
         <div>
           <h2 id="understand-title" className={H2}>Progress you can read.</h2>
@@ -237,7 +240,7 @@ function Understand() {
 
 function AskSection() {
   return (
-    <section id="ask" className={`${WRAP} scroll-mt-24 py-20 md:py-28`} aria-labelledby="ask-title">
+    <section id="ask" className={`${WRAP} scroll-mt-24 py-16 md:py-28`} aria-labelledby="ask-title">
       <div className="grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
         <div className="lg:sticky lg:top-10">
           <h2 id="ask-title" className={H2}>Ask about your own training.</h2>
@@ -289,7 +292,7 @@ function AskSection() {
 function Quotes() {
   if (LANDING_QUOTES.length === 0) return null;
   return (
-    <section className={`${WRAP} py-20 md:py-28`} aria-label="What lifters say">
+    <section className={`${WRAP} py-16 md:py-28`} aria-label="What lifters say">
       <ul className="grid gap-10 md:grid-cols-2">
         {LANDING_QUOTES.map((q) => (
           <li key={q.name}>
@@ -309,7 +312,7 @@ function Quotes() {
 
 function Yours() {
   return (
-    <section className="border-y border-hairline bg-surface-1 py-20 md:py-28" aria-labelledby="yours-title">
+    <section className="border-y border-hairline bg-surface-1 py-16 md:py-28" aria-labelledby="yours-title">
       <div className={`${WRAP} grid gap-12 lg:grid-cols-[minmax(0,24rem)_1fr]`}>
         <div>
           <h2 id="yours-title" className={H2}>Your data stays yours.</h2>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Timer } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 
 import { Mascot } from "@/components/mascot";
 import { cn } from "@/lib/cn";
@@ -23,16 +23,16 @@ export function HeroDemo() {
   const { rootRef, state, finger, canPlay, userPaused, togglePause } = useDemo(HERO_DEMO);
   return (
     <div className="relative">
-      <div ref={rootRef} className="relative aspect-[4/5] sm:aspect-square">
+      <div ref={rootRef} className="relative aspect-[2/3] sm:aspect-square">
         <div
           role="img"
           aria-label="Example: logging 82.5 kg for 5 on the phone, and the web app's bench press chart taking the new best a moment later"
           className="absolute inset-0"
         >
-          <BrowserFrame className="absolute top-0 right-0 w-[80%] sm:w-[86%]">
+          <BrowserFrame className="absolute top-0 right-0 w-[74%] sm:w-[86%]">
             <WebProgress s={state} />
           </BrowserFrame>
-          <AndroidFrame className="absolute top-[16%] left-0 w-[58%] drop-shadow-[0_40px_50px_rgb(0_0_0/0.3)] sm:top-[14%] sm:w-[44%]">
+          <AndroidFrame className="absolute top-[12%] left-0 w-[66%] drop-shadow-[0_40px_50px_rgb(0_0_0/0.3)] sm:top-[14%] sm:w-[44%]">
             <PhoneSession s={state} />
           </AndroidFrame>
         </div>
@@ -48,88 +48,155 @@ export function HeroDemo() {
 
 /* ------------------------------------------------------------ phone */
 
+const DONE_ROW = "bg-teal-600/10 dark:bg-teal-400/10";
+const BOX = "rounded-[0.5em] bg-surface-2 py-[0.25em] text-center text-foreground";
+
+/** The column labels, as the app's exercise block lays them out. */
+function SetHeader() {
+  return (
+    <div className={cn(ROW, "mt-[0.6em] pb-[0.25em] text-[0.75em] font-semibold text-muted")}>
+      <span className="text-center">Set</span>
+      <span className="text-center">Previous</span>
+      <span className="text-center">kg</span>
+      <span className="text-center">Reps</span>
+      <span className="text-center">Done</span>
+    </div>
+  );
+}
+
+function AddSet() {
+  return (
+    <div className="mt-[0.5em] flex items-center justify-center gap-[0.3em] rounded-[0.7em] bg-surface-2 py-[0.45em] text-[0.85em] font-medium">
+      <Plus className="h-[1em] w-[1em]" /> Add set
+    </div>
+  );
+}
+
+function Stat({ label, value, last }: { label: string; value: string; last: string }) {
+  return (
+    <div>
+      <p className="text-[0.75em] text-muted">{label}</p>
+      <p className="font-semibold tabular-nums">{value}</p>
+      <p className="text-[0.7em] text-muted">Last {last}</p>
+    </div>
+  );
+}
+
+/**
+ * The active session, laid out like the app's session screen
+ * (src/app/session/[id].tsx): discard, name and Finish; duration, volume and
+ * sets against last time; then exercise blocks with set rows
+ * (set-row.tsx: number, previous as plain text, kg, reps, tick) and Add set.
+ */
 function PhoneSession({ s }: { s: HeroState }) {
   return (
     <div className="h-full [container-type:inline-size]">
-      <div className="relative h-full px-[1.3em] pt-[0.9em] text-[4.3cqw] leading-snug" aria-hidden="true">
-        <div className="flex items-center justify-between pb-[1.2em] text-[0.8em] font-semibold">
+      <div className="relative flex h-full flex-col text-[4.2cqw] leading-snug" aria-hidden="true">
+        <div className="flex items-center justify-between px-[1.5em] pt-[0.8em] pb-[0.5em] text-[0.8em] font-semibold">
           <span>9:41</span>
-          <span className="h-[0.7em] w-[1.6em] rounded-sm bg-foreground/70" />
-        </div>
-        <div className="flex items-center justify-between">
-          <p className="text-[1.15em] font-semibold">Push A</p>
-          <p className="flex items-center gap-[0.3em] text-muted">
-            <Timer className="h-[1em] w-[1em]" aria-hidden="true" /> 24:10
-          </p>
+          <span className="flex items-center gap-[0.35em]">
+            <span className="flex items-end gap-[0.12em]">
+              {[0.45, 0.65, 0.85].map((h) => (
+                <span key={h} className="w-[0.22em] rounded-[0.1em] bg-foreground/70" style={{ height: `${h}em` }} />
+              ))}
+            </span>
+            <span className="h-[0.7em] w-[1.5em] rounded-[0.2em] bg-foreground/70" />
+          </span>
         </div>
 
-        <p className="mt-[1.2em] text-[1.1em] font-semibold text-teal-700 dark:text-teal-300">Bench press</p>
-        <div className={cn(ROW, "mt-[0.5em] pb-[0.3em] text-[0.85em] text-muted")}>
-          <span className="text-center">Set</span>
-          <span className="text-center">Previous</span>
-          <span className="text-center">kg</span>
-          <span className="text-center">Reps</span>
-          <span />
+        <div className="flex items-center justify-between px-[1em] pb-[0.6em]">
+          <X className="h-[1.3em] w-[1.3em] text-muted" />
+          <p className="font-semibold">Push A</p>
+          <span className={cn("flex items-center gap-[0.3em] rounded-[0.6em] px-[0.7em] py-[0.3em] text-[0.85em] font-semibold", TICK_ON)}>
+            <Check className="h-[1em] w-[1em]" strokeWidth={3} /> Finish
+          </span>
         </div>
-        {[
-          ["W", "40 kg × 8", "40", "8"],
-          ["1", "80 kg × 5", "80", "5"],
-          ["2", "80 kg × 5", "80", "5"],
-        ].map(([n, prev, kg, reps]) => (
-          <div key={n} className={cn(ROW, "bg-teal-600/10 py-[0.45em] dark:bg-teal-400/10")}>
-            <span className={cn("text-center font-semibold", n === "W" && "text-amber-500")}>{n}</span>
-            <span className="text-center text-muted">{prev}</span>
-            <span className="text-center font-semibold">{kg}</span>
-            <span className="text-center font-semibold">{reps}</span>
-            <span className={cn("flex h-[1.9em] w-[1.9em] items-center justify-center justify-self-center rounded-full", TICK_ON)}>
-              <Check className="h-[1.05em] w-[1.05em]" strokeWidth={3} />
+
+        <div className="grid grid-cols-3 border-y border-hairline py-[0.55em] text-center">
+          <Stat label="Duration" value="24:10" last="52:30" />
+          <Stat label="Volume" value={s.done ? "2,253 kg" : "1,840 kg"} last="2,180 kg" />
+          <Stat label="Sets" value={s.done ? "9/14" : "8/14"} last="14" />
+        </div>
+
+        <div className="flex-1 overflow-hidden px-[1em] pt-[0.8em]">
+          <div className="flex items-center justify-between">
+            <p className="text-[1.05em] font-semibold">Bench press</p>
+            <span className="rounded-full bg-teal-600/10 px-[0.6em] py-[0.1em] text-[0.75em] font-medium text-teal-700 dark:bg-teal-400/10 dark:text-teal-300">
+              PR pace
             </span>
           </div>
-        ))}
-        {/* Set 3: the one the script works on. */}
-        <div className={cn(ROW, "py-[0.45em] transition-colors duration-300", s.done && "bg-teal-600/10 dark:bg-teal-400/10")}>
-          <span className="text-center font-semibold">3</span>
-          <span className="text-center text-muted">80 kg × 5</span>
-          <span
-            data-demo="set3-kg"
-            className={cn(
-              "rounded-[0.5em] py-[0.25em] text-center font-semibold",
-              !s.done && "bg-surface-2",
-              !s.kg && "text-muted/60",
-            )}
-          >
-            {s.kg || "80"}
-          </span>
-          <span className={cn("rounded-[0.5em] py-[0.25em] text-center font-semibold", !s.done && "bg-surface-2")}>5</span>
-          <span
-            data-demo="set3-tick"
-            className={cn(
-              "flex h-[1.9em] w-[1.9em] items-center justify-center justify-self-center rounded-full",
-              s.done ? TICK_ON : "border border-hairline",
-            )}
-          >
-            {s.done ? <Check className="h-[1.05em] w-[1.05em]" strokeWidth={3} /> : null}
-          </span>
+          {s.done ? (
+            <p className="mt-[0.15em] flex items-center gap-[0.4em] text-[0.8em] font-semibold text-teal-700 dark:text-teal-300">
+              <Mascot mood={s.mood} size={14} /> +2.5 kg on last time
+            </p>
+          ) : (
+            <p className="mt-[0.15em] text-[0.8em] text-muted">Rest timer 2:00</p>
+          )}
+          <SetHeader />
+          {[
+            ["W", "40 kg × 8", "40", "8"],
+            ["1", "80 kg × 5", "80", "5"],
+            ["2", "80 kg × 5", "80", "5"],
+          ].map(([n, prev, kg, reps]) => (
+            <div key={n} className={cn(ROW, DONE_ROW, "py-[0.4em]")}>
+              <span className={cn("text-center font-semibold", n === "W" && "text-amber-500")}>{n}</span>
+              <span className="text-center text-muted">{prev}</span>
+              <span className="text-center font-semibold">{kg}</span>
+              <span className="text-center font-semibold">{reps}</span>
+              <span className={cn("flex h-[1.8em] w-[1.8em] items-center justify-center justify-self-center rounded-full", TICK_ON)}>
+                <Check className="h-[1em] w-[1em]" strokeWidth={3} />
+              </span>
+            </div>
+          ))}
+          {/* Set 3: the one the script works on. */}
+          <div className={cn(ROW, "py-[0.4em] transition-colors duration-300", s.done && DONE_ROW)}>
+            <span className="text-center font-semibold">3</span>
+            <span className="text-center text-muted">80 kg × 5</span>
+            <span
+              data-demo="set3-kg"
+              className={cn("rounded-[0.5em] py-[0.25em] text-center font-semibold", !s.done && "bg-surface-2", !s.kg && "text-muted/60")}
+            >
+              {s.kg || "80"}
+            </span>
+            <span className={cn("rounded-[0.5em] py-[0.25em] text-center font-semibold", !s.done && "bg-surface-2")}>5</span>
+            <span
+              data-demo="set3-tick"
+              className={cn(
+                "flex h-[1.8em] w-[1.8em] items-center justify-center justify-self-center rounded-full",
+                s.done ? TICK_ON : "border border-hairline",
+              )}
+            >
+              {s.done ? <Check className="h-[1em] w-[1em]" strokeWidth={3} /> : null}
+            </span>
+          </div>
+          <AddSet />
+
+          <p className="mt-[1.1em] text-[1.05em] font-semibold">Overhead press</p>
+          <p className="mt-[0.15em] text-[0.8em] text-muted">Rest timer 1:30</p>
+          <SetHeader />
+          {[
+            ["1", "45 kg × 8"],
+            ["2", "45 kg × 8"],
+            ["3", "45 kg × 7"],
+          ].map(([n, prev]) => (
+            <div key={n} className={cn(ROW, "py-[0.4em]")}>
+              <span className="text-center font-semibold">{n}</span>
+              <span className="text-center text-muted">{prev}</span>
+              <span className={BOX}>45</span>
+              <span className={BOX}>8</span>
+              <span className="h-[1.8em] w-[1.8em] justify-self-center rounded-full border border-hairline" />
+            </div>
+          ))}
+          <AddSet />
+
+          <p className="mt-[1.1em] text-[1.05em] font-semibold">Triceps pushdown</p>
+          <SetHeader />
         </div>
 
-        <div className={cn("mt-[0.8em] flex items-center gap-[0.5em] text-[0.9em]", !s.done && "invisible")}>
-          <Mascot mood={s.mood} size={16} />
-          <span className="font-semibold text-teal-700 dark:text-teal-300">+2.5 kg on last time</span>
-        </div>
-
-        <p className="mt-[1em] text-[1.1em] font-semibold text-teal-700 dark:text-teal-300">Overhead press</p>
-        <div className={cn(ROW, "mt-[0.4em] text-muted")}>
-          <span className="text-center">1</span>
-          <span className="text-center">45 kg × 8</span>
-          <span className="rounded-[0.5em] bg-surface-2 py-[0.25em] text-center text-foreground">45</span>
-          <span className="rounded-[0.5em] bg-surface-2 py-[0.25em] text-center text-foreground">8</span>
-          <span className="h-[1.9em] w-[1.9em] justify-self-center rounded-full border border-hairline" />
-        </div>
-
-        {/* Rest bar: slides up on the tick. */}
+        {/* Rest dock: slides up on the tick, like the app's session dock. */}
         <div
           className={cn(
-            "absolute inset-x-[0.8em] bottom-[1.6em] rounded-[1em] bg-zinc-900 px-[1em] py-[0.8em] text-zinc-50 transition-[transform,opacity] duration-300 dark:bg-zinc-800",
+            "absolute inset-x-[0.8em] bottom-[1.4em] rounded-[1em] bg-zinc-900 px-[1em] py-[0.75em] text-zinc-50 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] transition-[transform,opacity] duration-300 dark:bg-zinc-800",
             s.rest ? "translate-y-0 opacity-100" : "translate-y-[1.5em] opacity-0",
           )}
         >
@@ -160,12 +227,28 @@ function WebProgress({ s }: { s: HeroState }) {
           </span>
         </div>
 
-        <div className="mt-[1em] rounded-[1em] border border-hairline p-[1.1em]">
-          <div className="flex items-center justify-between">
+        {/* Two columns: the list sits under the phone, the bench card stays in view. */}
+        <div className="mt-[1em] grid grid-cols-[0.75fr_1.25fr] gap-[1em]">
+        <ul className="divide-y divide-hairline self-start">
+          {[
+            ["Squat", "+5 kg"],
+            ["Overhead press", "+2.5 kg"],
+            ["Deadlift", "Holding"],
+            ["Row", "+2.5 kg"],
+          ].map(([n, t]) => (
+            <li key={n} className="flex items-center justify-between gap-[0.5em] py-[0.6em]">
+              <span className="truncate font-medium">{n}</span>
+              <span className="text-muted">{t}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="rounded-[1em] border border-hairline p-[1.1em]">
+          <div className="flex items-center justify-between gap-[0.5em]">
             <p className="text-[1.15em] font-semibold">Bench press</p>
             <span
               className={cn(
-                "rounded-full px-[0.7em] py-[0.15em] text-[0.85em] font-semibold transition-colors duration-300",
+                "rounded-full px-[0.7em] py-[0.15em] text-[0.85em] font-semibold whitespace-nowrap transition-colors duration-300",
                 s.synced
                   ? "bg-teal-500/15 text-teal-700 dark:text-teal-300"
                   : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
@@ -213,19 +296,7 @@ function WebProgress({ s }: { s: HeroState }) {
             </span>
           </p>
         </div>
-
-        <ul className="mt-[0.8em] divide-y divide-hairline">
-          {[
-            ["Squat", "Up 5 kg in 4 weeks"],
-            ["Overhead press", "Up 2.5 kg"],
-            ["Deadlift", "Holding at 140 kg × 3"],
-          ].map(([n, t]) => (
-            <li key={n} className="flex items-center justify-between py-[0.6em]">
-              <span className="font-medium">{n}</span>
-              <span className="text-muted">{t}</span>
-            </li>
-          ))}
-        </ul>
+        </div>
       </div>
     </div>
   );

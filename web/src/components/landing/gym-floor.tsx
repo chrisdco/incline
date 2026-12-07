@@ -38,7 +38,11 @@ export function GymFloor() {
 
   return (
     <div>
-      <div role="tablist" aria-label="Logging details" className="flex flex-wrap gap-1.5">
+      <div
+        role="tablist"
+        aria-label="Logging details"
+        className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
+      >
         {LOG_NOTES.map((n, i) => (
           <button
             key={n.title}
@@ -46,9 +50,12 @@ export function GymFloor() {
             role="tab"
             aria-selected={index === i}
             aria-controls={`gym-slide-${i}`}
-            onClick={() => api?.scrollTo(i)}
+            onClick={(e) => {
+              api?.scrollTo(i);
+              e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+            }}
             className={cn(
-              "relative h-10 rounded-full px-4 text-sm font-medium transition-colors",
+              "relative h-10 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors",
               FOCUS,
               index === i ? "text-background" : "text-muted hover:text-foreground",
             )}
@@ -112,7 +119,7 @@ function Slide({ visual, title, body, active }: { visual: Visual; title: string;
   return (
     <article
       className={cn(
-        "relative flex h-full flex-col justify-between gap-8 overflow-hidden rounded-[2rem] border bg-surface-1 p-6 transition-[opacity,border-color,box-shadow] duration-300 md:p-10",
+        "relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-[2rem] border bg-surface-1 p-5 transition-[opacity,border-color,box-shadow] duration-300 md:gap-8 md:p-10",
         active
           ? "border-teal-600/40 shadow-[0_0_0_1px_rgb(13_148_136/0.15),0_40px_100px_-40px_rgb(13_148_136/0.55)] dark:border-teal-400/40"
           : "border-hairline opacity-45",
@@ -127,7 +134,7 @@ function Slide({ visual, title, body, active }: { visual: Visual; title: string;
           <span aria-hidden="true" className="border-beam" />
         </>
       ) : null}
-      <div ref={rootRef} className="relative min-h-44 md:min-h-56">
+      <div ref={rootRef} className="relative min-h-40 md:min-h-56">
         <Draw s={state} />
         <DemoFinger finger={finger} />
       </div>

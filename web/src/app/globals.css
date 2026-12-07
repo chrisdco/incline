@@ -177,6 +177,14 @@ body {
   line-height: 1.02;
 }
 
+/* A row that scrolls sideways without showing a bar (the gym tabs on phones). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* The landing nav island once raised: near-solid surface, light blur behind. */
 .landing-island {
   background: color-mix(in srgb, var(--surface-1) 88%, transparent);

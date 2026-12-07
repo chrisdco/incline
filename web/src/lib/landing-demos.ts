@@ -75,28 +75,26 @@ export const HERO_DEMO: DemoScript<HeroState> = {
 /* ------------------------------------------------------------ everywhere */
 
 export type EverywhereState = {
-  /** How many surfaces have the fact so far: 0 none, 1 phone, 2 web, 3 Ask, 4 Claude. */
+  /** The surface in the spotlight: 0 none (all at rest), 1 phone, 2 web, 3 Ask, 4 Claude. */
   stage: number;
-  ask: string;
-  claude: string;
 };
 
-/** Built from LANDING_FACT so the words live in one place. */
-export function everywhereDemo(askAnswer: string, claudeAnswer: string): DemoScript<EverywhereState> {
-  return {
-    initial: { stage: 0, ask: "", claude: "" },
-    final: { stage: 4, ask: askAnswer, claude: claudeAnswer },
-    length: 13000,
-    steps: [
-      { at: 500, do: "set", state: { stage: 1 } },
-      { at: 1700, do: "set", state: { stage: 2 } },
-      { at: 2900, do: "set", state: { stage: 3 } },
-      { at: 3200, do: "type", field: "ask", text: askAnswer, every: 18 },
-      { at: 5600, do: "set", state: { stage: 4 } },
-      { at: 5900, do: "type", field: "claude", text: claudeAnswer, every: 14 },
-    ],
-  };
-}
+/**
+ * Every card always shows its full answer (nothing empty to scroll past);
+ * the spotlight walks phone, web, Ask, Claude, then rests on all four.
+ */
+export const EVERYWHERE_DEMO: DemoScript<EverywhereState> = {
+  initial: { stage: 0 },
+  final: { stage: 0 },
+  length: 9000,
+  steps: [
+    { at: 400, do: "set", state: { stage: 1 } },
+    { at: 2000, do: "set", state: { stage: 2 } },
+    { at: 3600, do: "set", state: { stage: 3 } },
+    { at: 5200, do: "set", state: { stage: 4 } },
+    { at: 6800, do: "set", state: { stage: 0 } },
+  ],
+};
 
 /* ------------------------------------------------------------ gym floor */
 

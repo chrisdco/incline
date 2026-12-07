@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
 import { Plug } from "lucide-react";
 
 import { InclineMark } from "@/components/incline-mark";
 import { Mascot } from "@/components/mascot";
 import { cn } from "@/lib/cn";
 import { LANDING_FACT } from "@/lib/landing";
-import { everywhereDemo, type EverywhereState } from "@/lib/landing-demos";
+import { EVERYWHERE_DEMO } from "@/lib/landing-demos";
 import { BrowserFrame } from "./device-frames";
 import { DemoControl, useDemo } from "./demo-player";
 
@@ -21,13 +20,14 @@ const SURFACES = ["Phone", "Web app", "Ask", "Claude"] as const;
  */
 export function EverywhereDemo() {
   const f = LANDING_FACT;
-  const script = useMemo(() => everywhereDemo(f.ask.a, f.claude.a), [f]);
-  const { rootRef, state, canPlay, userPaused, togglePause } = useDemo(script);
-  const lit = (n: number) => state.stage >= n;
+  const { rootRef, state, canPlay, userPaused, togglePause } = useDemo(EVERYWHERE_DEMO);
+  // Stage 0 is the rest pose: all four at full strength. Otherwise one is lit
+  // and the rest step back a little (never blank).
+  const lit = (n: number) => state.stage === 0 || state.stage === n;
   const card = (n: number) =>
     cn(
-      "transition-[opacity,transform,box-shadow] duration-500",
-      lit(n) ? "translate-y-0 opacity-100" : "translate-y-2 opacity-35",
+      "transition-[opacity,box-shadow] duration-500",
+      lit(n) ? "opacity-100" : "opacity-60",
       state.stage === n && "shadow-[0_0_0_2px_rgb(13_148_136/0.55),0_24px_60px_-30px_rgb(13_148_136/0.6)]",
     );
 
@@ -40,7 +40,7 @@ export function EverywhereDemo() {
               key={s}
               className={cn(
                 "rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-300",
-                lit(i + 1) ? "border-teal-600/40 bg-teal-600/10 text-teal-800 dark:border-teal-400/40 dark:text-teal-200" : "border-hairline text-muted",
+                state.stage === i + 1 ? "border-teal-600/40 bg-teal-600/10 text-teal-800 dark:border-teal-400/40 dark:text-teal-200" : "border-hairline text-muted",
               )}
             >
               {s}
@@ -73,10 +73,10 @@ export function EverywhereDemo() {
               <span
                 className={cn(
                   "rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors duration-300",
-                  lit(2) ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-surface-2 text-muted",
+                  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
                 )}
               >
-                {lit(2) ? f.web.status : "Checking"}
+                {f.web.status}
               </span>
             </div>
             <svg viewBox="0 0 240 64" className="mt-4 h-16 w-full" aria-hidden="true">
@@ -95,7 +95,7 @@ export function EverywhereDemo() {
                 y2="22"
                 strokeWidth="10"
                 strokeLinecap="round"
-                className={cn("stroke-amber-500/25 transition-opacity duration-500", lit(2) ? "opacity-100" : "opacity-0")}
+                className="stroke-amber-500/25"
               />
             </svg>
             <p className="mt-2 text-sm text-muted">{f.web.detail}</p>
@@ -107,9 +107,9 @@ export function EverywhereDemo() {
           <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-surface-2 px-3.5 py-2 text-sm">{f.ask.q}</p>
           <div className="mt-3 flex gap-2.5">
             <span className="mt-0.5 shrink-0">
-              <Mascot mood={lit(3) && state.ask.length < f.ask.a.length ? "think" : "idle"} size={22} />
+              <Mascot mood={state.stage === 3 ? "think" : "idle"} size={22} />
             </span>
-            <Typed full={f.ask.a} shown={state.ask} />
+            <p className="text-sm">{f.ask.a}</p>
           </div>
         </div>
 
@@ -119,25 +119,9 @@ export function EverywhereDemo() {
             <Plug size={13} aria-hidden="true" /> Claude, using Incline
           </p>
           <p className="mt-3 text-sm font-semibold">{f.claude.q}</p>
-          <Typed full={f.claude.a} shown={state.claude} className="mt-2 text-zinc-200" />
+          <p className="mt-2 text-sm text-zinc-200">{f.claude.a}</p>
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * Typed text that never moves the layout: the full answer holds the space
- * (and is what screen readers get), the typed part draws over it.
- */
-function Typed({ full, shown, className }: { full: string; shown: EverywhereState["ask"]; className?: string }) {
-  return (
-    <p className={cn("grid text-sm", className)}>
-      <span className="invisible col-start-1 row-start-1">{full}</span>
-      <span className="col-start-1 row-start-1" aria-hidden="true">
-        {shown}
-      </span>
-      <span className="sr-only">{full}</span>
-    </p>
   );
 }
