@@ -23,7 +23,7 @@ export function HeroDemo() {
   const { rootRef, state, finger, canPlay, userPaused, togglePause } = useDemo(HERO_DEMO);
   return (
     <div className="relative">
-      <div ref={rootRef} className="relative aspect-[2/3] sm:aspect-square">
+      <div ref={rootRef} className="relative aspect-[5/8] sm:aspect-square">
         <div
           role="img"
           aria-label="Example: logging 82.5 kg for 5 on the phone, and the web app's bench press chart taking the new best a moment later"
@@ -32,7 +32,7 @@ export function HeroDemo() {
           <BrowserFrame className="absolute top-0 right-0 w-[74%] sm:w-[86%]">
             <WebProgress s={state} />
           </BrowserFrame>
-          <AndroidFrame className="absolute top-[12%] left-0 w-[66%] drop-shadow-[0_40px_50px_rgb(0_0_0/0.3)] sm:top-[14%] sm:w-[44%]">
+          <AndroidFrame className="absolute top-[8%] left-0 w-[66%] drop-shadow-[0_40px_50px_rgb(0_0_0/0.3)] sm:top-[14%] sm:w-[44%]">
             <PhoneSession s={state} />
           </AndroidFrame>
         </div>
