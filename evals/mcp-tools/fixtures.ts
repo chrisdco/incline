@@ -26,6 +26,7 @@ export const TOOL_FIXTURES: ToolFixture[] = [
   { id: 'stuck', ask: "Why am I stuck on overhead press? It hasn't moved in weeks.", expect: ['get_progression_review', 'get_exercise_history'] },
   { id: 'memory', ask: 'Do you remember any injuries I told Incline about?', expect: ['get_memory'] },
   { id: 'whats-new', ask: "What's new in the Incline app this week?", expect: ['get_changelog'] },
+  { id: 'help-import', ask: 'How do I import my old workouts from Strong into Incline?', expect: ['get_help'] },
   { id: 'find-exercise', ask: 'Which hamstring exercises can I do with dumbbells?', expect: ['search_exercises'] },
   { id: 'new-routine', ask: 'Make me a new 30-minute arms routine with curls and pushdowns.', expect: ['search_exercises', 'create_routine'] },
   { id: 'edit-routine', ask: 'In my Push Day, change bench press to 4 sets of 6-8.', expect: ['list_routines', 'get_routine', 'edit_routine'] },

@@ -26,6 +26,7 @@ const CATEGORIES: Record<string, readonly AiDataCategory[]> = {
   search_exercises: ['exercises'],
   get_memory: ['memory'],
   get_changelog: ['app_info'],
+  get_help: ['app_info'],
 };
 
 function fromMcp(def: ToolDef): ToolSpec {

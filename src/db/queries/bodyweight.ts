@@ -69,6 +69,28 @@ export async function deleteBodyweightEntry(id: number): Promise<void> {
   });
 }
 
+/** Undo for deleteBodyweightEntry: back in the list and re-synced. */
+export async function restoreBodyweightEntry(id: number): Promise<void> {
+  const now = Date.now();
+  await mutate(['bodyweight_entries'], async (tx) => {
+    await tx.runAsync('UPDATE bodyweight_entries SET deleted_at = NULL, updated_at = ? WHERE id = ?', now, id);
+    const row = await tx.getFirstAsync<{ uuid: string | null; weight: number; unit: string; recorded_at: number; created_at: number }>(
+      'SELECT uuid, weight, unit, recorded_at, created_at FROM bodyweight_entries WHERE id = ?',
+      id,
+    );
+    if (row?.uuid) {
+      await enqueueSync('bodyweight_entries', row.uuid, 'upsert', {
+        weight: row.weight,
+        unit: row.unit,
+        recorded_at: row.recorded_at,
+        created_at: row.created_at,
+        updated_at: now,
+        deleted_at: null,
+      }, tx);
+    }
+  });
+}
+
 /** Health readings this close to an existing entry (kept or deleted) are the same weigh-in. */
 const IMPORT_MATCH_MS = 10 * 60_000;
 

@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
 
 import { ABOUT_KINDS, type AboutKind, type ContextPart } from '@/contracts/ai/chat';
+import { isScreenId, SCREENS } from '@/contracts/help/help';
 import { newUuid } from '@/lib/uuid';
 
 /**
@@ -20,6 +21,8 @@ export function defaultAboutQuestion(about: ContextPart): string {
       return 'Is this routine balanced for me?';
     case 'insight':
       return 'Tell me more about this.';
+    case 'screen':
+      return `How do I use ${about.label}?`;
   }
 }
 
@@ -35,5 +38,7 @@ export function aboutFromParams(p: { aboutKind?: string; aboutLabel?: string; ab
   const label = p.aboutLabel?.replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!kind || !ABOUT_KINDS.includes(kind) || !label) return null;
   const ref = p.aboutRef && /^[\w-]{1,40}$/.test(p.aboutRef) ? p.aboutRef : undefined;
+  // A screen is only ever one we know; its name comes from the registry, not the link.
+  if (kind === 'screen') return isScreenId(ref) ? { type: 'context', kind, label: SCREENS[ref].name, ref } : null;
   return { type: 'context', kind, label, ...(ref ? { ref } : {}) };
 }

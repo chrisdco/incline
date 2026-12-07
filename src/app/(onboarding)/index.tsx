@@ -21,6 +21,7 @@ import { GOAL_LABELS } from '@/lib/labels';
 import type { Goal, Unit, ExperienceLevel } from '@/db/types';
 import { Ban, Dumbbell, Target, ChevronRight, ChevronLeft, Check, Send, Settings2, Sparkles } from 'lucide-react-native';
 import { displayToKg } from '@/lib/units';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -182,7 +183,7 @@ export default function OnboardingScreen() {
                 <SectionLabel>Bodyweight · optional</SectionLabel>
                 <Input
                   value={bodyweight}
-                  onChangeText={setBodyweight}
+                  onChangeText={(t) => setBodyweight(cleanDecimalInput(t))}
                   placeholder={unit === 'metric' ? 'e.g. 80 kg' : 'e.g. 175 lb'}
                   keyboardType="decimal-pad"
                 />

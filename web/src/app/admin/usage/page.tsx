@@ -6,7 +6,7 @@ import BoostControl from "@/components/boost-control";
 import ProviderTest from "@/components/provider-test";
 import UsageChart from "@/components/usage-chart";
 import UsageRequests from "@/components/usage-requests";
-import { getAdminUsage, getTraceSummary, type AdminDay } from "@/lib/usage-actions";
+import { getAdminUsage, getHelpMisses, getTraceSummary, type AdminDay } from "@/lib/usage-actions";
 import { FLAG_COPY, formatUsd, meterOf, shortUserLabel } from "../../../../../src/contracts/ai/usage";
 import { poolShare } from "../../../../../src/contracts/ai/routing";
 
@@ -71,7 +71,7 @@ const td = "py-1.5 pr-3 tabular-nums";
 export default async function AdminUsagePage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: raw } = await searchParams;
   const days = RANGES.includes(Number(raw) as (typeof RANGES)[number]) ? Number(raw) : 14;
-  const [data, trace] = await Promise.all([getAdminUsage(days), getTraceSummary(Math.min(days, 90))]);
+  const [data, trace, misses] = await Promise.all([getAdminUsage(days), getTraceSummary(Math.min(days, 90)), getHelpMisses(Math.min(days, 90))]);
   if (data === "forbidden") notFound();
   if (!data) {
     return <p className="text-sm text-zinc-500">Couldn&apos;t load usage. Reload to try again.</p>;
@@ -344,6 +344,38 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
           </div>
         ) : (
           <p className="text-sm text-zinc-500">No model calls recorded in this range.</p>
+        )}
+      </Section>
+
+      <Section
+        title="Help misses"
+        note="Help questions nothing answered (words only, no account). Write an entry in src/contracts/help/help.ts for the common ones."
+      >
+        {misses?.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className={th}>Asked about</th>
+                  <th className={th}>Times</th>
+                  <th className={th}>Where</th>
+                  <th className={th}>Last</th>
+                </tr>
+              </thead>
+              <tbody>
+                {misses.map((m) => (
+                  <tr key={m.words} className="border-t border-hairline">
+                    <td className={`${td} max-w-72 truncate`}>{m.words}</td>
+                    <td className={td}>{m.misses}</td>
+                    <td className={td}>{m.surfaces.map((s) => (s === "mcp" ? "Claude" : "Ask")).join(", ")}</td>
+                    <td className={td}>{m.last_seen.slice(5, 10)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">No unanswered help questions in this range.</p>
         )}
       </Section>
 

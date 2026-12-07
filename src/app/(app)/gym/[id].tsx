@@ -28,6 +28,7 @@ import { useGymsState } from '@/hooks/use-data';
 import { standardPlates } from '@/lib/plate-calculator';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 /* Writes live in module helpers (no try/catch in component bodies: React Compiler). */
 
@@ -176,7 +177,7 @@ function GymForm({ gym, defaultUnit, startCurrent }: { gym: Gym | null; defaultU
             <ListRow title={`Bar (${u})`} subtitle="Counted in every plate breakdown">
               <Input
                 value={bar}
-                onChangeText={setBar}
+                onChangeText={(t) => setBar(cleanDecimalInput(t))}
                 keyboardType="decimal-pad"
                 accessibilityLabel={`Bar weight in ${u}`}
                 className="w-24 text-right tabular-nums"

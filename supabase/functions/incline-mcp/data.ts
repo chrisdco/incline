@@ -5,6 +5,8 @@ import { recordActivity, takeSnapshot, type RecordInput } from './activity.ts';
 import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
+import { helpMissWords, shapeHelp } from '../_shared/contracts/help/help.ts';
+import { recordHelpMisses } from '../_shared/edge/help-miss.ts';
 import { SEED_EXERCISES } from '../_shared/contracts/catalog/seed-exercises.ts';
 import { rankSearch } from '../_shared/contracts/search/exercise-search.ts';
 import {
@@ -1070,8 +1072,22 @@ async function getChangelog(_ctx: Ctx, args: Args): Promise<ToolResult> {
   return { ok: true, data: shapeChangelog(argDays(args), Date.now()) };
 }
 
+/** App help, not user data: the same entries Ask reads on the phone. */
+async function getHelp(ctx: Ctx, args: Args): Promise<ToolResult> {
+  const question = argText(args, 'question', 200);
+  if (!question) return { ok: false, error: 'question is required' };
+  const data = shapeHelp(question);
+  // Web Ask's misses are recorded by ai-chat (it sees the result next step); count Claude's here.
+  if (!data.answers.length && ctx.client !== 'web-ask') {
+    const words = helpMissWords(question);
+    if (words) await recordHelpMisses(ctx.db, 'mcp', [words]);
+  }
+  return { ok: true, data };
+}
+
 export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResult>> = {
   get_changelog: getChangelog,
+  get_help: getHelp,
   get_memory: getMemory,
   get_profile: getProfile,
   list_routines: listRoutines,

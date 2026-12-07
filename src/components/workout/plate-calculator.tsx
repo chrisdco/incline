@@ -11,6 +11,7 @@ import { calculatePlates, BAR_OPTIONS, type BarKind, type Plate } from '@/lib/pl
 import { useGymsState } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 const STANDARD = 'standard';
 
@@ -59,7 +60,7 @@ export function PlateCalculator({ targetWeight: initialTarget, className }: Plat
           <Caption>Target weight ({unit})</Caption>
           <TextInput
             value={input}
-            onChangeText={setInput}
+            onChangeText={(t) => setInput(cleanDecimalInput(t))}
             placeholder={`e.g. ${unit === 'kg' ? '80' : '135'}`}
             placeholderTextColor={PLACEHOLDER_COLOR}
             keyboardType="decimal-pad"

@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, Dumbbell, HeartPulse, Settings2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/common/states';
 import { Body, Caption } from '@/components/common/text';
 import { ListGroup, ListRow, Section } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -106,19 +108,17 @@ export default function HealthScreen() {
     return (
       <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT}>
-          <View className="mt-4 gap-3 rounded-2xl bg-surface1 p-4">
-            <Body className="font-medium text-foreground">{availability === 'needs_update' ? 'Health Connect needs an update' : 'Health Connect isn’t available'}</Body>
-            <Caption>
-              {availability === 'needs_update'
+          <EmptyState
+            icon={<Icon icon={HeartPulse} size={28} color="muted-foreground" />}
+            title={availability === 'needs_update' ? 'Health Connect needs an update' : 'Health Connect isn’t available'}
+            description={
+              availability === 'needs_update'
                 ? 'Install or update the Health Connect app from Google Play, then come back.'
-                : 'This needs Android with Health Connect and the latest Incline build.'}
-            </Caption>
-            {availability === 'needs_update' ? (
-              <Button variant="outline" onPress={() => void Linking.openURL(HEALTH_CONNECT_STORE)}>
-                Open Google Play
-              </Button>
-            ) : null}
-          </View>
+                : 'This needs Android with Health Connect and the latest Incline build.'
+            }
+            actionLabel={availability === 'needs_update' ? 'Open Google Play' : undefined}
+            onAction={availability === 'needs_update' ? () => void Linking.openURL(HEALTH_CONNECT_STORE) : undefined}
+          />
         </ScrollView>
       </SafeAreaView>
     );
@@ -145,7 +145,10 @@ export default function HealthScreen() {
             ) : null}
           </ListGroup>
           <Caption className="mt-2 px-1">
-            What Incline reads stays on this phone; it only writes workouts, and only if you turn that on below. Samsung Health, Fitbit and others show up here once they sync to Health Connect (in Samsung Health:
+            {on
+              ? 'What Incline reads stays on this phone. It writes only workouts, and only if you turn that on below. '
+              : 'What Incline reads stays on this phone. '}
+            Samsung Health, Fitbit and others show up here once they sync to Health Connect (in Samsung Health:
             Settings → Health Connect).
           </Caption>
         </Section>
@@ -177,9 +180,9 @@ export default function HealthScreen() {
 
         {on && snapshot ? (
           <Section title="Today">
-            <View className="gap-1.5 rounded-2xl bg-surface1 px-4 py-3">
+            <Card className="px-4 py-3">
               <Caption>{todayLine(snapshot)}</Caption>
-            </View>
+            </Card>
           </Section>
         ) : null}
 

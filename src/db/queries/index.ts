@@ -169,6 +169,7 @@ export {
   getBodyweightEntries,
   getLatestBodyweight,
   deleteBodyweightEntry,
+  restoreBodyweightEntry,
 } from './bodyweight';
 
 export {
@@ -193,6 +194,7 @@ export {
   addBodyMeasurement,
   getBodyMeasurements,
   deleteBodyMeasurement,
+  restoreBodyMeasurement,
 } from './measurements';
 
 export {

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react-native';
 
 import { applyAiAction, recordAiFeedback, revertAiActivity } from '@/ai/activity';
 import { PROGRAM_CREATE_PLAN, registerPlanActions, type PlanCreateResult } from '@/ai/plan-actions';
@@ -16,7 +16,6 @@ import { ProposalCard } from '@/components/ai/proposal-card';
 import { SuggestionChip } from '@/components/ai/suggestion-chip';
 import { Chip } from '@/components/common/chip';
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Text } from '@/components/common/text';
 import { SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -32,6 +31,7 @@ import { useProfile } from '@/hooks/use-data';
 import { cn } from '@/lib/cn';
 import { captureError } from '@/lib/error-sink';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 /**
  * "Build a plan by asking" (PROGRAMMING.md §6). Fitbod/Juggernaut-style:
@@ -316,10 +316,7 @@ export default function PlanBuilderScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Build a plan</Body>
-      </View>
+      <ScreenHeader title="Build a plan" />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

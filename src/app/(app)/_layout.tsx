@@ -5,6 +5,7 @@ import { CloudSyncProvider } from '@/components/common/cloud-sync-provider';
 import { themeHex } from '@/lib/theme';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
+import { stackHeader } from '@/components/layout/screen-header';
 
 /** App group: tabs at the root, settings pushed on top (hides the tab bar). */
 export default function AppLayout() {
@@ -18,6 +19,7 @@ export default function AppLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          header: stackHeader,
           contentStyle: { backgroundColor: background, paddingBottom: navBarInset },
         }}>
         {/* Tabs and Ask place their own bottom chrome by inset. */}

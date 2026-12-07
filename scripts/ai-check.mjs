@@ -27,6 +27,10 @@ const ASK_SUITE = [
   { q: 'Swap barbell squats for leg press in my leg day', need: ['list_routines', 'list_programs', 'get_routine', 'search_exercises', 'propose_routine_change'] },
   { q: 'How did I sleep and should I train hard today?', need: ['get_readiness'] },
   { q: 'Remember that my left shoulder is sore', need: ['remember'] },
+  { q: 'How do I import my workouts from Hevy?', need: ['get_help'] },
+  { q: 'Where do I switch from kg to lb?', need: ['get_help'] },
+  { q: 'Can I use Incline from Claude?', need: ['get_help'] },
+  { q: "What's new in the app?", need: ['get_changelog'] },
   { q: 'What is RPE?', need: [] },
   { q: 'Thanks!', need: [] },
 ];

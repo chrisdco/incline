@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, CircleAlert, CircleCheck, Eye, type LucideIcon } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { CircleAlert, CircleCheck, Eye, type LucideIcon } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { ListGroup, ListRow } from '@/components/layout';
 import { Body, Caption } from '@/components/common/text';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -26,6 +25,7 @@ import { MUSCLE_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { ProgressRange } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const RANGES: { value: ProgressRange; label: string }[] = [
   { value: '1w', label: '7d' },
@@ -72,11 +72,7 @@ export default function MuscleDistributionScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Muscle distribution</Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title="Muscle distribution" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Caption className="mb-4">Where your sets landed this period.</Caption>
@@ -87,7 +83,13 @@ export default function MuscleDistributionScreen() {
         ) : error ? (
           <ErrorState onRetry={refetch} />
         ) : !stats || stats.muscleDistribution.length === 0 ? (
-          <EmptyState mood="idle" title="No muscle data" description="Complete a few workouts to see distribution." />
+          <EmptyState
+            mood="idle"
+            title="No sets in this range"
+            description="Finished workouts show here as sets per muscle."
+            actionLabel="Start a workout"
+            onAction={() => router.navigate('/(app)/(tabs)')}
+          />
         ) : (
           <View className="gap-5">
             <View className="flex-row gap-3">
