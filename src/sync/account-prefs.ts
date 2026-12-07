@@ -26,6 +26,7 @@ export const ACCOUNT_PREF_KEYS = [
   'dumbbellLoadDefault',
   'exerciseDumbbellLoads',
   'mascot',
+  'hiddenSeedTemplates',
 ] as const;
 
 export const ACCOUNT_PREFS_ROW = 'prefs';
@@ -55,6 +56,11 @@ export type AccountPrefsPayload = {
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
   /** The little character's look, or 'off' (contracts/visual/mascot). */
   mascot: MascotPref;
+  /**
+   * Built-in routine ids the user deleted (#195). Built-ins have no cloud row,
+   * so this list is their tombstone; devices merge it as a union.
+   */
+  hiddenSeedTemplates: number[];
 };
 
 export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
@@ -74,6 +80,7 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
   exerciseDumbbellLoads: {},
   mascot: DEFAULT_MASCOT,
+  hiddenSeedTemplates: [],
 };
 
 export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPayload {
@@ -120,7 +127,15 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
       : DUMBBELL_LOAD_DEFAULT,
     exerciseDumbbellLoads: sanitizeDumbbellLoads(state.exerciseDumbbellLoads),
     mascot: isMascotPref(state.mascot) ? state.mascot : DEFAULT_MASCOT,
+    hiddenSeedTemplates: sanitizeSeedIds(state.hiddenSeedTemplates),
   };
+}
+
+/** Positive integer ids, unique and sorted (so equal lists compare equal). */
+export function sanitizeSeedIds(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter((v): v is number => Number.isInteger(v) && v > 0);
+  return [...new Set(ids)].sort((a, b) => a - b);
 }
 
 /** Keep only `refKey → 'metric' | 'imperial'` entries; anything else is dropped. */

@@ -131,9 +131,11 @@ export async function seedDatabase(db: SQLiteDatabase): Promise<void> {
   await db.withTransactionAsync(async () => {
     for (const ex of EXERCISES) {
       await db.runAsync(
-        `INSERT INTO exercises (id, name, primary_muscle, movement_pattern, equipment, category, is_compound, tips, search_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        // external_id: the stored sync identity (#196), the same `seed:<id>` the server keys on.
+        `INSERT INTO exercises (id, name, primary_muscle, movement_pattern, equipment, category, is_compound, tips, search_text, external_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ex.id, ex.name, ex.primaryMuscle, ex.movementPattern, ex.equipment, ex.category, ex.isCompound ? 1 : 0, ex.tips,
         buildSearchText({ name: ex.name, primaryMuscle: ex.primaryMuscle, equipment: ex.equipment, pattern: ex.movementPattern, category: ex.category }),
+        `seed:${ex.id}`,
         now, now,
       );
       for (const alias of ex.aliases) {

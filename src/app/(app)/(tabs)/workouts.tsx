@@ -394,7 +394,7 @@ export default function WorkoutsScreen() {
         open={deleteTarget !== null}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title="Delete routine?"
-        description={`"${deleteTarget?.template.name ?? ''}" will be permanently deleted.`}
+        description={`"${deleteTarget?.template.name ?? ''}" will be permanently deleted. Past workouts keep their history.`}
         footer={
           <>
             <Button variant="outline" onPress={() => setDeleteTarget(null)}>Cancel</Button>

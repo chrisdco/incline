@@ -67,6 +67,15 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'fix-builtin-routine-delete',
+    kind: 'fixed',
+    addedAt: '2026-12-08',
+    icon: 'wrench',
+    level: 'note',
+    title: 'Deleted built-in routines keep history',
+    body: 'Past workouts stay linked, program days aren’t removed with it, and your other devices hide it too.',
+  },
+  {
     id: 'web-changelog-v1',
     addedAt: '2026-12-07',
     icon: 'sparkles',

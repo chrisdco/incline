@@ -304,6 +304,8 @@ export interface Settings {
   dumbbellLoadDefault: DumbbellLoad;
   /** Per-exercise dumbbell overrides, keyed by `exerciseRefKey`. */
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
+  /** Built-in routines the user deleted; synced as their tombstone (#195). */
+  hiddenSeedTemplates: number[];
   /** Exercise demonstration artwork source preference. */
   exerciseMediaStyle: ExerciseMediaStyle;
   /** Cycle illustration frames on the detail screen vs a single static pose. */
