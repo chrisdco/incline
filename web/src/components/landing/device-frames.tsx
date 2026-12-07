@@ -76,13 +76,15 @@ export function BrowserFrame({
   url = "Incline on the web",
   children,
   className,
+  onClick,
 }: {
   url?: string;
   children: React.ReactNode;
   className?: string;
+  onClick?: () => void;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-hairline bg-surface-1 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.35)]", className)}>
+    <div onClick={onClick} className={cn("overflow-hidden rounded-xl border border-hairline bg-surface-1 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.35)]", className)}>
       <div className="relative flex items-center gap-1.5 border-b border-hairline bg-surface-2 px-3 py-2.5" aria-hidden="true">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
         <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />

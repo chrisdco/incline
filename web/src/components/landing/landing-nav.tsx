@@ -16,8 +16,8 @@ const TWEEN = { type: "tween", ease: [0.2, 0, 0, 1], duration: 0.2 } as const;
 
 /**
  * The landing nav as a floating island (Raycast's shape, Linear's restraint;
- * docs/design/LANDING-V3.md §3.2). Clear over the hero, it picks up a surface,
- * a hairline and a shadow once the page moves. A pill slides between links on
+ * docs/design/LANDING-V3.md §3.2). A soft surface from the start (the hero's
+ * dots run under it), plus a hairline and a shadow once the page moves. A pill slides between links on
  * hover, the section in view stays marked, and phones get a real menu.
  */
 export function LandingNav() {
@@ -80,14 +80,16 @@ export function LandingNav() {
       <div
         className={cn(
           "mx-auto flex h-14 max-w-5xl items-center justify-between rounded-full border pr-2 pl-4 transition-[background-color,border-color,box-shadow] duration-200",
-          raised
-            ? "landing-island border-hairline shadow-[0_12px_40px_-18px_rgb(0_0_0/0.35)]"
-            : "border-transparent bg-transparent",
+          // Always a surface: the hero's dot field runs under it, and bare
+          // links over dots don't read. Scrolling adds the edge and the lift.
+          "landing-island",
+          raised ? "border-hairline shadow-[0_12px_40px_-18px_rgb(0_0_0/0.35)]" : "border-transparent",
         )}
       >
-        <Link href="/" className={`flex items-center gap-2 rounded-full ${FOCUS}`} aria-label="Incline home">
-          <InclineMark size={24} />
-          <span className="text-[17px] font-semibold tracking-tight">Incline</span>
+        <Link href="/" className={`flex items-end gap-1.5 rounded-full px-1 py-1 ${FOCUS}`} aria-label="Incline home">
+          {/* Mark sits on the word's baseline at its ascender height, not taller. */}
+          <InclineMark size={17} className="mb-[3px]" />
+          <span className="text-base leading-none font-semibold tracking-tight">Incline</span>
         </Link>
 
         <nav aria-label="Sections" className="hidden md:block" onMouseLeave={() => setHover(null)}>

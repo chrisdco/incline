@@ -7,17 +7,25 @@ import { defineConfig, devices } from "@playwright/test";
  * otherwise, so CI without secrets still runs the public suite.
  */
 const PORT = Number(process.env.E2E_PORT ?? 3110);
+/**
+ * E2E_BASE_URL points the run at a deployed build (a Vercel preview) instead
+ * of a local dev server; no keys needed then. For a protected preview, also
+ * pass E2E_VERCEL_SHARE (the share-link token; never commit it).
+ */
+const REMOTE = process.env.E2E_BASE_URL;
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   reporter: "list",
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: REMOTE ?? `http://localhost:${PORT}`,
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
+  webServer: REMOTE
+    ? undefined
+    : {
     command: `npm run dev -- --port ${PORT}`,
     url: `http://localhost:${PORT}/sign-in`,
     reuseExistingServer: !process.env.CI,

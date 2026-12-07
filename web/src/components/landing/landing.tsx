@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 
 import { BrandAmbient } from "@/components/brand-ambient";
-import { BodyHeatMap } from "@/components/body-heat-map";
 import { InclineMark } from "@/components/incline-mark";
 import { Mascot } from "@/components/mascot";
 import {
@@ -14,12 +13,14 @@ import {
   LANDING_NAV,
 } from "@/lib/landing";
 import { weekKey } from "../../../../src/contracts/visual/ask-scenes";
+import { AskProposal } from "./ask-proposal";
 import { CharacterPlayground } from "./character-playground";
 import { GymFloor } from "./gym-floor";
 import { EverywhereDemo } from "./everywhere-demo";
 import { HeroDemo } from "./hero-demo";
 import { InstallQr } from "./install-qr";
 import { LandingNav } from "./landing-nav";
+import { ProgressPanel } from "./progress-panel";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 md:px-8";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600";
@@ -165,7 +166,7 @@ function LogSection() {
           doesn&apos;t cost you a set.
         </p>
 
-        <div className="mt-12">
+        <div className="mt-8 md:mt-10">
           <GymFloor />
         </div>
       </div>
@@ -204,7 +205,7 @@ function Understand() {
   ];
   return (
     <section className="border-y border-hairline bg-surface-1 py-16 md:py-28" aria-labelledby="understand-title">
-      <div className={`${WRAP} grid items-center gap-14 lg:grid-cols-[1fr_auto]`}>
+      <div className={`${WRAP} grid items-center gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14`}>
         <div>
           <h2 id="understand-title" className={H2}>Progress you can read.</h2>
           <p className="mt-6 max-w-2xl text-xl leading-relaxed md:text-2xl">
@@ -221,16 +222,13 @@ function Understand() {
             {recap.map((r) => (
               <div key={r.label} className="flex flex-col-reverse">
                 <dt className="mt-1 text-sm text-muted">{r.label}</dt>
-                <dd className="font-display text-6xl md:text-7xl">{r.n}</dd>
+                <dd className="font-display text-5xl md:text-6xl">{r.n}</dd>
               </div>
             ))}
           </dl>
           <p className="mt-3 text-xs text-muted">An example week.</p>
         </div>
-        <BodyHeatMap
-          counts={{ chest: 9, shoulders: 8, triceps: 6, quads: 12, hamstrings: 6, back: 10, biceps: 4 }}
-          label="Example body map: legs and back most worked, chest lighter"
-        />
+        <ProgressPanel />
       </div>
     </section>
   );
@@ -254,33 +252,8 @@ function AskSection() {
           </p>
         </div>
 
-        {/* A proposed change, waiting on you: the approval step is the point. */}
-        <div className="rounded-3xl border border-hairline bg-surface-1 p-5 md:p-6">
-          <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-surface-2 px-3.5 py-2 text-sm">
-            Add a set of bench to Thursday?
-          </p>
-          <div className="mt-4 flex gap-2.5">
-            <span className="mt-0.5 shrink-0">
-              <Mascot mood="focused" size={22} />
-            </span>
-            <p className="text-sm">Here&apos;s the change. It won&apos;t happen until you say so.</p>
-          </div>
-          <div className="mt-4 rounded-2xl border border-hairline p-4" role="img" aria-label="Example proposed change: bench press on Thursday goes from 3 sets to 4">
-            <p className="text-sm font-semibold">Thursday: Push B</p>
-            <div className="mt-3 flex items-center justify-between text-sm">
-              <span>Bench press</span>
-              <span>
-                <span className="text-muted line-through">3 sets</span>
-                <span className="ml-2 font-semibold text-teal-700 dark:text-teal-300">4 sets</span>
-              </span>
-            </div>
-            <div className="mt-4 flex gap-2" aria-hidden="true">
-              <span className="inline-flex h-9 items-center rounded-full bg-foreground px-4 text-sm font-semibold text-background">Apply</span>
-              <span className="inline-flex h-9 items-center rounded-full border border-hairline px-4 text-sm font-semibold">Not now</span>
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-muted">Changes are listed in Settings, Connected AI, with undo.</p>
-        </div>
+        {/* A proposed change, waiting on you: the approval step is the point, so it works. */}
+        <AskProposal />
       </div>
     </section>
   );

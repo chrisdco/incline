@@ -22,7 +22,7 @@ const TICK_ON = "bg-teal-600 text-white dark:bg-teal-400 dark:text-zinc-950";
 export function HeroDemo() {
   const { rootRef, state, finger, canPlay, userPaused, togglePause } = useDemo(HERO_DEMO);
   return (
-    <div className="relative">
+    <div className="group/demo relative">
       <div ref={rootRef} className="relative aspect-[5/8] sm:aspect-square">
         <div
           role="img"

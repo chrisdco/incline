@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import useEmblaCarousel from "embla-carousel-react";
+import { WheelGesturesPlugin } from "embla-carousel-wheel-gestures";
 import { motion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Cloud, CloudOff } from "lucide-react";
 
@@ -18,10 +19,14 @@ type Visual = (typeof LOG_NOTES)[number]["visual"];
  * "Built for the gym floor" as a spotlight carousel (Embla): one logging
  * detail per slide. The slide in front lights up and plays its detail
  * (GYM_DEMOS in src/lib/landing-demos.ts); the rest dim and rewind. Drag,
- * swipe, arrows or the named tabs; the carousel itself never moves on its own.
+ * swipe, a trackpad's sideways scroll, arrows or the named tabs; the carousel
+ * itself never moves on its own.
  */
 export function GymFloor() {
-  const [ref, api] = useEmblaCarousel({ align: "center", containScroll: false, loop: false });
+  const [ref, api] = useEmblaCarousel({ align: "center", containScroll: false, loop: false }, [
+    // Sideways trackpad scroll moves it; vertical scroll stays the page's.
+    WheelGesturesPlugin(),
+  ]);
   const [index, setIndex] = useState(0);
 
   const onSelect = useCallback(() => {
@@ -38,10 +43,11 @@ export function GymFloor() {
 
   return (
     <div>
+      <div className="flex items-center justify-between gap-4">
       <div
         role="tablist"
         aria-label="Logging details"
-        className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
+        className="no-scrollbar -mx-5 flex min-w-0 gap-1.5 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
       >
         {LOG_NOTES.map((n, i) => (
           <button
@@ -67,28 +73,7 @@ export function GymFloor() {
           </button>
         ))}
       </div>
-
-      <div className="mt-8 overflow-hidden" ref={ref}>
-        <div className="flex touch-pan-y">
-          {LOG_NOTES.map((n, i) => (
-            <div
-              key={n.title}
-              id={`gym-slide-${i}`}
-              role="tabpanel"
-              aria-label={n.title}
-              className="min-w-0 shrink-0 grow-0 basis-[88%] pr-4 md:basis-[72%] md:pr-6"
-            >
-              <Slide visual={n.visual} title={n.title} body={n.body} active={index === i} />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-6 flex items-center justify-between">
-        <p className="text-sm text-muted" aria-live="polite">
-          {index + 1} of {LOG_NOTES.length}
-        </p>
-        <div className="flex gap-2">
+        <div className="hidden shrink-0 gap-2 sm:flex">
           <button
             type="button"
             aria-label="Previous"
@@ -109,6 +94,26 @@ export function GymFloor() {
           </button>
         </div>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {index + 1} of {LOG_NOTES.length}
+      </p>
+
+      <div className="mt-6 overflow-hidden" ref={ref}>
+        <div className="flex touch-pan-y">
+          {LOG_NOTES.map((n, i) => (
+            <div
+              key={n.title}
+              id={`gym-slide-${i}`}
+              role="tabpanel"
+              aria-label={n.title}
+              className="min-w-0 shrink-0 grow-0 basis-[90%] pr-3 md:basis-[78%] md:pr-5"
+            >
+              <Slide visual={n.visual} title={n.title} body={n.body} active={index === i} />
+            </div>
+          ))}
+        </div>
+      </div>
+
     </div>
   );
 }
@@ -119,7 +124,7 @@ function Slide({ visual, title, body, active }: { visual: Visual; title: string;
   return (
     <article
       className={cn(
-        "relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-[2rem] border bg-surface-1 p-5 transition-[opacity,border-color,box-shadow] duration-300 md:gap-8 md:p-10",
+        "group/demo relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-[2rem] border bg-surface-1 p-5 transition-[opacity,border-color,box-shadow] duration-300 md:gap-6 md:p-8",
         active
           ? "border-teal-600/40 shadow-[0_0_0_1px_rgb(13_148_136/0.15),0_40px_100px_-40px_rgb(13_148_136/0.55)] dark:border-teal-400/40"
           : "border-hairline opacity-45",
@@ -134,7 +139,7 @@ function Slide({ visual, title, body, active }: { visual: Visual; title: string;
           <span aria-hidden="true" className="border-beam" />
         </>
       ) : null}
-      <div ref={rootRef} className="relative min-h-40 md:min-h-56">
+      <div ref={rootRef} className="relative min-h-36 md:min-h-44">
         <Draw s={state} />
         <DemoFinger finger={finger} />
       </div>

@@ -4,9 +4,9 @@ import { expect, needsKeys } from "./helpers";
 
 needsKeys();
 
-test("signed-out root redirects to sign-in", async ({ page }) => {
+test("signed-out root shows the landing page", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/sign-in/);
+  await expect(page.getByRole("heading", { level: 1, name: "Beat last time." })).toBeVisible();
 });
 
 test("sign-in page renders", async ({ page }) => {

@@ -145,6 +145,8 @@ export function useDemo<S>(script: DemoScript<S>, { paused = false }: { paused?:
     canPlay: !reduced,
     userPaused,
     togglePause: () => setUserPaused((p) => !p),
+    /** Stop where it is, say because the visitor took over. */
+    pause: () => setUserPaused(true),
   };
 }
 
@@ -164,7 +166,11 @@ export function DemoFinger({ finger }: { finger: Finger }) {
   );
 }
 
-/** Pause and play for anything that moves for more than five seconds (WCAG 2.2.2). */
+/**
+ * Pause and play for anything that moves for more than five seconds (WCAG
+ * 2.2.2). With a mouse it stays out of the way until the pointer is over the
+ * demo (a `group/demo` parent) or it has focus; on touch screens it shows.
+ */
 export function DemoControl({
   paused,
   onToggle,
@@ -182,7 +188,9 @@ export function DemoControl({
       onClick={onToggle}
       aria-label={paused ? `Play ${label}` : `Pause ${label}`}
       className={cn(
-        "flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-1/90 text-muted backdrop-blur hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600",
+        "flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-1/90 text-muted backdrop-blur transition-opacity duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600",
+        // Paused stays visible, so the way back to play is never hidden.
+        !paused && "focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/demo:opacity-100",
         className,
       )}
     >
