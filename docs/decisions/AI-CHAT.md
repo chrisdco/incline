@@ -146,6 +146,13 @@ Rules:
 - Screen context is an attachment (`kind: 'screen'`, ref = screen id), sent
   as one line, `[Asked from the Settings screen]`, and shown as the usual
   chip on the question. Today only Settings search (no match) attaches it.
+- **Help misses:** a get_help with no match leaves one row in
+  `ai_help_miss` (supabase/ai-help-miss.sql): the question's words with stop
+  words removed (≤6 words, 60 chars) and the surface, no account id, kept 90
+  days. ai-chat records app and web Ask (it sees the result in the next
+  step's request, newest step only, so once per miss); incline-mcp records
+  Claude's. The owner reads them on web /admin/usage → Help misses and writes
+  entries for the common ones.
 
 ## 3A. Layers, seams and longevity
 

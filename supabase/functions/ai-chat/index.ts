@@ -15,6 +15,8 @@ import { DETAIL_CHARS, recordTrace, wantsDetail } from '../_shared/edge/trace.ts
 import { upstreams } from '../_shared/edge/upstream.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage, usageTap } from '../_shared/edge/usage.ts';
 import { contentText, hasImages } from '../_shared/contracts/ai/images.ts';
+import { helpMissesIn } from '../_shared/contracts/help/help.ts';
+import { recordHelpMisses } from '../_shared/edge/help-miss.ts';
 import { MAX_BODY_BYTES, parseChatRequest, withPreamble } from './request.ts';
 
 /**
@@ -153,6 +155,8 @@ Deno.serve(async (req) => {
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
   // Old questions' tool results are cut, so long chats don't resend them in full every step.
+  // A get_help that matched nothing, from the step that just ran: words only, for the owner's help list.
+  await recordHelpMisses(db, 'ask', helpMissesIn(parsed.value.messages));
   const trimmed = trimHistory(parsed.value.messages);
   const messages = withPreamble(trimmed.messages);
   const detail = await wantsDetail(db, userId);

@@ -217,3 +217,16 @@ export async function getTraceSummary(days: number): Promise<TraceRow[] | null> 
   const res = await call(`/admin/trace?days=${days}`);
   return res.status === 200 && Array.isArray(res.body?.rows) ? (res.body.rows as TraceRow[]) : null;
 }
+
+/** One row of ai_help_miss_summary: help-question words nothing answered. */
+export interface HelpMissRow {
+  words: string;
+  misses: number;
+  surfaces: string[];
+  last_seen: string;
+}
+
+export async function getHelpMisses(days: number): Promise<HelpMissRow[] | null> {
+  const res = await call(`/admin/help-misses?days=${days}`);
+  return res.status === 200 && Array.isArray(res.body?.rows) ? (res.body.rows as HelpMissRow[]) : null;
+}

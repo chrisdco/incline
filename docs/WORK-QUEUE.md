@@ -188,7 +188,9 @@ Adopted from the Subito assistant study, kept usage-light.
   client from the tool result. Settings search with no match offers "Ask how
   to do it" with the Settings screen attached. 3 help questions in
   `ai-check suite`. See AI-CHAT §3.7.
-- `ask-help-entries`: grow HELP as support questions come in (aim 40–50);
+- [x] `ask-help-misses`: unanswered help questions (words only) on web
+  /admin/usage → Help misses. Shipped 2026-12-07.
+- `ask-help-entries`: grow HELP from Help misses (aim 40–50);
   every new screen or moved setting updates its entry in the same PR.
 - `ask-screen-anywhere`: Ask opens only from the four tabs today, and the
   Ask screen already tailors its doors to the tab. If Ask gets an entry on
