@@ -139,7 +139,7 @@ test("ask: apply adds the set, undo takes it back, not now leaves it", async ({ 
 
 test("privacy: linked from the footer, public, names the contact", async ({ page }) => {
   await open(page);
-  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await page.locator("footer").getByRole("link", { name: "Privacy" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
   await expect(page.locator("#delete")).toBeAttached();
