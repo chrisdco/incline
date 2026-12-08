@@ -148,12 +148,16 @@ quota spent until Dec 1).
   `inbox_items` trigger with outbox, retries and receipts (deployed), per-kind
   toggles under Notifications → Inbox. Android delivery waits on
   `inbox-push-fcm`. Web/MCP/Ask: n/a (same rows, no push surface).
+  #489; walk fix #492: a blocked device shows "Blocked in system settings"
+  and the Settings chip, not "Sign in".
 
 - [x] **Rest on the lock screen** (`feat/rest-lock`): the ongoing rest
   notification (#284) now follows Settings → Rest timer alerts (off = none;
   off mid-rest takes it down) and is public on a locked screen (expo-widgets
   patch: `VISIBILITY_PUBLIC` while counting down). iOS Live Activity: #282.
-  Web/MCP/Ask: n/a (device display only).
+  Web/MCP/Ask: n/a (device display only). #490; walk fix #492: turning
+  alerts off from Settings mid-rest now clears it at once (app-level gate),
+  back on reposts. Walked on emulator-5580 release build 2026-12-08.
 
 **Left for this build**
 - [ ] iOS music bar (Apple Music via MediaPlayer; Spotify needs its SDK):
