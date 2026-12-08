@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getWorkout, isWorkingSetRow } from "@/lib/queries";
+import { getPrefs, getWorkout, isWorkingSetRow } from "@/lib/queries";
+import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
 import { formatDateTime, formatDuration, formatVolume, formatWeight } from "@/lib/format";
 import { Badge, Card, SectionTitle, Stat } from "@/components/ui";
 import type { SetEntryRow } from "@/lib/types";
@@ -14,11 +15,18 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
   if (!workout) notFound();
   const { log, sets, names } = workout;
 
-  const groups = new Map<string, { name: string; muscle: string; sets: SetEntryRow[] }>();
+  // Account prefs only when there's a dumbbell exercise to label.
+  const prefs = [...names.values()].some((n) => isDumbbellExercise(n.equipment)) ? await getPrefs() : {};
+  const groups = new Map<string, { name: string; muscle: string; weightIs: string | null; sets: SetEntryRow[] }>();
   for (const s of sets) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;
     const resolved = names.get(key);
-    const entry = groups.get(key) ?? { name: resolved?.name ?? "Exercise", muscle: resolved?.muscle ?? "", sets: [] };
+    const entry = groups.get(key) ?? {
+      name: resolved?.name ?? "Exercise",
+      muscle: resolved?.muscle ?? "",
+      weightIs: dumbbellLabel(resolved?.equipment, dumbbellPrefKey(s.ref_type, s.catalog_external_id, s.user_exercise_id), prefs),
+      sets: [],
+    };
     entry.sets.push(s);
     groups.set(key, entry);
   }
@@ -55,7 +63,7 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
                 <thead>
                   <tr className="text-left text-xs text-zinc-500">
                     <th scope="col" className="py-1 font-medium">Set</th>
-                    <th scope="col" className="font-medium">Weight</th>
+                    <th scope="col" className="font-medium">Weight{group.weightIs ? <span className="font-normal"> ({group.weightIs})</span> : null}</th>
                     <th scope="col" className="font-medium">Reps</th>
                     <th scope="col" className="font-medium">Type</th>
                     <th scope="col" className="font-medium">RPE</th>

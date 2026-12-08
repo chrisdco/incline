@@ -43,6 +43,7 @@ import {
   shapeExerciseHistory,
   shapePersonalRecords,
   shapeTrainingSummary,
+  shapeWorkoutDetail,
   shapeWorkoutList,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
@@ -697,33 +698,37 @@ async function getWorkout(ctx: Ctx, args: Args): Promise<ToolResult> {
     .order('created_at')
     .order('set_index');
   const meta = await metaFor(ctx, rows ?? []);
-  const groups = new Map<string, { exercise: string; sets: { weight: number; reps: number; done: boolean; type?: string; dirty?: true }[] }>();
-  for (const s of (rows ?? []) as SetRow[]) {
+  const sets = ((rows ?? []) as SetRow[]).map((s) => {
     const ref = rowRef(s);
-    const key = ref ? refKey(ref) : 'unknown';
-    const g = groups.get(key) ?? { exercise: nameOf(meta, s), sets: [] };
-    const type = (s as { set_type?: string | null }).set_type;
-    g.sets.push({
-      weight: toUnit(s.weight, unit),
+    return {
+      exerciseKey: ref ? refKey(ref) : 'unknown',
+      exercise: nameOf(meta, s),
+      weightKg: s.weight,
       reps: s.reps,
-      done: s.completed,
-      ...(type && type !== 'working' ? { type } : {}),
-      ...(asRepQuality((s as { rep_quality?: string | null }).rep_quality) === 'dirty' ? { dirty: true as const } : {}),
-    });
-    groups.set(key, g);
-  }
+      completed: s.completed,
+      setType: (s as { set_type?: string | null }).set_type,
+      repQuality: (s as { rep_quality?: string | null }).rep_quality,
+    };
+  });
+  // Prefs only when the workout has a dumbbell exercise (one extra read).
+  const hasDumbbell = sets.some((s) => isDumbbellExercise(meta.get(s.exerciseKey)?.equipment));
+  const prefs: Record<string, unknown> = hasDumbbell ? await prefsOf(ctx) : {};
+  const overrides = sanitizeDumbbellLoads(prefs.exerciseDumbbellLoads);
   return {
     ok: true,
-    data: {
-      id: log.id,
-      name: log.name,
-      date: log.started_at,
-      minutes: Math.round((log.duration_seconds ?? 0) / 60),
-      volume: toUnit(log.total_volume ?? 0, unit),
-      unit: unitLabel(unit),
-      notes: log.notes || undefined,
-      exercises: [...groups.values()],
-    },
+    data: shapeWorkoutDetail(
+      {
+        id: log.id,
+        name: log.name,
+        startedAt: log.started_at,
+        durationSeconds: log.duration_seconds,
+        volumeKg: log.total_volume,
+        notes: log.notes,
+      },
+      sets,
+      unit,
+      (key) => resolveDumbbellLoad(meta.get(key)?.equipment, overrides, key, prefs.dumbbellLoadDefault),
+    ),
   };
 }
 

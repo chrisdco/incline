@@ -3,7 +3,8 @@ import { TrendChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
-import { getCatalogExercise, getCustomExercise, getExerciseHistory, getProfile } from "@/lib/queries";
+import { getCatalogExercise, getCustomExercise, getExerciseHistory, getPrefs, getProfile } from "@/lib/queries";
+import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
 import { formatDate, formatWeight, kgToDisplay } from "@/lib/format";
 import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
 
@@ -19,14 +20,22 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
 
   const name = exercise.name;
   const muscle = "target_muscle" in exercise ? exercise.target_muscle : exercise.primary_muscle;
-  const [history, profile] = await Promise.all([
+  const [history, profile, prefs] = await Promise.all([
     getExerciseHistory(
       isCustom
         ? { ref_type: "custom", custom_id: (exercise as { id: string }).id }
         : { ref_type: "catalog", catalog_external_id: (exercise as { external_id: string }).external_id },
     ),
     getProfile(),
+    isDumbbellExercise(exercise.equipment) ? getPrefs() : Promise.resolve({}),
   ]);
+  const weightIs = dumbbellLabel(
+    exercise.equipment,
+    isCustom
+      ? dumbbellPrefKey("custom", null, (exercise as { id: string }).id)
+      : dumbbellPrefKey("catalog", (exercise as { external_id: string }).external_id, null),
+    prefs,
+  );
   const unit = profile?.unit ?? "metric";
   // History rows are canonical kg; convert once for every display below.
   const working = history
@@ -53,6 +62,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           </ol>
         ) : null}
         {"tips" in exercise && exercise.tips ? <p className="mt-2 text-sm text-zinc-500">Tip: {exercise.tips}</p> : null}
+        {weightIs ? <p className="mt-2 text-sm text-zinc-500">Weights are {weightIs}. Change this in the app: the exercise&rsquo;s ⋯ menu in a workout, or Settings.</p> : null}
       </div>
 
       <div className="grid grid-cols-3 gap-3">
