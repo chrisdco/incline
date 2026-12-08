@@ -59,16 +59,49 @@ same items with no client involved.
   data. If Claude should read them later, add a `get_inbox` tool through
   `src/contracts/mcp/shape.ts`.
 
+## Push (built 2026-12-08, Build 4)
+
+Push is a delivery channel for the same rows, never a second source: a push
+that fails leaves the item in the inbox. SQL in `supabase/push.sql`, function
+`supabase/functions/send-push`, shapes in `src/contracts/inbox/push.ts`.
+
+- **Per device, not per account.** `push_tokens` holds one row per Expo push
+  token with the kinds that device turned off (`muted_kinds`), like the other
+  Notifications toggles, which are device-local too.
+  - Written only through `push_token_register` (signed in; a token moves to
+    whoever registers it last; at most 10 devices per person) and
+    `push_token_forget` (anon too: knowing the token is the right to forget
+    it, so an offline sign-out is retried on the next launch).
+- **Delivery:** a statement trigger on `inbox_items` puts items whose person
+  has a device into `push_outbox` and pokes `send-push` (pg_net, Vault secret
+  `push_secret`). The function reads all devices in one query, sends in chunks
+  of 100, and keeps ticket ids in `push_receipts`.
+  - A failed request (network, 429, 5xx) is retried at 2, 4, 8, 16 min; after
+    5 tries or 6 h, or once the item is read or deleted, the row is dropped.
+  - `DeviceNotRegistered` (ticket or receipt) forgets the token; other errors
+    are noted on `push_tokens.last_error`.
+  - pg_cron `push-tick` (every 5 min) pokes the function only when retries or
+    receipts are due.
+- **App:** `src/store/push-store.ts` keeps what this phone wants;
+  `syncPush` (`src/lib/push/registration.ts`) makes the server match on
+  launch, on toggles, on account change, on token rotation and on foreground
+  after a failure. It never prompts; the Notifications switch does.
+  - States shown on the switch: on, saved (offline), blocked in system
+    settings (with a Settings chip), no account, and "this build can't get
+    pushes yet" (no FCM credentials).
+  - A tap opens the item's page (`inboxAppHref`) or the inbox, and marks it
+    read. A push while the app is open refreshes the inbox badge.
+- **Android needs FCM:** a Firebase project, `google-services.json` (EAS file
+  variable `GOOGLE_SERVICES_JSON`, read by `app.config.ts`) and the FCM V1 key
+  uploaded to EAS. Until then every build shows the "can't get pushes yet" state.
+- **Web, MCP, Ask:** no push. The web inbox is the same rows; web push can
+  come later through the same outbox.
+
 ## Later (planned, not built)
 
 Each item is also logged in [WORK-QUEUE.md](../WORK-QUEUE.md) under "Inbox and
 notifications".
 
-- **Push:**
-  - Expo push tokens per device, plus a `send-push` edge function fed by an
-    insert trigger or a queue on `inbox_items`.
-  - Per-kind preferences on the existing Notifications screen.
-  - Push is a delivery channel for the same rows, never a second source.
 - **Per-person and per-kind mutes:** an `inbox_mutes (user_id, kind,
   actor_id)` table, checked in `inbox_notify`. For example, the owner gets
   requests only from chosen people.

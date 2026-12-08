@@ -143,6 +143,12 @@ quota spent until Dec 1).
   it 10 min, `src/features/music/visibility.ts`). iOS: setting hidden.
   What's new `music-controls-v1`. MCP/web/Ask: n/a, device playback only.
 
+- [x] **Inbox push** (`feat/inbox-push`): per-device Expo tokens
+  (`push_tokens`, RPC register/forget), `send-push` edge function fed by an
+  `inbox_items` trigger with outbox, retries and receipts (deployed), per-kind
+  toggles under Notifications → Inbox. Android delivery waits on
+  `inbox-push-fcm`. Web/MCP/Ask: n/a (same rows, no push surface).
+
 **Left for this build**
 - [ ] iOS music bar (Apple Music via MediaPlayer; Spotify needs its SDK):
   decide whether it's worth a module.
@@ -310,10 +316,10 @@ test, and inbox notifications for requests, approvals and boosts
 Shipped: `inbox_items` with app (`/(app)/inbox`, Profile bell, Ask drawer)
 and web (`/inbox`) screens ([INBOX.md](decisions/INBOX.md)).
 
-- `inbox-push`: Expo push tokens per device, and a `send-push` function fed
-  by new `inbox_items` rows. Per-kind toggles go on the Notifications screen.
-  Needs a native build for the token permission flow; batch it with the next
-  build.
+- [x] `inbox-push`: built for Build 4 (see INBOX.md "Push"). Server live.
+- `inbox-push-fcm` (user): create the Firebase project, set the EAS file
+  variable `GOOGLE_SERVICES_JSON` in every environment and upload the FCM V1
+  key to EAS credentials. Until then Android shows "can't get pushes yet".
 - `inbox-mutes`: per-kind and per-person mutes (`inbox_mutes`) checked in
   `inbox_notify`, so the owner can get requests only from chosen people.
 - `inbox-social`: `social.*` kinds and a "Friends" group when following
