@@ -32,8 +32,10 @@ const HEAD = 'text-2xs font-semibold uppercase tracking-wide text-muted-foregrou
  * match the live session (W · D · F, src/lib/set-marker.ts). Rows are the
  * compact 44 pt height with hairlines between them (SYSTEM.md §2).
  *
- * Columns that would be empty for the whole exercise are dropped: a
- * bodyweight exercise shows Set and Reps only, RPE only when one was logged.
+ * kg, Reps and e1RM share the width equally (flex-1 each), so the numbers
+ * spread across the card instead of bunching right, and every loaded
+ * exercise has the same columns so they align card to card. A bodyweight
+ * exercise shows Set and Reps only; RPE only when one was logged.
  */
 export function SummarySetTable({
   sets,
@@ -53,18 +55,19 @@ export function SummarySetTable({
 }) {
   const loaded = sets.some((s) => s.weight > 0);
   const rpe = showRpe && sets.some((s) => s.rpe != null);
-  const e1rmShown = loaded && sets.some((s) => displayE1rm(s.weight, s.reps) != null);
-  // Always reserved for loaded work, so columns line up card to card.
-  const prCol = loaded || (prSetId != null && sets.some((s) => s.id === prSetId));
+  // Loaded work always gets the same columns (blank cells, not missing
+  // ones), so kg / reps / e1RM line up from card to card down the page.
+  const e1rmShown = loaded;
+  const prCol = loaded;
 
   return (
     <View>
       <View className="flex-row items-center gap-2 pb-1">
         <Text className={cn(HEAD, 'w-10')}>Set</Text>
         {loaded ? <Text className={cn(HEAD, 'flex-1 text-right')}>{weightLabel(unit)}</Text> : null}
-        <Text className={cn(HEAD, 'text-right', loaded ? 'w-14' : 'flex-1')}>Reps</Text>
+        <Text className={cn(HEAD, 'flex-1 text-right')}>Reps</Text>
         {rpe ? <Text className={cn(HEAD, 'w-10 text-right')}>RPE</Text> : null}
-        {e1rmShown ? <Text className={cn(HEAD, 'w-16 text-right')}>e1RM</Text> : null}
+        {e1rmShown ? <Text className={cn(HEAD, 'flex-1 text-right')}>e1RM</Text> : null}
         {prCol ? <View className="w-4" /> : null}
       </View>
       {sets.map((s, i) => {
@@ -94,14 +97,14 @@ export function SummarySetTable({
                   {s.weight > 0 ? splitUnit(formatWeight(s.weight, unit))[0] : '—'}
                 </Text>
               ) : null}
-              <Text className={cn('text-right text-base font-medium tabular-nums text-foreground', loaded ? 'w-14' : 'flex-1')}>
+              <Text className="flex-1 text-right text-base font-medium tabular-nums text-foreground">
                 {s.reps}
               </Text>
               {rpe ? (
                 <Text className="w-10 text-right text-sm tabular-nums text-muted-foreground">{s.rpe ?? ''}</Text>
               ) : null}
               {e1rmShown ? (
-                <Text className={cn('w-16 text-right text-sm tabular-nums', isPr ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>
+                <Text className={cn('flex-1 text-right text-sm tabular-nums', isPr ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>
                   {e1rm != null ? splitUnit(formatWeight(e1rm, unit))[0] : ''}
                 </Text>
               ) : null}
