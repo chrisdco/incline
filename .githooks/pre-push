@@ -1,0 +1,14 @@
+#!/bin/sh
+# Few-second checks before a push (typecheck, oxlint, contracts in sync).
+# The full suite still runs in CI. Installed by `pnpm hooks:install`.
+root=$(git rev-parse --show-toplevel)
+cd "$root" || exit 0
+if [ ! -d node_modules ]; then
+  echo "pre-push: no node_modules here, skipping checks"
+  exit 0
+fi
+# Docs-only pushes don't need them.
+if git diff --name-only "@{push}..HEAD" 2>/dev/null | grep -qvE '^docs/|\.md$'; then :; elif git rev-parse "@{push}" >/dev/null 2>&1; then
+  exit 0
+fi
+exec node scripts/verify.mjs --hook

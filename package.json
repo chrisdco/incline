@@ -18,6 +18,7 @@
     "lint:fix": "expo lint --fix",
     "compiler:check": "node scripts/compiler-check.mjs",
     "verify": "node scripts/verify.mjs",
+    "hooks:install": "git config core.hooksPath .githooks",
     "test": "vitest run --config vitest.config.mts --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run --config vitest.config.mts integration",
     "test:all": "vitest run --config vitest.config.mts",
