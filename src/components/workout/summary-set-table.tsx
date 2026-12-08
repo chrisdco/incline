@@ -54,7 +54,8 @@ export function SummarySetTable({
   const loaded = sets.some((s) => s.weight > 0);
   const rpe = showRpe && sets.some((s) => s.rpe != null);
   const e1rmShown = loaded && sets.some((s) => displayE1rm(s.weight, s.reps) != null);
-  const prCol = prSetId != null && sets.some((s) => s.id === prSetId);
+  // Always reserved for loaded work, so columns line up card to card.
+  const prCol = loaded || (prSetId != null && sets.some((s) => s.id === prSetId));
 
   return (
     <View>

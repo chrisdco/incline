@@ -102,7 +102,7 @@ export function WorkoutFeedCard({
         <StatBlock align="start" label="Volume" value={<Num value={volumeValue} unit={volumeUnit} className="text-lg font-semibold" />} />
         <StatBlock align="start" label="Sets" value={setCount} />
         {log.prCount > 0 ? (
-          <StatBlock align="start" label="PRs" value={log.prCount} tone="primary" />
+          <StatBlock align="start" label="Records" value={log.prCount} tone="primary" />
         ) : null}
       </View>
 

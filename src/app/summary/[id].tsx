@@ -64,6 +64,8 @@ const NO_SPLIT: MuscleSplit[] = [];
 const NO_PRS: WorkoutPr[] = [];
 const NO_PHOTOS: WorkoutPhoto[] = [];
 const NO_SUGGESTIONS: TrainingSuggestion[] = [];
+/** Recap reads best news first: a record, then volume, then reps falling off. */
+const RECAP_ORDER: Record<string, number> = { pr: 0, volume_delta: 1, fatigue: 2 };
 
 export default function SummaryScreen() {
   const { id, celebrate } = useLocalSearchParams<{ id: string; celebrate?: string }>();
@@ -180,7 +182,9 @@ export default function SummaryScreen() {
     [prs.length, volumeDelta, nextSuggestions, fatigueLine],
   );
   // What happened (top recap line) vs what to do next (Next time section).
-  const recapLines = insights.filter((l) => l.kind !== 'suggestion');
+  const recapLines = insights
+    .filter((l) => l.kind !== 'suggestion')
+    .sort((a, b) => (RECAP_ORDER[a.kind] ?? 9) - (RECAP_ORDER[b.kind] ?? 9));
 
   useEffect(() => {
     if (insights.length === 0) {
@@ -326,7 +330,7 @@ export default function SummaryScreen() {
             sub={volumeDelta?.deltaPct != null ? `${volumeDelta.deltaPct > 0 ? '+' : ''}${volumeDelta.deltaPct}% vs last` : undefined}
           />
           <StatBlock align="start" label="Sets" value={`${completedSets}/${totalSets || completedSets}`} />
-          {prs.length > 0 ? <StatBlock align="start" label="PRs" value={prs.length} tone="primary" /> : null}
+          {prs.length > 0 ? <StatBlock align="start" label="Records" value={prs.length} tone="primary" /> : null}
         </View>
 
         {recapLines.length > 0 ? (
