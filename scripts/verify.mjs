@@ -2,7 +2,9 @@
 /**
  * Runs CI's quality job locally, same steps, same order (.github/workflows/ci.yml),
  * stopping at the first failure. Run before every push: `node scripts/verify.mjs`
- * (or `pnpm verify`). `--fast` skips the integration tests.
+ * (or `pnpm verify`). `--fast` skips the integration tests. `--hook` runs only
+ * the few-second checks (typecheck, oxlint, contracts): the git pre-push hook
+ * in .githooks/ uses it (`pnpm hooks:install` once per clone).
  *
  * Calls each tool's node entry directly instead of `pnpm exec`, so it also works
  * in worktrees whose node_modules is a junction (pnpm refuses those).
@@ -12,10 +14,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
-const fast = process.argv.includes('--fast');
+const hook = process.argv.includes('--hook');
+const fast = hook || process.argv.includes('--fast');
 const tsc = existsSync('node_modules/typescript-7/bin/tsc') ? 'node_modules/typescript-7/bin/tsc' : 'node_modules/typescript/bin/tsc';
 
-const steps = [
+const all = [
   ['typecheck', [tsc, '--noEmit']],
   ['oxlint', ['node_modules/oxlint/bin/oxlint', '--quiet']],
   // expo lint's scope: /src, /app, /components (only src exists here).
@@ -25,6 +28,7 @@ const steps = [
   ['tests', ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.config.mts', '--exclude', '**/*.integration.test.ts']],
   ...(fast ? [] : [['integration tests', ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.config.mts', 'integration']]]),
 ];
+const steps = hook ? all.filter(([name]) => ['typecheck', 'oxlint', 'contracts in sync'].includes(name)) : all;
 
 /**
  * Windows Smart App Control / WDAC can refuse oxlint's unsigned native
@@ -53,6 +57,11 @@ for (const [name, args] of steps) {
   const started = Date.now();
   process.stdout.write(`▸ ${name}\n`);
   const viaWsl = name === 'oxlint' ? oxlintViaWsl() : null;
+  // The WSL fallback takes ~40 s; too slow for a push hook. CI runs oxlint anyway.
+  if (viaWsl && hook) {
+    process.stdout.write('  skipped in the hook (native oxlint blocked here; CI runs it)\n');
+    continue;
+  }
   const r = viaWsl ? viaWsl() : spawnSync(process.execPath, args, { stdio: 'inherit' });
   if (r.status !== 0) {
     console.error(`\n✗ ${name} failed: CI would fail the same way.`);
@@ -60,4 +69,4 @@ for (const [name, args] of steps) {
   }
   process.stdout.write(`  ok (${((Date.now() - started) / 1000).toFixed(1)}s)\n`);
 }
-console.log('\n✓ All CI quality steps pass.');
+console.log(hook ? '\n✓ Pre-push checks pass (the full suite runs in CI).' : '\n✓ All CI quality steps pass.');

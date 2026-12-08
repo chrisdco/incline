@@ -165,6 +165,7 @@ export default function ProgressPhotosScreen() {
           <ErrorState onRetry={() => void reload()} />
         ) : total < 2 || !left || !right ? (
           <EmptyState
+            mood={total === 1 ? 'happy' : 'idle'}
             icon={<Icon icon={Camera} size={28} color="muted-foreground" />}
             title={total === 1 ? 'One more photo to compare' : 'Compare your progress'}
             description={

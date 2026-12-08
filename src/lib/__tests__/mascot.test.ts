@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { inboxDigest } from '@/contracts/inbox/items';
+import { periodHeadlineText } from '@/contracts/progress/period-headline';
 import {
   DEFAULT_MASCOT,
+  greetingMood,
   idleBeat,
+  isStreakMilestone,
+  MASCOT_ABOUT,
+  MASCOT_NAME,
+  mascotLabel,
+  milestonesMood,
+  periodMood,
   isMascotPref,
   MASCOT_MOOD_COPY,
   MASCOT_MOODS,
@@ -63,5 +72,46 @@ describe('mascot contract', () => {
     expect(idleBeat(() => 0)).toEqual({ waitMs: 3000, mood: 'glance', holdMs: 900 });
     expect(idleBeat(() => 0.99).mood).toBe('blink');
     expect(idleBeat(() => 0.99).waitMs).toBeLessThanOrEqual(7000);
+  });
+
+  it('keeps the name in one place', () => {
+    expect(MASCOT_NAME).toBe('Tilt');
+    expect(mascotLabel('idle')).toBe(`${MASCOT_NAME}, watching`);
+    expect(MASCOT_ABOUT.startsWith(MASCOT_NAME)).toBe(true);
+    expect(MASCOT_STYLE_COPY.off.hint).toContain(MASCOT_NAME);
+  });
+
+  it('picks moods by meaning', () => {
+    expect(isStreakMilestone(4)).toBe(true);
+    expect(isStreakMilestone(8)).toBe(true);
+    expect(isStreakMilestone(0)).toBe(false);
+    expect(isStreakMilestone(5)).toBe(false);
+    expect(greetingMood({ streakWeeks: 8, weekSessions: 0, weeklyGoal: 3 })).toBe('excited');
+    expect(greetingMood({ streakWeeks: 2, weekSessions: 3, weeklyGoal: 3 })).toBe('happy');
+    expect(greetingMood({ streakWeeks: 2, weekSessions: 3, weeklyGoal: 0 })).toBe('idle');
+    expect(periodMood({ sessions: 0, records: 2 })).toBe('idle');
+    expect(periodMood({ sessions: 5, records: 1 })).toBe('excited');
+    expect(periodMood({ sessions: 5, records: 0, volumeDeltaPct: 12 })).toBe('happy');
+    expect(periodMood({ sessions: 5, records: 0, volumeDeltaPct: -30 })).toBe('idle');
+    expect(milestonesMood(0, 10)).toBe('idle');
+    expect(milestonesMood(3, 10)).toBe('happy');
+    expect(milestonesMood(10, 10)).toBe('excited');
+  });
+
+  it('reads out unread inbox notes, concerned for a limit warning', () => {
+    expect(inboxDigest([{ kind: 'announcement', read_at: '2026-12-01' }])).toBeNull();
+    expect(inboxDigest([{ kind: 'announcement', read_at: null }])).toEqual({ mood: 'idle', line: '1 new note.' });
+    expect(
+      inboxDigest([
+        { kind: 'announcement', read_at: null },
+        { kind: 'ai_limit_warning', read_at: null },
+      ]),
+    ).toEqual({ mood: 'concerned', line: '2 new notes. One is about your AI limit.' });
+  });
+
+  it('words the Progress summary the same on every surface', () => {
+    expect(periodHeadlineText({ sessions: 0 }, '30d')).toBe('No workouts in the last 30 days yet.');
+    expect(periodHeadlineText({ sessions: 4, volumeDeltaPct: -12.4 }, '30d')).toBe("4 sessions in the last 30 days, this week's volume down 12% on last week.");
+    expect(periodHeadlineText({ sessions: 1, records: 2, topMuscle: 'Back' }, 'all')).toBe('1 session so far, 2 records. Most work went to back.');
   });
 });

@@ -45,6 +45,7 @@ import {
   shapeTrainingSummary,
   shapeWorkoutDetail,
   shapeWorkoutList,
+  shapeProfileIdentity,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
@@ -207,7 +208,7 @@ function nameOf(meta: Map<string, ExerciseCandidate>, r: RefCols): string {
 async function profile(ctx: Ctx): Promise<{ unit: Unit; row: Record<string, unknown> | null }> {
   const { data } = await ctx.db
     .from('profiles')
-    .select('name, goal, experience_level, unit, bodyweight')
+    .select('name, goal, experience_level, unit, bodyweight, handle, bio, account_visibility, visibility')
     .eq('user_id', ctx.userId)
     .is('deleted_at', null)
     .maybeSingle();
@@ -234,6 +235,7 @@ async function getProfile(ctx: Ctx): Promise<ToolResult> {
       unit: unitLabel(unit),
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: latest?.recorded_at ?? null,
+      ...shapeProfileIdentity(row ?? null),
     },
   };
 }

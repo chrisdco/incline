@@ -42,10 +42,15 @@ export const VolumeChart = memo(function VolumeChart({
   data,
   unit,
   height = 150,
+  formatValue,
+  chartLabel = "Volume chart",
 }: {
   data: VolumeBar[];
   unit: Unit;
   height?: number;
+  /** Readout for a bar's value; defaults to volume in the display unit. */
+  formatValue?: (value: number) => string;
+  chartLabel?: string;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [width, setWidth] = useState(0);
@@ -67,6 +72,7 @@ export const VolumeChart = memo(function VolumeChart({
   const max = Math.max(1, ...data.map((d) => d.value));
   const every = Math.ceil(data.length / MAX_LABELS);
   const sel = data[selected]!;
+  const fmt = formatValue ?? ((v: number) => formatDisplayVolume(kgToDisplay(v, unit), unit));
   const avg = data.reduce((a, d) => a + d.value, 0) / data.length;
   const onA11yAction = (e: AccessibilityActionEvent) => {
     const d =
@@ -84,7 +90,7 @@ export const VolumeChart = memo(function VolumeChart({
         <View>
           <Caption>{sel.detail}</Caption>
           <Text className="text-xl font-semibold text-foreground">
-            {formatDisplayVolume(kgToDisplay(sel.value, unit), unit)}
+            {fmt(sel.value)}
           </Text>
         </View>
         <Caption>{sessionsLabel(sel.sessions)}</Caption>
@@ -97,10 +103,10 @@ export const VolumeChart = memo(function VolumeChart({
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel="Volume chart"
+          accessibilityLabel={chartLabel}
           accessibilityHint="Swipe up or down to move between bars"
           accessibilityValue={{
-            text: `${sel.detail}: ${formatDisplayVolume(kgToDisplay(sel.value, unit), unit)}`,
+            text: `${sel.detail}: ${fmt(sel.value)}`,
           }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={onA11yAction}

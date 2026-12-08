@@ -273,10 +273,18 @@ test, and inbox notifications for requests, approvals and boosts
 - `mascot-squiggle-range`: give the Squiggle look more range (the user wants
   it to carry more emotion than eyes alone): per-mood wave shapes beyond
   amplitude (a dip for concerned, a spike for a record), maybe a mouth.
-- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
-  states and the web sidebar are done. Still open: the deload screen
-  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
-  Keep each one icon-sized, optional, and one per screen.
+- [x] `mascot-more-places`: named **Tilt** (`MASCOT_NAME`) and placed on the
+  Home greeting (28 px), Progress headline, Milestones, deload, inbox digest,
+  Ask's empty chat and the remaining empty states, with web parity for the
+  greeting, Progress line and inbox ([CHARACTER.md](decisions/CHARACTER.md)).
+- `mascot-web-progress-facts`: the web Progress line uses the shared
+  sentence but only knows sessions and the week's volume change; give it
+  records in the last 30 days and the top muscle (one query, no per-row
+  reads) so it says exactly what the app says. Also read the weekly goal's
+  app default (4) on web when the pref is unset.
+- `mascot-pull-to-refresh`: Tilt thinking while a list refreshes, if it can
+  stay icon-sized inside the native refresh control (probably not on
+  Android; check before building).
 - `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
   real product screenshots or a short screen recording once the UI settles,
   an app-store / alpha sign-up link when there is one, and Open Graph images.
@@ -478,7 +486,27 @@ no native build needed. Pick in order; each step is usable alone.
    `propose_plan_for`.
 8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
 9. `social-profiles`: public/private profile, follow + requests (`follow`
-   relationships), block, RLS.
+   relationships), block, RLS. **Groundwork done 2026-12-08**
+   ([decisions/PROFILE.md](./decisions/PROFILE.md)): visibility + @handle
+   contracts (`src/contracts/social/`), `profiles` columns, `handles` +
+   `claim_handle` / `handle_available` (`supabase/profile.sql`, live), new
+   Profile tab, Edit profile, Privacy, View as, web `/profile`, `get_profile`
+   identity for MCP/Ask. Still for this step: read policies for followers
+   that mirror `canSee` (with a test running the contract truth table
+   against them), follow counts in the counts row, people search by handle.
+   Profile follow-ups (do before or with step 9):
+   - `profile-media`: upload avatar + banner to a `profile-media` bucket via
+     the photo blob queue (today both are device files, so web and a second
+     phone show initials / plain banner).
+   - `profile-item-visibility`: `visibility` on `workout_logs`,
+     `workout_photos`, `user_templates` + the per-item picker (summary screen
+     belongs with the workout-page work; photos never shared unless ticked).
+   - `profile-tools-homes`: Calculators in the session exercise menu and on
+     the exercise page (gym-loop surface: Hevy/Strong side-by-side first).
+   - `profile-mood-inputs`: rest-day input for Tilt (active program), and
+     the recent-PR input on web (`profileMood` gets `recentPr: false` there).
+   - `profile-web-edit`: banner, photo and pinned lifts editable on web
+     (handle, bio and privacy already are).
 10. `social-feed`: Following / All filters, reactions, Focus mode toggle.
 11. `share-copy`: copy a visible workout or routine, with credit.
 12. Later: comments (after report/block), mobile people inbox, group

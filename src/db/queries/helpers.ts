@@ -1,4 +1,6 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { DEFAULT_ACCOUNT_VISIBILITY, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
+import { PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 import { openDatabase } from '../client';
 import type { Tx } from '../write';
 import { ghostWorkingSql } from '@/lib/session-ghost';
@@ -148,6 +150,24 @@ export interface ProfileRow {
   uuid: string | null;
   deleted_at: number | null;
   updated_at: number;
+  handle?: string | null;
+  bio?: string | null;
+  banner_url?: string | null;
+  account_visibility?: string | null;
+  visibility?: string | null;
+  pinned_lifts?: string | null;
+}
+
+export function parsePinnedLifts(raw: unknown): string[] {
+  let v: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, PINNED_LIFTS_MAX) : [];
 }
 
 /* ------------------------------- session types ------------------------------- */
@@ -305,6 +325,12 @@ export function mapProfile(r: ProfileRow): UserProfile {
     onboardingCompleted: !!r.onboarding_completed,
     avatarUrl: r.avatar_url ?? null,
     updatedAt: r.updated_at,
+    handle: r.handle ?? null,
+    bio: r.bio ?? '',
+    bannerUrl: r.banner_url ?? null,
+    accountVisibility: isAccountVisibility(r.account_visibility) ? r.account_visibility : DEFAULT_ACCOUNT_VISIBILITY,
+    visibility: resolveVisibility(r.visibility),
+    pinnedLifts: parsePinnedLifts(r.pinned_lifts),
   };
 }
 

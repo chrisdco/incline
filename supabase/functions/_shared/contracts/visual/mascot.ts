@@ -14,6 +14,13 @@
  *   the body follows the person's accent and the eyes follow light/dark.
  */
 
+/**
+ * The character's name. The user picked it (Dec 2026) and may change it, so
+ * every surface reads it from here: accessibility labels, the Appearance
+ * picker and the few lines where the app speaks as the character.
+ */
+export const MASCOT_NAME = 'Tilt';
+
 export const MASCOT_STYLES = ['eyes', 'pill', 'notch', 'wave'] as const;
 export type MascotStyle = (typeof MASCOT_STYLES)[number];
 export type MascotPref = MascotStyle | 'off';
@@ -24,8 +31,11 @@ export const MASCOT_STYLE_COPY: Record<MascotPref, { label: string; hint: string
   pill: { label: 'Pill', hint: 'A soft block in your accent color' },
   notch: { label: 'Notch', hint: 'A tiny incline with a face' },
   wave: { label: 'Squiggle', hint: 'The wavy line, awake' },
-  off: { label: 'Off', hint: 'Plain icons only' },
+  off: { label: 'Off', hint: `Plain icons, no ${MASCOT_NAME}` },
 };
+
+/** Under the look picker (app Appearance, web Settings). */
+export const MASCOT_ABOUT = `${MASCOT_NAME} shows up small on Home, Progress and in Ask, on empty screens, rest days and records. Tap it to say hi. Synced across your devices.`;
 
 export function isMascotPref(v: unknown): v is MascotPref {
   return v === 'off' || (MASCOT_STYLES as readonly unknown[]).includes(v);
@@ -167,6 +177,50 @@ export function idleBeat(rand: () => number = Math.random): { waitMs: number; mo
   const waitMs = Math.round(3000 + rand() * 4000);
   const glance = rand() < 0.3;
   return glance ? { waitMs, mood: 'glance', holdMs: 900 } : { waitMs, mood: 'blink', holdMs: 150 };
+}
+
+// ------------------------------------------------- mood by meaning
+
+/**
+ * Streak lengths worth a cheer: every 4th week (a month of showing up).
+ * Shared so Home (app) and the dashboard (web) celebrate the same weeks.
+ */
+export function isStreakMilestone(weeks: number): boolean {
+  return weeks >= 4 && weeks % 4 === 0;
+}
+
+/**
+ * The greeting face (Home in the app, the dashboard on web): excited on a
+ * streak milestone, happy once the weekly goal is met, otherwise watching.
+ * Rest days are handled by the caller (it sleeps on the Today card instead).
+ */
+export function greetingMood(input: { streakWeeks: number; weekSessions: number; weeklyGoal: number }): MascotMood {
+  if (isStreakMilestone(input.streakWeeks)) return 'excited';
+  if (input.weeklyGoal > 0 && input.weekSessions >= input.weeklyGoal) return 'happy';
+  return 'idle';
+}
+
+/**
+ * The face beside a period summary (Progress headline): excited when the
+ * period has records, happy when volume is up, otherwise watching. A dip in
+ * volume isn't "something went wrong", so it never turns concerned here.
+ */
+export function periodMood(input: { sessions: number; records: number; volumeDeltaPct?: number | null }): MascotMood {
+  if (input.sessions === 0) return 'idle';
+  if (input.records > 0) return 'excited';
+  if ((input.volumeDeltaPct ?? 0) >= 5) return 'happy';
+  return 'idle';
+}
+
+/** Milestones: excited when every one is unlocked, happy once any is. */
+export function milestonesMood(unlocked: number, total: number): MascotMood {
+  if (total > 0 && unlocked >= total) return 'excited';
+  return unlocked > 0 ? 'happy' : 'idle';
+}
+
+/** Screen-reader name for a tappable face: "Tilt, watching". */
+export function mascotLabel(mood: MascotMood): string {
+  return `${MASCOT_NAME}, ${MASCOT_MOOD_COPY[mood]}`;
 }
 
 /** One tap reaction, so poking it feels alive without a menu. */

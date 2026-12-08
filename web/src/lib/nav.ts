@@ -13,6 +13,7 @@ import {
   Sparkles,
   TrendingUp,
   Upload,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -40,6 +41,7 @@ export const NAV: NavItem[] = [
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },
   { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null },
+  { href: "/profile", label: "Profile", key: "u", icon: UserRound, section: "footer" },
   { href: "/inbox", label: "Inbox", key: "n", icon: Inbox, section: "footer" },
   { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer" },
 ];

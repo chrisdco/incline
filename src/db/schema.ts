@@ -15,7 +15,7 @@ import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -208,7 +208,13 @@ export const SCHEMA_STATEMENTS: string[] = [
     avatar_url TEXT,
     uuid TEXT,
     deleted_at INTEGER,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    handle TEXT,
+    bio TEXT NOT NULL DEFAULT '',
+    banner_url TEXT,
+    account_visibility TEXT NOT NULL DEFAULT 'private',
+    visibility TEXT NOT NULL DEFAULT '{}',
+    pinned_lifts TEXT NOT NULL DEFAULT '[]'
   )`,
 
   // ---- bodyweight tracking ----

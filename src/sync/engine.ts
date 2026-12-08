@@ -1,4 +1,6 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
+import { parsePinnedLifts } from '@/db/queries/helpers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { openDatabase } from '@/db/client';
@@ -53,17 +55,26 @@ export async function applyRemoteRow(
     );
     const localIsPlaceholder =
       !local || (!(local.name ?? '').trim() && !local.onboarding_completed);
+    // The handle is server-owned (claim_handle): take it even when the local
+    // row is newer, or a second device would never learn it.
+    const remoteHandle = remote.handle == null ? null : asStr(remote.handle);
     // Placeholder rows must never beat a real cloud profile (common after account wipe).
-    if (local && !localIsPlaceholder && local.updated_at > updatedAt) return 'ok';
+    if (local && !localIsPlaceholder && local.updated_at > updatedAt) {
+      await db.runAsync('UPDATE user_profile SET handle = ? WHERE id = 1', remoteHandle);
+      return 'ok';
+    }
     const uuid = local?.uuid ?? newUuid();
     await db.runAsync(
-      `INSERT INTO user_profile (id, name, goal, bodyweight, unit, experience_level, onboarding_completed, avatar_url, uuid, deleted_at, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_profile (id, name, goal, bodyweight, unit, experience_level, onboarding_completed, avatar_url, uuid, deleted_at, updated_at,
+         handle, bio, account_visibility, visibility, pinned_lifts)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name, goal = excluded.goal, bodyweight = excluded.bodyweight,
          unit = excluded.unit, experience_level = excluded.experience_level,
          onboarding_completed = excluded.onboarding_completed, avatar_url = excluded.avatar_url,
-         uuid = excluded.uuid, deleted_at = excluded.deleted_at, updated_at = excluded.updated_at`,
+         uuid = excluded.uuid, deleted_at = excluded.deleted_at, updated_at = excluded.updated_at,
+         handle = excluded.handle, bio = excluded.bio, account_visibility = excluded.account_visibility,
+         visibility = excluded.visibility, pinned_lifts = excluded.pinned_lifts`,
       asStr(remote.name),
       asStr(remote.goal, 'build_muscle'),
       asNumOrNull(remote.bodyweight),
@@ -74,6 +85,11 @@ export async function applyRemoteRow(
       uuid,
       deletedAt,
       updatedAt,
+      remoteHandle,
+      asStr(remote.bio, ''),
+      isAccountVisibility(remote.account_visibility) ? remote.account_visibility : DEFAULT_ACCOUNT_VISIBILITY,
+      JSON.stringify(compactVisibility(resolveVisibility(remote.visibility))),
+      JSON.stringify(parsePinnedLifts(remote.pinned_lifts)),
     );
     return 'ok';
   }

@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
-import { getDashboard, getMascot, getMuscleSplit, type WindowTotals } from "@/lib/queries";
+import { getDashboard, getMuscleSplit, getPrefs, type WindowTotals } from "@/lib/queries";
 import { Mascot } from "@/components/mascot";
-import type { MascotPref } from "../../../src/contracts/visual/mascot";
+import { DEFAULT_MASCOT, greetingMood, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
 import { getNextWorkout, type NextWorkout } from "@/lib/dashboard";
 import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets } from "@/lib/muscle-review";
@@ -39,7 +39,10 @@ export default async function HomePage() {
 }
 
 async function DashboardPage() {
-  const [dashboard, next, look] = await Promise.all([getDashboard(), getNextWorkout(), getMascot()]);
+  const [dashboard, next, prefs] = await Promise.all([getDashboard(), getNextWorkout(), getPrefs().catch(() => ({}) as Record<string, unknown>)]);
+  // One prefs read for both the look and the weekly goal (synced account prefs, src/sync/account-prefs.ts).
+  const look: MascotPref = isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
+  const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 0;
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
   const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
@@ -51,7 +54,13 @@ async function DashboardPage() {
           {next.routine || next.restDay ? `Welcome back, ${name}` : "Your training at a glance"}
           {dashboard.totalSessions > 0 ? ` · ${dashboard.totalSessions} workouts · ${dashboard.streakWeeks}-week streak` : ""}
         </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-balance md:text-3xl">{headline}</h1>
+        {/* Tilt greets beside the headline, like Home in the app; on a rest day it sleeps on the card instead. */}
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight text-balance md:text-3xl">{headline}</h1>
+          {next.restDay ? null : (
+            <Mascot look={look} mood={greetingMood({ streakWeeks: dashboard.streakWeeks, weekSessions: dashboard.weekSessions, weeklyGoal })} size={28} tappable />
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">

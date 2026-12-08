@@ -4,7 +4,7 @@ import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
 import { setMascotAction } from "@/lib/prefs-actions";
-import { DEFAULT_MASCOT, isMascotPref, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
+import { DEFAULT_MASCOT, isMascotPref, MASCOT_ABOUT, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
 import { Mascot } from "@/components/mascot";
 import { AUTONOMY_COPY, PROGRESSION_AUTONOMY, isProgressionAutonomy } from "../../../../src/contracts/coaching/progression";
 import DangerZone from "@/components/danger-zone";
@@ -108,7 +108,7 @@ export default async function SettingsPage() {
         <SectionTitle>Character</SectionTitle>
         <form action={setMascotAction} className="flex flex-col gap-3">
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm text-zinc-500">Shows up small in Ask, on rest days and on records. Syncs to your phone.</legend>
+            <legend className="mb-1 text-sm text-zinc-500">{MASCOT_ABOUT}</legend>
             {([...MASCOT_STYLES, "off"] as MascotPref[]).map((m) => (
               <label key={m} className="flex items-center gap-3 text-sm">
                 <input

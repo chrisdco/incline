@@ -5,9 +5,12 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 
 import { updateInboxAction } from "@/lib/inbox-actions";
+import { Mascot } from "@/components/mascot";
+import { EmptyState } from "@/components/ui";
 import {
   filterInbox,
   inboxAge,
+  inboxDigest,
   inboxFilters,
   inboxGroupLabel,
   inboxGroupOf,
@@ -46,9 +49,18 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
   const list = filterInbox(shownItems, filter);
   const unread = shownItems.filter((i) => !i.read_at).map((i) => i.id);
 
-  if (!shownItems.length && !undo) return <p className="text-sm text-zinc-500">All caught up.</p>;
+  const digest = inboxDigest(shownItems);
+
+  if (!shownItems.length && !undo) return <EmptyState mood="happy" title="All caught up" description="Notes about your account and AI limits arrive here." />;
   return (
     <section aria-label="Inbox" className="flex flex-col gap-3">
+      {/* Same line as the app (inboxDigest); hidden when a filter is empty, which shows its own face. */}
+      {digest && list.length ? (
+        <p className="flex items-center gap-2 text-sm text-zinc-500">
+          <Mascot mood={digest.mood} size={20} />
+          {digest.line}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Filter" className="flex flex-wrap gap-1.5">
           {filters.map((f) => (
@@ -115,7 +127,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
           })}
         </ul>
       ) : (
-        <p className="text-sm text-zinc-500">Nothing here. Try another filter.</p>
+        <EmptyState mood="glance" title="Nothing here" description="Try another filter." />
       )}
 
       <div role="status" aria-live="polite" className="text-xs text-zinc-500">

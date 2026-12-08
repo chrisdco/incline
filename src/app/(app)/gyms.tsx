@@ -31,6 +31,7 @@ export default function GymsScreen() {
           <ListSkeleton />
         ) : gyms.length === 0 ? (
           <EmptyState
+            mood="idle"
             icon={<Icon icon={MapPin} size={28} color="muted-foreground" />}
             title="No gyms yet"
             description="Train at more than one place? Add each gym's bar and plates so plate math and suggested jumps match the iron you have."

@@ -10,6 +10,8 @@
  * Appearance); they show as "In <screen>" results that open that screen.
  */
 
+import { MASCOT_NAME } from '@/contracts/visual/mascot';
+
 export interface SettingEntry {
   id: string;
   title: string;
@@ -29,7 +31,7 @@ const LOOK = '/(app)/appearance';
 export const SETTINGS: readonly SettingEntry[] = [
   { id: 'mode', title: 'Light or dark', section: 'Appearance', keywords: ['dark mode', 'light mode', 'night', 'system theme'] },
   { id: 'theme', title: 'Theme and accent', section: 'Appearance', keywords: ['colour', 'color', 'accent', 'aurora', 'theme'] },
-  { id: 'character', title: 'Character', section: 'Appearance', keywords: ['mascot', 'face', 'eyes', 'squiggle', 'buddy', 'character'] },
+  { id: 'character', title: 'Character', section: 'Appearance', keywords: ['mascot', 'face', 'eyes', 'squiggle', 'buddy', 'character', MASCOT_NAME.toLowerCase()] },
   { id: 'units', title: 'Units', section: 'Basics', keywords: ['kg', 'lb', 'lbs', 'pounds', 'kilograms', 'metric', 'imperial', 'weight unit'] },
   { id: 'weekly-goal', title: 'Weekly workout goal', section: 'Basics', keywords: ['target', 'sessions per week', 'frequency', 'consistency'] },
   { id: 'week-start', title: 'Week starts on', section: 'Basics', keywords: ['monday', 'sunday', 'first day', 'calendar'] },
@@ -76,6 +78,16 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'h-permissions', title: 'Manage permissions', section: 'Health', route: HEALTH, keywords: ['sleep', 'hrv', 'heart rate', 'steps', 'weight'] },
   { id: 'h-ask', title: 'Use in Ask', section: 'Health', route: HEALTH, keywords: ['share health with ai'] },
   { id: 'look-accent', title: 'Accent', section: 'Appearance', route: LOOK, keywords: ['colour', 'color', 'tint'] },
+  // Profile and its tools (PROFILE.md §5): every tool stays reachable from search.
+  { id: 'p-privacy', title: 'Profile privacy', section: 'Profile', route: '/(app)/privacy', keywords: ['who sees', 'visibility', 'private account', 'public', 'followers', 'hide'] },
+  { id: 'p-username', title: 'Username', section: 'Profile', route: '/(app)/edit-profile?focus=handle', keywords: ['handle', '@', 'name', 'bio', 'banner', 'edit profile'] },
+  { id: 't-records', title: 'Records', section: 'Progress', route: '/(app)/records', keywords: ['pr', 'personal best', 'max'] },
+  { id: 't-milestones', title: 'Milestones', section: 'Progress', route: '/(app)/milestones', keywords: ['badges', 'achievements'] },
+  { id: 't-measurements', title: 'Measurements', section: 'Progress', route: '/(app)/measurements', keywords: ['bodyweight', 'waist', 'body', 'weigh'] },
+  { id: 't-photos', title: 'Progress photos', section: 'Progress', route: '/(app)/progress-photos', keywords: ['pictures', 'compare'] },
+  { id: 't-calendar', title: 'Calendar', section: 'Profile', route: '/(app)/calendar', keywords: ['history', 'days', 'streak'] },
+  { id: 't-calculators', title: 'Calculators', section: 'Profile', route: '/(app)/calculators', keywords: ['1rm', 'plates', 'plate math', 'one rep max'] },
+  { id: 't-exercises', title: 'Exercises', section: 'Workouts', route: '/(app)/exercises', keywords: ['library', 'catalog', 'movements'] },
 ];
 
 /** Lowercase, drop accents and punctuation, collapse spaces. */

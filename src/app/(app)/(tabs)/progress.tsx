@@ -4,7 +4,7 @@ import { PrimaryActivityIndicator } from '@/components/common/primary-activity-i
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { Camera, CalendarRange, Dumbbell, PersonStanding } from 'lucide-react-native';
+import { Camera, CalendarRange, Dumbbell, PersonStanding, Ruler, Trophy } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Caption } from '@/components/common/text';
@@ -39,6 +39,8 @@ import { isAuroraAccent } from '@/lib/accent-themes';
 import { formatMonthLabel, formatVolume, previousMonthStart } from '@/db/calc';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { periodHeadline } from '@/coaching/period-headline';
+import { Mascot } from '@/components/common/mascot';
+import { periodMood } from '@/contracts/visual/mascot';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { PeriodStats, ProgressRange } from '@/db/types';
@@ -172,7 +174,13 @@ export default function ProgressScreen() {
             {aurora ? <HeroGlow hex={primaryHex} /> : null}
             <View className="mt-2">
               <Heading>Progress</Heading>
-              <Caption className="mt-1">{stats ? periodHeadline(stats, range) : 'Your training history at a glance.'}</Caption>
+              {/* Tilt says the period summary; its mood follows the numbers (one face on this screen). */}
+              <View className="mt-1 flex-row items-start gap-2">
+                {stats ? (
+                  <Mascot mood={periodMood({ sessions: stats.sessions, records: stats.prs.length, volumeDeltaPct: stats.trend?.volumeDelta })} size={20} />
+                ) : null}
+                <Caption className="flex-1">{stats ? periodHeadline(stats, range) : 'Your training history at a glance.'}</Caption>
+              </View>
             </View>
 
             <SegmentedControl value={range} onChange={setRange} values={RANGES} />
@@ -233,7 +241,6 @@ export default function ProgressScreen() {
                     </ListGroup>
                   ) : (
                     <EmptyState
-                      mood="idle"
                       title="No records yet"
                       description="Your best lifts show up here after a few workouts."
                       actionLabel="Start a workout"
@@ -253,6 +260,20 @@ export default function ProgressScreen() {
                       title="Muscle distribution"
                       subtitle={topMuscle ? `Top: ${MUSCLE_LABELS[topMuscle.muscle]} · ${topMuscle.sets} sets` : 'Body map and balance radar'}
                       onPress={() => router.push('/(app)/muscle-distribution' as Href)}
+                    />
+                    <Separator />
+                    <ListRow
+                      icon={<Icon icon={Ruler} size={18} color="muted-foreground" />}
+                      title="Body"
+                      subtitle="Weight and measurements"
+                      onPress={() => router.push('/(app)/measurements' as Href)}
+                    />
+                    <Separator />
+                    <ListRow
+                      icon={<Icon icon={Trophy} size={18} color="muted-foreground" />}
+                      title="Milestones"
+                      subtitle="Badges for sessions, volume and streaks"
+                      onPress={() => router.push('/(app)/milestones' as Href)}
                     />
                     <Separator />
                     <ListRow
@@ -292,8 +313,8 @@ export default function ProgressScreen() {
           history.error && history.items.length === 0 ? (
             <ErrorState onRetry={() => void history.refresh()} />
           ) : history.items.length === 0 && !history.loading ? (
+            // Plain: the headline above already carries Tilt (one face per screen).
             <EmptyState
-              mood={historyFiltered ? 'glance' : 'idle'}
               icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
               title={historyFiltered ? 'No matching workouts' : 'No workouts logged'}
               description={
