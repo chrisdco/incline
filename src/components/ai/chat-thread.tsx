@@ -375,7 +375,11 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
       <BlurTargetView ref={target} style={{ flex: 1 }}>
       {empty ? (
         <View className="flex-1 justify-end gap-3 px-4" style={{ paddingBottom: DOCK_H + 16 }}>
-          <Caption className="px-1">Ask about your training. Answers come from your logged workouts, and nothing changes in the app.</Caption>
+          {/* Tilt is Ask's avatar: here while the chat is empty, then on the "working" line. */}
+          <View className="flex-row items-center gap-3 px-1">
+            <Mascot mood="idle" size={28} tappable />
+            <Caption className="flex-1">Ask about your training. Answers come from your logged workouts, and nothing changes in the app.</Caption>
+          </View>
           <View className="flex-row flex-wrap gap-2">
             {STARTERS.map((s) => (
               <SuggestionChip key={s} label={s} onPress={() => submit(s)} />

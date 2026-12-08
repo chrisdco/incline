@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Play, Plus, ArrowRight, Dumbbell } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
+import { greetingMood } from '@/contracts/visual/mascot';
 
 import { Hero, Body, Caption } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
@@ -210,14 +211,15 @@ export default function HomeScreen() {
 
   const renderHeader = () => (
     <View className="px-4">
-      <View className="flex-row items-center gap-1.5">
-        {/* One face per screen: on a rest day it sleeps on the Today card instead. */}
+      <Caption>{greeting()} · {today}</Caption>
+      {/* Tilt sits beside the greeting at the top size so it reads at a glance.
+          One face per screen: on a rest day it sleeps on the Today card instead. */}
+      <View className="mt-1 flex-row items-center gap-3">
+        <Hero className="flex-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
         {todaySlot?.isRestDay ? null : (
-          <Mascot mood={weeklyWorkoutGoal > 0 && weekSessions >= weeklyWorkoutGoal ? 'happy' : 'idle'} size={20} tappable />
+          <Mascot mood={greetingMood({ streakWeeks: streak, weekSessions, weeklyGoal: weeklyWorkoutGoal })} size={28} tappable />
         )}
-        <Caption>{greeting()} · {today}</Caption>
       </View>
-      <Hero className="mt-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
       {hasData && weekInsightLine ? (
         <Caption className="mt-2">{weekInsightLine}</Caption>
       ) : null}

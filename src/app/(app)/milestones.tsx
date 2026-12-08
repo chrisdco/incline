@@ -2,6 +2,8 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Caption } from '@/components/common/text';
+import { Mascot } from '@/components/common/mascot';
+import { milestonesMood } from '@/contracts/visual/mascot';
 import { EmptyState } from '@/components/common/states';
 import { AchievementTile } from '@/components/profile/achievement-tile';
 import { useProgressStats } from '@/hooks/use-data';
@@ -21,9 +23,13 @@ export default function MilestonesScreen() {
       <ScreenHeader title="Milestones" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Caption className="mb-4">
-          {unlockedCount}/{achievements.length} unlocked
-        </Caption>
+        <View className="mb-4 flex-row items-center gap-2">
+          {/* Cheers once anything is unlocked; the empty state carries the face otherwise. */}
+          {achievements.length > 0 ? <Mascot mood={milestonesMood(unlockedCount, achievements.length)} size={20} /> : null}
+          <Caption>
+            {unlockedCount}/{achievements.length} unlocked
+          </Caption>
+        </View>
         {achievements.length === 0 ? (
           <EmptyState mood="idle" title="No milestones yet" description="Log workouts to unlock badges." />
         ) : (

@@ -6,7 +6,7 @@ import {
   DEFAULT_MASCOT,
   idleBeat,
   isRestingMood,
-  MASCOT_MOOD_COPY,
+  mascotLabel,
   mascotShapes,
   TAP_HOLD_MS,
   TAP_MOOD,
@@ -123,7 +123,7 @@ export function Mascot({
     <button
       type="button"
       onClick={() => setBeat(TAP_MOOD)}
-      aria-label={`Incline, ${MASCOT_MOOD_COPY[mood]}`}
+      aria-label={mascotLabel(mood)}
       className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
     >
       {svg}

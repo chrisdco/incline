@@ -10,6 +10,8 @@
  * Appearance); they show as "In <screen>" results that open that screen.
  */
 
+import { MASCOT_NAME } from '@/contracts/visual/mascot';
+
 export interface SettingEntry {
   id: string;
   title: string;
@@ -29,7 +31,7 @@ const LOOK = '/(app)/appearance';
 export const SETTINGS: readonly SettingEntry[] = [
   { id: 'mode', title: 'Light or dark', section: 'Appearance', keywords: ['dark mode', 'light mode', 'night', 'system theme'] },
   { id: 'theme', title: 'Theme and accent', section: 'Appearance', keywords: ['colour', 'color', 'accent', 'aurora', 'theme'] },
-  { id: 'character', title: 'Character', section: 'Appearance', keywords: ['mascot', 'face', 'eyes', 'squiggle', 'buddy', 'character'] },
+  { id: 'character', title: 'Character', section: 'Appearance', keywords: ['mascot', 'face', 'eyes', 'squiggle', 'buddy', 'character', MASCOT_NAME.toLowerCase()] },
   { id: 'units', title: 'Units', section: 'Basics', keywords: ['kg', 'lb', 'lbs', 'pounds', 'kilograms', 'metric', 'imperial', 'weight unit'] },
   { id: 'weekly-goal', title: 'Weekly workout goal', section: 'Basics', keywords: ['target', 'sessions per week', 'frequency', 'consistency'] },
   { id: 'week-start', title: 'Week starts on', section: 'Basics', keywords: ['monday', 'sunday', 'first day', 'calendar'] },

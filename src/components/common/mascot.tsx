@@ -6,7 +6,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import {
   idleBeat,
   isRestingMood,
-  MASCOT_MOOD_COPY,
+  mascotLabel,
   mascotShapes,
   TAP_HOLD_MS,
   TAP_MOOD,
@@ -110,7 +110,7 @@ export function Mascot({ mood, size = 24, styleOverride, fallback = null, tappab
         onPress={() => setBeat(TAP_MOOD)}
         hitSlop={8}
         accessibilityRole="image"
-        accessibilityLabel={`Incline, ${MASCOT_MOOD_COPY[mood]}`}>
+        accessibilityLabel={mascotLabel(mood)}>
         {drawing}
       </Pressable>
     );

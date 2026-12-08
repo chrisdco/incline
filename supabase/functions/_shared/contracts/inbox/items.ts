@@ -73,6 +73,23 @@ export function filterInbox<T extends Pick<InboxItem, 'kind' | 'read_at'>>(items
   return items.filter((i) => inboxGroupOf(i.kind) === filter);
 }
 
+/**
+ * The line above the list while anything is unread, said with the character
+ * (docs/design/MASCOT.md): concerned when an AI limit warning is waiting,
+ * otherwise watching. Null when everything is read (the rows speak for
+ * themselves, and the empty state has its own face).
+ */
+export function inboxDigest(
+  items: readonly Pick<InboxItem, 'kind' | 'read_at'>[],
+): { mood: 'concerned' | 'idle'; line: string } | null {
+  const unread = items.filter((i) => !i.read_at);
+  if (unread.length === 0) return null;
+  const n = unread.length;
+  const warn = unread.some((i) => i.kind === 'ai_limit_warning');
+  const count = `${n} new note${n === 1 ? '' : 's'}`;
+  return warn ? { mood: 'concerned', line: `${count}. One is about your AI limit.` } : { mood: 'idle', line: `${count}.` };
+}
+
 export function unreadCount(items: readonly Pick<InboxItem, 'read_at'>[]): number {
   return items.reduce((n, i) => n + (i.read_at ? 0 : 1), 0);
 }

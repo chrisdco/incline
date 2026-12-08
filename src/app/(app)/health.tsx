@@ -109,6 +109,7 @@ export default function HealthScreen() {
       <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT}>
           <EmptyState
+            mood="concerned"
             icon={<Icon icon={HeartPulse} size={28} color="muted-foreground" />}
             title={availability === 'needs_update' ? 'Health Connect needs an update' : 'Health Connect isn’t available'}
             description={
