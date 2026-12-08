@@ -9,6 +9,7 @@
 import { DUMBBELL_LOAD_MEANING, type DumbbellLoad } from '../coaching/dumbbell-load.ts';
 import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, weeklyMuscleSets, type ExerciseCandidate, type Unit } from './tools.ts';
 import { reviewMuscleSets } from '../coaching/muscle-review.ts';
+import { asRepQuality } from '../coaching/rep-quality.ts';
 import {
   assessProposal,
   findPlateaus,
@@ -26,7 +27,7 @@ import {
   type RemedyPlan,
 } from '../coaching/progression.ts';
 import type { PlanExperience } from '../plans/rules.ts';
-import { changelog, levelOf, WHATS_NEW, type WhatsNewItem } from '../releases/whats-new.ts';
+import { changelog, kindOf, levelOf, WHATS_NEW, type WhatsNewItem } from '../releases/whats-new.ts';
 
 /** One completed set, source-agnostic. Weights in kg. */
 export interface NormSet {
@@ -81,6 +82,58 @@ export function shapePersonalRecords(sets: readonly NormSet[], unit: Unit, limit
   };
 }
 
+/** `weight_is` for dumbbell exercises (what the number means); nothing otherwise. */
+export function weightIsField(load: DumbbellLoad | null | undefined): { weight_is?: string } {
+  return load ? { weight_is: DUMBBELL_LOAD_MEANING[load] } : {};
+}
+
+/** One set of a workout, already in log order. Same input from SQLite (Ask) and Supabase (MCP). */
+export interface WorkoutDetailSet {
+  /** Groups sets by exercise ('catalog:…' / 'custom:…', or any stable id). */
+  exerciseKey: string;
+  exercise: string;
+  weightKg: number;
+  reps: number;
+  completed: boolean;
+  setType?: string | null;
+  repQuality?: string | null;
+}
+
+/** get_workout: every set grouped by exercise. `loadOf` gives a dumbbell exercise's weight_is. */
+export function shapeWorkoutDetail(
+  log: { id: string; name: string; startedAt: string; durationSeconds: number | null; volumeKg: number | null; notes: string | null },
+  sets: readonly WorkoutDetailSet[],
+  unit: Unit,
+  loadOf: (exerciseKey: string) => DumbbellLoad | null = () => null,
+) {
+  type Out = { weight: number; reps: number; done: boolean; type?: string; dirty?: true };
+  const groups = new Map<string, { exercise: string; weight_is?: string; sets: Out[] }>();
+  for (const s of sets) {
+    let g = groups.get(s.exerciseKey);
+    if (!g) {
+      g = { exercise: s.exercise, ...weightIsField(loadOf(s.exerciseKey)), sets: [] };
+      groups.set(s.exerciseKey, g);
+    }
+    g.sets.push({
+      weight: toUnit(s.weightKg, unit),
+      reps: s.reps,
+      done: s.completed,
+      ...(s.setType && s.setType !== 'working' ? { type: s.setType } : {}),
+      ...(asRepQuality(s.repQuality) === 'dirty' ? { dirty: true as const } : {}),
+    });
+  }
+  return {
+    id: log.id,
+    name: log.name,
+    date: log.startedAt,
+    minutes: Math.round((log.durationSeconds ?? 0) / 60),
+    volume: toUnit(log.volumeKg ?? 0, unit),
+    unit: unitLabel(unit),
+    notes: log.notes || undefined,
+    exercises: [...groups.values()],
+  };
+}
+
 /** `sets` already filtered to one exercise. */
 export function shapeExerciseHistory(
   exercise: string,
@@ -103,7 +156,7 @@ export function shapeExerciseHistory(
   return {
     exercise,
     unit: unitLabel(unit),
-    ...(dumbbellLoad ? { weight_is: DUMBBELL_LOAD_MEANING[dumbbellLoad] } : {}),
+    ...weightIsField(dumbbellLoad),
     sessions: sessions.map((s) => ({
       date: s.date,
       sets: s.sets,
@@ -113,6 +166,12 @@ export function shapeExerciseHistory(
   };
 }
 
+/**
+ * Sets that count toward muscle volume everywhere (app, web dashboard, MCP,
+ * Ask): completed working sets with reps. Warm-ups don't build volume.
+ */
+export const isWorkingSet = (s: Pick<NormSet, 'setType' | 'reps'>): boolean => (!s.setType || s.setType === 'working') && s.reps > 0;
+
 export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, now: number) {
   const sessionWeeks = Array.from({ length: weeks }, () => new Set<string>());
   for (const s of sets) {
@@ -120,7 +179,9 @@ export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, no
     if (w >= 0 && w < weeks) sessionWeeks[w]!.add(s.logId);
   }
   const perMuscle = weeklyMuscleSets(
-    sets.map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
+    sets
+      .filter(isWorkingSet)
+      .map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
     weeks,
     now,
   );
@@ -140,7 +201,7 @@ export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, no
       current: Object.entries(perMuscle).map(([muscle, xs]) => ({ muscle, sets: xs.reduce((t, x) => t + x, 0) })),
       previous: [],
     }),
-    note: 'Completed sets only. Primary muscle counts 1, each secondary 0.5. review: deterministic coaching points (act > watch > good).',
+    note: 'Completed working sets only (warm-ups and empty sets are not counted). Primary muscle counts 1, each secondary 0.5. review: deterministic coaching points (act > watch > good).',
   };
 }
 
@@ -214,7 +275,7 @@ export function trainingStreakWeeks(sets: readonly NormSet[], now: number): numb
 export function averageMuscleSets(sets: readonly NormSet[], weeks: number, now: number): Record<string, number> {
   const per = weeklyMuscleSets(
     sets
-      .filter((s) => !s.setType || s.setType === 'working')
+      .filter(isWorkingSet)
       .map((s) => ({ startedAt: s.startedAt, primaryMuscle: s.primaryMuscle, secondaryMuscles: [...s.secondaryMuscles] })),
     weeks,
     now,
@@ -452,6 +513,7 @@ export function shapeChangelog(days: number, now: number, pack: readonly WhatsNe
       items: d.items.map((i) => ({
         title: i.title,
         summary: i.body,
+        kind: kindOf(i),
         level: levelOf(i),
         ...(i.bullets?.length ? { details: i.bullets } : {}),
         ...(i.native ? { needs_new_build: true } : {}),

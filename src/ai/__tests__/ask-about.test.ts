@@ -35,4 +35,12 @@ describe('Ask about this', () => {
     expect(aboutFromParams({ aboutKind: 'workout', aboutLabel: '   ' })).toBe(null);
     expect(aboutFromParams({ aboutKind: 'workout', aboutLabel: 'Legs', aboutRef: '../etc' })).toEqual({ type: 'context', kind: 'workout', label: 'Legs' });
   });
+
+  it('a screen attachment is one short line, and only for known screens', () => {
+    const settings: ContextPart = { type: 'context', kind: 'screen', label: 'Settings', ref: 'settings' };
+    expect(userContentFor([settings, { type: 'text', text: 'How do I mute?' }])).toBe('[Asked from the Settings screen]\nHow do I mute?');
+    expect(aboutFromParams({ aboutKind: 'screen', aboutLabel: 'Anything', aboutRef: 'settings' })).toEqual(settings);
+    expect(aboutFromParams({ aboutKind: 'screen', aboutLabel: 'Settings', aboutRef: 'nope' })).toBe(null);
+    expect(aboutFromParams({ aboutKind: 'screen', aboutLabel: 'Settings' })).toBe(null);
+  });
 });

@@ -15,7 +15,18 @@ import { AiMark } from './ai-mark';
  * screen's subject attached. Hidden while AI is off, so it never leads to a
  * dead end. Tonal, never the screen's primary action.
  */
-export function AskAboutButton({ about, label = 'Ask about this', className }: { about: Omit<ContextPart, 'type'>; label?: string; className?: string }) {
+export function AskAboutButton({
+  about,
+  label = 'Ask about this',
+  question,
+  className,
+}: {
+  about: Omit<ContextPart, 'type'>;
+  label?: string;
+  /** What gets sent; the kind's default question when omitted. */
+  question?: string;
+  className?: string;
+}) {
   const router = useRouter();
   const on = useSettings((s) => s.aiExplanationsEnabled);
   if (!on) return null;
@@ -24,7 +35,7 @@ export function AskAboutButton({ about, label = 'Ask about this', className }: {
       variant="tonal"
       className={className}
       leftIcon={<Icon icon={AiMark} size={16} color="primary" />}
-      onPress={() => router.push(askAboutHref({ type: 'context', ...about }))}
+      onPress={() => router.push(askAboutHref({ type: 'context', ...about }, question))}
       accessibilityHint={`Opens Ask with ${about.label} attached`}>
       {label}
     </Button>

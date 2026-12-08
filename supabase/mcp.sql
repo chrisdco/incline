@@ -20,3 +20,9 @@ create index if not exists idx_mcp_tokens_user on public.mcp_tokens (user_id) wh
 
 alter table public.mcp_tokens enable row level security;
 revoke all on public.mcp_tokens from anon, authenticated;
+
+-- One-click connect (OAuth, contracts/mcp/oauth.ts): an OAuth client the user
+-- signed in through gets a row too, so Connected AI lists it and can
+-- disconnect it. token_hash is sha256('oauth:<user>:<client_id>'), not a
+-- secret; a disconnected OAuth row blocks that client until "Allow again".
+alter table public.mcp_tokens add column if not exists kind text not null default 'pat' check (kind in ('pat', 'oauth'));

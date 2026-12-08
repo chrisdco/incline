@@ -387,18 +387,43 @@ export async function updateTemplate(id: number, patch: Partial<Pick<WorkoutTemp
 }
 
 export async function deleteTemplate(id: number): Promise<void> {
-  await mutate(TEMPLATE_TABLES, async (tx) => {
+  const hiddenSeed = await mutate(TEMPLATE_TABLES, async (tx) => {
     const t = await tx.getFirstAsync<TemplateRow>('SELECT * FROM workout_templates WHERE id = ?', id);
-    if (!t) return;
-
+    if (!t) return null;
     if (!t.is_custom) {
-      // Seed templates: hard-delete children only if explicitly deleted (legacy behavior)
-      await tx.runAsync('DELETE FROM template_exercises WHERE template_id = ?', id);
-      await tx.runAsync('DELETE FROM workout_templates WHERE id = ?', id);
-      return;
+      await hideSeedTemplates(tx, [id]);
+      return id;
     }
     await softDeleteCustomTemplate(tx, id);
+    return null;
   });
+  // Built-in routines have no cloud row to tombstone (#195): the delete travels
+  // as the synced `hiddenSeedTemplates` pref, which other devices apply.
+  if (hiddenSeed != null) {
+    const { useSettings } = await import('@/store/settings-store');
+    useSettings.getState().hideSeedTemplate(hiddenSeed);
+  }
+}
+
+/**
+ * Soft-delete built-in routines (#195). Never a hard delete: past workouts keep
+ * their link, and program days aren't cascaded away (they show as "Workout",
+ * the same as a deleted custom routine). Idempotent; custom ids are ignored.
+ */
+export async function hideSeedTemplates(tx: Tx, ids: readonly number[]): Promise<void> {
+  const now = Date.now();
+  for (const id of ids) {
+    const t = await tx.getFirstAsync<{ id: number }>(
+      'SELECT id FROM workout_templates WHERE id = ? AND is_custom = 0 AND deleted_at IS NULL',
+      id,
+    );
+    if (!t) continue;
+    await tx.runAsync(
+      'UPDATE template_exercises SET deleted_at = ?, updated_at = ? WHERE template_id = ? AND deleted_at IS NULL',
+      now, now, id,
+    );
+    await tx.runAsync('UPDATE workout_templates SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+  }
 }
 
 export async function addExerciseToTemplate(

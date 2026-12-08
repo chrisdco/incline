@@ -1,6 +1,6 @@
 import { openDatabase } from '../client';
 import { newUuid } from '@/lib/uuid';
-import { buildSearchText, rankExercises, tokenize } from '@/lib/exercise-search';
+import { buildSearchText, prefilterTerms, rankExercises } from '@/lib/exercise-search';
 
 export { rankExercises };
 import { enqueueSync } from '@/sync/outbox';
@@ -107,7 +107,8 @@ export async function searchExercises(
   options?: { recentIds?: number[] },
 ): Promise<SearchHit[]> {
   const db = await openDatabase();
-  const tokens = tokenize(query);
+  // Query tokens plus vocabulary alternatives ("abs" also looks for "core").
+  const tokens = prefilterTerms(query);
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (filters?.muscle) { where.push('primary_muscle = ?'); args.push(filters.muscle); }

@@ -8,6 +8,7 @@
  * and readers upgrade old rows lazily (`upgradeParts`).
  */
 import type { AiDataCategory, AiUsage } from './data-use';
+import type { ModelContent } from './images';
 
 export const CHAT_PARTS_VERSION = 1;
 
@@ -39,8 +40,9 @@ export interface ToolResultPart {
 }
 
 /** What "Ask about this" attached: a pointer the model resolves with its read tools, never data. */
-export type AboutKind = 'exercise' | 'workout' | 'routine' | 'insight';
-export const ABOUT_KINDS: readonly AboutKind[] = ['exercise', 'workout', 'routine', 'insight'];
+/** 'screen': asked from an app screen (ref = a help ScreenId), for "how do I…" questions. */
+export type AboutKind = 'exercise' | 'workout' | 'routine' | 'insight' | 'screen';
+export const ABOUT_KINDS: readonly AboutKind[] = ['exercise', 'workout', 'routine', 'insight', 'screen'];
 
 export interface ContextPart {
   type: 'context';
@@ -49,6 +51,17 @@ export interface ContextPart {
   label: string;
   /** Our id for the thing (workout log id, exercise id), for opening it later. */
   ref?: string;
+}
+
+/**
+ * A photo the user attached (src/contracts/ai/images.ts). Stored without
+ * pixels: `uri` is a file on the phone that sent it, for display only.
+ */
+export interface ImagePart {
+  type: 'image';
+  width: number;
+  height: number;
+  uri?: string;
 }
 
 /** A structured card the UI renders natively (PR list, trend, workout). */
@@ -94,6 +107,7 @@ export interface NoticePart {
 export type ChatPart =
   | TextPart
   | ContextPart
+  | ImagePart
   | ToolCallPart
   | ToolResultPart
   | DataCardPart
@@ -120,6 +134,7 @@ export interface ChatMessageRecord {
 const PART_TYPES: ReadonlySet<string> = new Set([
   'text',
   'context',
+  'image',
   'tool_call',
   'tool_result',
   'data_card',
@@ -171,12 +186,16 @@ export type RunFinish = 'stop' | 'step_cap' | 'cancelled' | 'error';
 export type ChatErrorCode =
   | 'offline'
   | 'rate_limited'
+  /** Our gateway refused: the person's own daily allowance (message carries the quota body). */
+  | 'quota'
   | 'timeout'
   | 'unavailable'
   | 'consent'
   | 'disabled'
   | 'bad_response'
   | 'cancelled'
+  /** The question had a photo and no model that can see was available (or the chosen one refused it). */
+  | 'no_vision'
   | 'error';
 
 // ---------------------------------------------------------------- tools
@@ -200,6 +219,12 @@ export interface ToolSpec {
   /** What the result carries, for the AI data use record and consent. */
   dataCategories: readonly AiDataCategory[];
   version: number;
+  /**
+   * Tools one of which must have run earlier in the same turn, or this one is
+   * refused with a "read it first" error (a change is proposed only after
+   * reading what it changes). Enforced by the loop, not the prompt.
+   */
+  requires?: readonly string[];
 }
 
 /** OpenAI-compatible `tools` entry. */
@@ -212,7 +237,7 @@ export function toOpenAiTool(spec: ToolSpec): { type: 'function'; function: { na
 /** Message as a model sees it (OpenAI chat shape, the lingua franca of every provider we use). */
 export type ModelMessage =
   | { role: 'system'; content: string }
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string | ModelContent[] }
   | { role: 'assistant'; content: string | null; toolCalls?: { id: string; name: string; args: string }[] }
   | { role: 'tool'; toolCallId: string; content: string };
 

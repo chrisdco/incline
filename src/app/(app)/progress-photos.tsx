@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Camera, Trash2 } from 'lucide-react-native';
+import { Camera, Trash2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption } from '@/components/common/text';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { PrimaryActivityIndicator } from '@/components/common/primary-activity-indicator';
@@ -20,11 +19,13 @@ import {
   deleteWorkoutPhoto,
   getProgressPhotoById,
   listProgressPhotos,
+  listWorkoutLogs,
 } from '@/db/queries';
 import { PAGINATION } from '@/constants/config';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
 import type { ProgressPhoto } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const PAGE = PAGINATION.pageSize;
 
@@ -140,13 +141,20 @@ export default function ProgressPhotosScreen() {
     setDeleting(false);
   };
 
+  // Photos attach on a workout summary; jump straight to the latest one.
+  const openLastWorkout = async () => {
+    const { items } = await listWorkoutLogs(0);
+    const last = items[0];
+    if (last) router.push(`/summary/${last.id}`);
+    else {
+      toast({ title: 'Finish a workout first, then add photos to it' });
+      router.navigate('/(app)/(tabs)');
+    }
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Photos</Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title="Photos" />
 
       <View className="flex-1 px-4" style={{ paddingBottom: SCREEN_CONTENT.paddingBottom }}>
         {loading && photos.length === 0 ? (
@@ -158,8 +166,14 @@ export default function ProgressPhotosScreen() {
         ) : total < 2 || !left || !right ? (
           <EmptyState
             icon={<Icon icon={Camera} size={28} color="muted-foreground" />}
-            title="Need two photos"
-            description="Attach gym pics on a finished workout summary, then come back to compare week vs week on this device."
+            title={total === 1 ? 'One more photo to compare' : 'Compare your progress'}
+            description={
+              total === 1
+                ? 'Add another photo to a later workout and it lines up here, week vs week.'
+                : 'Add a photo to a finished workout. Two photos line up here side by side, on this device only.'
+            }
+            actionLabel="Add to last workout"
+            onAction={() => void openLastWorkout()}
           />
         ) : (
           <View className="mt-2">

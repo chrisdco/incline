@@ -1,10 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
 
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption } from '@/components/common/text';
 import { SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -21,6 +18,7 @@ import {
   type ExportSelection,
 } from '@/lib/export-data';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 const EXPORT_RANGES: { id: ExportRange; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -50,7 +48,6 @@ function exportResultToast(result: Awaited<ReturnType<typeof shareSelectedExport
 }
 
 export default function ExportScreen() {
-  const router = useRouter();
   const { toast } = useToast();
   const [selection, setSelection] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION);
   const [range, setRange] = useState<ExportRange>('all');
@@ -85,10 +82,7 @@ export default function ExportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Export</Body>
-      </View>
+      <ScreenHeader title="Export" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
         <SectionLabel className="mb-1 mt-1">What to include</SectionLabel>

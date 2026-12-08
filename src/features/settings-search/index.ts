@@ -29,6 +29,7 @@ const LOOK = '/(app)/appearance';
 export const SETTINGS: readonly SettingEntry[] = [
   { id: 'mode', title: 'Light or dark', section: 'Appearance', keywords: ['dark mode', 'light mode', 'night', 'system theme'] },
   { id: 'theme', title: 'Theme and accent', section: 'Appearance', keywords: ['colour', 'color', 'accent', 'aurora', 'theme'] },
+  { id: 'character', title: 'Character', section: 'Appearance', keywords: ['mascot', 'face', 'eyes', 'squiggle', 'buddy', 'character'] },
   { id: 'units', title: 'Units', section: 'Basics', keywords: ['kg', 'lb', 'lbs', 'pounds', 'kilograms', 'metric', 'imperial', 'weight unit'] },
   { id: 'weekly-goal', title: 'Weekly workout goal', section: 'Basics', keywords: ['target', 'sessions per week', 'frequency', 'consistency'] },
   { id: 'week-start', title: 'Week starts on', section: 'Basics', keywords: ['monday', 'sunday', 'first day', 'calendar'] },
@@ -61,8 +62,10 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'version', title: 'Version', section: 'About', keywords: ['build', 'build number', 'release', 'about', 'runtime', 'channel', 'copy', 'share'] },
   { id: 'changelog', title: "What's new", section: 'About', keywords: ['changelog', 'release notes', 'new features', 'history', 'updates'] },
   { id: 'updates', title: 'App updates', section: 'About', keywords: ['update', 'check for updates', 'ota', 'new version'] },
+  { id: 'privacy', title: 'Privacy', section: 'About', keywords: ['privacy policy', 'data', 'delete account', 'gdpr', 'health connect', 'contact'] },
 
   // On other screens.
+  { id: 'n-push', title: 'Push notifications', section: 'Notifications', route: NOTIFS, keywords: ['inbox', 'push', 'ai limit', 'announcements'] },
   { id: 'n-reminders', title: 'Workout reminders', section: 'Notifications', route: NOTIFS, keywords: ['remind', 'schedule'] },
   { id: 'n-digest', title: 'Sunday digest', section: 'Notifications', route: NOTIFS, keywords: ['weekly summary', 'week summary'] },
   { id: 'n-recap', title: 'Monthly recap', section: 'Notifications', route: NOTIFS, keywords: ['month summary'] },

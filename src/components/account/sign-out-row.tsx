@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { pendingLocalChanges, signOutLocalAccount } from '@/db/account';
+import { forgetPushOnSignOut } from '@/lib/push/registration';
 import { useCloudSync } from '@/hooks/use-cloud-sync';
 
 /** Dialog copy for the sign-out confirmation (pure, for tests and reuse). */
@@ -84,6 +85,8 @@ export function SignOutRow() {
     }
     setOpen(false);
     setBusy(false);
+    // This phone stops getting the account's inbox pushes (queued if offline).
+    await forgetPushOnSignOut();
     await signOut().catch(() => undefined);
     router.replace('/(auth)/sign-in' as Href);
   };

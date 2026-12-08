@@ -263,9 +263,9 @@ export default function WorkoutsScreen() {
             ) : templates.error ? (
               <ErrorState onRetry={templates.refetch} />
             ) : routineFiltering ? (
-              <EmptyState icon={<Icon icon={Search} size={28} color="muted-foreground" />} title="No routines match" description="Try a different search." actionLabel="Clear" onAction={() => setRoutineQuery('')} />
+              <EmptyState mood="glance" icon={<Icon icon={Search} size={28} color="muted-foreground" />} title="No routines match" description="Try a different search." actionLabel="Clear" onAction={() => setRoutineQuery('')} />
             ) : (
-              <EmptyState icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />} title="No routines yet" description="Create your first workout routine." actionLabel="Create" onAction={openNewRoutine} />
+              <EmptyState mood="idle" icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />} title="No routines yet" description="Create your first workout routine." actionLabel="Create" onAction={openNewRoutine} />
             )
           }
         />
@@ -394,7 +394,7 @@ export default function WorkoutsScreen() {
         open={deleteTarget !== null}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title="Delete routine?"
-        description={`"${deleteTarget?.template.name ?? ''}" will be permanently deleted.`}
+        description={`"${deleteTarget?.template.name ?? ''}" will be permanently deleted. Past workouts keep their history.`}
         footer={
           <>
             <Button variant="outline" onPress={() => setDeleteTarget(null)}>Cancel</Button>

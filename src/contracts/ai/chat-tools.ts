@@ -14,6 +14,7 @@ const ALL_SURFACES: readonly ChatSurface[] = ['chat', 'session', 'builder', 'mcp
 const CATEGORIES: Record<string, readonly AiDataCategory[]> = {
   get_profile: ['profile'],
   list_routines: ['routines'],
+  list_programs: ['routines'],
   get_routine: ['routines', 'exercises'],
   list_workouts: ['workouts'],
   get_workout: ['workouts', 'exercises'],
@@ -25,6 +26,7 @@ const CATEGORIES: Record<string, readonly AiDataCategory[]> = {
   search_exercises: ['exercises'],
   get_memory: ['memory'],
   get_changelog: ['app_info'],
+  get_help: ['app_info'],
 };
 
 function fromMcp(def: ToolDef): ToolSpec {
@@ -73,9 +75,30 @@ export const CHAT_PROPOSE_TOOLS: readonly ToolSpec[] = [
     surfaces: ['chat'],
     dataCategories: ['routines'],
     version: 1,
+    requires: ['get_routine'],
+  },
+  {
+    name: 'propose_program_change',
+    title: 'Suggest a program change',
+    description:
+      "Suggest a change to one of the user's own programs (from list_programs): which routine on which day, rest days, length. Nothing changes: the user sees a card, reviews the exact edit and applies it. Describe the change in plain words, e.g. \"Move Legs from Wednesday to Saturday in every week\".",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        program_id: { type: 'string', description: 'id from list_programs' },
+        change: { type: 'string', description: `What to change, one or two sentences (max ${MAX_PROPOSAL_CHANGE} characters)` },
+      },
+      required: ['program_id', 'change'],
+      additionalProperties: false,
+    },
+    kind: 'propose',
+    surfaces: ['chat'],
+    dataCategories: ['routines'],
+    version: 1,
+    requires: ['list_programs'],
   },
   // Same definition as MCP's; in Ask the card applies on device.
-  ...TOOLS.filter((t) => t.name === 'propose_progression_change').map((t) => ({ ...fromMcp(t), surfaces: ['chat'] as const })),
+  ...TOOLS.filter((t) => t.name === 'propose_progression_change').map((t) => ({ ...fromMcp(t), surfaces: ['chat'] as const, requires: ['get_progression_review'] })),
 ];
 
 /**

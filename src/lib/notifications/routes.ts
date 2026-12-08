@@ -1,3 +1,4 @@
+import { inboxAppHref } from '@/contracts/inbox/items';
 import type { NotificationPayload } from '@/lib/notifications/types';
 
 const HOME = '/(app)/(tabs)';
@@ -10,7 +11,7 @@ const HOME = '/(app)/(tabs)';
  */
 export const LIVE_SESSION_PATH = '/session/live';
 
-/** In-app path for a typed payload (local + future remote push). */
+/** In-app path for a typed payload (local alerts and inbox pushes). */
 export function pathForNotificationPayload(payload: NotificationPayload): string | null {
   switch (payload.type) {
     case 'rest_complete':
@@ -27,6 +28,9 @@ export function pathForNotificationPayload(payload: NotificationPayload): string
       return HOME;
     case 'milestone':
       return '/(app)/(tabs)/progress';
+    case 'inbox':
+      // The item's own page when the app has one, else the inbox itself.
+      return inboxAppHref({ link: payload.link ?? null, data: payload.meter ? { meter: payload.meter } : null }) ?? '/(app)/inbox';
     default:
       return null;
   }

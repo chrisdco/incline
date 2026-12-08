@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { ArrowUp } from 'lucide-react-native';
 import { AiMark } from './ai-mark';
@@ -94,7 +94,16 @@ type State =
   | { kind: 'failed'; reason: AiFailure };
 
 /** "Change this plan by asking" (custom plans). Nothing is written until Apply. */
-export function PlanAsk({ program, onChanged }: { program: Program; onChanged?: () => void }) {
+export function PlanAsk({
+  program,
+  onChanged,
+  initialIntent,
+}: {
+  program: Program;
+  onChanged?: () => void;
+  /** A change suggested in Ask chat: run it once on open, still review-then-apply. */
+  initialIntent?: string;
+}) {
   const { userId, getToken } = useAppAuth();
   const { toast } = useToast();
   const [intent, setIntent] = useState('');
@@ -116,6 +125,13 @@ export function PlanAsk({ program, onChanged }: { program: Program; onChanged?: 
     else if (outcome.status === 'declined') setState({ kind: 'declined', message: outcome.message });
     else setState({ kind: 'failed', reason: outcome.reason });
   };
+
+  const autoAsked = useRef(false);
+  useEffect(() => {
+    if (!initialIntent || autoAsked.current) return;
+    autoAsked.current = true;
+    void ask(initialIntent);
+  }, [initialIntent, ask]);
 
   const cancel = () => {
     abort.current?.abort();

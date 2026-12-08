@@ -61,3 +61,6 @@ supabase/.temp/
 
 # model eval reports
 evals/results/
+
+# Firebase config for Android push (see app.config.ts)
+google-services.json

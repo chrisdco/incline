@@ -19,8 +19,7 @@ import type { ByokPresetId } from './byok-presets';
 export { AI_CONSENT_VERSION };
 
 /** Who processes Incline-hosted AI requests. Shown verbatim on the consent screen. */
-export const INCLINE_AI_PROCESSORS = ['Groq', 'OpenRouter'] as const;
-export const INCLINE_AI_ROUTER = 'Cloudflare AI Gateway';
+export { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from '@/contracts/ai/consent';
 
 export interface ConsentGrant {
   version: number;

@@ -2,14 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from 'expo-router';
-import { Plus, ChevronDown, BarChart3, Settings2 } from 'lucide-react-native';
+import { Plus, ChevronDown, BarChart3, Settings2, Trash2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
+import { Tappable } from '@/components/ui/tappable';
 import { Input } from '@/components/ui/input';
 import { Dialog } from '@/components/ui/dialog';
 import { Chip } from '@/components/common/chip';
+import { EmptyState, ErrorState } from '@/components/common/states';
+import { ListGroup, Num, Section } from '@/components/layout';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
@@ -21,6 +24,8 @@ import {
   addBodyMeasurement,
   getBodyMeasurements,
   deleteBodyMeasurement,
+  restoreBodyweightEntry,
+  restoreBodyMeasurement,
 } from '@/db/queries';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -37,6 +42,7 @@ import { motionControl } from '@/styles/motion';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { cn } from '@/lib/cn';
 import { BODY_METRICS, type BodyMetric } from '@/db/types';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 interface HistoryRow {
   id: number;
@@ -173,7 +179,6 @@ export default function MeasurementsScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [valueInput, setValueInput] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<HistoryRow | null>(null);
 
   useEffect(() => {
     if (!visibleMetrics.includes(metric)) {
@@ -183,7 +188,7 @@ export default function MeasurementsScreen() {
 
   // Stored rows are canonical; a unit switch only re-renders (#144). The
   // query refetches on its own after add/delete (table invalidation, §11).
-  const { data: loaded } = useDbQuery(TABLES.progress, ['bodyEntries', metric], () => loadBodyEntries(metric));
+  const { data: loaded, error, refetch } = useDbQuery(TABLES.progress, ['bodyEntries', metric], () => loadBodyEntries(metric));
   const entries = useMemo<HistoryRow[]>(() => {
     // keepPreviousData can briefly hold the last metric's rows: never label them as this one.
     if (!loaded || loaded.metric !== metric) return [];
@@ -229,16 +234,27 @@ export default function MeasurementsScreen() {
     toast({ title: `${BODY_METRIC_LABELS[metric]} logged`, variant: 'success' });
   };
 
-  const removeEntry = async () => {
-    if (!deleteTarget) return;
-    if (deleteTarget.source === 'bodyweight') {
-      await deleteBodyweightEntry(deleteTarget.id);
-    } else {
-      await deleteBodyMeasurement(deleteTarget.id);
+  // Delete at once, Undo in the toast (no confirm dialog; nothing is lost silently).
+  const removeEntry = async (e: HistoryRow) => {
+    try {
+      if (e.source === 'bodyweight') await deleteBodyweightEntry(e.id);
+      else await deleteBodyMeasurement(e.id);
+    } catch {
+      toast({ title: 'Could not delete entry', variant: 'destructive' });
+      return;
     }
     impact();
-    setDeleteTarget(null);
-    toast({ title: 'Entry deleted', variant: 'info' });
+    toast({
+      title: 'Entry deleted',
+      variant: 'info',
+      action: {
+        label: 'Undo',
+        onPress: () => {
+          (e.source === 'bodyweight' ? restoreBodyweightEntry(e.id) : restoreBodyMeasurement(e.id))
+            .catch(() => toast({ title: 'Could not undo', variant: 'destructive' }));
+        },
+      },
+    });
   };
 
   return (
@@ -256,47 +272,64 @@ export default function MeasurementsScreen() {
           ))}
         </View>
 
-        <View className="mt-4 items-end">
-          <TimeRangeDropdown value={timeRange} onChange={setTimeRange} />
-        </View>
-
-        <MiniChart title={BODY_METRIC_LABELS[metric]} data={filteredEntries} unitLabel={unitLabel} />
-
-        <View className="mt-6">
-          <Body className="text-base text-muted-foreground">{BODY_METRIC_LABELS[metric]} history</Body>
-
-          {filteredEntries.length === 0 ? (
-            <View className="items-center py-10">
-              <Caption>No entries in this time period.</Caption>
+        {error && !loaded ? (
+          <ErrorState onRetry={() => void refetch()} />
+        ) : loaded && loaded.metric === metric && entries.length === 0 ? (
+          <EmptyState
+            icon={<Icon icon={BarChart3} size={28} color="muted-foreground" />}
+            title={`No ${BODY_METRIC_LABELS[metric].toLowerCase()} yet`}
+            description="Log it now and again every week or two. Two entries draw a trend."
+            actionLabel={`Log ${BODY_METRIC_LABELS[metric].toLowerCase()}`}
+            onAction={() => setAddOpen(true)}
+          />
+        ) : (
+          <>
+            <View className="mt-4 items-end">
+              <TimeRangeDropdown value={timeRange} onChange={setTimeRange} />
             </View>
-          ) : (
-            <View className="mt-3">
-              {filteredEntries.map((e) => (
-                <Pressable
-                  key={`${e.source}-${e.id}`}
-                  onLongPress={() => setDeleteTarget(e)}
-                  accessibilityLabel={`${new Date(e.recordedAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}, ${e.value.toFixed(1)} ${e.unit}`}
-                  accessibilityHint="Long press to delete"
-                  accessibilityActions={[{ name: 'longpress', label: 'Delete entry' }]}
-                  onAccessibilityAction={(ev) => {
-                    if (ev.nativeEvent.actionName === 'longpress') setDeleteTarget(e);
-                  }}
-                  className="flex-row items-center justify-between border-b border-border/40 py-3.5">
-                  <Body className="text-sm text-foreground">
-                    {new Date(e.recordedAt).toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </Body>
-                  <Body className="text-sm font-medium text-foreground">
-                    {e.value.toFixed(1)} {e.unit}
-                  </Body>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
+
+            <MiniChart title={BODY_METRIC_LABELS[metric]} data={filteredEntries} unitLabel={unitLabel} />
+
+            <Section title="History" action={
+              <Tappable onPress={() => setAddOpen(true)} pressedOpacity={0.55} hitSlop={8} accessibilityRole="button" accessibilityLabel="Log an entry">
+                <Caption className="font-medium text-primary-text">Log</Caption>
+              </Tappable>
+            }>
+              {filteredEntries.length === 0 ? (
+                <View className="items-center gap-2 py-8">
+                  <Caption>Nothing logged in this period.</Caption>
+                  <Button variant="ghost" size="sm" onPress={() => setTimeRange('all')}>
+                    Show all time
+                  </Button>
+                </View>
+              ) : (
+                <ListGroup>
+                  {filteredEntries.map((e) => {
+                    const day = new Date(e.recordedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                    return (
+                      <View
+                        key={`${e.source}-${e.id}`}
+                        className="min-h-12 flex-row items-center justify-between">
+                        <Body className="text-sm text-muted-foreground">{day}</Body>
+                        <View className="flex-row items-center">
+                          <Num value={e.value.toFixed(1)} unit={e.unit} />
+                          <IconButton
+                            icon={Trash2}
+                            size={18}
+                            color="muted-foreground"
+                            accessibilityLabel={`Delete ${day} entry`}
+                            onPress={() => void removeEntry(e)}
+                            className="-mr-3"
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </ListGroup>
+              )}
+            </Section>
+          </>
+        )}
       </ScrollView>
 
       <Dialog
@@ -325,7 +358,7 @@ export default function MeasurementsScreen() {
           </View>
           <Input
             value={valueInput}
-            onChangeText={setValueInput}
+            onChangeText={(t) => setValueInput(cleanDecimalInput(t))}
             placeholder={metric === 'bodyweight' ? (unit === 'metric' ? 'e.g. 75.5' : 'e.g. 166.4') : 'e.g. 84'}
             keyboardType="decimal-pad"
             autoFocus
@@ -359,24 +392,6 @@ export default function MeasurementsScreen() {
         </View>
       </Dialog>
 
-      <Dialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
-        }}
-        title="Delete entry?"
-        description="This cannot be undone."
-        footer={
-          <>
-            <Button variant="outline" onPress={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onPress={() => void removeEntry()}>
-              Delete
-            </Button>
-          </>
-        }
-      />
     </SafeAreaView>
   );
 }

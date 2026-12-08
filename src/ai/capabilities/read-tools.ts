@@ -8,6 +8,7 @@ import {
   shapePersonalRecords,
   shapeProgressionReview,
   shapeTrainingSummary,
+  shapeWorkoutDetail,
   shapeWorkoutList,
   type NormSet,
 } from '@/contracts/mcp/shape';
@@ -16,16 +17,19 @@ import {
   argLimit,
   argText,
   matchExercise,
-  rankExercises,
   toUnit,
   unitLabel,
   type ExerciseCandidate,
   type Unit,
 } from '@/contracts/mcp/tools';
 import { STORAGE_KEYS } from '@/constants/config';
+import { rankSearch } from '@/contracts/search/exercise-search';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy } from '@/contracts/coaching/progression';
 import { shapeMemory } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
+import { shapeHelp } from '@/contracts/help/help';
+import { dayNumberOf, shapeNextWorkout } from '@/contracts/plans/next-workout';
+import { shapeProgramList } from '@/contracts/plans/program-list';
 import { loadProgressionInputs } from '@/db/queries/progression-read';
 
 /**
@@ -99,11 +103,19 @@ const customIds = new Set<number>();
 
 /** What a dumbbell exercise's numbers mean on this device (synced pref). */
 async function dumbbellLoadFor(db: Db, id: number, equipment: string): Promise<DumbbellLoad | null> {
-  if (!isDumbbellExercise(equipment)) return null;
+  return (await dumbbellLoadsFor(db, [{ id, equipment }])).get(id) ?? null;
+}
+
+/** Batched: one exercises query for every dumbbell exercise in the list; others are left out. */
+async function dumbbellLoadsFor(db: Db, list: readonly { id: number; equipment: string }[]): Promise<Map<number, DumbbellLoad>> {
+  const out = new Map<number, DumbbellLoad>();
+  const ids = list.filter((x) => isDumbbellExercise(x.equipment)).map((x) => x.id);
+  if (!ids.length) return out;
+  const equipment = new Map(list.map((x) => [x.id, x.equipment]));
   try {
-    const row = await db.getFirstAsync<{ is_custom: number; uuid: string | null; external_id: string | null }>(
-      'SELECT is_custom, uuid, external_id FROM exercises WHERE id = ?',
-      id,
+    const rows = await db.getAllAsync<{ id: number; is_custom: number; uuid: string | null; external_id: string | null }>(
+      `SELECT id, is_custom, uuid, external_id FROM exercises WHERE id IN (${ph(ids.length)})`,
+      ...ids,
     );
     // Lazy: the store pulls in RN modules the integration runner lacks.
     const [{ exerciseRefKeyFromRow }, { useSettings }] = await Promise.all([
@@ -111,10 +123,19 @@ async function dumbbellLoadFor(db: Db, id: number, equipment: string): Promise<D
       import('@/store/settings-store'),
     ]);
     const st = useSettings.getState();
-    return resolveDumbbellLoad(equipment, st.exerciseDumbbellLoads, row ? exerciseRefKeyFromRow(id, row) : null, st.dumbbellLoadDefault);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const id of ids) {
+      const row = byId.get(id);
+      const load = resolveDumbbellLoad(equipment.get(id), st.exerciseDumbbellLoads, row ? exerciseRefKeyFromRow(id, row) : null, st.dumbbellLoadDefault);
+      if (load) out.set(id, load);
+    }
   } catch {
-    return resolveDumbbellLoad(equipment, undefined, null, undefined);
+    for (const id of ids) {
+      const load = resolveDumbbellLoad(equipment.get(id), undefined, null, undefined);
+      if (load) out.set(id, load);
+    }
   }
+  return out;
 }
 
 async function candidates(db: Db, ids?: number[]): Promise<ExerciseCandidate[]> {
@@ -156,6 +177,27 @@ async function currentAutonomy(db: Db): Promise<string> {
   }
 }
 
+/**
+ * Today's pick (contracts/plans/next-workout), from the same queries as Home's
+ * "Today" card, so Ask says what Home shows.
+ */
+async function nextWorkout(now: number) {
+  // Loaded on use: these modules pull in sync and kv, which read-tools doesn't otherwise need.
+  const [{ getTodayProgramSlot }, { getSuggestedTemplate, getTemplate }] = await Promise.all([
+    import('@/db/queries/programs'),
+    import('@/db/queries/templates'),
+  ]);
+  const slot = await getTodayProgramSlot(now);
+  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day } : null;
+  if (slot?.isRestDay) return shapeNextWorkout({ source: 'program', program, restDay: true, routineId: null }, null);
+  const fromSlot = slot?.workout?.templateId ? await getTemplate(slot.workout.templateId) : null;
+  const tpl = fromSlot ?? (await getSuggestedTemplate());
+  return shapeNextWorkout(
+    { source: slot ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
+    tpl ? { id: tpl.id, name: tpl.name } : null,
+  );
+}
+
 const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async get_profile(db) {
     const unit = await unitOf(db);
@@ -174,6 +216,55 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: bw ? iso(bw.recorded_at) : null,
     };
+  },
+
+  async list_programs(db) {
+    // Same shape as incline-mcp: the user's own programs; direct SQL so this
+    // module doesn't pull in the programs module (sync, kv) at load.
+    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number }>(
+      'SELECT id, name, description, weeks FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
+    );
+    if (!programs.length) return shapeProgramList([], 0);
+    const slots = await db.getAllAsync<{ program_id: number; template_id: number | null; week: number; day: number; sort_order: number }>(
+      `SELECT program_id, template_id, week, day, sort_order FROM program_workouts
+       WHERE deleted_at IS NULL AND program_id IN (${ph(programs.length)})`,
+      ...programs.map((p) => p.id),
+    );
+    const tplIds = [...new Set(slots.flatMap((s) => (s.template_id ? [s.template_id] : [])))];
+    const names = new Map<number, string>();
+    if (tplIds.length) {
+      const rows = await db.getAllAsync<{ id: number; name: string }>(
+        `SELECT id, name FROM workout_templates WHERE deleted_at IS NULL AND id IN (${ph(tplIds.length)})`,
+        ...tplIds,
+      );
+      for (const r of rows) names.set(r.id, r.name);
+    }
+    const kv = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', 'active_program');
+    let active: { programId: number; startedAt: number } | null = null;
+    try {
+      const v = kv ? (JSON.parse(kv.value) as { programId?: unknown; startedAt?: unknown }) : null;
+      if (v && typeof v.programId === 'number' && typeof v.startedAt === 'number') active = { programId: v.programId, startedAt: v.startedAt };
+    } catch {
+      active = null;
+    }
+    // Local calendar days, the same anchor the app's own week rule uses.
+    const localDay = (ms: number) => {
+      const d = new Date(ms);
+      return dayNumberOf(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    };
+    return shapeProgramList(
+      programs.map((p) => ({
+        id: String(p.id),
+        name: p.name,
+        description: p.description,
+        weeks: p.weeks,
+        activeSinceDay: active?.programId === p.id ? localDay(active.startedAt) : null,
+        slots: slots
+          .filter((s) => s.program_id === p.id && s.template_id !== null && names.has(s.template_id))
+          .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: names.get(s.template_id!)! })),
+      })),
+      localDay(Date.now()),
+    );
   },
 
   async list_routines(db, args) {
@@ -274,27 +365,44 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       id,
     );
     if (!log) throw new ToolInputError('workout not found');
-    const sets = await db.getAllAsync<{ exercise_id: number; name: string; weight: number; reps: number; completed: number }>(
-      `SELECT s.exercise_id, e.name, s.weight, s.reps, s.completed FROM set_entries s JOIN exercises e ON e.id = s.exercise_id
+    const sets = await db.getAllAsync<{
+      exercise_id: number;
+      name: string;
+      equipment: string | null;
+      weight: number;
+      reps: number;
+      completed: number;
+      set_type: string | null;
+      rep_quality: string | null;
+    }>(
+      `SELECT s.exercise_id, e.name, e.equipment, s.weight, s.reps, s.completed, s.set_type, s.rep_quality
+       FROM set_entries s JOIN exercises e ON e.id = s.exercise_id
        WHERE s.workout_log_id = ? AND s.deleted_at IS NULL ORDER BY s.created_at, s.set_index`,
       id,
     );
-    const groups = new Map<number, { exercise: string; sets: { weight: number; reps: number; done: boolean }[] }>();
-    for (const s of sets) {
-      const g = groups.get(s.exercise_id) ?? { exercise: s.name, sets: [] };
-      g.sets.push({ weight: toUnit(s.weight, unit), reps: s.reps, done: s.completed === 1 });
-      groups.set(s.exercise_id, g);
-    }
-    return {
-      id: String(log.id),
-      name: log.name,
-      date: iso(log.started_at),
-      minutes: Math.round((log.duration_seconds ?? 0) / 60),
-      volume: toUnit(log.total_volume ?? 0, unit),
-      unit: unitLabel(unit),
-      notes: log.notes || undefined,
-      exercises: [...groups.values()],
-    };
+    const equipment = new Map(sets.map((s) => [String(s.exercise_id), s.equipment ?? '']));
+    const loads = await dumbbellLoadsFor(db, [...equipment].map(([k, eq]) => ({ id: Number(k), equipment: eq })));
+    return shapeWorkoutDetail(
+      {
+        id: String(log.id),
+        name: log.name,
+        startedAt: iso(log.started_at),
+        durationSeconds: log.duration_seconds,
+        volumeKg: log.total_volume,
+        notes: log.notes,
+      },
+      sets.map((s) => ({
+        exerciseKey: String(s.exercise_id),
+        exercise: s.name,
+        weightKg: s.weight,
+        reps: s.reps,
+        completed: s.completed === 1,
+        setType: s.set_type,
+        repQuality: s.rep_quality,
+      })),
+      unit,
+      (key) => loads.get(Number(key)) ?? null,
+    );
   },
 
   async get_exercise_history(db, args) {
@@ -321,7 +429,8 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async get_training_summary(db, args) {
     const weeks = clampWeeks(args.weeks);
     const now = Date.now();
-    return shapeTrainingSummary(await recentSets(db, now - weeks * 7 * 86_400_000), weeks, now);
+    const [sets, next] = await Promise.all([recentSets(db, now - weeks * 7 * 86_400_000), nextWorkout(now).catch(() => null)]);
+    return { ...shapeTrainingSummary(sets, weeks, now), next_workout: next ?? undefined };
   },
 
   async get_progression_review(db) {
@@ -346,13 +455,27 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
     return shapeChangelog(argDays(args), Date.now());
   },
 
+  async get_help(_db, args) {
+    const question = argText(args, 'question', 200);
+    if (!question) throw new ToolInputError('question is required');
+    return shapeHelp(question);
+  },
+
   async search_exercises(db, args) {
     const query = argText(args, 'query', 80);
     if (!query) throw new ToolInputError('query is required');
     const equipment = argText(args, 'equipment', 30)?.toLowerCase();
     let list = await candidates(db);
     if (equipment) list = list.filter((c) => c.equipment.toLowerCase() === equipment);
-    const hits = rankExercises(query, list, argLimit(args, 15));
+    // Same ranker and vocabulary as the exercise picker, web and MCP.
+    const hits = rankSearch(query, list, (c) => ({
+      name: c.name,
+      aliases: c.aliases,
+      muscles: [c.primaryMuscle, ...c.secondaryMuscles],
+      equipment: c.equipment,
+    }))
+      .slice(0, argLimit(args, 15))
+      .map((r) => r.item);
     const secondary = await secondaryFor(db, hits.map((h) => Number(h.ref.refType === 'custom' ? h.ref.userExerciseId : NaN)));
     return {
       exercises: hits.map((c) => ({

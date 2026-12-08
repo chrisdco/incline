@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/common/stat-card';
 import { Card } from '@/components/ui/card';
 import { ListGroup, ListRow, Section } from '@/components/layout';
+import { InboxButton } from '@/components/common/inbox-button';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { PhotoPeek } from '@/components/common/photo-peek';
 import { useProfile, useProgressStats } from '@/hooks/use-data';
@@ -81,6 +82,8 @@ export default function ProfileScreen() {
       <ScrollView {...tabBarScrollProps()} showsVerticalScrollIndicator={false} contentContainerStyle={screenContent}>
         <View className={`${SCREEN_HEADER} flex-row items-center justify-between px-0`}>
           <Heading>Profile</Heading>
+          <View className="flex-row items-center gap-2">
+          <InboxButton />
           <Pressable
             onPress={() => router.push('/(app)/settings')}
             className="h-10 w-10 items-center justify-center rounded-full bg-muted"
@@ -88,6 +91,7 @@ export default function ProfileScreen() {
             accessibilityLabel="Settings">
             <Icon icon={SettingsIcon} size={20} color="foreground" />
           </Pressable>
+          </View>
         </View>
 
         {/* Neutral card: the avatar carries the colour, not an accent wash (SYSTEM.md §4). */}

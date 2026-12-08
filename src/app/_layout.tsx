@@ -38,6 +38,7 @@ import { useNudgeSync } from '@/hooks/use-nudge-sync';
 import { useCatalogPrefetch } from '@/hooks/use-catalog-prefetch';
 import { useWeeklyDigestSync } from '@/hooks/use-weekly-digest-sync';
 import { useWidgetRefresh } from '@/hooks/use-widget-refresh';
+import { usePushSync } from '@/hooks/use-push-sync';
 import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
@@ -45,6 +46,7 @@ import { useSettings } from '@/store/settings-store';
 import { Image } from 'expo-image';
 import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
+import { stackHeader } from '@/components/layout/screen-header';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -59,6 +61,7 @@ function refreshAiFlagsLazily(): void {
 
 function NotificationBootstrap() {
   useNotificationRouting();
+  usePushSync();
   useWorkoutReminderSync();
   useWeeklyDigestSync();
   useMonthlyRecapSync();
@@ -189,6 +192,7 @@ function AppShell() {
                   <Stack
                     screenOptions={{
                       headerShown: false,
+                      header: stackHeader,
                       contentStyle: { backgroundColor: navBackground, paddingBottom: navBarInset },
                     }}>
                   <Stack.Screen name="index" options={{ contentStyle: { backgroundColor: navBackground } }} />

@@ -42,8 +42,10 @@ function isActiveProgram(active: Awaited<ReturnType<typeof getActiveProgramState
 }
 
 export default function ProgramDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, ask } = useLocalSearchParams<{ id: string; ask?: string }>();
   const programId = Number(id);
+  // A change suggested in Ask: PlanAsk runs it once, still review-then-apply.
+  const suggested = typeof ask === 'string' && ask.trim() ? ask.trim().slice(0, 300) : undefined;
   const navigation = useNavigation();
   const router = useRouter();
   const { toast } = useToast();
@@ -227,7 +229,7 @@ export default function ProgramDetailScreen() {
 
         {program.isCustom && workouts.length > 0 ? (
           <View className="mt-6">
-            <PlanAsk program={program} onChanged={() => void load()} />
+            <PlanAsk program={program} onChanged={() => void load()} initialIntent={suggested} />
           </View>
         ) : null}
 

@@ -3,6 +3,7 @@ import { newUuid } from '@/lib/uuid';
 import { kvStorage } from '../kv';
 import { mutate, type Tx } from '../write';
 import { startOfDay, weekdayMon1 } from '../calc';
+import { programWeek } from '@/contracts/plans/next-workout';
 import { addDays, planProgress, type PlanProgress } from '@/lib/plan-progress';
 import { enqueueSync } from '@/sync/outbox';
 import { templateRefForId } from '@/sync/template-ref';
@@ -424,8 +425,8 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
 
   const anchor = startOfDay(active.startedAt);
   const today = startOfDay(now);
-  const elapsedDays = Math.max(0, Math.floor((today - anchor) / 86_400_000));
-  const week = (Math.floor(elapsedDays / 7) % program.weeks) + 1;
+  // Same week rule as the web, Claude and Ask (contracts/plans/next-workout).
+  const week = programWeek(0, Math.floor((today - anchor) / 86_400_000), program.weeks);
   const day = weekdayMon1(today);
   const workout = (program.workouts ?? []).find((w) => w.week === week && w.day === day) ?? null;
 

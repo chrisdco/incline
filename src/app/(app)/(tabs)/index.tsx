@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Play, Plus, ArrowRight, Dumbbell } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 
 import { Hero, Body, Caption } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
@@ -209,7 +210,13 @@ export default function HomeScreen() {
 
   const renderHeader = () => (
     <View className="px-4">
-      <Caption>{greeting()} · {today}</Caption>
+      <View className="flex-row items-center gap-1.5">
+        {/* One face per screen: on a rest day it sleeps on the Today card instead. */}
+        {todaySlot?.isRestDay ? null : (
+          <Mascot mood={weeklyWorkoutGoal > 0 && weekSessions >= weeklyWorkoutGoal ? 'happy' : 'idle'} size={20} tappable />
+        )}
+        <Caption>{greeting()} · {today}</Caption>
+      </View>
       <Hero className="mt-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
       {hasData && weekInsightLine ? (
         <Caption className="mt-2">{weekInsightLine}</Caption>
@@ -236,6 +243,7 @@ export default function HomeScreen() {
           <TodayCard
             eyebrow={`Today · ${todaySlot.program.name}`}
             title="Rest day"
+            titleAccessory={<Mascot mood="sleep" size={24} />}
             meta="No session scheduled. Start something else when you're ready."
             actionLabel="Quick start"
             actionVariant="outline"

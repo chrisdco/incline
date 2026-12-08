@@ -1,15 +1,19 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+// The share image too (link previews are fetched signed out), and the
+// privacy policy (Play Console links to it).
+const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "/opengraph-image(.*)", "/privacy", "/changelog"]);
 
-export default clerkMiddleware(async (auth, req) => {
-  // The purge cron carries CRON_SECRET, not a Clerk session — the route's
-  // own secret check is the guard. Everything else stays protected.
-  if (req.nextUrl.pathname === "/api/account/purge") return;
-  if (!isPublicRoute(req)) {
-    await auth.protect();
-  }
-});
+// "/" is public: signed out it's the landing page, signed in the dashboard.
+// Other signed-out visits go to our own /sign-in, not Clerk's hosted page.
+export default clerkMiddleware(
+  async (auth, req) => {
+    if (!isPublicRoute(req)) {
+      await auth.protect();
+    }
+  },
+  { signInUrl: "/sign-in" },
+);
 
 export const config = {
   matcher: [

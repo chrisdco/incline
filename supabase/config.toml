@@ -14,3 +14,12 @@ verify_jwt = false
 
 [functions.app-release]
 verify_jwt = false
+
+[functions.account-purge]
+verify_jwt = false
+
+[functions.ai-usage]
+verify_jwt = false
+
+[functions.send-push]
+verify_jwt = false

@@ -21,6 +21,8 @@ export const AI_DATA_CATEGORIES = [
   'memory',
   /** What the user typed to the AI. */
   'message',
+  /** A photo the user attached to a question in Ask (sent once, never stored on a server). */
+  'photo',
   /** Health platform data (sleep, heart rate, body weight). Never sent without its own consent. */
   'health',
   /** Incline's own release notes (What's new). Not the user's data. */
@@ -38,8 +40,9 @@ export const AI_DATA_CATEGORY_LABEL: Record<AiDataCategory, string> = {
   summaries: 'Training summaries',
   memory: 'Coach memory',
   message: 'Your message',
+  photo: 'Your photo',
   health: 'Health data',
-  app_info: 'App release notes',
+  app_info: 'App notes and help',
 };
 
 /**

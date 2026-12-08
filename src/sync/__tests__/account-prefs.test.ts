@@ -48,4 +48,10 @@ describe('account preferences', () => {
     const after = { ...ACCOUNT_PREF_DEFAULTS, exerciseWeightUnits: { 'catalog:0025': 'imperial' } };
     expect(accountPrefsChanged(after, before)).toBe(true);
   });
+
+  it('syncs deleted built-in routines as a clean id list (#195)', () => {
+    expect(pickAccountPrefs({ hiddenSeedTemplates: [5, 3, 3, -1, 2.5, 'x'] }).hiddenSeedTemplates).toEqual([3, 5]);
+    expect(pickAccountPrefs({}).hiddenSeedTemplates).toEqual([]);
+    expect(accountPrefsChanged({ hiddenSeedTemplates: [3] }, { hiddenSeedTemplates: [] })).toBe(true);
+  });
 });

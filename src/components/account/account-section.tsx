@@ -14,6 +14,7 @@ import { ACCOUNT_DELETION_ENABLED } from '@/constants/config';
 import { resetUserData } from '@/db/queries';
 import { requestDeletion } from '@/lib/account-deletion';
 import { isDevAuthBypassEnabled } from '@/lib/env';
+import { forgetPushOnSignOut } from '@/lib/push/registration';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
 /**
@@ -56,6 +57,7 @@ export function AccountSection({ show }: { show: (id: string) => boolean }) {
     }
     useActiveWorkout.getState().clear();
     await resetAiSettings().catch(() => undefined);
+    await forgetPushOnSignOut();
     setDeleteOpen(false);
     setDeleting(false);
     try {

@@ -1,49 +1,25 @@
+import { PHOTO_EARLIER } from '@/contracts/ai/images';
 import type { ChatErrorCode, ChatMessageRecord, ChatPart, ContextPart, Json, ModelMessage, RunFinish, SourcePart } from '@/contracts/ai/chat';
 import { findTool } from '@/contracts/ai/chat-tools';
 import { textOf } from '@/contracts/ai/chat';
 import type { AiDataCategory } from '@/contracts/ai/data-use';
 
 import type { AiFailure } from './types';
+import { limitReachedText, parseQuota } from '@/contracts/ai/usage';
 
 /**
  * Pure pieces of one Ask turn: the system prompt, the history the model sees,
  * the sources shown under an answer and what goes in "AI data use". Kept out
  * of the hook so they're unit-tested and shared by future surfaces.
  */
-export const CHAT_PROMPT_VERSION = 'chat-4';
-/** Earlier messages sent with a turn. Tool results are not replayed; the model can read again. */
-export const HISTORY_MESSAGES = 12;
+export { CHAT_PROMPT_VERSION, HISTORY_MESSAGES, buildChatSystem, sourceLabel, type ChatPromptContext } from '@/contracts/ai/prompt';
+import { HISTORY_MESSAGES, sourceLabel } from '@/contracts/ai/prompt';
+import type { AnswerCard, TrendCard } from '@/contracts/ai/answer-card';
 
-export interface ChatPromptContext {
-  /** ISO date (yyyy-mm-dd) in the user's time zone. */
-  today: string;
-  unit: 'kg' | 'lb';
-  goal?: string | null;
-  experience?: string | null;
-  /** memoryPromptSection() output, or empty (no facts / memory off). */
-  memory?: string;
-}
+export type { AnswerCard, TrendCard } from '@/contracts/ai/answer-card';
 
-export function buildChatSystem(ctx: ChatPromptContext): string {
-  const base = [
-    "You answer questions about the user's own strength training in the Incline app.",
-    `Today is ${ctx.today}. Show weights in ${ctx.unit}.`,
-    ctx.goal ? `Their goal: ${ctx.goal}.` : '',
-    ctx.experience ? `Experience: ${ctx.experience}.` : '',
-    'Use the tools to read their logged data before answering anything about it; never guess numbers.',
-    'A question may start with a bracketed [About this …] line: that is what they are looking at in the app. Read it with your tools before answering.',
-    'If the data is not there, say so plainly.',
-    'Answer in a few short sentences or a short list. Lead with the answer, then the numbers that back it.',
-    'You never change anything yourself. To suggest a change to one of their routines, read it, then call propose_routine_change; they review and apply it from the card. Never claim a change was made. Workout logs are not editable here.',
-    "For stuck lifts, call get_progression_review: it has Incline's evidence-graded fix per lift. You may recommend a different fix if their data supports it; say why. To send a fix to them, call propose_progression_change (it shows both side by side; they choose).",
-    'Stay on training, recovery and the app. Politely decline anything else.',
-    'When the user asks you to remember something about them, call remember with it in their words. Never save anything they did not ask you to.',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return ctx.memory ? `${base}
-
-${ctx.memory}` : base;
+function str(v: Json | undefined): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
 }
 
 const ABOUT_NOUN: Record<ContextPart['kind'], string> = {
@@ -51,6 +27,7 @@ const ABOUT_NOUN: Record<ContextPart['kind'], string> = {
   workout: 'logged workout',
   routine: 'routine',
   insight: 'insight from the Ask screen',
+  screen: 'app screen',
 };
 
 /** The attached thing, if any, on a user turn. */
@@ -70,6 +47,8 @@ export function userContentFor(parts: readonly ChatPart[]): string {
   if (!about) return text;
   const label = about.label.replace(/["[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   const ref = about.ref && /^[\w-]{1,40}$/.test(about.ref) ? ` (id ${about.ref})` : '';
+  // One short line, no data: lets get_help answer "here" questions.
+  if (about.kind === 'screen') return `[Asked from the ${label} screen]\n${text}`;
   return `[About this ${ABOUT_NOUN[about.kind]}: "${label}"${ref}]\n${text}`;
 }
 
@@ -78,46 +57,12 @@ export function historyFor(messages: readonly ChatMessageRecord[], limit = HISTO
   const out: ModelMessage[] = [];
   for (const m of messages) {
     if (m.role === 'system') continue;
-    const text = (m.role === 'user' ? userContentFor(m.parts) : textOf(m.parts)).trim();
+    const hadPhoto = m.role === 'user' && m.parts.some((p) => p.type === 'image');
+    const text = [m.role === 'user' ? userContentFor(m.parts) : textOf(m.parts), hadPhoto ? PHOTO_EARLIER : ''].filter(Boolean).join('\n').trim();
     if (!text) continue;
     out.push(m.role === 'user' ? { role: 'user', content: text } : { role: 'assistant', content: text });
   }
   return out.slice(-limit);
-}
-
-function str(v: Json | undefined): string | null {
-  return typeof v === 'string' && v.trim() ? v.trim() : null;
-}
-
-/** "Bench Press history" / "Your records": one chip per distinct read that succeeded. */
-export function sourceLabel(name: string, result: Json): string {
-  const r = result && typeof result === 'object' && !Array.isArray(result) ? (result as Record<string, Json>) : {};
-  switch (name) {
-    case 'get_exercise_history':
-      return `${str(r.exercise) ?? 'Exercise'} history`;
-    case 'get_personal_records':
-      return 'Your records';
-    case 'get_training_summary':
-      return 'Sets per muscle';
-    case 'list_workouts':
-      return 'Recent workouts';
-    case 'get_workout':
-      return str(r.name) ?? 'A workout';
-    case 'list_routines':
-      return 'Your routines';
-    case 'get_routine':
-      return str(r.name) ?? 'A routine';
-    case 'get_profile':
-      return 'Your profile';
-    case 'search_exercises':
-      return 'Exercise library';
-    case 'get_readiness':
-      return 'Sleep and recovery';
-    case 'get_progression_review':
-      return 'Stalled lifts';
-    default:
-      return name;
-  }
 }
 
 /** Proposals are cards, not reads: no source chip, no "Looked at" line. */
@@ -151,6 +96,7 @@ const CODE_TO_FAILURE: Partial<Record<ChatErrorCode, AiFailure>> = {
   consent: 'consent',
   offline: 'offline',
   rate_limited: 'rate_limited',
+  quota: 'rate_limited',
   timeout: 'timeout',
   bad_response: 'invalid_output',
   unavailable: 'unavailable',
@@ -164,12 +110,16 @@ export function outcomeOf(finish: RunFinish, code?: ChatErrorCode): 'ok' | AiFai
 }
 
 /** User-facing line for a turn that failed before any answer. */
-export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 'disabled' | 'off'): string {
+export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 'disabled' | 'off', message = ''): string {
   switch (code) {
+    case 'quota': {
+      const q = parseQuota(message);
+      return q ? limitReachedText(q) : "You've used today's Ask allowance.";
+    }
     case 'offline':
       return "You're offline. Your question is saved; try again when you're connected.";
     case 'rate_limited':
-      return "You've reached today's limit for Ask. It resets tomorrow.";
+      return 'Incline AI is busy right now. Try again in a few minutes, or use your own AI key in AI settings.';
     case 'timeout':
       return 'That took too long. Try again.';
     case 'consent':
@@ -180,6 +130,8 @@ export function chatErrorText(code: ChatErrorCode | 'consent' | 'unavailable' | 
       return 'Ask is turned off right now. Try again later.';
     case 'unavailable':
       return 'Sign in, or add your own AI key in AI settings, to use Ask.';
+    case 'no_vision':
+      return "Couldn't read the photo: no model that can see images is free right now, or your chosen model can't read photos. Try again later, or ask in words.";
     default:
       return "Couldn't get an answer. Try again.";
   }
@@ -218,6 +170,9 @@ export function readLines(parts: readonly ChatPart[]): string[] {
       case 'get_changelog':
         line = "Checked what's new in Incline";
         break;
+      case 'get_help':
+        line = 'Checked the Incline help';
+        break;
       case 'get_progression_review':
         line = `Checked ${arr(r.stalled).length} stalled ${arr(r.stalled).length === 1 ? 'lift' : 'lifts'}`;
         break;
@@ -246,12 +201,6 @@ export function savedFactsFor(parts: readonly ChatPart[]): { id: string; text: s
   return out;
 }
 
-export interface TrendCard {
-  exercise: string;
-  unit: string;
-  points: number[];
-}
-
 export function trendCardsFor(parts: readonly ChatPart[]): TrendCard[] {
   const out = new Map<string, TrendCard>();
   for (const p of parts) {
@@ -269,17 +218,6 @@ export function trendCardsFor(parts: readonly ChatPart[]): TrendCard[] {
 
 /** Rows a card shows at most: a glance, not a table (the answer has the rest). */
 const CARD_ROWS = { records: 3, muscles: 6, workouts: 3 } as const;
-
-/**
- * T1 catalog cards (ASK-UI.md): what an answer read, drawn by us. Each is
- * built by rules from a tool result (device SQLite), so every number on a
- * card is ours, never the model's. One card per read kind; trends per lift.
- */
-export type AnswerCard =
-  | ({ kind: 'trend' } & TrendCard)
-  | { kind: 'records'; unit: string; rows: { exercise: string; value: number }[] }
-  | { kind: 'muscles'; weeks: number; rows: { muscle: string; average: number }[] }
-  | { kind: 'workouts'; unit: string; rows: { id: string; name: string; date: string; minutes: number; sets: number }[] };
 
 export function answerCardsFor(parts: readonly ChatPart[]): AnswerCard[] {
   const cards: AnswerCard[] = [];

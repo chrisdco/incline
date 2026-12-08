@@ -1,3 +1,4 @@
+import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
 import type { ProgressionAutonomy } from '@/contracts/coaching/progression';
@@ -292,6 +293,8 @@ export interface Settings {
   dismissedAnnouncementIds: string[];
   /** Show last-session comparison on workout preview and live session. */
   showSessionGhost: boolean;
+  /** The little character's look, or 'off' (contracts/visual/mascot). Synced. */
+  mascot: MascotPref;
   /**
    * Per-exercise display unit, keyed by `exerciseRefKey`. Absent = follow
    * `unit`. Display only: stored loads are always kg (TECH-DECISIONS §15).
@@ -303,6 +306,8 @@ export interface Settings {
   dumbbellLoadDefault: DumbbellLoad;
   /** Per-exercise dumbbell overrides, keyed by `exerciseRefKey`. */
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
+  /** Built-in routines the user deleted; synced as their tombstone (#195). */
+  hiddenSeedTemplates: number[];
   /** Exercise demonstration artwork source preference. */
   exerciseMediaStyle: ExerciseMediaStyle;
   /** Cycle illustration frames on the detail screen vs a single static pose. */
@@ -534,7 +539,7 @@ export interface SearchHit {
   /** Higher is more relevant. */
   score: number;
   /** Why it matched, for debugging/UX. */
-  matchedOn: 'name' | 'alias' | 'muscle' | 'equipment' | 'pattern' | 'category';
+  matchedOn: 'name' | 'alias' | 'muscle' | 'mixed' | 'equipment' | 'pattern' | 'category';
 }
 
 export interface Paginated<T> {

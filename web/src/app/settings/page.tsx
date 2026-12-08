@@ -1,6 +1,11 @@
+import Link from "next/link";
+
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
+import { setMascotAction } from "@/lib/prefs-actions";
+import { DEFAULT_MASCOT, isMascotPref, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
+import { Mascot } from "@/components/mascot";
 import { AUTONOMY_COPY, PROGRESSION_AUTONOMY, isProgressionAutonomy } from "../../../../src/contracts/coaching/progression";
 import DangerZone from "@/components/danger-zone";
 import { SaveProfileButton } from "@/components/save-button";
@@ -97,6 +102,82 @@ export default async function SettingsPage() {
           </button>
           <p className="text-xs text-zinc-500">Syncs to your phone. Suggestions from Claude or Ask always wait for you.</p>
         </form>
+      </Card>
+
+      <Card>
+        <SectionTitle>Character</SectionTitle>
+        <form action={setMascotAction} className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm text-zinc-500">Shows up small in Ask, on rest days and on records. Syncs to your phone.</legend>
+            {([...MASCOT_STYLES, "off"] as MascotPref[]).map((m) => (
+              <label key={m} className="flex items-center gap-3 text-sm">
+                <input
+                  type="radio"
+                  name="mascot"
+                  value={m}
+                  defaultChecked={(isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT) === m}
+                  className="accent-teal-600"
+                />
+                <span className="inline-flex size-7 items-center justify-center">
+                  {m === "off" ? <span className="size-1.5 rounded-full bg-zinc-400" /> : <Mascot look={m} mood="happy" size={24} />}
+                </span>
+                <span>
+                  <span className="font-medium">{MASCOT_STYLE_COPY[m].label}</span>
+                  <span className="block text-zinc-500">{MASCOT_STYLE_COPY[m].hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <button className="self-start rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Save
+          </button>
+        </form>
+      </Card>
+
+      <Card>
+        <SectionTitle>Your data</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Bring workouts in from Strong or Hevy, or take everything out as a file.</p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/import" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Import
+          </Link>
+          <Link href="/export" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Export
+          </Link>
+          <Link href="/privacy" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Privacy
+          </Link>
+        </div>
+        <p className="mt-3 text-sm text-zinc-500">
+          Want your account and data gone?{" "}
+          <Link href="/privacy#delete" className="font-medium text-foreground underline underline-offset-4 hover:text-teal-600 focus-visible:ring-2 focus-visible:ring-teal-600">
+            How to delete your account
+          </Link>
+        </p>
+      </Card>
+
+      <Card>
+        <SectionTitle>Connected AI</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
+        <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          Manage connections
+        </Link>
+      </Card>
+
+      <Card>
+        <SectionTitle>What Incline knows</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
+        <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          See memory
+        </Link>
+      </Card>
+
+      <Card>
+        <SectionTitle>AI limits</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
+        <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          See limits
+        </Link>
       </Card>
 
       <Card>

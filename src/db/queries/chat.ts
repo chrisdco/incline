@@ -128,20 +128,22 @@ export interface NewChatMessage {
 export async function appendChatMessages(
   threadUuid: string,
   messages: readonly NewChatMessage[],
-  opts: { now?: number; context?: { kind: string; id: string } } = {},
+  opts: { now?: number; context?: { kind: string; id: string }; memoryOff?: boolean } = {},
 ): Promise<string> {
   const now = opts.now ?? Date.now();
   await mutate(CHAT_TABLES, async (tx) => {
     const exists = await tx.getFirstAsync<{ uuid: string }>(`SELECT uuid FROM chat_threads WHERE uuid = ?`, threadUuid);
     if (!exists) {
       const firstUser = messages.find((m) => m.role === 'user');
-      const title = threadTitleFrom(firstUser ? firstUser.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : '') || 'New chat';
+      const hasPhoto = !!firstUser?.parts.some((p) => p.type === 'image');
+      const title = threadTitleFrom(firstUser ? firstUser.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : '') || (hasPhoto ? 'Photo' : 'New chat');
       await tx.runAsync(
-        `INSERT INTO chat_threads (uuid, title, context_kind, context_id, memory_off, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)`,
+        `INSERT INTO chat_threads (uuid, title, context_kind, context_id, memory_off, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         threadUuid,
         title,
         opts.context?.kind ?? null,
         opts.context?.id ?? null,
+        opts.memoryOff ? 1 : 0,
         now,
         now,
       );

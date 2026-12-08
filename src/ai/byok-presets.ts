@@ -11,7 +11,7 @@ export interface ByokConfig {
   reasoningEffort?: string;
 }
 
-export type ByokPresetId = 'groq' | 'openrouter' | 'gemini' | 'openai' | 'local';
+export type ByokPresetId = 'groq' | 'openrouter' | 'gemini' | 'openai' | 'opencode' | 'local';
 
 export interface ByokPreset {
   id: ByokPresetId;
@@ -61,6 +61,17 @@ export const BYOK_PRESETS: readonly ByokPreset[] = [
     needsKey: true,
     strictSchema: true,
     keyUrl: 'https://platform.openai.com/api-keys',
+  },
+  {
+    // Pay-per-use key. Only models Zen serves on /chat/completions work here
+    // (DeepSeek, GLM, Kimi, MiniMax, Mistral); its GPT, Claude, Gemini and some
+    // Qwen models use other APIs. Free models only work inside OpenCode itself.
+    id: 'opencode',
+    label: 'OpenCode Zen',
+    baseUrl: 'https://opencode.ai/zen/v1',
+    defaultModel: 'deepseek-v4.1-flash',
+    needsKey: true,
+    keyUrl: 'https://opencode.ai/auth',
   },
   {
     id: 'local',

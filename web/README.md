@@ -16,16 +16,14 @@ pnpm run dev
 |---|---|
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard, same app as mobile |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase dashboard, same project as mobile |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase dashboard — **server-only**, powers the purge route |
-| `CRON_SECRET` | Generate (`openssl rand -hex 32`) — guards `/api/account/purge` |
 
 The Supabase project must trust Clerk JWTs via a template named `supabase`
 (Clerk dashboard → JWT Templates) — identical to the mobile setup. Row-level
 policies already scope every table to `user_id = sub`.
 
 Run `supabase/account-deletions.sql` once for the grace-period table. The
-daily purge cron (`.github/workflows/account-purge.yml`, free) needs repo
-secrets `WEB_URL` + `CRON_SECRET`. See `../docs/decisions/ACCOUNT-DELETION.md`.
+purge runs in Supabase (pg_cron + the `account-purge` edge function), so the
+web app holds no service-role key. See `../docs/decisions/ACCOUNT-DELETION.md`.
 
 ## What's here
 

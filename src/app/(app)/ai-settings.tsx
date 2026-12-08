@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Bot, Brain, CheckCircle2, Cloud, History, KeyRound, ShieldCheck, XCircle } from 'lucide-react-native';
+import { Bot, Brain, CheckCircle2, Cloud, Gauge, History, KeyRound, ShieldCheck, XCircle } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 
 import { Icon } from '@/components/common/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Chip } from '@/components/common/chip';
 import { Body, Caption } from '@/components/common/text';
 import { ListRow, SectionLabel } from '@/components/layout';
@@ -30,6 +29,7 @@ import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import { useAiDataUse } from '@/ai/data-use';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 type Where = 'cloud' | 'byok';
 
@@ -173,10 +173,7 @@ export default function AiSettingsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">AI</Body>
-      </View>
+      <ScreenHeader title="AI" />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -297,6 +294,16 @@ export default function AiSettingsScreen() {
           </>
         ) : null}
 
+        <SectionLabel className="mt-6">Usage</SectionLabel>
+        <Card>
+          <ListRow
+            icon={<Icon icon={Gauge} size={18} color="muted-foreground" />}
+            title="AI limits"
+            subtitle="Today's allowance for each AI feature, and asking for more"
+            onPress={() => router.push('/(app)/ai-limit' as Href)}
+          />
+        </Card>
+
         <SectionLabel className="mt-6">Privacy</SectionLabel>
         <Card>
           <ListRow
@@ -344,7 +351,7 @@ export default function AiSettingsScreen() {
           <ListRow
             icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
             title="Connect Claude and others"
-            subtitle="Let your AI apps read your training and save routines"
+            subtitle="What they can read and change, and undo what they did"
             onPress={() => router.push('/(app)/connect-ai' as Href)}
           />
         </Card>

@@ -30,10 +30,10 @@ const SOCIAL: readonly FeatureKey[] = ['social.feed', 'social.follow', 'share.co
 
 /** Defaults per tier (ACCESS.md table). Tune here; overrides live per account. */
 export const TIER_DEFAULTS: Record<Tier, { features: readonly FeatureKey[]; aiMultiplier: number }> = {
-  // Uncapped by tier: the quota ceiling (100) is the clamp; the global breaker still applies.
-  owner: { features: ALL, aiMultiplier: 100 },
-  staff: { features: ALL, aiMultiplier: 5 },
-  tester: { features: ALL, aiMultiplier: 5 },
+  // Sized for a handful of people on free model pools (AI-USAGE.md); an account's own ai_multiplier overrides.
+  owner: { features: ALL, aiMultiplier: 4 },
+  staff: { features: ALL, aiMultiplier: 2 },
+  tester: { features: ALL, aiMultiplier: 1 },
   friend: { features: ['ai.ask', 'ai.narrate', ...SOCIAL], aiMultiplier: 1 },
   free: { features: ['ai.narrate', ...SOCIAL], aiMultiplier: 0.5 },
   pro: { features: ALL, aiMultiplier: 3 },
@@ -79,6 +79,9 @@ export type AccessRow = {
   features_on: string[] | null;
   features_off: string[] | null;
   ai_multiplier: number | null;
+  /** Temporary boost (docs/decisions/AI-USAGE.md): counts only while `ai_boost_until` is in the future. */
+  ai_boost_multiplier?: number | null;
+  ai_boost_until?: string | null;
 };
 
 export type Access = {
@@ -86,19 +89,34 @@ export type Access = {
   status: AccessStatus;
   /** Empty when suspended. */
   features: FeatureKey[];
-  /** Multiplies AI daily quotas; 0 when suspended. */
+  /** Multiplies AI daily quotas; 0 when suspended. Includes an active boost. */
   aiMultiplier: number;
+  /** When an active boost ends (ISO), or null when no boost raises the multiplier. */
+  boostUntil: string | null;
+  /** The multiplier without any boost: what a permanent grant builds on. */
+  baseMultiplier: number;
 };
 
-export function resolveAccess(row: AccessRow | null, disabledFlags: readonly string[] = []): Access {
-  const tier = isTier(row?.tier) ? row.tier : DEFAULT_TIER;
-  if (row?.status === 'suspended') return { tier, status: 'suspended', features: [], aiMultiplier: 0 };
+/** The tier or custom multiplier, then raised (never lowered) by a boost that has not ended. */
+function multiplierOf(tier: Tier, row: AccessRow | null, now: number): Pick<Access, 'aiMultiplier' | 'boostUntil' | 'baseMultiplier'> {
   const custom = Number(row?.ai_multiplier);
+  const base = Number.isFinite(custom) && custom > 0 ? Math.min(custom, 100) : TIER_DEFAULTS[tier].aiMultiplier;
+  const boost = Number(row?.ai_boost_multiplier);
+  const until = row?.ai_boost_until ? Date.parse(row.ai_boost_until) : NaN;
+  if (Number.isFinite(boost) && boost > base && Number.isFinite(until) && until > now) {
+    return { aiMultiplier: Math.min(boost, 100), boostUntil: new Date(until).toISOString(), baseMultiplier: base };
+  }
+  return { aiMultiplier: base, boostUntil: null, baseMultiplier: base };
+}
+
+export function resolveAccess(row: AccessRow | null, disabledFlags: readonly string[] = [], now: number = Date.now()): Access {
+  const tier = isTier(row?.tier) ? row.tier : DEFAULT_TIER;
+  if (row?.status === 'suspended') return { tier, status: 'suspended', features: [], aiMultiplier: 0, boostUntil: null, baseMultiplier: 0 };
   return {
     tier,
     status: 'active',
     features: effectiveFeatures(tier, row?.features_on ?? [], row?.features_off ?? [], disabledFlags),
-    aiMultiplier: Number.isFinite(custom) && custom > 0 ? Math.min(custom, 100) : TIER_DEFAULTS[tier].aiMultiplier,
+    ...multiplierOf(tier, row, now),
   };
 }
 

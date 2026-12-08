@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
 
-import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -20,6 +18,7 @@ import { kvStorage } from '@/db/kv';
 import { createDeloadTemplate, getSuggestedTemplate, getTemplate } from '@/db/queries';
 import type { WorkoutTemplate } from '@/db/types';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 /** User-confirmed deload copy. Never mutates the source routine. */
 export default function DeloadScreen() {
@@ -76,11 +75,7 @@ export default function DeloadScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Deload week</Body>
-        <View className="w-8" />
-      </View>
+      <ScreenHeader title="Deload week" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Caption className="mb-4">

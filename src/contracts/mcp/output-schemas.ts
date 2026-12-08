@@ -1,0 +1,60 @@
+/**
+ * MCP `outputSchema` per tool (spec 2025-06-18+): the shape of each tool's
+ * `structuredContent`, so clients can rely on it. Only stable top-level keys
+ * are listed and few are required; additional keys stay allowed so adding a
+ * field never breaks a client. A key that changes type or goes away is a
+ * shape change: bump MCP_SERVER_VERSION (tools.ts) and update this file.
+ * Tested against the shape functions in mcp-output-schema.test.ts.
+ */
+type Schema = Record<string, unknown>;
+
+const str: Schema = { type: 'string' };
+const num: Schema = { type: 'number' };
+const int: Schema = { type: 'integer' };
+const bool: Schema = { type: 'boolean' };
+const nullable = (t: string): Schema => ({ type: [t, 'null'] });
+const arr = (items: Schema = { type: 'object' }): Schema => ({ type: 'array', items });
+const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
+  type: 'object',
+  properties,
+  ...(required.length ? { required } : {}),
+});
+
+const unit: Schema = { type: 'string', description: 'kg or lb; every load in this result is in it' };
+
+const write = (idKey: string): Schema =>
+  obj({ [idKey]: str, applied: bool, changes: arr(str), note: str }, [idKey, 'applied', 'changes']);
+
+export const OUTPUT_SCHEMAS: Record<string, Schema> = {
+  get_profile: obj({
+    name: nullable('string'),
+    goal: nullable('string'),
+    experience_level: nullable('string'),
+    unit,
+    bodyweight: nullable('number'),
+    bodyweight_recorded_at: nullable('string'),
+  }, ['unit']),
+  list_routines: obj({ routines: arr(obj({ id: str, name: str, exercises: int }, ['id', 'name'])) }, ['routines']),
+  get_routine: obj({ id: str, name: str, estimated_minutes: nullable('number'), exercises: arr(obj({ exercise: str }, ['exercise'])) }, ['id', 'name', 'exercises']),
+  list_workouts: obj({ unit, workouts: arr(obj({ id: str, name: str, date: str, minutes: num, completed_sets: num, volume: num }, ['id', 'date'])) }, ['unit', 'workouts']),
+  get_workout: obj({ id: str, name: str, date: str, minutes: num, volume: num, unit }, ['id', 'date', 'unit']),
+  get_exercise_history: obj({ exercise: str, unit, sessions: arr(obj({ date: str, best_set: str, estimated_1rm: nullable('number') }, ['date'])) }, ['exercise', 'unit', 'sessions']),
+  get_personal_records: obj({ unit, records: arr(obj({ exercise: str, estimated_1rm: nullable('number'), heaviest_set: str }, ['exercise'])), note: str }, ['unit', 'records']),
+  get_training_summary: obj({
+    weeks: int,
+    week_order: str,
+    sessions_per_week: arr(num),
+    sets_per_muscle_per_week: { type: 'object', additionalProperties: obj({ weekly: arr(num), average: num }) },
+    next_workout: { type: 'object' },
+  }, ['weeks', 'sessions_per_week', 'sets_per_muscle_per_week']),
+  get_progression_review: obj({ unit, rule_version: { type: ['integer', 'string'] }, stalled: arr(obj({ exercise: str, exercise_ref: str, status: str }, ['exercise'])) }, ['unit', 'stalled']),
+  get_memory: obj({ facts: arr(obj({ id: str, kind: str, text: str }, ['id', 'kind', 'text'])), awaiting_review: int }, ['facts']),
+  get_help: obj({ query: str, answers: arr(obj({ q: str, a: str, screen: str, web: str }, ['q', 'a'])), note: str }, ['query', 'answers']),
+  get_changelog: obj({ days: int, since: str, updates: arr(obj({ date: str, items: arr(obj({ title: str, summary: str, kind: { type: 'string', enum: ['new', 'improved', 'fixed'] }, level: str }, ['title'])) }, ['date', 'items'])), note: str }, ['days', 'updates']),
+  search_exercises: obj({ exercises: arr(obj({ name: str, primary_muscle: nullable('string'), equipment: nullable('string'), source: { type: 'string', enum: ['custom', 'bundled', 'catalog'] } }, ['name'])) }, ['exercises']),
+  create_routine: obj({ routine_id: str, name: str, estimated_minutes: num, exercises: arr(obj({ requested: str, saved_as: str, sets: int, reps: str })), note: str }, ['routine_id', 'name']),
+  propose_progression_change: obj({ queued: bool, exercise: str, verdict: str, change: str, note: str }, ['queued', 'exercise', 'verdict']),
+  list_programs: obj({ programs: arr(obj({ id: str, name: str, weeks: int, active: bool, current_week: int, schedule: arr(str) }, ['id', 'name', 'weeks', 'schedule'])), note: str }, ['programs']),
+  edit_routine: write('routine_id'),
+  edit_program: write('program_id'),
+};

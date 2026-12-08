@@ -1,22 +1,26 @@
 import { useDeferredValue, useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight,
+  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
   Dumbbell,
 } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
+import { AskAboutButton } from '@/components/ai/ask-about-button';
 import { PhotoStorageRow } from '@/components/account/photo-storage-row';
 import { GymsSettingsRow } from '@/components/gyms/gyms-settings-row';
 import { useAiSettings } from '@/ai/byok';
 import { byokPreset, type ByokConfig } from '@/ai/byok-presets';
 import { applyAppUpdate, checkForAppUpdate, updatesEnabled } from '@/features/updates';
 import { formatRelease, releaseDetails, releaseInfo } from '@/lib/release';
+import { PRIVACY_URL } from '@/lib/web-link';
 import { newDotIds } from '@/contracts/releases/whats-new';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
+import { MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { searchSettings } from '@/features/settings-search';
@@ -105,6 +109,16 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
             )}
           </ListRow>
         ) : null}
+        {show('privacy') ? (
+          <ListRow
+            icon={<Icon icon={Shield} size={18} color="muted-foreground" />}
+            title="Privacy"
+            subtitle="What we collect and how to delete your account"
+            accessibilityLabel="Privacy, opens in your browser"
+            onPress={() => void Linking.openURL(PRIVACY_URL)}>
+            <Icon icon={ExternalLink} size={18} color="muted-foreground" />
+          </ListRow>
+        ) : null}
       </ListGroup>
     </Section>
   );
@@ -146,6 +160,7 @@ export default function SettingsScreen() {
     workoutRemindersEnabled, weeklyDigestEnabled,
     monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled,
     exerciseMediaStyle, exerciseMediaAnimation, devExerciseMediaOverride,
+    mascot,
     setUnit, setThemeMode, setHaptics, setRestSound, setAutoStartRest, setDefaultRestSeconds, setShowWarmUpSets, setShowRpe,
     setShowSessionGhost,
     setProgressionAutonomy,
@@ -239,7 +254,15 @@ export default function SettingsScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
         {query.trim() && found.empty ? (
-          <Caption className="mt-6 text-center">No settings match “{query.trim()}”.</Caption>
+          <View className="mt-6 items-center gap-3">
+            <Caption className="text-center">No settings match “{query.trim()}”.</Caption>
+            {/* Search found nothing: Ask answers from the app help (get_help), or says it doesn't know. */}
+            <AskAboutButton
+              about={{ kind: 'screen', label: 'Settings', ref: 'settings' }}
+              label="Ask how to do it"
+              question={`In Incline, how do I ${query.trim().slice(0, 80)}?`}
+            />
+          </View>
         ) : null}
         {found.elsewhere.length > 0 ? (
           <Section title="On other screens" className="mt-4">
@@ -256,7 +279,7 @@ export default function SettingsScreen() {
             </ListGroup>
           </Section>
         ) : null}
-        {showAny(['mode', 'theme']) ? (
+        {showAny(['mode', 'theme', 'character']) ? (
           <Section title="Appearance" className="mt-4">
             <ListGroup>
               {show('mode') ? (
@@ -273,6 +296,14 @@ export default function SettingsScreen() {
                   icon={<Icon icon={Palette} size={18} color="muted-foreground" />}
                   title="Theme and accent"
                   subtitle={accentSummary}
+                  onPress={() => router.push('/(app)/appearance' as Href)}
+                />
+              ) : null}
+              {show('character') ? (
+                <ListRow
+                  icon={<Mascot mood="idle" size={20} fallback={<Icon icon={Smile} size={18} color="muted-foreground" />} />}
+                  title="Character"
+                  subtitle={MASCOT_STYLE_COPY[mascot].label}
                   onPress={() => router.push('/(app)/appearance' as Href)}
                 />
               ) : null}
@@ -568,7 +599,7 @@ export default function SettingsScreen() {
 
         <AccountSection show={show} />
 
-        {show('version') || show('changelog') || show('updates') ? <AboutSection show={show} /> : null}
+        {show('version') || show('changelog') || show('updates') || show('privacy') ? <AboutSection show={show} /> : null}
 
         {__DEV__ ? (
           <Section title="Dev tools">

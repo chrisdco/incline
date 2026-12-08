@@ -1,6 +1,7 @@
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, CalendarDays, History, Timer, Zap } from 'lucide-react-native';
+import { Bell, BellOff, CalendarDays, History, Inbox, Timer, Zap } from 'lucide-react-native';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/common/icon';
 import { Chip } from '@/components/common/chip';
@@ -11,6 +12,10 @@ import { useSettings, WORKOUT_REMINDER_TIME_PRESETS } from '@/store/settings-sto
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import { notificationsAvailable, prepareNotifications, NOTIFICATION_CHANNELS } from '@/lib/notifications';
+import { PUSH_KINDS } from '@/contracts/inbox/push';
+import { useInbox } from '@/lib/inbox';
+import { requestPushPermission } from '@/lib/push/registration';
+import { usePushStore, type PushStatus } from '@/store/push-store';
 
 const WEEKDAY_CHIPS: { jsDay: number; label: string }[] = [
   { jsDay: 1, label: 'Mon' },
@@ -24,6 +29,25 @@ const WEEKDAY_CHIPS: { jsDay: number; label: string }[] = [
 
 type Channel = (typeof NOTIFICATION_CHANNELS)[keyof typeof NOTIFICATION_CHANNELS];
 
+/** The push row's subtitle says where this phone stands, in plain words. */
+function pushSubtitle(enabled: boolean, status: PushStatus): string {
+  if (!enabled) return 'Inbox notes on this phone, like AI limit updates';
+  switch (status) {
+    case 'ready':
+      return 'On for this phone';
+    case 'denied':
+      return 'Blocked in system settings, so nothing arrives';
+    case 'unsupported':
+      return 'This build can’t get pushes yet. Your inbox still has every note';
+    case 'no_account':
+      return 'Sign in to get pushes on this phone';
+    case 'pending':
+      return 'Saved. Turns on when you’re back online';
+    default:
+      return 'Turning on…';
+  }
+}
+
 /** Reminders, recaps and nudges, split out of Settings. */
 export default function NotificationsScreen() {
   const {
@@ -35,6 +59,36 @@ export default function NotificationsScreen() {
     setMonthlyRecapEnabled, setAbandonedNudgeEnabled, setStreakNudgeEnabled, setMilestoneNudgeEnabled,
   } = useSettings();
   const { toast } = useToast();
+  const push = usePushStore(
+    useShallow((s) => ({ enabled: s.enabled, status: s.status, muted: s.mutedKinds, setEnabled: s.setEnabled, setKind: s.setKindEnabled })),
+  );
+  // Staff-only kinds show only to people who get them (an item of that kind, or a mute already set).
+  const { data: inboxItems } = useInbox({ enabled: push.enabled });
+  const pushKinds = PUSH_KINDS.filter(
+    (k) => !('staff' in k) || push.muted.includes(k.kind) || (inboxItems ?? []).some((i) => i.kind === k.kind),
+  );
+
+  /** On: ask first, then save the choice either way so allowing it later in system settings just works. */
+  const togglePush = async (next: boolean) => {
+    if (!next) {
+      push.setEnabled(false);
+      return;
+    }
+    if (!notificationsAvailable) {
+      toast({ title: 'Push needs a dev build', description: 'Notifications are unavailable in Android Expo Go', variant: 'warning' });
+      return;
+    }
+    const answer = await requestPushPermission();
+    push.setEnabled(true);
+    if (answer === 'denied') {
+      toast({
+        title: 'Notifications are off for Incline',
+        description: 'Allow them in system settings to get pushes',
+        variant: 'warning',
+        action: { label: 'Settings', onPress: () => void Linking.openSettings() },
+      });
+    }
+  };
 
   /** Turning a toggle on asks for permission on its channel first. */
   const gate = async (next: boolean, set: (v: boolean) => void, channel: Channel, feature: string, what: string) => {
@@ -72,7 +126,37 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
-        <Section title="Reminders" className="mt-4">
+        <Section title="Inbox" className="mt-4">
+          <ListGroup>
+            <ListRow
+              icon={<Icon icon={push.enabled && push.status !== 'denied' ? Inbox : BellOff} size={18} color="muted-foreground" />}
+              title="Push notifications"
+              subtitle={pushSubtitle(push.enabled, push.status)}>
+              <Switch value={push.enabled} onValueChange={(v) => void togglePush(v)} accessibilityLabel="Push notifications" />
+            </ListRow>
+            {push.enabled && push.status === 'denied' ? (
+              <ListRow
+                icon={<Icon icon={Bell} size={18} color="muted-foreground" />}
+                title="Allow notifications"
+                subtitle="Incline can’t show pushes until you allow it">
+                <Chip label="Settings" onPress={() => void Linking.openSettings()} />
+              </ListRow>
+            ) : null}
+            {push.enabled
+              ? pushKinds.map((k) => (
+                  <ListRow key={k.kind} title={k.label} subtitle={k.hint}>
+                    <Switch
+                      value={!push.muted.includes(k.kind)}
+                      onValueChange={(v) => push.setKind(k.kind, v)}
+                      accessibilityLabel={k.label}
+                    />
+                  </ListRow>
+                ))
+              : null}
+          </ListGroup>
+        </Section>
+
+        <Section title="Reminders">
           <ListGroup>
             <ListRow
               icon={<Icon icon={Bell} size={18} color="muted-foreground" />}
