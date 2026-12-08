@@ -150,20 +150,22 @@ async function syncOnce({ userId, getToken }: { userId: string | null; getToken:
     await forgetRegistered();
     return;
   }
-  if (!userId || isDevAuthBypassEnabled()) {
-    store.setStatus('no_account');
-    await forgetRegistered();
-    return;
-  }
   const mod = getNotifications();
   if (!mod) {
     store.setStatus('unsupported');
     return;
   }
+  // Permission first: it is the one thing the person can fix right here
+  // (the Settings chip), so it wins over "sign in".
   if (!(await permissionGranted(mod))) {
     // Blocked in system settings: pushes would arrive and be hidden, so the
     // server forgets this phone until permission comes back (foreground re-run).
     store.setStatus('denied');
+    await forgetRegistered();
+    return;
+  }
+  if (!userId || isDevAuthBypassEnabled()) {
+    store.setStatus('no_account');
     await forgetRegistered();
     return;
   }
