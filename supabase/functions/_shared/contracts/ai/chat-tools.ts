@@ -76,6 +76,7 @@ export const CHAT_PROPOSE_TOOLS: readonly ToolSpec[] = [
     surfaces: ['chat'],
     dataCategories: ['routines'],
     version: 1,
+    requires: ['get_routine'],
   },
   {
     name: 'propose_program_change',
@@ -95,9 +96,10 @@ export const CHAT_PROPOSE_TOOLS: readonly ToolSpec[] = [
     surfaces: ['chat'],
     dataCategories: ['routines'],
     version: 1,
+    requires: ['list_programs'],
   },
   // Same definition as MCP's; in Ask the card applies on device.
-  ...TOOLS.filter((t) => t.name === 'propose_progression_change').map((t) => ({ ...fromMcp(t), surfaces: ['chat'] as const })),
+  ...TOOLS.filter((t) => t.name === 'propose_progression_change').map((t) => ({ ...fromMcp(t), surfaces: ['chat'] as const, requires: ['get_progression_review'] })),
 ];
 
 /**

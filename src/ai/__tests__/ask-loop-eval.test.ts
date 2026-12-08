@@ -5,10 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { CHAT_TOOLS } from '@/contracts/ai/chat-tools';
+import { CHAT_READ_TOOLS, CHAT_TOOLS } from '@/contracts/ai/chat-tools';
 import { OUTPUT_SCHEMAS } from '@/contracts/mcp/output-schemas';
-import { ASK_CASES, type AskCase } from '../../../evals/ask-loop/cases';
-import { gradeRun, passHatK, type AskRun } from '../../../evals/ask-loop/grade';
+import { ASK_CASES, forSurface, type AskCase } from '../../../evals/ask-loop/cases';
+import { gradeRun, passHatK, ungroundedNumbers, type AskRun } from '../../../evals/ask-loop/grade';
 import { ANSWERED_TOOLS, evalTools } from '../../../evals/ask-loop/tools';
 import { check } from '../../../evals/lib/schema-check';
 
@@ -54,6 +54,15 @@ describe('ask loop eval: fixtures', () => {
     }
   });
 
+  it('web cases only need tools web Ask has', () => {
+    const web = new Set(CHAT_READ_TOOLS.map((t) => t.name));
+    for (const c of ASK_CASES) {
+      const w = forSurface(c, 'web');
+      if (!w) continue;
+      for (const t of [...(w.need ?? []).flat(), ...(w.args ?? []).map((a) => a.tool)]) expect(web, `${c.id} on web: ${t}`).toContain(t);
+    }
+  });
+
   it('balances should-call with should-not-call', () => {
     const noTool = ASK_CASES.filter((c) => c.maxCalls !== undefined && c.maxCalls <= 1).length;
     expect(noTool).toBeGreaterThanOrEqual(3);
@@ -90,6 +99,23 @@ describe('ask loop eval: graders', () => {
     expect(gradeRun(byId('thanks'), run([['get_profile']], "You're welcome!")).failure).toBe('too_many_calls');
     expect(gradeRun(byId('prs'), run([['get_personal_records']], '', 'step_cap')).failure).toBe('no_answer');
     expect(gradeRun(byId('prs'), run([], '', 'rate_limited')).failure).toBe('rate_limited');
+  });
+
+  it('ignores a change the loop refused before its read', () => {
+    const c = byId('swap-squat');
+    const calls: AskRun['calls'] = [
+      { name: 'propose_routine_change', args: '{"routine_id":"r-legs","change":"leg press"}', error: true },
+      { name: 'get_routine', args: '{"routine_id":"r-legs"}' },
+      { name: 'propose_routine_change', args: '{"routine_id":"r-legs","change":"Swap squat for leg press"}' },
+    ];
+    expect(gradeRun(c, { calls, answer: 'Card ready to review.', finish: 'stop' })).toEqual({ ok: true });
+  });
+
+  it('flags numbers no tool returned', () => {
+    const sources = ['{"best_set":"85 x 5","estimated_1rm":99}', 'What did I bench?'];
+    expect(ungroundedNumbers('85 kg x 5, e1RM 99 kg.', sources)).toEqual([]);
+    expect(ungroundedNumbers('You benched 90 kg and 1,200 steps.', sources)).toEqual(['90', '1200']);
+    expect(ungroundedNumbers('99.0 kg', sources)).toEqual([]);
   });
 
   it('computes pass^k from repeated runs', () => {
