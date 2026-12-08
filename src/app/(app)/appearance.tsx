@@ -13,7 +13,7 @@ import { ACCENT_THEMES, ACCENT_THEME_LIST, CLASSIC_ACCENTS, isAuroraAccent } fro
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { cn } from '@/lib/cn';
-import { MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotMood, type MascotPref } from '@/contracts/visual/mascot';
+import { MASCOT_ABOUT, MASCOT_NAME, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotMood, type MascotPref } from '@/contracts/visual/mascot';
 import { NATIVE_NEUTRALS } from '@/styles/tokens';
 import { motionControl } from '@/styles/motion';
 
@@ -130,7 +130,7 @@ export default function AppearanceScreen() {
                   onPress={() => setMascot(option)}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${copy.label} character`}
+                  accessibilityLabel={option === 'off' ? copy.hint : `${MASCOT_NAME} as ${copy.label}`}
                   className="flex-row items-center gap-3 py-3 active:opacity-70">
                   <View className="h-9 w-9 items-center justify-center">
                     {option === 'off' ? (
@@ -155,9 +155,7 @@ export default function AppearanceScreen() {
               ))}
             </View>
           ) : null}
-          <Caption className="mt-2 px-1 text-xs">
-            Shows up small on Home, in Ask, sign-in, empty screens, rest days and records. Tap it to say hi. Synced to the web.
-          </Caption>
+          <Caption className="mt-2 px-1 text-xs">{MASCOT_ABOUT}</Caption>
         </Section>
       </ScrollView>
     </SafeAreaView>

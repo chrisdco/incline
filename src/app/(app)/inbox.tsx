@@ -9,6 +9,7 @@ import { useAppAuth } from '@/auth/use-app-auth';
 import { Chip } from '@/components/common/chip';
 import { Icon } from '@/components/common/icon';
 import { EmptyState, ErrorState } from '@/components/common/states';
+import { Mascot } from '@/components/common/mascot';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { Caption, Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
@@ -19,6 +20,7 @@ import {
   inboxAppHref,
   inboxFilters,
   inboxGroupLabel,
+  inboxDigest,
   inboxGroupOf,
   type InboxFilter,
   type InboxItem,
@@ -80,6 +82,7 @@ export default function InboxScreen() {
   const filters = useMemo(() => inboxFilters(items), [items]);
   const shown = useMemo(() => filterInbox(items, filter), [items, filter]);
   const unreadIds = useMemo(() => items.filter((i) => !i.read_at).map((i) => i.id), [items]);
+  const digest = useMemo(() => inboxDigest(items), [items]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -130,16 +133,25 @@ export default function InboxScreen() {
         refreshing={inbox.isRefetching}
         ListHeaderComponent={
           items.length ? (
-            <View className="mb-2 flex-row flex-wrap gap-2">
-              {filters.map((f) => (
-                <Chip key={f.id} label={f.label} size="sm" selected={filter === f.id} onPress={() => setFilter(f.id)} />
-              ))}
+            <View className="mb-2 gap-3">
+              {/* Tilt reads out what's new. Hidden when a filter is empty: that empty state has the face. */}
+              {digest && shown.length ? (
+                <View className="flex-row items-center gap-2">
+                  <Mascot mood={digest.mood} size={20} />
+                  <Caption className="flex-1">{digest.line}</Caption>
+                </View>
+              ) : null}
+              <View className="flex-row flex-wrap gap-2">
+                {filters.map((f) => (
+                  <Chip key={f.id} label={f.label} size="sm" selected={filter === f.id} onPress={() => setFilter(f.id)} />
+                ))}
+              </View>
             </View>
           ) : null
         }
         ListEmptyComponent={
           !isSignedIn ? (
-            <EmptyState title="Sign in to see your inbox" description="Notes about your account and AI limits arrive here." />
+            <EmptyState mood="idle" title="Sign in to see your inbox" description="Notes about your account and AI limits arrive here." />
           ) : inbox.isPending ? (
             <ListSkeleton count={4} />
           ) : inbox.isError ? (

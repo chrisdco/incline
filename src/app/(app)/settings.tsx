@@ -20,7 +20,7 @@ import { PRIVACY_URL } from '@/lib/web-link';
 import { newDotIds } from '@/contracts/releases/whats-new';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
-import { MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
+import { MASCOT_NAME, MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { searchSettings } from '@/features/settings-search';
@@ -299,7 +299,7 @@ export default function SettingsScreen() {
                 <ListRow
                   icon={<Mascot mood="idle" size={20} fallback={<Icon icon={Smile} size={18} color="muted-foreground" />} />}
                   title="Character"
-                  subtitle={MASCOT_STYLE_COPY[mascot].label}
+                  subtitle={mascot === 'off' ? MASCOT_STYLE_COPY.off.label : `${MASCOT_NAME} · ${MASCOT_STYLE_COPY[mascot].label}`}
                   onPress={() => router.push('/(app)/appearance' as Href)}
                 />
               ) : null}

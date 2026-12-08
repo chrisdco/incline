@@ -1,6 +1,7 @@
-# The character
+# The character: Tilt
 
-A small face that gives Incline some personality without taking up room. It is
+**Tilt** is its name (Dec 2026, may change; read it from `MASCOT_NAME`,
+never type it). A small face that gives Incline some personality without taking up room. It is
 inspired by tiny assistant glyphs (dot eyes, a blinking pill) rather than a
 cartoon mascot, and it has nothing gym-themed about it.
 
@@ -25,8 +26,11 @@ Why it looks like this, and what the user ruled out: [decisions/CHARACTER.md](..
 - **Colors are roles.** ink = foreground, body = the person's accent (web:
   teal), onBody = background, spark = amber, muted = muted text. It follows
   light/dark and the accent automatically.
-- **Decorative to screen readers**, except where it's tappable (Ask header),
-  which announces "Incline, watching" and winks on tap.
+- **Decorative to screen readers**, except where it's tappable (Home
+  greeting, Ask header, Ask's empty chat), which announces "Tilt, watching"
+  (`mascotLabel`) and winks on tap.
+- **Speaks rarely by name.** "Tilt noticed…" only where the character is
+  the one noticing (deload). Elsewhere the face beside a sentence is enough.
 
 ## Looks
 
@@ -42,16 +46,18 @@ Why it looks like this, and what the user ruled out: [decisions/CHARACTER.md](..
 
 | Mood | Meaning | Used at |
 |---|---|---|
-| idle | watching | Ask header (app + web); Home greeting (app); web sidebar wordmark; sign-in (app idle, web header); onboarding welcome; Settings → Character row; empty states with nothing yet (app + web) |
-| blink, glance | idle beats / "looking" | automatic; empty states for a search or filter with no match (app + web); sign-up while verifying |
+| idle | watching | Ask header (app + web); Ask's empty chat, as its avatar (app); Home greeting at 28 px beside the heading (app + web dashboard); Progress headline when nothing stands out (app + web); inbox digest line (app + web); web sidebar wordmark; sign-in (app idle, web header); onboarding welcome; Settings → Character row; empty states with nothing yet (app + web: programs, gyms, measurements, progress photos, signed-out inbox) |
+| blink, glance | idle beats / "looking" | automatic; empty states for a search or filter with no match (app + web: exercises, inbox filter); sign-up while verifying |
 | think | working | Ask's "Reading…" line (app + web); sign-in/up while it signs you in; onboarding AI step (falls back to the sparkle) |
-| happy | pleased | Home greeting once the weekly goal is met; inbox "All caught up"; onboarding once you type a name; sign-up |
-| excited | a record | Summary "N PRs" pill (app); falls back to the medal |
+| happy | pleased | Home greeting once the weekly goal is met (app + web); Progress headline when volume is up 5%+; Milestones once any is unlocked; inbox "All caught up" (app + web); one progress photo of two; onboarding once you type a name; sign-up |
+| excited | a record | Summary "N PRs" pill (app); Home greeting on a streak milestone (every 4th week, app + web); Progress headline when the period has records; Milestones when all are unlocked |
 | surprised | something unexpected | Not found (app + web) |
 | focused | heads down | not placed yet (live session is off limits for now) |
 | wink | tap reaction | any `tappable` placement |
-| concerned | something went wrong | Ask error lines, every ErrorState (app), the error page (web), sign-in/up errors |
+| concerned | something went wrong, or needs care | Ask error lines, every ErrorState (app), the error page (web), sign-in/up errors; deload screen ("Tilt noticed several hard weeks"); inbox digest when an AI limit warning is unread (app + web); Health Connect unavailable |
 | sleep | rest | Home rest-day card (app + web dashboard), Ask header on rest days (app) |
+
+![Tilt in context: Home greeting, Progress headline, Milestones, deload, inbox, Ask (Eyes and Pill, light and dark)](img/tilt-in-context.png)
 
 The landing page (`web/src/components/landing/`) is the one place it's drawn
 big (88 px playground, 36 px beside headings), to show the range to
@@ -61,10 +67,13 @@ MCP has no visual surface; Claude doesn't see the character.
 
 ## Adding a place
 
-Pick the mood by meaning, keep the size within 16–28 px, and pass the old
+Pick the mood by meaning (shared helpers in the contract: `greetingMood`,
+`periodMood`, `milestonesMood`; `inboxDigest` in `contracts/inbox/items.ts`), keep the size within 16–28 px, and pass the old
 icon as `fallback` so Off still looks right. **One face per screen**: if a
 screen already shows it (Home on a rest day shows it on the Today card), the
-other spot stays plain. Empty states opt in with `mood` (app `EmptyState`);
+other spot stays plain. Progress carries it on the headline, so its records
+and history empty states stay plain; the inbox digest hides when a filter's
+empty state shows its own face. Empty states opt in with `mood` (app `EmptyState`);
 pickers and anything reachable mid-session don't. Don't put it in the live
 session's set rows: the gym loop stays plain.
 

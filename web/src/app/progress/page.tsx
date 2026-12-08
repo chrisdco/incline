@@ -10,6 +10,9 @@ import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets, type ReviewTone } from "@/lib/muscle-review";
 import { DonutChart } from "@/components/ui-stacks/donut-chart";
 import { WeekCompare } from "@/components/week-compare";
+import { Mascot } from "@/components/mascot";
+import { periodHeadlineText } from "../../../../src/contracts/progress/period-headline";
+import { periodMood } from "../../../../src/contracts/visual/mascot";
 
 export const dynamic = "force-dynamic";
 
@@ -62,10 +65,24 @@ export default async function ProgressPage() {
   // Stats paint first; each heavy section below streams in on its own.
   const dashboard = await getDashboard();
   const unit = dashboard.profile?.unit ?? "metric";
+  // Same sentence and face as the app's Progress headline (30 days, this week vs last).
+  const { last7, prev7 } = dashboard;
+  const facts = {
+    sessions: dashboard.last30Sessions,
+    volumeDeltaPct: prev7.volume > 0 ? ((last7.volume - prev7.volume) / prev7.volume) * 100 : null,
+  };
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-extrabold tracking-tight">Progress</h1>
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">Progress</h1>
+        <p className="mt-1 flex items-start gap-2 text-sm text-zinc-500">
+          <span className="shrink-0">
+            <Mascot mood={periodMood({ sessions: facts.sessions, records: 0, volumeDeltaPct: facts.volumeDeltaPct })} size={20} />
+          </span>
+          {periodHeadlineText(facts, "30d")}
+        </p>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><Stat label="Workouts" value={String(dashboard.totalSessions)} /></Card>

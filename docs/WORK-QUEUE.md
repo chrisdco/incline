@@ -273,10 +273,18 @@ test, and inbox notifications for requests, approvals and boosts
 - `mascot-squiggle-range`: give the Squiggle look more range (the user wants
   it to carry more emotion than eyes alone): per-mood wave shapes beyond
   amplitude (a dip for concerned, a spike for a record), maybe a mouth.
-- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
-  states and the web sidebar are done. Still open: the deload screen
-  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
-  Keep each one icon-sized, optional, and one per screen.
+- [x] `mascot-more-places`: named **Tilt** (`MASCOT_NAME`) and placed on the
+  Home greeting (28 px), Progress headline, Milestones, deload, inbox digest,
+  Ask's empty chat and the remaining empty states, with web parity for the
+  greeting, Progress line and inbox ([CHARACTER.md](decisions/CHARACTER.md)).
+- `mascot-web-progress-facts`: the web Progress line uses the shared
+  sentence but only knows sessions and the week's volume change; give it
+  records in the last 30 days and the top muscle (one query, no per-row
+  reads) so it says exactly what the app says. Also read the weekly goal's
+  app default (4) on web when the pref is unset.
+- `mascot-pull-to-refresh`: Tilt thinking while a list refreshes, if it can
+  stay icon-sized inside the native refresh control (probably not on
+  Android; check before building).
 - `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
   real product screenshots or a short screen recording once the UI settles,
   an app-store / alpha sign-up link when there is one, and Open Graph images.

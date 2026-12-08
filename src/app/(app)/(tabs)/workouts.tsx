@@ -322,6 +322,7 @@ export default function WorkoutsScreen() {
               <ErrorState onRetry={programs.refetch} />
             ) : (
               <EmptyState
+                mood="idle"
                 title="No programs yet"
                 description="Build a multi-week plan from your routines."
                 actionLabel="New program"

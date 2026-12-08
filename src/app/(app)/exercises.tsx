@@ -67,6 +67,7 @@ export default function ExercisesScreen() {
             <ListSkeleton count={4} />
           ) : (
             <EmptyState
+              mood="glance"
               icon={<Icon icon={SearchIcon} size={28} color="muted-foreground" />}
               title="No exercises found"
               description="Try a different search or filter."

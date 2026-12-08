@@ -124,6 +124,8 @@ export interface DashboardData {
   /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
   last7: WindowTotals;
   prev7: WindowTotals;
+  /** Finished sessions in the last 30 days (Progress summary, same span as the app's default). */
+  last30Sessions: number;
   /** Volume per day, Monday first: this week (null for days still to come) and last week. */
   weekByDay: { current: (number | null)[]; previous: number[] };
 }
@@ -275,6 +277,7 @@ export async function getDashboard(): Promise<DashboardData> {
     totalVolume,
     last7: windowTotals(now - 7 * DAY, now + DAY),
     prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
+    last30Sessions: logs.filter((l) => new Date(l.started_at).getTime() >= now - 30 * DAY).length,
     weekByDay: { current, previous },
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
