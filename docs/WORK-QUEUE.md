@@ -410,6 +410,23 @@ installed builds).
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
+## Workout page + feed card — follow-ups (#487, 2026-12-08)
+
+The summary leads with photos and stats, then sets in columns (Set | kg | Reps | e1RM, record set marked ↗); the
+feed card shows best sets and a cover photo. Best-set rule: `src/contracts/coaching/best-set.ts`.
+Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
+
+- `mcp-workout-best-set`: add `best_set` and the record set per exercise to MCP `get_workout`
+  (`shapeWorkoutDetail`) from the shared contract. Bump the version and add an eval fixture (MCP-PRACTICE).
+  Ask reads the same shape. Today Claude gets every set and works it out itself.
+- `web-workout-parity`: the web workout page has the e1RM column and best set (#487). Still missing there: photos
+  (needs signed Storage URLs), the records list, muscles, the recap line, and the app's order.
+- `feed-thumbs-contrast`: catalog thumbs are pale line drawings on a light disc, so they read as faded in light
+  mode. Try a darker stroke or a `surface-2` disc at 32 px.
+- `section-label-inset`: `SectionLabel` adds `px-1`, so labels sit 4 px further in than the cards and stat strips
+  under them. This shows on every screen, so fix it app-wide and check each screen.
+- `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
+
 ## Web — remaining (2026-11-30)
 
 - `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
