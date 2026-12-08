@@ -1,27 +1,27 @@
 import { AskAboutButton } from '@/components/ai/ask-about-button';
-import { SET_TYPE_BADGE, SET_TYPE_LABEL, setNumbers } from '@/lib/set-marker';
+import { setNumbers } from '@/lib/set-marker';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { PrimaryActivityIndicator } from '@/components/common/primary-activity-indicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
+import { ArrowUpRight, Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
+import type { MascotMood } from '@/contracts/visual/mascot';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tappable } from '@/components/ui/tappable';
 
-import { Body, Caption, Text } from '@/components/common/text';
-import { cn } from '@/lib/cn';
-import { Section, StatBlock } from '@/components/layout';
+import { Body, Caption } from '@/components/common/text';
+import { ListGroup, Num, Section, splitUnit, StatBlock } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { FinishCelebration } from '@/components/workout/finish-celebration';
 import { AfterSessionPlateaus } from '@/components/progression/after-session';
-import { SessionPhotoStrip } from '@/components/workout/session-photo-strip';
+import { AddWorkoutPhotoRow, WorkoutPhotoHero } from '@/components/workout/workout-photos';
+import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { WorkoutLogActionsSheet } from '@/components/workout/workout-log-actions-sheet';
 import { ExerciseThumb } from '@/components/exercise/exercise-media';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
@@ -41,14 +41,14 @@ import {
   type MuscleSplit,
   type WorkoutPr,
 } from '@/db/queries';
-import { buildPostSessionInsights, postSessionInsights } from '@/coaching/insights';
+import { buildPostSessionInsights } from '@/coaching/insights';
 import { buildFeaturePackV1 } from '@/coaching/feature-pack';
 import { requestCoachNarration, type CoachNarration } from '@/coaching/narrate-client';
 import { detectSetFatigue } from '@/coaching/fatigue';
 import type { TrainingSuggestion } from '@/coaching/types';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
-import { useDbQuery, useProfile } from '@/hooks/use-data';
+import { useDbQuery } from '@/hooks/use-data';
 import { TABLES } from '@/lib/query-keys';
 import { formatDuration, formatVolume, formatWeight, formatFullDateTime } from '@/db/calc';
 import { formatCelebrationKinds } from '@/coaching/pr';
@@ -74,12 +74,12 @@ export default function SummaryScreen() {
   const { unit, showRpe, exerciseWeightUnits } = useSettings(useShallow((s) => ({ unit: s.unit, showRpe: s.showRpe, exerciseWeightUnits: s.exerciseWeightUnits })));
   const { userId, getToken } = useAppAuth();
   const getTokenRef = useRef(getToken);
-  const { data: profile } = useProfile();
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [narration, setNarration] = useState<CoachNarration | null>(null);
+  const [showBodyMap, setShowBodyMap] = useState(false);
 
   useEffect(() => {
     getTokenRef.current = getToken;
@@ -153,70 +153,46 @@ export default function SummaryScreen() {
     [muscleSplit],
   );
 
-  const coachingLines = useMemo(() => {
-    let fatigueLine: string | null = null;
-    if (log) {
-      const byEx = new Map<number, SessionSet[]>();
-      for (const s of log.sets) {
-        const list = byEx.get(s.exerciseId) ?? [];
-        list.push(s);
-        byEx.set(s.exerciseId, list);
-      }
-      for (const sets of byEx.values()) {
-        const cue = detectSetFatigue(sets, unit);
-        if (cue) {
-          fatigueLine = `${sets[0]?.exerciseName ?? 'An exercise'}: ${cue.title.toLowerCase()}.`;
-          break;
-        }
-      }
+  /** First exercise whose reps or load fell off, as one recap line. */
+  const fatigueLine = useMemo(() => {
+    if (!log) return null;
+    const byEx = new Map<number, SessionSet[]>();
+    for (const s of log.sets) {
+      const list = byEx.get(s.exerciseId) ?? [];
+      list.push(s);
+      byEx.set(s.exerciseId, list);
     }
-    return postSessionInsights({
-      prCount: prs.length,
-      volumeDeltaPct: volumeDelta?.deltaPct ?? null,
-      suggestions: nextSuggestions.map((s) => ({
-        exerciseName: s.exerciseName,
-        reasonText: s.reasonText,
-      })),
-      fatigueLine,
-    });
-  }, [log, unit, prs.length, volumeDelta, nextSuggestions]);
+    for (const sets of byEx.values()) {
+      const cue = detectSetFatigue(sets, unit);
+      if (cue) return `${sets[0]?.exerciseName ?? 'An exercise'}: ${cue.title.toLowerCase()}.`;
+    }
+    return null;
+  }, [log, unit]);
+
+  const insights = useMemo(
+    () =>
+      buildPostSessionInsights({
+        prCount: prs.length,
+        volumeDeltaPct: volumeDelta?.deltaPct ?? null,
+        suggestions: nextSuggestions.map((s) => ({ exerciseName: s.exerciseName, reasonText: s.reasonText })),
+        fatigueLine,
+      }),
+    [prs.length, volumeDelta, nextSuggestions, fatigueLine],
+  );
+  // What happened (top recap line) vs what to do next (Next time section).
+  const recapLines = insights.filter((l) => l.kind !== 'suggestion');
 
   useEffect(() => {
-    if (coachingLines.length === 0) {
+    if (insights.length === 0) {
       setNarration(null);
       return;
     }
     let cancelled = false;
     void (async () => {
-      let sessionFatigue: string | null = null;
-      if (log) {
-        const byEx = new Map<number, SessionSet[]>();
-        for (const s of log.sets) {
-          const list = byEx.get(s.exerciseId) ?? [];
-          list.push(s);
-          byEx.set(s.exerciseId, list);
-        }
-        for (const sets of byEx.values()) {
-          const cue = detectSetFatigue(sets, unit);
-          if (cue) {
-            sessionFatigue = `${sets[0]?.exerciseName ?? 'An exercise'}: ${cue.title.toLowerCase()}.`;
-            break;
-          }
-        }
-      }
-      const structured = buildPostSessionInsights({
-        prCount: prs.length,
-        volumeDeltaPct: volumeDelta?.deltaPct ?? null,
-        suggestions: nextSuggestions.map((s) => ({
-          exerciseName: s.exerciseName,
-          reasonText: s.reasonText,
-        })),
-        fatigueLine: sessionFatigue,
-      });
       const pack = buildFeaturePackV1({
         unit,
         surface: 'post_session',
-        insights: structured.map((line) => ({
+        insights: insights.map((line) => ({
           id: line.id,
           kind: line.kind,
           severity: 'info',
@@ -240,12 +216,21 @@ export default function SummaryScreen() {
     return () => {
       cancelled = true;
     };
-  }, [coachingLines, log, unit, prs.length, volumeDelta, nextSuggestions, userId]);
+  }, [insights, unit, prs.length, volumeDelta, nextSuggestions, userId]);
 
-  const athleteName = profile?.name?.trim() || 'Athlete';
-  const volumeLabel = log ? formatVolume(workingSetVolume(log.sets), unit) : '';
+  const [volumeValue, volumeUnit] = splitUnit(log ? formatVolume(workingSetVolume(log.sets), unit) : '');
   const completedSets = log?.sets.filter((s) => s.completed).length ?? 0;
   const totalSets = log?.sets.length ?? 0;
+  const prSetByExercise = useMemo(() => new Map(prs.map((p) => [p.exerciseId, p.setId])), [prs]);
+  // Tilt reads the recap by meaning (MASCOT.md): a record beats everything,
+  // then reps falling off, then a volume change.
+  const recapMood: MascotMood = prs.length > 0
+    ? 'excited'
+    : fatigueLine
+      ? 'concerned'
+      : (volumeDelta?.deltaPct ?? 0) > 0
+        ? 'happy'
+        : 'idle';
 
   const onSaveTemplate = async () => {
     if (savingTemplate) return;
@@ -302,126 +287,69 @@ export default function SummaryScreen() {
       <ScreenHeader
         title={log.name}
         subtitle={formatFullDateTime(log.startedAt)}
-        right={<IconButton icon={MoreHorizontal} size={22} accessibilityLabel="Workout options" onPress={() => setMenuOpen(true)} />}
+        right={
+          <View className="flex-row items-center">
+            <IconButton icon={Share2} size={20} accessibilityLabel="Share workout" onPress={() => router.push(`/share/${logId}` as Href)} />
+            <IconButton icon={MoreHorizontal} size={22} accessibilityLabel="Workout options" onPress={() => setMenuOpen(true)} />
+          </View>
+        }
       />
 
-      <View className="px-4 pb-1">
-        <SessionPhotoStrip photos={photos} onAdd={(uris) => void onAddPhotos(uris)} onRemove={(id) => void onRemovePhoto(id)} />
-        {photos.length >= 2 ? (
-          <Pressable
-            onPress={() =>
-              router.push(
-                `/(app)/progress-photos?leftId=${photos[0].id}&rightId=${photos[photos.length - 1].id}` as Href,
-              )
-            }
-            accessibilityRole="button"
-            accessibilityLabel="Compare session photos"
-            className="mb-1 self-end py-1">
-            <Caption className="font-medium text-primary-text">Compare</Caption>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* Same strip as the live session, so the summary reads as its end state.
-          Pinned above the scroll: the hairline marks the edge content scrolls under. */}
-      <View className="flex-row border-b border-divider px-4 pb-3 pt-1">
-        <StatBlock label="Duration" value={formatDuration(log.durationSeconds)} />
-        <StatBlock
-          label={`Volume · ${unit === 'metric' ? 'kg' : 'lb'}`}
-          value={volumeLabel}
-          sub={volumeDelta?.deltaPct != null ? `${volumeDelta.deltaPct > 0 ? '+' : ''}${volumeDelta.deltaPct}% vs last` : undefined}
-        />
-        <StatBlock label="Sets" value={`${completedSets}/${totalSets || completedSets}`} />
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingTop: 16 }}>
-        <View className="mb-4 flex-row items-center gap-3">
-          <InitialsAvatar name={athleteName} uri={profile?.avatarUrl} size={40} />
-          <View className="flex-1">
-            <Body className="font-semibold text-foreground">{athleteName}</Body>
-            <Caption>Completed session</Caption>
-          </View>
-          {prs.length > 0 ? (
-            <View className="flex-row items-center gap-1 rounded-full bg-warning/15 px-2.5 py-1">
-              <Mascot mood="excited" size={16} fallback={<Icon icon={Medal} size={14} color="warning" />} />
-              <Caption className="font-medium text-foreground">{prs.length} PR{prs.length === 1 ? '' : 's'}</Caption>
-            </View>
-          ) : null}
-        </View>
-
+      {/*
+        Order (2026-12 redesign): what you did, then what it meant.
+        photos (lead once they exist) → stats → recap line → exercises and
+        their sets (why you opened it) → records → muscles → next time →
+        coach notes. Share sits in the header; edit / save / delete in ⋯.
+      */}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingTop: 8 }}>
         <FinishCelebration active={showCelebration} prCount={prs.length} />
 
-        {prs.length > 0 ? (
-          <Section title="Records this session" first>
-            <Card className="gap-3">
-              {prs.map((pr) => (
-                <View key={pr.exerciseId} className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1">
-                    <Body className="font-medium text-foreground" numberOfLines={1}>
-                      {pr.exerciseName}
-                    </Body>
-                    {pr.kinds?.length ? (
-                      <Caption className="mt-0.5">{formatCelebrationKinds(pr.kinds, pr.reps)}</Caption>
-                    ) : null}
-                  </View>
-                  <Body className="font-semibold tabular-nums text-primary-text">
-                    {formatWeight(pr.weight, unit)} × {pr.reps}
-                  </Body>
-                </View>
-              ))}
-            </Card>
-          </Section>
+        {photos.length > 0 ? (
+          <View className="mb-4">
+            <WorkoutPhotoHero
+              photos={photos}
+              onAdd={(uris) => void onAddPhotos(uris)}
+              onRemove={(id) => void onRemovePhoto(id)}
+              onCompare={() =>
+                router.push(`/(app)/progress-photos?leftId=${photos[0].id}&rightId=${photos[photos.length - 1].id}` as Href)
+              }
+            />
+          </View>
         ) : null}
 
-        {coachingLines.length > 0 ? (
-          <Section title="Next time" first={prs.length === 0}>
-            <Card>
-              {coachingLines.map((line, i) => (
-                <Body key={line} className={i > 0 ? 'mt-2 text-sm text-foreground' : 'text-sm text-foreground'}>
-                  {line}
-                </Body>
+        <View className="flex-row">
+          <StatBlock align="start" label="Duration" value={formatDuration(log.durationSeconds)} />
+          <StatBlock
+            align="start"
+            label="Volume"
+            value={<Num value={volumeValue} unit={volumeUnit} className="text-lg font-semibold" />}
+            sub={volumeDelta?.deltaPct != null ? `${volumeDelta.deltaPct > 0 ? '+' : ''}${volumeDelta.deltaPct}% vs last` : undefined}
+          />
+          <StatBlock align="start" label="Sets" value={`${completedSets}/${totalSets || completedSets}`} />
+          {prs.length > 0 ? <StatBlock align="start" label="PRs" value={prs.length} tone="primary" /> : null}
+        </View>
+
+        {recapLines.length > 0 ? (
+          <View className="mt-4 flex-row items-start gap-2">
+            <View className="pt-0.5">
+              <Mascot
+                mood={recapMood}
+                size={20}
+                fallback={prs.length > 0 ? <Icon icon={Medal} size={18} color="warning" /> : null}
+              />
+            </View>
+            <View className="flex-1">
+              {recapLines.map((line) => (
+                <Body key={line.id} className="text-sm text-foreground">{line.text}</Body>
               ))}
-              {narration ? (
-                <View className="mt-3 border-t border-border/60 pt-3">
-                  <Caption className="font-medium text-foreground">{narration.headline}</Caption>
-                  {narration.paragraphs.map((paragraph) => (
-                    <Caption key={paragraph} className="mt-1">
-                      {paragraph}
-                    </Caption>
-                  ))}
-                </View>
-              ) : null}
-            </Card>
-          </Section>
+            </View>
+          </View>
         ) : null}
 
-        <AfterSessionPlateaus logId={logId} startedAt={log.startedAt} />
-
-        <Button
-          variant="outline"
-          className="mt-6"
-          leftIcon={<Icon icon={Share2} size={16} color="primary" />}
-          onPress={() => router.push(`/share/${logId}` as Href)}>
-          Share workout
-        </Button>
-        <AskAboutButton className="mt-2" label="Ask about this workout" about={{ kind: 'workout', label: log.name, ref: String(logId) }} />
-
-        {distribution.length > 0 ? (
-          <Section title="Muscles trained">
-            <Card>
-              <MuscleBodyMap distribution={distribution} scale={0.95} />
-              <View className="mt-3 gap-2">
-                {muscleSplit.map((s) => (
-                  <View key={s.muscle} className="flex-row items-center justify-between">
-                    <Body className="text-sm text-foreground">{MUSCLE_LABELS[s.muscle]}</Body>
-                    <Caption className="tabular-nums">
-                      {s.sets} sets · {s.percentage}%
-                    </Caption>
-                  </View>
-                ))}
-              </View>
-            </Card>
-          </Section>
+        {photos.length === 0 ? (
+          <View className="mt-4">
+            <AddWorkoutPhotoRow onAdd={(uris) => void onAddPhotos(uris)} />
+          </View>
         ) : null}
 
         <Section
@@ -437,56 +365,114 @@ export default function SummaryScreen() {
               <Caption className="font-medium text-primary-text">Edit</Caption>
             </Tappable>
           }>
-        <View className="gap-6">
           {breakdown.length === 0 ? (
             <Caption>No completed sets in this session.</Caption>
           ) : (
-            breakdown.map((b, i) => (
-              <View key={b.exerciseId}>
-                {i > 0 ? <View className="mb-6 h-px bg-border/40" /> : null}
-                <Tappable
-                  onPress={() => router.push(`/exercise/${b.exerciseId}`)}
-                  pressedOpacity={0.6}
-                  className="mb-2 flex-row items-center gap-3"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${b.exerciseName} details`}>
-                  <ExerciseThumb name={b.exerciseName} imageUrl={b.imageUrl} />
-                  <Body className="flex-1 text-base font-semibold text-foreground">{b.exerciseName}</Body>
-                  <Caption>{b.sets.length} sets</Caption>
-                </Tappable>
-                <View className="mb-1 flex-row items-center gap-3 px-1">
-                  <Text className="w-10 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Set</Text>
-                  <Text className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Weight × reps</Text>
-                </View>
-                {b.sets.map((s, si) => {
-                  // Same markers as the live session row: drop shows "D" in
-                  // place of the number; warm-up / failure add their letter.
-                  const type = s.setType ?? 'working';
-                  return (
-                  <View
-                    key={s.id}
-                    className="flex-row items-center gap-3 px-1 py-1.5"
-                    accessibilityLabel={type === 'working' ? undefined : SET_TYPE_LABEL[type]}>
-                    <View className="w-10 flex-row items-baseline gap-0.5">
-                      <Body className={cn('font-semibold tabular-nums', type === 'drop' ? SET_TYPE_BADGE.drop.className : 'text-muted-foreground')}>
-                        {type === 'drop' ? 'D' : b.numbers[si]}
-                      </Body>
-                      {type === 'warmup' || type === 'failure' ? (
-                        <Caption className={cn('font-bold', SET_TYPE_BADGE[type].className)}>{SET_TYPE_BADGE[type].letter}</Caption>
-                      ) : null}
-                    </View>
-                    <Body className="flex-1 text-base font-medium tabular-nums text-foreground">
-                      {s.weight > 0 ? `${formatWeight(s.weight, resolveWeightUnit(exerciseWeightUnits, s.exerciseRefKey, unit))} × ${s.reps}` : `${s.reps} reps`}
-                      {showRpe && s.rpe != null ? ` · RPE ${s.rpe}` : ''}
-                    </Body>
-                  </View>
-                  );
-                })}
-              </View>
-            ))
+            <View className="gap-3">
+              {breakdown.map((b) => (
+                <Card key={b.exerciseId} className="pb-2 pt-3">
+                  <Tappable
+                    onPress={() => router.push(`/exercise/${b.exerciseId}`)}
+                    pressedOpacity={0.6}
+                    className="mb-2 flex-row items-center gap-3"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${b.exerciseName} details`}>
+                    <ExerciseThumb name={b.exerciseName} imageUrl={b.imageUrl} size={36} />
+                    <Body className="flex-1 font-semibold text-foreground" numberOfLines={2}>{b.exerciseName}</Body>
+                    <Caption className="tabular-nums">{b.sets.length} set{b.sets.length === 1 ? '' : 's'}</Caption>
+                  </Tappable>
+                  <SummarySetTable
+                    sets={b.sets}
+                    numbers={b.numbers}
+                    unit={resolveWeightUnit(exerciseWeightUnits, b.sets[0]?.exerciseRefKey, unit)}
+                    showRpe={showRpe}
+                    prSetId={prSetByExercise.get(b.exerciseId) ?? null}
+                  />
+                </Card>
+              ))}
+            </View>
           )}
-        </View>
         </Section>
+
+        {prs.length > 0 ? (
+          <Section title="Records">
+            <ListGroup>
+              {prs.map((pr) => {
+                const prUnit = resolveWeightUnit(exerciseWeightUnits, breakdown.find((b) => b.exerciseId === pr.exerciseId)?.sets[0]?.exerciseRefKey, unit);
+                return (
+                  <View key={pr.exerciseId} className="flex-row items-center gap-3 py-3">
+                    <View className="flex-1">
+                      <Body className="font-medium text-foreground" numberOfLines={1}>{pr.exerciseName}</Body>
+                      {pr.kinds?.length ? <Caption className="mt-0.5">{formatCelebrationKinds(pr.kinds, pr.reps)}</Caption> : null}
+                    </View>
+                    <View className="flex-row items-center gap-1">
+                      <Body className="font-semibold tabular-nums text-primary-text">
+                        {formatWeight(pr.weight, prUnit)} × {pr.reps}
+                      </Body>
+                      <Icon icon={ArrowUpRight} size={14} color="primary" />
+                    </View>
+                  </View>
+                );
+              })}
+            </ListGroup>
+          </Section>
+        ) : null}
+
+        {muscleSplit.length > 0 ? (
+          <Section
+            title="Muscles"
+            action={
+              <Tappable
+                onPress={() => setShowBodyMap((v) => !v)}
+                pressedOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showBodyMap }}
+                accessibilityLabel={showBodyMap ? 'Hide body map' : 'Show body map'}>
+                <Caption className="font-medium text-primary-text">{showBodyMap ? 'Hide map' : 'Body map'}</Caption>
+              </Tappable>
+            }>
+            <Card className="gap-3">
+              {showBodyMap ? <MuscleBodyMap distribution={distribution} scale={0.8} /> : null}
+              {muscleSplit.map((s) => (
+                <View key={s.muscle} className="flex-row items-center gap-3">
+                  <Body className="w-28 text-sm text-foreground" numberOfLines={1}>{MUSCLE_LABELS[s.muscle]}</Body>
+                  <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface2">
+                    <View className="h-full rounded-full bg-primary" style={{ width: `${Math.max(4, s.percentage)}%` }} />
+                  </View>
+                  <Caption className="w-14 text-right tabular-nums">{s.sets} set{s.sets === 1 ? '' : 's'}</Caption>
+                </View>
+              ))}
+            </Card>
+          </Section>
+        ) : null}
+
+        {nextSuggestions.length > 0 ? (
+          <Section title="Next time">
+            <ListGroup>
+              {nextSuggestions.map((sug) => (
+                <View key={sug.exerciseName} className="py-3">
+                  <Body className="font-medium text-foreground" numberOfLines={1}>{sug.exerciseName}</Body>
+                  <Caption className="mt-0.5">{sug.reasonText}</Caption>
+                </View>
+              ))}
+            </ListGroup>
+          </Section>
+        ) : null}
+
+        <AfterSessionPlateaus logId={logId} startedAt={log.startedAt} />
+
+        {narration ? (
+          <Section title="Coach notes">
+            <Card>
+              <Body className="font-medium text-foreground">{narration.headline}</Body>
+              {narration.paragraphs.map((paragraph) => (
+                <Caption key={paragraph} className="mt-1">{paragraph}</Caption>
+              ))}
+            </Card>
+          </Section>
+        ) : null}
+
+        <AskAboutButton className="mt-6" label="Ask about this workout" about={{ kind: 'workout', label: log.name, ref: String(logId) }} />
       </ScrollView>
 
       <WorkoutLogActionsSheet

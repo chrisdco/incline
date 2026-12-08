@@ -205,6 +205,7 @@ export {
 
 export {
   listWorkoutPhotos,
+  listPhotosForWorkouts,
   addWorkoutPhotos,
   deleteWorkoutPhoto,
   listProgressPhotos,

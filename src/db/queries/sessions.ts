@@ -10,6 +10,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
 import { mutate, type Tx } from '../write';
 import type {
+  FeedExercise,
   FeedWorkoutLog,
   MuscleGroup,
   Paginated,
@@ -17,8 +18,10 @@ import type {
   Unit,
   WorkoutLog,
 } from '../types';
-import { getCelebrationPrCounts } from './coaching/prs';
-import { deletePhotosForWorkout, deletePhotosForWorkouts } from './photos';
+import { getCelebrationPrExercises } from './coaching/prs';
+import { bestSet } from '@/contracts/coaching/best-set';
+import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
+import { deletePhotosForWorkout, deletePhotosForWorkouts, listPhotosForWorkouts } from './photos';
 import { getLastSetsForExercise, getLastSetsForExercises } from './exercises';
 import { readCurrentGymUuid, writeCurrentGymTx } from './gyms';
 import {
@@ -803,11 +806,20 @@ async function enrichWorkoutFeed(db: SQLiteDatabase, rows: LogRow[]): Promise<Fe
   const logIds = rows.map((r) => r.id);
   const placeholders = logIds.map(() => '?').join(',');
 
-  const allSets = await db.getAllAsync<SetRow & { exercise_name: string }>(
-    `SELECT s.*, e.name as exercise_name FROM set_entries s
+  // Same order as the workout itself (getSessionSets), so the card lists
+  // exercises in the order they were done.
+  const allSets = await db.getAllAsync<SetRow & {
+    exercise_name: string;
+    ex_is_custom: number;
+    ex_uuid: string | null;
+    ex_external_id: string | null;
+  }>(
+    `SELECT s.*, e.name as exercise_name,
+            e.is_custom as ex_is_custom, e.uuid as ex_uuid, e.external_id as ex_external_id
+     FROM set_entries s
      JOIN exercises e ON e.id = s.exercise_id
      WHERE s.workout_log_id IN (${placeholders}) AND s.deleted_at IS NULL AND s.completed = 1
-     ORDER BY s.workout_log_id, s.exercise_id, s.set_index`,
+     ORDER BY s.workout_log_id, COALESCE(s.sort_order, s.id), s.set_index`,
     ...logIds,
   );
 
@@ -822,33 +834,52 @@ async function enrichWorkoutFeed(db: SQLiteDatabase, rows: LogRow[]): Promise<Fe
   const imgMap = new Map<number, string>();
   for (const r of imgRows) imgMap.set(r.exercise_id, r.url);
 
-  const exerciseMap = new Map<number, Map<number, { exerciseId: number; exerciseName: string; setCount: number; imageUrl: string | null }>>();
+  type Group = { ex: Omit<FeedExercise, 'best' | 'isPr'>; sets: { weightKg: number; reps: number; setType: string | null }[] };
+  const exerciseMap = new Map<number, Map<number, Group>>();
   for (const s of allSets) {
     if (!exerciseMap.has(s.workout_log_id)) exerciseMap.set(s.workout_log_id, new Map());
     const exMap = exerciseMap.get(s.workout_log_id)!;
-    const existing = exMap.get(s.exercise_id);
-    if (existing) {
-      existing.setCount++;
-    } else {
-      exMap.set(s.exercise_id, {
-        exerciseId: s.exercise_id,
-        exerciseName: s.exercise_name,
-        setCount: 1,
-        imageUrl: imgMap.get(s.exercise_id) ?? null,
-      });
+    let g = exMap.get(s.exercise_id);
+    if (!g) {
+      g = {
+        ex: {
+          exerciseId: s.exercise_id,
+          exerciseName: s.exercise_name,
+          setCount: 0,
+          imageUrl: imgMap.get(s.exercise_id) ?? null,
+          exerciseRefKey: exerciseRefKeyFromRow(s.exercise_id, {
+            is_custom: s.ex_is_custom,
+            uuid: s.ex_uuid,
+            external_id: s.ex_external_id,
+          }),
+        },
+        sets: [],
+      };
+      exMap.set(s.exercise_id, g);
     }
+    g.ex.setCount++;
+    g.sets.push({ weightKg: s.weight, reps: s.reps, setType: s.set_type ?? null });
   }
 
-  const prCounts = await getCelebrationPrCounts(logIds);
-
-  const working = await getWorkingVolumes(logIds);
+  const [prExercises, working, photos] = await Promise.all([
+    getCelebrationPrExercises(logIds),
+    getWorkingVolumes(logIds),
+    listPhotosForWorkouts(logIds),
+  ]);
   return rows.map((r) => {
     const log = { ...mapLog(r), totalVolume: working.get(r.id) ?? 0 };
-    const exMap = exerciseMap.get(r.id);
+    const prs = prExercises.get(r.id) ?? new Set<number>();
+    const groups = exerciseMap.get(r.id);
     return {
       ...log,
-      exercises: exMap ? [...exMap.values()] : [],
-      prCount: prCounts.get(r.id) ?? 0,
+      exercises: groups
+        ? [...groups.values()].map(({ ex, sets }) => {
+            const best = bestSet(sets);
+            return { ...ex, best: best ? { weight: best.weightKg, reps: best.reps } : null, isPr: prs.has(ex.exerciseId) };
+          })
+        : [],
+      prCount: prs.size,
+      photos: photos.get(r.id) ?? [],
     };
   });
 }

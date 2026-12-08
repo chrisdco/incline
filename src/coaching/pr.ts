@@ -17,6 +17,8 @@ export interface PrSetInput {
   createdAt: number;
   workoutLogId?: number;
   setIndex?: number;
+  /** Local set_entries id, so a record can be pinned to the exact set. */
+  setId?: number;
 }
 
 export interface ExerciseBests {
@@ -36,6 +38,8 @@ export interface DetectedPr {
   estimated1RM: number;
   setVolume: number;
   createdAt: number;
+  /** The set that made the record, when the input carried one. */
+  setId?: number;
 }
 
 export function emptyExerciseBests(): ExerciseBests {
@@ -127,6 +131,7 @@ export function foldRecords(sets: PrSetInput[]): { records: DetectedPr[]; bests:
         estimated1RM: estimated1RM(set.weight, set.reps),
         setVolume: setVolume(set.weight, set.reps),
         createdAt: set.createdAt,
+        ...(set.setId != null ? { setId: set.setId } : {}),
       });
     }
     bests.set(set.exerciseId, applySetToBests(prior, set));
@@ -164,8 +169,8 @@ export function collapseRecordsByExercise(
   return [...map.values()];
 }
 
-/** Unique exercise count per finished session for celebration PRs. */
-export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, number> {
+/** Exercises with a celebration PR, per finished session. */
+export function celebrationPrExercisesByLog(records: DetectedPr[]): Map<number, Set<number>> {
   const byLog = new Map<number, Set<number>>();
   for (const r of records) {
     if (r.workoutLogId == null) continue;
@@ -177,8 +182,13 @@ export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, numb
     }
     ids.add(r.exerciseId);
   }
+  return byLog;
+}
+
+/** Unique exercise count per finished session for celebration PRs. */
+export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, number> {
   const out = new Map<number, number>();
-  for (const [logId, ids] of byLog) out.set(logId, ids.size);
+  for (const [logId, ids] of celebrationPrExercisesByLog(records)) out.set(logId, ids.size);
   return out;
 }
 
