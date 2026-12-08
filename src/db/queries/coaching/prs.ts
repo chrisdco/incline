@@ -3,7 +3,7 @@ import { isSetType } from '../../types';
 import {
   allTimeLeaderboard,
   celebrationEventCount,
-  celebrationPrCountByLog,
+  celebrationPrExercisesByLog,
   collapseRecordsByExercise,
   foldRecords,
   windowCelebrationPrs,
@@ -18,6 +18,7 @@ export const WORKING_PR_PREDICATE = `
 `;
 
 interface PrSetRow {
+  setId: number;
   workoutLogId: number;
   exerciseId: number;
   exerciseName: string;
@@ -39,13 +40,14 @@ function mapRow(r: PrSetRow): PrSetInput & { exerciseName: string } {
     setType: isSetType(r.setType) ? r.setType : 'working',
     createdAt: r.createdAt,
     exerciseName: r.exerciseName,
+    setId: r.setId,
   };
 }
 
 async function loadWorkingPrSets(): Promise<(PrSetInput & { exerciseName: string })[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<PrSetRow>(
-    `SELECT s.workout_log_id as workoutLogId, s.exercise_id as exerciseId, e.name as exerciseName,
+    `SELECT s.id as setId, s.workout_log_id as workoutLogId, s.exercise_id as exerciseId, e.name as exerciseName,
             s.set_index as setIndex, s.weight, s.reps, s.set_type as setType, s.created_at as createdAt
      FROM set_entries s
      JOIN workout_logs w ON w.id = s.workout_log_id
@@ -109,6 +111,8 @@ export type WorkoutPr = {
   reps: number;
   estimated1RM: number;
   kinds: PrKind[];
+  /** The set that made the record (summary marks that row). */
+  setId: number | null;
 };
 
 export async function getWorkoutPrs(logId: number): Promise<WorkoutPr[]> {
@@ -123,6 +127,7 @@ export async function getWorkoutPrs(logId: number): Promise<WorkoutPr[]> {
       reps: r.reps,
       estimated1RM: r.estimated1RM,
       kinds: r.kinds,
+      setId: r.setId ?? null,
     }))
     .sort((a, b) => b.weight - a.weight);
 }
@@ -132,13 +137,13 @@ export async function getWorkoutPrCount(logId: number): Promise<number> {
   return prs.length;
 }
 
-export async function getCelebrationPrCounts(logIds: number[]): Promise<Map<number, number>> {
-  const out = new Map<number, number>();
-  for (const id of logIds) out.set(id, 0);
+/** Exercise ids with a celebration PR, per session (feed cards mark those rows). */
+export async function getCelebrationPrExercises(logIds: number[]): Promise<Map<number, Set<number>>> {
+  const out = new Map<number, Set<number>>();
   if (logIds.length === 0) return out;
   const rows = await loadWorkingPrSets();
   const { records } = foldRecords(rows);
-  const counts = celebrationPrCountByLog(records);
-  for (const id of logIds) out.set(id, counts.get(id) ?? 0);
+  const byLog = celebrationPrExercisesByLog(records);
+  for (const id of logIds) out.set(id, byLog.get(id) ?? new Set());
   return out;
 }

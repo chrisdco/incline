@@ -235,10 +235,11 @@ export function useProfileWorkouts(limit = 5) {
 function usePagedDbQuery<T>(
   key: unknown[],
   fetchPage: (offset: number) => Promise<{ items: T[]; nextOffset: number | null }>,
+  tables: readonly DbTable[] = TABLES.logs,
 ) {
   const focused = useIsFocused();
   const q = useInfiniteQuery({
-    queryKey: dbKey(TABLES.logs, ...key),
+    queryKey: dbKey(tables, ...key),
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextOffset ?? undefined,
@@ -270,6 +271,9 @@ export function useWorkoutLogs(filters: WorkoutLogFilters = {}) {
   );
 }
 
+const FEED_TABLES = [...TABLES.logs, 'workout_photos'] as const;
+
 export function useWorkoutFeedLogs() {
-  return usePagedDbQuery(['workoutFeed'], (offset) => listWorkoutFeedLogs(offset));
+  // Cards show the workout's photo, so a photo added on the summary refreshes them.
+  return usePagedDbQuery(['workoutFeed'], (offset) => listWorkoutFeedLogs(offset), FEED_TABLES);
 }

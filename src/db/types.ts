@@ -566,9 +566,18 @@ export interface FeedExercise {
   exerciseName: string;
   setCount: number;
   imageUrl: string | null;
+  /** Cross-device key; resolves the per-exercise weight unit. */
+  exerciseRefKey: string | null;
+  /** Best working set (src/contracts/coaching/best-set.ts), weight in kg. */
+  best: { weight: number; reps: number } | null;
+  /** A celebration PR on this exercise in this workout. */
+  isPr: boolean;
 }
 
 export interface FeedWorkoutLog extends WorkoutLog {
+  /** In the order they were done. */
   exercises: FeedExercise[];
   prCount: number;
+  /** Session photos in their own order; the first is the card's cover. */
+  photos: WorkoutPhoto[];
 }

@@ -6,6 +6,7 @@ import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbe
 import { formatDateTime, formatDuration, formatVolume, formatWeight } from "@/lib/format";
 import { Badge, Card, SectionTitle, Stat } from "@/components/ui";
 import type { SetEntryRow } from "@/lib/types";
+import { bestSet, displayE1rm } from "../../../../../src/contracts/coaching/best-set";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,10 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
       <div>
         <SectionTitle>Exercises ({groups.size})</SectionTitle>
         <div className="flex flex-col gap-3">
-          {[...groups.entries()].map(([key, group]) => (
+          {[...groups.entries()].map(([key, group]) => {
+            // Same pick as the app's feed card and summary (contracts/coaching/best-set).
+            const best = bestSet(group.sets.map((s) => ({ id: s.id, weightKg: s.weight, reps: s.reps, completed: s.completed, setType: s.set_type })));
+            return (
             <Card key={key}>
               <div className="mb-2 flex items-center justify-between">
                 <p className="font-semibold">{group.name}</p>
@@ -67,23 +71,33 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
                     <th scope="col" className="font-medium">Reps</th>
                     <th scope="col" className="font-medium">Type</th>
                     <th scope="col" className="font-medium">RPE</th>
+                    <th scope="col" className="text-right font-medium">e1RM</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {group.sets.map((s, i) => (
-                    <tr key={s.id} className="border-t border-zinc-100 dark:border-zinc-800">
+                  {group.sets.map((s, i) => {
+                    const e1rm = displayE1rm(s.weight, s.reps);
+                    const isBest = best?.id === s.id;
+                    return (
+                    <tr key={s.id} className={`border-t border-zinc-100 tabular-nums dark:border-zinc-800${isBest ? " font-semibold" : ""}`}>
                       <td className="py-1.5 text-zinc-500">{i + 1}</td>
                       <td>{s.weight > 0 ? formatWeight(s.weight, log.unit) : "—"}</td>
                       <td>{s.reps}</td>
                       <td className="text-zinc-500">{s.set_type}{s.completed ? "" : " · open"}</td>
                       <td>{s.rpe ?? "—"}{s.rep_quality === "dirty" ? <span className="ml-1 text-amber-600">dirty</span> : null}</td>
+                      <td className="text-right">
+                        {e1rm != null ? formatWeight(e1rm, log.unit) : ""}
+                        {isBest ? <span className="ml-1 text-xs font-medium text-zinc-500">best</span> : null}
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
               </div>
             </Card>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
