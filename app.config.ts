@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
@@ -19,12 +17,11 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * - Android push (inbox pushes, docs/decisions/INBOX.md) needs Firebase's
  *   google-services.json. EAS builds get it from the `GOOGLE_SERVICES_JSON`
  *   file variable (set it in every environment, or the fingerprint differs);
- *   local builds read ./google-services.json when it exists. Without it the
+ *   local builds set GOOGLE_SERVICES_JSON=./google-services.json. Without it the
  *   app still runs and the Notifications screen says this build can't get
  *   pushes.
  */
-const googleServicesFile =
-  process.env.GOOGLE_SERVICES_JSON || (existsSync('./google-services.json') ? './google-services.json' : undefined);
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || undefined;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
