@@ -103,3 +103,14 @@ test("memory: add, edit, delete with undo, then remove", async ({ page }) => {
   await page.getByRole("button", { name: `Delete: ${edited}` }).click();
   await expect(page.getByText(edited, { exact: true })).toHaveCount(0);
 });
+
+test("exercise links open, including catalog ids with a slash", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/exercises?q=dumbbell");
+  const link = page.locator('a[href^="/exercises/"][href*="/dumbbell"]').first();
+  await expect(link).toBeVisible({ timeout: 15_000 });
+  const name = (await link.locator("p").first().textContent())?.trim() ?? "";
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Top-set progression")).toBeVisible();
+});
