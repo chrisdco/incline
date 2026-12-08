@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImagePlus, Plus, X } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { Body, Caption } from '@/components/common/text';
+import { Body, Caption, Text } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
 import { Tappable } from '@/components/ui/tappable';
 import { RowIcon } from '@/components/layout';
@@ -121,7 +121,8 @@ export function WorkoutPhotoHero({
     ]);
   };
 
-  const showStrip = photos.length > 1 || remaining > 0;
+  // One photo: add sits on the photo as a pill. Two or more: a strip to switch between them.
+  const showStrip = photos.length > 1;
 
   return (
     <View>
@@ -142,6 +143,17 @@ export function WorkoutPhotoHero({
           {/* Fixed white on the black/60 scrim over a photo — not a theme color. */}
           <Icon icon={X} size={16} color="#ffffff" />
         </Pressable>
+        {!showStrip && remaining > 0 ? (
+          <Tappable
+            onPress={promptAdd}
+            pressedOpacity={0.6}
+            accessibilityRole="button"
+            accessibilityLabel="Add another photo"
+            className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-full bg-black/60 px-3 py-1.5">
+            <Icon icon={Plus} size={14} color="#ffffff" />
+            <Text className="text-xs font-semibold text-white">Add</Text>
+          </Tappable>
+        ) : null}
       </View>
 
       {showStrip ? (
