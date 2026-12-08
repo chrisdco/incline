@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MemoryFact } from '@/contracts/ai/chat';
-import { activeFacts, cleanMemoryText, memoryPromptSection, sameMemoryText } from '@/contracts/ai/memory';
+import { activeFacts, asksToRemember, cleanMemoryText, memoryPromptSection, sameMemoryText } from '@/contracts/ai/memory';
 
 const fact = (over: Partial<MemoryFact>): MemoryFact => ({
   id: 'f',
@@ -59,5 +59,16 @@ describe('memory in Ask turns', () => {
     expect(savedFactsFor([part({ saved: true, id: 'a', text: 'Knee' })])).toEqual([{ id: 'a', text: 'Knee' }]);
     expect(savedFactsFor([part({ saved: true, already_known: true, id: 'a', text: 'Knee' })])).toEqual([]);
     expect(savedFactsFor([part({ saved: false })])).toEqual([]);
+  });
+});
+
+describe('asksToRemember (remember only when asked)', () => {
+  it('accepts the ways people ask', () => {
+    for (const t of ['Remember that my left knee hurts', 'please memorise this', 'Keep in mind I train fasted', "don't forget I'm vegetarian", 'note that I only have dumbbells', 'save that for later']) {
+      expect(asksToRemember(t), t).toBe(true);
+    }
+  });
+  it('refuses messages that ask nothing of the sort', () => {
+    for (const t of ["What's in my leg day?", 'Show my routines', 'How do I import from Hevy?']) expect(asksToRemember(t), t).toBe(false);
   });
 });

@@ -228,9 +228,14 @@ test, and inbox notifications for requests, approvals and boosts
   answered 503 "high demand" from Google, so routing fell through. After a
   week of use, read `ai_trace` detail and tune `PICK_TOOL_THRESHOLD` and the
   model order.
-- `ai-chat-eval`: there is no eval for Ask's full tool loop. Add one with
-  about 20 real questions, scoring the tools called and the answer, so that
-  Decision 1's tool picking and model swaps can be measured.
+- [x] `ai-chat-eval`: Ask loop eval (`evals/ask-loop`): 24 cases through the
+  real prompt, loop and tools on a test account, code-graded, pass^k with
+  `EVAL_TRIALS`. Shipped 2026-12-08.
+- `ai-chat-eval-decision`: run the Ask loop eval through Decision 1's tool
+  trimming (production sends about half the tools), and on the other Ask
+  models (Gemini Flash Lite, Qwen), once their keys are in `.env.local`.
+  First: a full 24 on chat-5 with `EVAL_TRIALS=3` on gpt-oss-120b for a
+  pass^k baseline (one free day of its quota).
 - `voice-live`: voice mode in Ask on Gemini Live (`gemini-3.8-live`).
   Plans can work with it too: a `submit_plan` tool whose arguments follow the
   plan schema (AI-MODELS.md, "Live models").

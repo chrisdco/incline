@@ -1,6 +1,6 @@
 import { userContent } from '@/contracts/ai/images';
 import type { AskImage } from './ask-image';
-import type { ChatErrorCode, ChatMessageRecord, ChatPart, ContextPart, RunFinish } from '@/contracts/ai/chat';
+import { textOf, type ChatErrorCode, type ChatMessageRecord, type ChatPart, type ContextPart, type RunFinish } from '@/contracts/ai/chat';
 import type { AiUsage } from '@/contracts/ai/data-use';
 import { appendChatMessages } from '@/db/queries/chat';
 import type { GetToken } from '@/sync/supabase-auth';
@@ -151,7 +151,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       tools: [
         ...deviceReadTools(),
         ...deviceHealthTools(useSettings.getState()),
-        ...deviceMemoryTools({ memoryOff }),
+        ...deviceMemoryTools({ memoryOff, userText: textOf(userMsg.parts) }),
         ...deviceProposeTools(),
       ],
       signal,
