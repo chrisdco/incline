@@ -143,7 +143,10 @@ if (isWin) {
   }
 }
 
-run(join(root, 'android', isWin ? 'gradlew.bat' : 'gradlew'), ['assembleRelease', '-PreactNativeArchitectures=x86_64'], join(root, 'android'));
+// Lint-vital is Play-release hygiene, and on this PC it can stall for 20+ min
+// in lintVitalAnalyzeRelease. Emulator APKs never ship, so skip it.
+const skipLint = ['lintVitalAnalyzeRelease', 'lintVitalReportRelease', 'lintVitalRelease'].flatMap((t) => ['-x', t]);
+run(join(root, 'android', isWin ? 'gradlew.bat' : 'gradlew'), ['assembleRelease', '-PreactNativeArchitectures=x86_64', ...skipLint], join(root, 'android'));
 
 const apk = join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 if (!existsSync(apk)) {
