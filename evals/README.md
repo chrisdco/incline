@@ -122,9 +122,30 @@ EVAL_ONLY=help-miss,prs  # or EVAL_CATEGORY=help
   answer. A failure is a grader bug or a real miss; read it before changing
   the prompt. Add a case whenever a real Ask conversation goes wrong.
 
-Not covered yet: Decision 1's tool trimming (the eval sends every tool),
-photos, the web's read-only prompt, and multi-turn conversations past one
-follow-up.
+**More flags:**
+
+| Variable | What it does |
+|---|---|
+| `EVAL_SURFACE=web` | The web's read-only prompt and tools (cases use their `web` overrides or skip) |
+| `EVAL_DECISION=1` | Trim tools through the live Decision 1 picker, as production does |
+| `EVAL_UPLOAD=1` | Store the run in Supabase and print the cases that flipped |
+| `EVAL_GATE=1` | Fail the run if a case that passed in the comparison run (the baseline, else the last run) now fails |
+| `EVAL_NOTE=...` | A note stored with the run |
+
+**Stored runs** ([AI-EVALS.md](../docs/decisions/AI-EVALS.md)):
+
+```bash
+node scripts/ai-check.mjs evals [days]       # runs, newest first
+node scripts/ai-check.mjs eval <id prefix>   # one run: flips, failures, answers
+node scripts/ai-check.mjs baseline <id>      # make it the baseline
+node scripts/ai-check.mjs candidates [days]  # real Ask turns worth a case
+EVAL_IMPORT=evals/results/<file>.json EVAL_PROMPT=chat-4 pnpm exec vitest run --config evals/vitest.config.mts import
+```
+
+The same data is on the web at `/admin/evals`.
+
+Not covered yet: photos, multi-turn conversations past one follow-up, and an
+answer judge.
 
 ## Results log: Ask loop
 

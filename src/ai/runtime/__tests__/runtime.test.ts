@@ -141,6 +141,34 @@ describe('chat loop', () => {
     expect(cancelled.at(-1)).toMatchObject({ type: 'run_end', finish: 'cancelled' });
   });
 
+  it('refuses a change until what it changes was read this turn', async () => {
+    const routine: ToolImpl = { spec: findTool('get_routine')!, run: async () => ({ id: 'r1', name: 'Legs', exercises: [] }) };
+    const propose: ToolImpl = {
+      spec: findTool('propose_routine_change')!,
+      run: async () => ({ proposed: true }),
+      toPart: () => ({ type: 'proposal', action: 'routine.edit', proposalId: 'p', summary: 's', payload: {} }),
+    };
+    const call = (id: string, name: string, args: object): ChatEvent[] => [
+      { type: 'tool_call_end', id, name, args: args as never },
+      { type: 'step_end', step: 0, finish: 'tool_calls' },
+    ];
+    const model = scripted([
+      call('a', 'propose_routine_change', { routine_id: 'r1', change: 'swap' }),
+      call('b', 'get_routine', { routine_id: 'r1' }),
+      call('c', 'propose_routine_change', { routine_id: 'r1', change: 'swap' }),
+      [{ type: 'text_delta', delta: 'Card ready.' }, { type: 'step_end', step: 0, finish: 'stop' }],
+    ]);
+    const events = await collect(runChatTurn({ runId: 'r', model, system: 's', history: [], user: 'swap squat', tools: [routine, propose] }));
+    const results = events.filter((e) => e.type === 'tool_result') as { name: string; isError: boolean; result: { error?: string } }[];
+    expect(results.map((r) => [r.name, r.isError])).toEqual([
+      ['propose_routine_change', true],
+      ['get_routine', false],
+      ['propose_routine_change', false],
+    ]);
+    expect(results[0]!.result.error).toMatch(/get_routine first/);
+    expect(events.filter((e) => e.type === 'part' && (e as { part: ChatPart }).part.type === 'proposal')).toHaveLength(1);
+  });
+
   it('fences and bounds tool output', () => {
     const big = fenceToolResult({ s: 'x'.repeat(20_000) });
     expect(big.length).toBeLessThan(8_100);

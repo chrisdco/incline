@@ -231,11 +231,18 @@ test, and inbox notifications for requests, approvals and boosts
 - [x] `ai-chat-eval`: Ask loop eval (`evals/ask-loop`): 24 cases through the
   real prompt, loop and tools on a test account, code-graded, pass^k with
   `EVAL_TRIALS`. Shipped 2026-12-08.
-- `ai-chat-eval-decision`: run the Ask loop eval through Decision 1's tool
-  trimming (production sends about half the tools), and on the other Ask
-  models (Gemini Flash Lite, Qwen), once their keys are in `.env.local`.
-  First: a full 24 on chat-5 with `EVAL_TRIALS=3` on gpt-oss-120b for a
-  pass^k baseline (one free day of its quota).
+- [x] `ai-eval-data`: eval runs stored in Supabase, flips against a
+  baseline, `/admin/evals` and `ai-check evals`, candidates from real Ask
+  turns, `EVAL_GATE`, web Ask cases, Decision 1 trimming (`EVAL_DECISION`),
+  grounding share, and code guards (read before change). Shipped 2026-12-08
+  ([AI-EVALS.md](decisions/AI-EVALS.md)).
+- `ai-eval-baseline`: a full 24 on chat-5 with `EVAL_TRIALS=3 EVAL_UPLOAD=1`
+  on gpt-oss-120b (one free day of its quota), then `ai-check baseline` it.
+  Same for `EVAL_SURFACE=web` and `EVAL_DECISION=1`.
+- `ai-eval-models`: the other Ask models (Gemini Flash Lite, Qwen) once
+  their keys are in `.env.local`.
+- `ai-eval-judge`: an answer judge for tone and helpfulness, only after it
+  agrees with hand labels on stored transcripts.
 - `voice-live`: voice mode in Ask on Gemini Live (`gemini-3.8-live`).
   Plans can work with it too: a `submit_plan` tool whose arguments follow the
   plan schema (AI-MODELS.md, "Live models").

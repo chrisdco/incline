@@ -36,6 +36,14 @@ import { verifyBearerSub } from '../_shared/edge/auth.ts';
  *   GET  /admin/pools           → today's use of each shared model pool (owner / staff)
  *   GET  /admin/trace?days=7    → per-call telemetry by day and model (ai_trace_summary)
  *   GET  /admin/help-misses?days=30 → help questions nothing answered (ai_help_miss_summary)
+ *   POST /admin/eval-runs       { run, results[] } → stores an eval run (ai_eval_store) and returns
+ *                                 its case flips against the baseline / last run (AI-EVALS.md)
+ *   GET  /admin/eval-runs?days=90 → recent eval runs (ai_eval_runs)
+ *   GET  /admin/eval-runs/:id   → one run with results and flips (ai_eval_run_detail)
+ *   POST /admin/eval-runs/:id/baseline → hold later runs of its suite and model to this one
+ *   GET  /admin/eval-candidates?days=14 → the owner's Ask turns that look wrong, to become cases
+ *   POST /admin/tool-pick       { messages, tools? } → Decision 1's tool pick only (no answer model):
+ *                                 what Ask would send for these messages; the Ask loop eval uses it
  *   POST /admin/ask-probe       { question, deep? } → one Ask step as the owner: Decision 1's
  *                                 tool pick, the model that answered, its tool calls and text.
  *                                 Tools are not run (they live on the device).
@@ -362,6 +370,74 @@ async function helpMisses(db: SupabaseClient, url: URL): Promise<Response> {
   return json(200, { ok: true, days, rows: data ?? [] });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Eval runs (AI-EVALS.md): stored by the runner with EVAL_UPLOAD=1, read by web /admin/evals and ai-check. */
+async function storeEvalRun(db: SupabaseClient, body: unknown): Promise<Response> {
+  const b = (body ?? {}) as { run?: unknown; results?: unknown };
+  const run = b.run && typeof b.run === 'object' && !Array.isArray(b.run) ? (b.run as Record<string, unknown>) : null;
+  if (!run || typeof run.suite !== 'string' || typeof run.model !== 'string' || typeof run.provider !== 'string' || typeof run.pass_rate !== 'number') {
+    return json(400, { ok: false, error: 'bad_run' });
+  }
+  if (!Array.isArray(b.results) || b.results.length === 0 || b.results.length > 1000) return json(400, { ok: false, error: 'bad_results' });
+  if (JSON.stringify(b).length > 3_000_000) return json(413, { ok: false, error: 'too_large' });
+  const { data, error } = await db.rpc('ai_eval_store', { p_run: run, p_results: b.results });
+  if (error) return json(400, { ok: false, error: 'not_stored', detail: error.message.slice(0, 200) });
+  return json(200, data as Record<string, unknown>);
+}
+
+async function evalRuns(db: SupabaseClient, url: URL): Promise<Response> {
+  const days = Math.max(1, Math.min(3650, Number(url.searchParams.get('days')) || 90));
+  const { data, error } = await db.rpc('ai_eval_runs', { p_days: days });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return json(200, { ok: true, days, runs: data ?? [] });
+}
+
+async function evalRun(db: SupabaseClient, id: string): Promise<Response> {
+  if (!UUID.test(id)) return json(404, { ok: false, error: 'not_found' });
+  const { data, error } = await db.rpc('ai_eval_run_detail', { p_run: id });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  if (!data) return json(404, { ok: false, error: 'not_found' });
+  return json(200, { ok: true, ...(data as Record<string, unknown>) });
+}
+
+async function setEvalBaseline(db: SupabaseClient, id: string): Promise<Response> {
+  if (!UUID.test(id)) return json(404, { ok: false, error: 'not_found' });
+  const { data, error } = await db.rpc('ai_eval_set_baseline', { p_run: id });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return data ? json(200, { ok: true }) : json(404, { ok: false, error: 'not_found' });
+}
+
+async function evalCandidates(db: SupabaseClient, url: URL): Promise<Response> {
+  const days = Math.max(1, Math.min(30, Number(url.searchParams.get('days')) || 14));
+  const { data, error } = await db.rpc('ai_eval_candidates', { p_days: days });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return json(200, { ok: true, days, rows: data ?? [] });
+}
+
+/** Decision 1 alone, as ai-chat runs it: which of these tools Ask would send. kept_names null = picking was off. */
+async function toolPick(db: SupabaseClient, body: unknown): Promise<Response> {
+  const b = (body ?? {}) as { messages?: unknown; tools?: unknown };
+  const messages = Array.isArray(b.messages)
+    ? b.messages
+        .filter((m): m is { role: string; content: string } => !!m && typeof m === 'object' && typeof (m as { content?: unknown }).content === 'string')
+        .filter((m) => m.role === 'system' || m.role === 'user' || m.role === 'assistant')
+        .slice(-14)
+        .map((m) => ({ role: m.role as 'system' | 'user' | 'assistant', content: m.content.slice(0, 4_000) }))
+    : [];
+  if (!messages.some((m) => m.role === 'user')) return json(400, { ok: false, error: 'no_question' });
+  const names = Array.isArray(b.tools) ? new Set(b.tools.filter((x): x is string => typeof x === 'string')) : null;
+  const tools = CHAT_TOOLS.filter((t) => !names || names.has(t.name)).map(toOpenAiTool);
+  const picked = await pickAskTools(db, messages, tools, await disabledKeys(db));
+  return json(200, {
+    ok: true,
+    sent: tools.length,
+    kept_names: picked.decision?.kept_names ?? null,
+    reasoning: picked.decision?.reasoning ?? null,
+    latency_ms: picked.decision?.latency_ms ?? null,
+  });
+}
+
 async function askProbe(db: SupabaseClient, userId: string, body: unknown): Promise<Response> {
   const b = (body ?? {}) as { question?: unknown; deep?: unknown };
   const question = typeof b.question === 'string' ? b.question.trim().slice(0, 1_000) : '';
@@ -507,6 +583,13 @@ Deno.serve(async (req) => {
     if (req.method === 'GET' && path === '/admin/pools') return pools(db);
     if (req.method === 'GET' && path === '/admin/trace') return traceSummary(db, url);
     if (req.method === 'GET' && path === '/admin/help-misses') return helpMisses(db, url);
+    if (req.method === 'POST' && path === '/admin/eval-runs') return storeEvalRun(db, body);
+    if (req.method === 'POST' && path === '/admin/tool-pick') return toolPick(db, body);
+    if (req.method === 'GET' && path === '/admin/eval-runs') return evalRuns(db, url);
+    if (req.method === 'GET' && path === '/admin/eval-candidates') return evalCandidates(db, url);
+    const ev = path.match(/^\/admin\/eval-runs\/([^/]+)(\/baseline)?$/);
+    if (ev && req.method === 'GET' && !ev[2]) return evalRun(db, ev[1]);
+    if (ev && req.method === 'POST' && ev[2]) return setEvalBaseline(db, ev[1]);
     if (req.method === 'POST' && path === '/admin/ask-probe') return askProbe(db, userId, body);
     if (req.method === 'POST' && path === '/admin/boost') return giveBoost(db, body);
     const m = path.match(/^\/admin\/requests\/([^/]+)$/);

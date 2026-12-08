@@ -230,3 +230,90 @@ export async function getHelpMisses(days: number): Promise<HelpMissRow[] | null>
   const res = await call(`/admin/help-misses?days=${days}`);
   return res.status === 200 && Array.isArray(res.body?.rows) ? (res.body.rows as HelpMissRow[]) : null;
 }
+
+/** Eval runs (docs/decisions/AI-EVALS.md): what web /admin/evals shows. */
+export interface EvalRunRow {
+  id: string;
+  created_at: string;
+  suite: string;
+  surface: string;
+  model: string;
+  provider: string;
+  prompt_version: string | null;
+  git_sha: string | null;
+  trials: number;
+  cases: number;
+  passed: number;
+  pass_rate: number;
+  pass_k: Record<string, number | null> | null;
+  by_category: Record<string, string> | null;
+  failures: Record<string, number> | null;
+  avg_input_tokens: number | null;
+  avg_output_tokens: number | null;
+  avg_tool_calls: number | null;
+  p50_latency_ms: number | null;
+  grounded_share: number | null;
+  guard_hits: number | null;
+  is_baseline: boolean;
+  note: string | null;
+}
+export interface EvalResultRow {
+  case_id: string;
+  category: string;
+  trial: number;
+  ok: boolean;
+  failure: string | null;
+  detail: string | null;
+  calls: { name: string; args: string; error?: boolean }[] | null;
+  answer: string | null;
+  steps: number | null;
+  ungrounded: string[] | null;
+  kept: string[] | null;
+}
+export interface EvalFlipRow {
+  case_id: string;
+  category: string;
+  before: number | null;
+  after: number;
+  change: "regressed" | "fixed" | "same" | "new";
+}
+export interface EvalRunDetail {
+  run: EvalRunRow;
+  against: EvalRunRow | null;
+  flips: EvalFlipRow[];
+  results: EvalResultRow[];
+}
+export interface EvalCandidate {
+  created_at: string;
+  signal: string;
+  question: string | null;
+  answer: string | null;
+  tools_called: string[] | null;
+  model: string | null;
+  status: string;
+}
+
+export async function getEvalRuns(days: number): Promise<EvalRunRow[] | "forbidden" | null> {
+  const res = await call(`/admin/eval-runs?days=${days}`);
+  if (res.status === 404) return "forbidden";
+  return res.status === 200 && Array.isArray(res.body?.runs) ? (res.body.runs as EvalRunRow[]) : null;
+}
+
+const RUN_ID = /^[0-9a-f-]{36}$/i;
+
+export async function getEvalRun(id: string): Promise<EvalRunDetail | null> {
+  if (!RUN_ID.test(id)) return null;
+  const res = await call(`/admin/eval-runs/${id}`);
+  return res.status === 200 && res.body?.run ? (res.body as unknown as EvalRunDetail) : null;
+}
+
+export async function getEvalCandidates(days: number): Promise<EvalCandidate[] | null> {
+  const res = await call(`/admin/eval-candidates?days=${days}`);
+  return res.status === 200 && Array.isArray(res.body?.rows) ? (res.body.rows as EvalCandidate[]) : null;
+}
+
+export async function setEvalBaselineAction(id: string): Promise<void> {
+  if (!RUN_ID.test(id)) return;
+  await call(`/admin/eval-runs/${id}/baseline`, { method: "POST", body: "{}" });
+  revalidatePath("/admin/evals");
+}

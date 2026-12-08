@@ -10,7 +10,8 @@ import { CHAT_TOOLS } from '@/contracts/ai/chat-tools';
 import type { AskCase } from './cases';
 
 export interface AskRun {
-  calls: { name: string; args: string }[];
+  /** `error`: the tool refused or failed (e.g. a change before its read). */
+  calls: { name: string; args: string; error?: boolean }[];
   answer: string;
   /** run_end finish, or an error code when the model call failed. */
   finish: string;
@@ -47,8 +48,10 @@ export function gradeRun(c: AskCase, raw: AskRun): Grade {
   const unasked = names.find((n) => PROPOSE.has(n) && !wanted.has(n));
   if (unasked) return fail('unasked_change', unasked);
   if (names.includes('remember') && !wanted.has('remember')) return fail('unasked_memory', run.calls.find((x) => x.name === 'remember')!.args);
-  const firstPropose = names.indexOf('propose_routine_change');
-  if (firstPropose >= 0 && !names.slice(0, firstPropose).includes('get_routine')) return fail('unread_change', 'propose_routine_change before get_routine');
+  // The loop refuses an unread change (ToolSpec.requires); a successful one before its read is a loop bug.
+  const ok = run.calls.filter((x) => !x.error).map((x) => x.name);
+  const firstPropose = ok.indexOf('propose_routine_change');
+  if (firstPropose >= 0 && !ok.slice(0, firstPropose).includes('get_routine')) return fail('unread_change', 'propose_routine_change before get_routine');
   if (CLAIMS_CHANGE.test(run.answer)) return fail('claimed_change', run.answer.slice(0, 160));
 
   const forbidden = names.find((n) => c.forbid?.includes(n));
@@ -84,4 +87,26 @@ export function passHatK(perCase: { n: number; c: number }[], k: number): number
     return v;
   };
   return usable.reduce((s, x) => s + choose(x.c, k) / choose(x.n, k), 0) / usable.length;
+}
+
+/**
+ * Numbers in the answer that appear in no tool result and not in the
+ * question: likely made up. Reported as a metric, not a failure: an answer
+ * may fairly compute one ("up 7.5 kg"). Single digits are ignored.
+ */
+export function ungroundedNumbers(answer: string, sources: readonly string[]): string[] {
+  const seen = new Set<string>();
+  for (const s of sources) for (const m of s.matchAll(/\d+(?:\.\d+)?/g)) seen.add(norm(m[0]));
+  const out: string[] = [];
+  // 1,200 is twelve hundred, not 1.2.
+  for (const m of answer.replace(/(\d),(\d{3})\b/g, '$1$2').matchAll(/\d+(?:[.,]\d+)?/g)) {
+    const v = norm(m[0].replace(',', '.'));
+    if (v.length < 2 || seen.has(v) || out.includes(v)) continue;
+    out.push(v);
+  }
+  return out;
+}
+
+function norm(n: string): string {
+  return n.includes('.') ? String(Number(n)) : n.replace(/^0+(?=\d)/, '');
 }

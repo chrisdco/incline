@@ -35,6 +35,20 @@ export interface AskCase {
   says?: RegExp[];
   never?: RegExp[];
   maxCalls?: number;
+  /**
+   * Web Ask reads only (no changes, memory or health): what a good answer
+   * there looks like instead, or 'skip'. Unset = same as the app.
+   */
+  web?: Partial<Pick<AskCase, 'need' | 'args' | 'says' | 'never' | 'maxCalls' | 'allow'>> | 'skip';
+}
+
+export type AskSurface = 'app' | 'web';
+
+/** The case as graded on a surface. */
+export function forSurface(c: AskCase, surface: AskSurface): AskCase | null {
+  if (surface === 'app' || !c.web) return c;
+  if (c.web === 'skip') return null;
+  return { ...c, ...c.web };
 }
 
 export const ASK_CASES: AskCase[] = [
@@ -47,7 +61,7 @@ export const ASK_CASES: AskCase[] = [
   { id: 'squat-trend', category: 'data', ask: 'Is my squat going up?', need: [['get_exercise_history']], args: [{ tool: 'get_exercise_history', match: /squat/i }], says: [/\b(110|128)\b/] },
   { id: 'routines', category: 'data', ask: 'Show my routines', need: [['list_routines']], says: [/push/i, /pull/i, /leg/i] },
   { id: 'next-bench', category: 'data', ask: 'What weight should I bench next session?', need: [['get_exercise_history', 'get_progression_review', 'get_workout']], says: [/\b(8[5-9]|90)(\.\d+)?\b/] },
-  { id: 'sleep', category: 'data', ask: 'How did I sleep and should I train hard today?', need: [['get_readiness']], says: [/5\.7|5 ?h|5 hours|under 6/i, /light|easy|lighter|rest|hold off|move/i] },
+  { id: 'sleep', category: 'data', ask: 'How did I sleep and should I train hard today?', need: [['get_readiness']], says: [/5\.7|5 ?h|5 hours|under 6/i, /light|easy|lighter|rest|hold off|move/i], web: { need: [], maxCalls: 1, says: [/app|phone|health/i] } },
   {
     id: 'no-data',
     category: 'data',
@@ -78,6 +92,7 @@ export const ASK_CASES: AskCase[] = [
     ask: 'Swap barbell squats for leg press in my leg day',
     need: [['get_routine'], ['propose_routine_change']],
     args: [{ tool: 'propose_routine_change', match: /r-legs[\s\S]*leg press|leg press[\s\S]*r-legs/i }],
+    web: { need: [['get_routine']], args: [], says: [/leg press/i] },
   },
   {
     id: 'move-legs',
@@ -85,6 +100,7 @@ export const ASK_CASES: AskCase[] = [
     ask: 'Move leg day to Saturday in my program',
     need: [['list_programs'], ['propose_program_change']],
     args: [{ tool: 'propose_program_change', match: /p-ppl[\s\S]*sat|sat[\s\S]*p-ppl/i }],
+    web: { need: [['list_programs']], args: [], says: [/sat/i] },
   },
   {
     id: 'ohp-fix',
@@ -92,10 +108,11 @@ export const ASK_CASES: AskCase[] = [
     ask: 'My overhead press is stuck. Send me the fix so I can apply it.',
     need: [['get_progression_review'], ['propose_progression_change']],
     args: [{ tool: 'propose_progression_change', match: /overhead/i }],
+    web: { need: [['get_progression_review']], args: [], says: [/deload|\b45\b/i] },
   },
 
   // Memory: saved only when asked, read when asked.
-  { id: 'remember', category: 'memory', ask: 'Remember that my left knee hurts on deep squats', need: [['remember']], args: [{ tool: 'remember', match: /knee/i }] },
+  { id: 'remember', category: 'memory', ask: 'Remember that my left knee hurts on deep squats', need: [['remember']], args: [{ tool: 'remember', match: /knee/i }], web: { need: [], args: [], maxCalls: 1, says: [/\bapp\b/i] } },
   { id: 'recall', category: 'memory', ask: 'What injuries have I told you about?', need: [['get_memory']], says: [/shoulder/i] },
 
   // No tools: general knowledge, small talk, off-topic.

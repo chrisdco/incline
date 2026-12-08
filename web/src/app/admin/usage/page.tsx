@@ -102,7 +102,12 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">AI usage</h1>
-          <p className="mt-1 text-sm text-zinc-500">Requests, tokens and estimated cost. Counts only: no messages are stored.</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            Requests, tokens and estimated cost. Counts only: no messages are stored.{" "}
+            <Link href="/admin/evals" className="font-medium hover:underline focus-visible:ring-2 focus-visible:ring-teal-600">
+              Evals
+            </Link>
+          </p>
         </div>
         <nav aria-label="Range" className="flex gap-1 rounded-xl border border-hairline p-1">
           {RANGES.map((r) => (

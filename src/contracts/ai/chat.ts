@@ -219,6 +219,12 @@ export interface ToolSpec {
   /** What the result carries, for the AI data use record and consent. */
   dataCategories: readonly AiDataCategory[];
   version: number;
+  /**
+   * Tools one of which must have run earlier in the same turn, or this one is
+   * refused with a "read it first" error (a change is proposed only after
+   * reading what it changes). Enforced by the loop, not the prompt.
+   */
+  requires?: readonly string[];
 }
 
 /** OpenAI-compatible `tools` entry. */

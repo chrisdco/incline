@@ -7,7 +7,8 @@ import { addUsage, type AiUsage } from '../data-use.ts';
  * The chat agent loop (AI-CHAT §3, §3A.1): model steps through a ModelPort,
  * tools through ToolImpl (local SQLite in the app, the MCP read handlers on
  * the web), capped at `maxSteps`. Shared by every Ask surface.
- * Policies live here, not in the model: only registered tools run, reads and
+ * Policies live here, not in the model: only registered tools run, a tool
+ * with `requires` runs only after one of them did this turn, reads and
  * proposals only (a propose tool never writes; its result becomes a card the
  * user applies), results are fenced as data, and every run ends with exactly
  * one `run_end`. Never throws.
@@ -44,9 +45,19 @@ export function fenceToolResult(result: Json): string {
   return `<tool_data>${text}</tool_data>`;
 }
 
-async function runTool(tools: readonly ToolImpl[], name: string, args: Json, signal?: AbortSignal): Promise<{ result: Json; isError: boolean }> {
+async function runTool(
+  tools: readonly ToolImpl[],
+  name: string,
+  args: Json,
+  done: ReadonlySet<string>,
+  signal?: AbortSignal,
+): Promise<{ result: Json; isError: boolean }> {
   const tool = tools.find((t) => t.spec.name === name);
   if (!tool) return { result: { error: `unknown tool "${name}"` }, isError: true };
+  const needs = tool.spec.requires?.filter((n) => tools.some((t) => t.spec.name === n));
+  if (needs?.length && !needs.some((n) => done.has(n))) {
+    return { result: { error: `Call ${needs.join(' or ')} first in this turn, then ${name}.` }, isError: true };
+  }
   if (tool.spec.kind !== 'read' && !(tool.spec.kind === 'propose' && tool.toPart)) {
     return { result: { error: `${name} is not available here` }, isError: true };
   }
@@ -62,6 +73,8 @@ export async function* runChatTurn(opts: RunTurnOptions): AsyncGenerator<ChatEve
   const messages: ModelMessage[] = [{ role: 'system', content: opts.system }, ...opts.history, { role: 'user', content: opts.user }];
   const specs = opts.model.supportsTools ? opts.tools.map((t) => t.spec) : [];
   let usage: AiUsage | undefined;
+  /** Tools that succeeded this turn, for `requires`. */
+  const done = new Set<string>();
   const end = (finish: RunFinish): ChatEvent => ({ type: 'run_end', finish, usage });
 
   yield { type: 'run_start', runId: opts.runId };
@@ -131,7 +144,8 @@ export async function* runChatTurn(opts: RunTurnOptions): AsyncGenerator<ChatEve
         yield end('cancelled');
         return;
       }
-      const { result, isError } = await runTool(opts.tools, call.name, call.args, opts.signal);
+      const { result, isError } = await runTool(opts.tools, call.name, call.args, done, opts.signal);
+      if (!isError) done.add(call.name);
       yield { type: 'tool_result', callId: call.id, name: call.name, result, isError };
       const impl = isError ? undefined : opts.tools.find((t) => t.spec.name === call.name);
       const card = impl?.spec.kind === 'propose' ? (impl.toPart?.(result) ?? null) : null;

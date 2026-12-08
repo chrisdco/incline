@@ -7,6 +7,10 @@
  *   node scripts/ai-check.mjs trace [days]     per-call telemetry by day and model
  *   node scripts/ai-check.mjs ask "question" [--deep]   one Ask step as the owner
  *   node scripts/ai-check.mjs suite [--deep]   ASK_SUITE below: tool picks vs expected tools
+ *   node scripts/ai-check.mjs evals [days]     stored eval runs (docs/decisions/AI-EVALS.md)
+ *   node scripts/ai-check.mjs eval <run id>    one run: case flips, then failures with answers
+ *   node scripts/ai-check.mjs baseline <run id>  hold later runs of its suite and model to it
+ *   node scripts/ai-check.mjs candidates [days]  owner Ask turns that look wrong (new cases)
  *
  * Auth: the service role key, read through the logged-in Supabase CLI and
  * sent only to our own ai-usage function (`x-incline-admin`). Never printed.
@@ -96,6 +100,48 @@ if (cmd === 'providers') {
     console.log(`${pickOk && callOk ? 'PASS' : 'FAIL'} ${c.q.padEnd(52)} ${String(r.row ?? r.error).padEnd(14)} kept ${keptNames ? keptNames.length : 'all'} called [${called.join(', ')}] ${r.latency_ms ?? ''}ms`);
   }
   console.log(`\n${good}/${ASK_SUITE.length} passed; Decision kept ${sent ? ((kept / sent) * 100).toFixed(0) : '-'}% of tools sent`);
+} else if (cmd === 'evals') {
+  const r = await call(`/admin/eval-runs?days=${Number(rest[0]) || 90}`);
+  if (r.error) console.log('error', r.error);
+  console.table(
+    (r.runs ?? []).map((x) => ({
+      when: String(x.created_at).slice(0, 16).replace('T', ' '),
+      id: String(x.id).slice(0, 8),
+      suite: x.suite,
+      model: x.model,
+      prompt: x.prompt_version,
+      score: `${x.passed}/${x.cases * x.trials}`,
+      pass: `${Math.round(x.pass_rate * 100)}%`,
+      'pass^k': x.pass_k ? Object.values(x.pass_k).filter((v) => v !== null).map((v) => Number(v).toFixed(2)).join(' ') : '',
+      grounded: x.grounded_share == null ? '' : Number(x.grounded_share).toFixed(2),
+      base: x.is_baseline ? '★' : '',
+      note: (x.note ?? '').slice(0, 30),
+    })),
+  );
+} else if (cmd === 'eval' || cmd === 'baseline') {
+  let id = rest[0] ?? '';
+  if (id.length < 36) {
+    const runs = (await call('/admin/eval-runs?days=3650')).runs ?? [];
+    id = runs.find((x) => String(x.id).startsWith(id))?.id ?? id;
+  }
+  if (cmd === 'baseline') console.log(JSON.stringify(await call(`/admin/eval-runs/${id}/baseline`, { method: 'POST', body: '{}' })));
+  else {
+    const r = await call(`/admin/eval-runs/${id}`);
+    if (r.error) console.log('error', r.error);
+    else {
+      const run = r.run;
+      console.log(`${run.suite} ${run.model} ${run.prompt_version} ${run.passed}/${run.cases * run.trials} vs ${r.against ? `${r.against.is_baseline ? 'baseline' : 'last run'} ${Math.round(r.against.pass_rate * 100)}%` : 'nothing'}`);
+      for (const f of r.flips ?? []) if (f.change !== 'same' && (r.against || f.change !== 'new')) console.log(`  ${f.change.padEnd(9)} ${f.case_id} ${f.before ?? '-'} → ${f.after}`);
+      for (const x of r.results ?? []) if (!x.ok) console.log(`
+✗ ${x.case_id}#${x.trial} ${x.failure}: ${x.detail ?? ''}
+  calls: ${(x.calls ?? []).map((c) => c.name + (c.error ? '(refused)' : '')).join(', ')}
+  answer: ${(x.answer ?? '').replace(/\s+/g, ' ').slice(0, 300)}`);
+    }
+  }
+} else if (cmd === 'candidates') {
+  const r = await call(`/admin/eval-candidates?days=${Number(rest[0]) || 14}`);
+  if (r.error) console.log('error', r.error);
+  for (const x of r.rows ?? []) console.log(`${String(x.created_at).slice(0, 16)} ${x.signal.padEnd(9)} ${String(x.question ?? '').replace(/\s+/g, ' ').slice(0, 90)}  [${(x.tools_called ?? []).join(', ')}]`);
 } else {
-  console.log('usage: providers | pools | trace [days] | ask "question" [--deep] | suite [--deep]');
+  console.log('usage: providers | pools | trace [days] | ask "question" [--deep] | suite [--deep] | evals [days] | eval <id> | baseline <id> | candidates [days]');
 }
