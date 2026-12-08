@@ -284,8 +284,11 @@ Cleaner, not removed (Android `GlassTabBar`):
 - Active keeps the accent tint: it matches the iOS system tab tint
   (NativeTabs), and selection is the one non-progress use the system
   already makes of it.
-- Active icon gets a slightly heavier stroke; no filled/outline swap
-  (lucide has no filled set, and mixing sets looks off).
+- Active icon is **filled**, idle is outline, like iOS (`house` →
+  `house.fill`). Lucide has no filled set, so `tab-icons.tsx` fills
+  lucide's own geometry (same grid, same stroke) rather than mixing in
+  another set; the idle icons stay plain lucide. (Was a heavier stroke,
+  which read as barely different at 22pt.)
 - **Not** selected-only labels: the bar reflows as you switch, and the
   inactive tabs become guesswork.
 
