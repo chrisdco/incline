@@ -37,7 +37,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'gyms', title: 'Gyms', section: 'Basics', keywords: ['location', 'equipment', 'home gym'] },
   { id: 'auto-rest', title: 'Auto-start rest timer', section: 'Rest timer', keywords: ['rest', 'timer', 'automatic', 'countdown'] },
   { id: 'default-rest', title: 'Default rest', section: 'Rest timer', keywords: ['rest time', 'seconds', 'break'] },
-  { id: 'rest-alerts', title: 'Rest timer alerts', section: 'Rest timer', keywords: ['sound', 'chime', 'alarm', 'notify'] },
+  { id: 'rest-alerts', title: 'Rest timer alerts', section: 'Rest timer', keywords: ['sound', 'chime', 'alarm', 'notify', 'lock screen', 'countdown'] },
   { id: 'exact-alarms', title: 'Precise rest alerts', section: 'Rest timer', keywords: ['exact alarm', 'late', 'permission'] },
   { id: 'warmup-button', title: 'Warm-up set button', section: 'During a workout', keywords: ['warmup', 'warm up'] },
   { id: 'rpe', title: 'RPE after working sets', section: 'During a workout', keywords: ['effort', 'rir', 'difficulty', 'exertion'] },

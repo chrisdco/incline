@@ -39,7 +39,9 @@ const store = useRestTimerStore;
  *
  * `ongoing` feeds the Android lock-screen / shade notification
  * (`src/lib/rest-ongoing`), which mirrors this store: its Skip / +30s call the
- * same `stop` / `add` as the in-app bar.
+ * same `stop` / `add` as the in-app bar. Like the rest-complete alert, it
+ * follows Rest timer alerts (`notify`): off means no notification at all,
+ * and turning it off mid-rest takes the running one down.
  */
 export function useRestTimer(opts?: {
   notify?: boolean;
@@ -190,9 +192,9 @@ export function useRestTimer(opts?: {
   });
   useEffect(() => {
     if (sessionId == null || adoptedFor !== sessionId) return;
-    if (running && deadline > Date.now()) postOngoing(sessionId, deadline);
+    if (notify && running && deadline > Date.now()) postOngoing(sessionId, deadline);
     else void hideRestOngoing();
-  }, [adoptedFor, sessionId, running, deadline, ongoingKey]);
+  }, [adoptedFor, sessionId, running, deadline, ongoingKey, notify]);
 
   useEffect(
     () => subscribeRestOngoingActions({ onSkip: stop, onAdd: (seconds) => add(seconds) }),

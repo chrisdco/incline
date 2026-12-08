@@ -386,7 +386,7 @@ export default function SettingsScreen() {
                 </ListRow>
               ) : null}
               {show('rest-alerts') ? (
-                <ListRow icon={<Icon icon={restSoundEnabled ? Bell : BellOff} size={18} color="muted-foreground" />} title="Rest timer alerts" subtitle="Chime in-app and notify if you leave the session">
+                <ListRow icon={<Icon icon={restSoundEnabled ? Bell : BellOff} size={18} color="muted-foreground" />} title="Rest timer alerts" subtitle="Chime in-app, a countdown on the lock screen, and an alert if you leave the session">
                   <Switch value={restSoundEnabled} onValueChange={setRestSound} accessibilityLabel="Rest timer alerts" />
                 </ListRow>
               ) : null}

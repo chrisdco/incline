@@ -57,7 +57,7 @@ diff --git a/android/src/main/java/expo/modules/widgets/notifications/CustomNoti
 index 82cabea..ab57c40 100644
 --- a/android/src/main/java/expo/modules/widgets/notifications/CustomNotificationBuilder.kt
 +++ b/android/src/main/java/expo/modules/widgets/notifications/CustomNotificationBuilder.kt
-@@ -31,15 +31,33 @@ internal object CustomNotificationBuilder {
+@@ -31,15 +31,36 @@ internal object CustomNotificationBuilder {
    ): Notification {
      val options = state.options
      val channelId = resolveChannelId(context, options.channelId)
@@ -88,6 +88,9 @@ index 82cabea..ab57c40 100644
 +        .setUsesChronometer(true)
 +        .setChronometerCountDown(true)
 +        .setTimeoutAfter(maxOf(1_000L, countdownTo - System.currentTimeMillis()))
++        // A running countdown is not private: show it in full on a locked
++        // screen even when the person hides sensitive notification content.
++        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 +    }
      resolveColor(context, options.color)?.let { builder.color = it }
      contentIntent(context, state.tag, options.url)?.let(builder::setContentIntent)
