@@ -486,7 +486,27 @@ no native build needed. Pick in order; each step is usable alone.
    `propose_plan_for`.
 8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
 9. `social-profiles`: public/private profile, follow + requests (`follow`
-   relationships), block, RLS.
+   relationships), block, RLS. **Groundwork done 2026-12-08**
+   ([decisions/PROFILE.md](./decisions/PROFILE.md)): visibility + @handle
+   contracts (`src/contracts/social/`), `profiles` columns, `handles` +
+   `claim_handle` / `handle_available` (`supabase/profile.sql`, live), new
+   Profile tab, Edit profile, Privacy, View as, web `/profile`, `get_profile`
+   identity for MCP/Ask. Still for this step: read policies for followers
+   that mirror `canSee` (with a test running the contract truth table
+   against them), follow counts in the counts row, people search by handle.
+   Profile follow-ups (do before or with step 9):
+   - `profile-media`: upload avatar + banner to a `profile-media` bucket via
+     the photo blob queue (today both are device files, so web and a second
+     phone show initials / plain banner).
+   - `profile-item-visibility`: `visibility` on `workout_logs`,
+     `workout_photos`, `user_templates` + the per-item picker (summary screen
+     belongs with the workout-page work; photos never shared unless ticked).
+   - `profile-tools-homes`: Calculators in the session exercise menu and on
+     the exercise page (gym-loop surface: Hevy/Strong side-by-side first).
+   - `profile-mood-inputs`: rest-day input for Tilt (active program), and
+     the recent-PR input on web (`profileMood` gets `recentPr: false` there).
+   - `profile-web-edit`: banner, photo and pinned lifts editable on web
+     (handle, bio and privacy already are).
 10. `social-feed`: Following / All filters, reactions, Focus mode toggle.
 11. `share-copy`: copy a visible workout or routine, with credit.
 12. Later: comments (after report/block), mobile people inbox, group

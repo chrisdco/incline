@@ -1,52 +1,60 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View, Alert } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { documentDirectory, makeDirectoryAsync, copyAsync } from 'expo-file-system/legacy';
-import {
-  Settings as SettingsIcon,
-  Pencil,
-  Dumbbell,
-  Ruler,
-  Calendar,
-  Camera,
-  Calculator,
-  Trophy,
-  FlaskConical,
-  Medal,
-  Images,
-} from 'lucide-react-native';
-import { Icon } from '@/components/common/icon';
+import { Eye, FlaskConical, Lock, Pencil, Settings as SettingsIcon, Share2 } from 'lucide-react-native';
 
-import { Heading, Body, Caption } from '@/components/common/text';
+import { Icon } from '@/components/common/icon';
+import { Heading, Caption, Text } from '@/components/common/text';
+import { Mascot } from '@/components/common/mascot';
+import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
-import { StatCard } from '@/components/common/stat-card';
-import { Card } from '@/components/ui/card';
-import { ListGroup, ListRow, Section } from '@/components/layout';
+import { ListGroup, ListRow, Section, StatBlock } from '@/components/layout';
 import { InboxButton } from '@/components/common/inbox-button';
-import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { PhotoPeek } from '@/components/common/photo-peek';
-import { useProfile, useProgressStats } from '@/hooks/use-data';
+import { ProfileHeader } from '@/components/profile/profile-header';
+import { GoalStrip, PinnedLiftsCard, ToolsRow, WeeklyChartCard } from '@/components/profile/profile-sections';
+import { WorkoutFeedCard } from '@/components/workout/workout-feed-card';
+import { useProfile, useProfilePage, useProfileWorkouts } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useSettings } from '@/store/settings-store';
 import { useToast } from '@/components/ui/toast';
 import { saveProfile, resetUserData } from '@/db/queries';
-import { GOAL_LABELS } from '@/lib/labels';
-import { formatVolume } from '@/db/calc';
 import { SCREEN_HEADER } from '@/lib/layout';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
-import { METRIC_ICONS } from '@/lib/metric-icons';
-import { evaluateAchievements } from '@/lib/achievements';
+import {
+  SECTION_COPY,
+  hiddenSections,
+  isLockedFor,
+  visibleSections,
+  type Viewer,
+} from '@/contracts/social/visibility';
 
+type ViewAs = Exclude<Viewer, 'self'>;
+const VIEW_AS: { value: ViewAs; label: string }[] = [
+  { value: 'follower', label: 'A follower' },
+  { value: 'signed_in', label: 'Not following' },
+];
+
+/**
+ * Profile tab: an identity page (docs/decisions/PROFILE.md). Own view shows
+ * everything plus the tools row; "View as" renders the same page through the
+ * visibility contract, exactly as a follower or a stranger would see it.
+ */
 export default function ProfileScreen() {
   const router = useRouter();
   const screenContent = useTabScreenContent();
   const { toast } = useToast();
   const unit = useSettings((s) => s.unit);
+  const weekStartsOn = useSettings((s) => (s.weekStartsOn === 'sunday' ? 0 : 1));
+  const weeklyGoal = useSettings((s) => s.weeklyWorkoutGoal);
   const { data: profile, refetch } = useProfile();
-  const { data: stats } = useProgressStats();
+  const { data: page } = useProfilePage(profile?.pinnedLifts ?? [], weekStartsOn);
+  const { data: workouts } = useProfileWorkouts(5);
   const [peek, setPeek] = useState(false);
+  const [viewAs, setViewAs] = useState<ViewAs | null>(null);
 
   const pickAvatar = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -61,128 +69,198 @@ export default function ProfileScreen() {
       quality: 0.7,
     });
     if (result.canceled || !result.assets?.[0]) return;
-
-    const asset = result.assets[0];
     const dir = `${documentDirectory}avatars/`;
     await makeDirectoryAsync(dir, { intermediates: true });
-    const filename = `avatar_${Date.now()}.jpg`;
-    const localUri = `${dir}${filename}`;
-    await copyAsync({ from: asset.uri, to: localUri });
-
+    const localUri = `${dir}avatar_${Date.now()}.jpg`;
+    await copyAsync({ from: result.assets[0].uri, to: localUri });
     await saveProfile({ avatarUrl: localUri });
     refetch();
     toast({ title: 'Profile photo updated', variant: 'success' });
   };
 
-  const achievements = evaluateAchievements(stats, unit);
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  if (!profile) return <SafeAreaView className="flex-1 bg-background" edges={['top']} />;
+
+  const viewer: Viewer = viewAs ?? 'self';
+  const own = viewer === 'self';
+  const account = profile.accountVisibility;
+  const can = visibleSections(viewer, account, profile.visibility);
+  const locked = isLockedFor(viewer, account);
+  const hidden = own ? [] : hiddenSections(viewer, account, profile.visibility);
+  const noWorkouts = (page?.totalWorkouts ?? 0) === 0;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScrollView {...tabBarScrollProps()} showsVerticalScrollIndicator={false} contentContainerStyle={screenContent}>
-        <View className={`${SCREEN_HEADER} flex-row items-center justify-between px-0`}>
-          <Heading>Profile</Heading>
-          <View className="flex-row items-center gap-2">
-          <InboxButton />
-          <Pressable
-            onPress={() => router.push('/(app)/settings')}
-            className="h-10 w-10 items-center justify-center rounded-full bg-muted"
-            accessibilityRole="button"
-            accessibilityLabel="Settings">
-            <Icon icon={SettingsIcon} size={20} color="foreground" />
-          </Pressable>
+      {viewAs ? (
+        <View className="gap-3 bg-primary/15 px-4 py-3">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-sm font-semibold text-primary-text">Viewing your profile as</Text>
+            <Pressable onPress={() => setViewAs(null)} hitSlop={8} accessibilityRole="button">
+              <Text className="text-sm font-semibold text-primary-text">Done</Text>
+            </Pressable>
           </View>
+          <SegmentedControl values={VIEW_AS} value={viewAs} onChange={setViewAs} />
         </View>
+      ) : null}
 
-        {/* Neutral card: the avatar carries the colour, not an accent wash (SYSTEM.md §4). */}
-        <Card className="mt-2">
-            <View>
-              <View className="flex-row items-start gap-4">
-                <Pressable
-                  onPress={pickAvatar}
-                  onLongPress={profile?.avatarUrl ? () => setPeek(true) : undefined}
-                  delayLongPress={300}
-                  accessibilityRole="button"
-                  accessibilityLabel="Change profile photo"
-                  accessibilityHint={profile?.avatarUrl ? 'Long press to view it' : undefined}
-                  className="relative">
-                  <InitialsAvatar name={profile?.name ?? ''} uri={profile?.avatarUrl} size={64} />
-                  <View className="absolute bottom-0 right-0 h-6 w-6 items-center justify-center rounded-full border-2 border-surface1 bg-surface3">
-                    <Icon icon={Camera} size={12} color="foreground" />
-                  </View>
-                </Pressable>
-                <View className="flex-1 pt-1">
-                  <Body className="text-lg font-bold text-foreground">
-                    {profile?.name?.trim() || 'Athlete'}
-                  </Body>
-                  <Caption className="mt-0.5">
-                    {profile?.goal ? GOAL_LABELS[profile.goal] : 'Set your goal'}
-                  </Caption>
-                </View>
-              </View>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-4"
-                leftIcon={<Icon icon={Pencil} size={14} color="muted-foreground" />}
-                onPress={() => router.push('/(app)/edit-profile' as Href)}>
-                Edit profile
-              </Button>
+      <ScrollView {...tabBarScrollProps()} showsVerticalScrollIndicator={false} contentContainerStyle={screenContent}>
+        {own ? (
+          <View className={`${SCREEN_HEADER} flex-row items-center justify-between px-0`}>
+            <Heading>Profile</Heading>
+            <View className="flex-row items-center gap-2">
+              <InboxButton />
+              <Pressable
+                onPress={() => router.push('/(app)/settings')}
+                className="h-10 w-10 items-center justify-center rounded-full bg-muted"
+                accessibilityRole="button"
+                accessibilityLabel="Settings">
+                <Icon icon={SettingsIcon} size={20} color="foreground" />
+              </Pressable>
             </View>
-        </Card>
+          </View>
+        ) : (
+          <View className="h-4" />
+        )}
 
-        <View className="mt-6 flex-row gap-3">
-          <StatCard label="Sessions" value={stats?.totalSessions ?? 0} icon={<Icon icon={METRIC_ICONS.sessions} size={16} color="muted-foreground" />} />
-          <StatCard label="Volume" value={formatVolume(stats?.totalVolume ?? 0, unit)} icon={<Icon icon={METRIC_ICONS.volume} size={16} color="muted-foreground" />} />
-          <StatCard label="Sets" value={stats?.totalSets ?? 0} icon={<Icon icon={METRIC_ICONS.sets} size={16} color="muted-foreground" />} />
+        <ProfileHeader
+          profile={profile}
+          own={own}
+          showGoal={can.goal && !locked}
+          mood={page?.mood.mood}
+          onAvatarPress={own ? () => void pickAvatar() : undefined}
+          onAvatarLongPress={profile.avatarUrl ? () => setPeek(true) : undefined}
+          onMoodPress={() => page && toast({ title: `Tilt: ${page.mood.reason}` })}
+          onClaimHandle={() => router.push('/(app)/edit-profile?focus=handle' as Href)}
+        />
+
+        {own ? (
+          <View className="mt-4 flex-row gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              leftIcon={<Icon icon={Pencil} size={14} color="muted-foreground" />}
+              onPress={() => router.push('/(app)/edit-profile' as Href)}>
+              Edit profile
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              leftIcon={<Icon icon={Eye} size={14} color="muted-foreground" />}
+              onPress={() => setViewAs('follower')}>
+              View as
+            </Button>
+          </View>
+        ) : null}
+
+        <View className="mt-5 flex-row border-y border-hairline py-3">
+          {can.workouts || own ? <StatBlock label="Workouts" value={page?.totalWorkouts ?? 0} /> : null}
+          {can.stats ? <StatBlock label="This week" value={page?.sessionsThisWeek ?? 0} /> : null}
+          {can.stats ? <StatBlock label="Streak" value={`${page?.streakWeeks ?? 0} wk`} /> : null}
         </View>
 
-        {/* One grouped list, not a card per link. Statistics lives in the
-            Progress tab; backup and clearing history live in Settings. */}
-        <Section title="Training">
-          <ListGroup>
-            <ListRow
-              icon={<Icon icon={Trophy} size={18} color="muted-foreground" />}
-              title="Milestones"
-              subtitle={`${unlockedCount}/${achievements.length} unlocked`}
-              onPress={() => router.push('/(app)/milestones' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Medal} size={18} color="muted-foreground" />}
-              title="Records"
-              subtitle="Your best lift on every exercise"
-              onPress={() => router.push('/(app)/records' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Dumbbell} size={18} color="muted-foreground" />}
-              title="Exercises"
-              onPress={() => router.push('/(app)/exercises' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Ruler} size={18} color="muted-foreground" />}
-              title="Measurements"
-              onPress={() => router.push('/(app)/measurements' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Images} size={18} color="muted-foreground" />}
-              title="Progress photos"
-              onPress={() => router.push('/(app)/progress-photos' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Calendar} size={18} color="muted-foreground" />}
-              title="Calendar"
-              onPress={() => router.push('/(app)/calendar' as Href)}
-            />
-            <ListRow
-              icon={<Icon icon={Calculator} size={18} color="muted-foreground" />}
-              title="Calculators"
-              subtitle="1RM and plates"
-              onPress={() => router.push('/(app)/calculators' as Href)}
-            />
-          </ListGroup>
-        </Section>
+        {locked ? (
+          <View className="items-center px-6 py-10">
+            <Icon icon={Lock} size={28} color="muted-foreground" />
+            <Text className="mt-3 text-base font-semibold text-foreground">This account is private</Text>
+            <Caption className="mt-1 text-center">Follow to see workouts, records and stats.</Caption>
+          </View>
+        ) : (
+          <>
+            {!own && hidden.length > 0 ? (
+              <View className="mt-4 flex-row items-center gap-2 rounded-xl bg-surface1 px-3 py-3">
+                <Icon icon={Lock} size={14} color="muted-foreground" />
+                <Caption className="flex-1 text-xs">
+                  Hidden from them: {hidden.map((k) => SECTION_COPY[k].title.toLowerCase()).join(', ')}
+                </Caption>
+              </View>
+            ) : null}
 
-        {__DEV__ ? (
+            {noWorkouts && own ? (
+              <View className="mt-6 items-center rounded-2xl bg-surface1 px-6 py-8">
+                <Mascot mood="idle" size={28} />
+                <Text className="mt-3 text-base font-semibold text-foreground">Your first workout shows up here</Text>
+                <Caption className="mt-1 text-center">Weekly charts, your streak and records fill in as you train.</Caption>
+              </View>
+            ) : null}
+
+            {can.stats && page && !noWorkouts ? (
+              <Section title="Last 12 weeks">
+                <WeeklyChartCard weeks={page.weeks} unit={unit} />
+              </Section>
+            ) : null}
+
+            {can.records && page ? (
+              own || page.pinned.length > 0 ? (
+                <Section
+                  title="Pinned lifts"
+                  action={
+                    own && page.pinned.length > 0 ? (
+                      <Pressable onPress={() => router.push('/(app)/edit-profile?focus=pinned' as Href)} hitSlop={8}>
+                        <Text className="text-sm font-medium text-primary-text">Edit</Text>
+                      </Pressable>
+                    ) : undefined
+                  }>
+                  <PinnedLiftsCard
+                    pinned={page.pinned}
+                    unit={unit}
+                    own={own}
+                    onEdit={() => router.push('/(app)/edit-profile?focus=pinned' as Href)}
+                  />
+                </Section>
+              ) : null
+            ) : null}
+
+            {can.stats && page && !noWorkouts ? (
+              <Section title={`Weekly goal · ${page.weeks.length} weeks`}>
+                <GoalStrip
+                  weeks={page.weeks}
+                  weeklyGoal={weeklyGoal}
+                  onPress={own ? () => router.push('/(app)/calendar' as Href) : undefined}
+                />
+              </Section>
+            ) : null}
+
+            {own ? (
+              <Section title="Tools">
+                <ToolsRow />
+              </Section>
+            ) : null}
+
+            {can.workouts && workouts && workouts.length > 0 ? (
+              <Section
+                title="Workouts"
+                action={
+                  own ? (
+                    <Pressable onPress={() => router.push('/(app)/(tabs)/workouts' as Href)} hitSlop={8}>
+                      <Text className="text-sm font-medium text-primary-text">See all</Text>
+                    </Pressable>
+                  ) : undefined
+                }>
+                <View className="gap-3">
+                  {workouts.map((w) => (
+                    <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={profile.avatarUrl} />
+                  ))}
+                </View>
+              </Section>
+            ) : null}
+          </>
+        )}
+
+        {own ? (
+          <Section title="Sharing">
+            <ListGroup>
+              <ListRow
+                icon={<Icon icon={Share2} size={18} color="muted-foreground" />}
+                title="Privacy"
+                subtitle={account === 'private' ? 'Private account · who sees what' : 'Public account · who sees what'}
+                onPress={() => router.push('/(app)/privacy' as Href)}
+              />
+            </ListGroup>
+          </Section>
+        ) : null}
+
+        {__DEV__ && own ? (
           <Section title="Dev tools">
             <ListGroup>
               <ListRow
@@ -205,7 +283,7 @@ export default function ProfileScreen() {
         ) : null}
       </ScrollView>
 
-      <PhotoPeek uri={profile?.avatarUrl} open={peek} onClose={() => setPeek(false)} />
+      <PhotoPeek uri={profile.avatarUrl} open={peek} onClose={() => setPeek(false)} />
     </SafeAreaView>
   );
 }

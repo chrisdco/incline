@@ -66,6 +66,7 @@ export default function AppLayout() {
         <Stack.Screen name="report/week" options={{ headerShown: false }} />
         <Stack.Screen name="report/month" options={{ headerShown: false }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+        <Stack.Screen name="privacy" options={{ headerShown: false }} />
         <Stack.Screen name="day/[ms]" options={{ headerShown: false }} />
       </Stack>
     </CloudSyncProvider>

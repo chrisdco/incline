@@ -236,10 +236,15 @@ boxes. Accent stays on the suggestion, the next-set tick and supersets.
 
 ## Profile and Settings (2026-11 pass)
 
-- **Profile** is identity + stats + one grouped `Training` list (Milestones,
-  Exercises, Measurements, Calendar, Calculators) + `Account`. No tile
-  grids, no card per link. Stats live in the Progress tab, backup and
-  clearing history in Settings.
+- **Profile** is an identity page (2026-12, [PROFILE.md](../decisions/PROFILE.md)):
+  banner + overlapping avatar, name with Tilt (own view), @username, bio,
+  goal and privacy chips; counts row (`StatBlock`), 12-week chart (the shared
+  `VolumeChart`, Volume / Duration / Sessions), pinned lifts, weekly-goal
+  strip, a six-icon Tools row (own view only) and recent workouts as feed
+  cards. "View as" renders the same screen through
+  `src/contracts/social/visibility.ts`. No settings-style menu: tools live
+  where they're used (Progress → Records / Body / Milestones / Photos) and in
+  Settings search.
 - **Settings** is a hub: Workout, Units, App (→ Appearance, Notifications,
   AI coaching sub-screens), Display, Backup, Your data, About. A topic gets
   its own screen once it has more than a few rows.

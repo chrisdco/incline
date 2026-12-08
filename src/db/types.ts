@@ -1,3 +1,4 @@
+import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
 import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
@@ -229,6 +230,15 @@ export interface UserProfile {
   onboardingCompleted: boolean;
   avatarUrl: string | null;
   updatedAt: number;
+  /** Claimed on the server (claim_handle); null until claimed. */
+  handle: string | null;
+  bio: string;
+  /** Local banner file (device only for now). */
+  bannerUrl: string | null;
+  accountVisibility: AccountVisibility;
+  visibility: VisibilityMap;
+  /** Exercise ref keys (`catalog:…` / `custom:…`), up to 3. */
+  pinnedLifts: string[];
 }
 
 export interface Settings {

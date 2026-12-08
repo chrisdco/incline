@@ -318,6 +318,12 @@ export interface PushOp {
   row: Record<string, unknown>;
 }
 
+function pickPresent(payload: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (payload[k] !== undefined) out[k] = payload[k];
+  return out;
+}
+
 function singletonPushOp(
   table: 'profiles' | 'user_active_program' | 'user_preferences',
   userId: string,
@@ -346,6 +352,9 @@ function singletonPushOp(
         experience_level: payload.experience_level ?? 'intermediate',
         onboarding_completed: !!payload.onboarding_completed,
         avatar_url: payload.avatar_url ?? null,
+        // Identity/visibility (PROFILE.md) only when the payload carries them,
+        // so an older queued op never resets them. `handle` is never pushed.
+        ...pickPresent(payload, ['bio', 'account_visibility', 'visibility', 'pinned_lifts']),
         updated_at,
         deleted_at: msToIso(deletedAt),
       },

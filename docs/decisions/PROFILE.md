@@ -1,7 +1,11 @@
-# Profile: identity page and visibility (proposed 2026-12-08)
+# Profile: identity page and visibility (accepted 2026-12-08)
 
-Status: **proposed, waiting on the owner** for the visibility defaults (§3)
-and the @handle rules (§2). Nothing social-facing is built until then.
+Status: **accepted** by the owner 2026-12-08 (visibility defaults §3 and
+@handle rules §2 as written). First build shipped: contracts
+(`src/contracts/social/`), `supabase/profile.sql` (live), SQLite migration
+030, the new Profile tab, Edit profile, Privacy, View as, web `/profile`, and
+`get_profile` identity/visibility for MCP and Ask. What's left is in
+WORK-QUEUE "People, access and social" (`profile-*` items).
 
 The Profile tab today is a settings-style list: avatar, name, goal, Edit
 profile, three stat boxes, then a seven-row "Training" menu. This turns it
@@ -36,7 +40,8 @@ photo makes a cropped copy for the banner (`profile-media/<user>/banner.jpg`);
 the source photo keeps its own visibility. The picker says "Your banner is
 shown to anyone who can see your profile."
 
-**Avatar and banner move to Storage.** Today `avatar_url` is a device file
+**Avatar and banner move to Storage** (not built yet: WORK-QUEUE
+`profile-media`; both are device files for now). Today `avatar_url` is a device file
 path that syncs as text, so a second phone or the web shows nothing. Both
 upload to a private `profile-media` bucket (same blob-queue pattern as
 workout photos: SQLite keeps the local file, the queue uploads, the row

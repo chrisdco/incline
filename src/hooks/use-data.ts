@@ -35,7 +35,8 @@ import {
   type ActivePlanProgress,
   type WorkoutLogFilters,
 } from '@/db/queries';
-import type { Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
+import { getProfilePage, type ProfilePage } from '@/db/queries/profile-page';
+import type { FeedWorkoutLog, Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
 import { plateauSignal, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
 import type { StalledLift } from '@/coaching/stalled';
 import { getProgressionReview, routinesWithExercise, type ProgressionReview, type RoutineUse } from '@/db/queries/progression';
@@ -212,6 +213,20 @@ export function useMonthlyRecap(monthStartMs?: number) {
 }
 export function useProfile() {
   return useDbQuery<UserProfile>(TABLES.profile, ['profile'], () => getProfile());
+}
+
+/** Profile body: totals, 12 weeks, pinned lifts, Tilt's mood (PROFILE.md §4). */
+export function useProfilePage(pinnedKeys: readonly string[], weekStartsOn: 0 | 1) {
+  return useDbQuery<ProfilePage>(TABLES.progress, ['profilePage', pinnedKeys.join('|'), weekStartsOn], () =>
+    getProfilePage(pinnedKeys, weekStartsOn),
+  );
+}
+
+/** The newest few finished workouts for the profile (the full list is the Workouts tab). */
+export function useProfileWorkouts(limit = 5) {
+  return useDbQuery<FeedWorkoutLog[]>(TABLES.logs, ['profileWorkouts', limit], async () =>
+    (await listWorkoutFeedLogs(0, limit)).items,
+  );
 }
 
 /* ---- paginated history (infinite scroll) ---- */

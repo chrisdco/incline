@@ -22,6 +22,7 @@ import type {
   WorkoutLogRow,
 } from "./types";
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
+import { weekStreak, weeklyBuckets } from "../../../src/contracts/social/profile";
 
 const NOT_DELETED = "deleted_at.is.null";
 
@@ -786,3 +787,60 @@ export async function getTrainingDays(year: number): Promise<Map<string, number>
 }
 
 export { NOT_DELETED };
+
+/**
+ * Profile page body (PROFILE.md §4): totals, week buckets for chart, strip
+ * and streak (the contract's bucketing, same as the app), pinned lifts.
+ * Volume here is in the display unit (web converts per log).
+ */
+export async function getProfilePage(profile: ProfileRow): Promise<{
+  totalWorkouts: number;
+  weeks: ReturnType<typeof weeklyBuckets>;
+  streakWeeks: number;
+  pinned: RecordRow[];
+  recent: WorkoutLogRow[];
+}> {
+  const { supabase, userId } = await authed();
+  const now = Date.now();
+  const since = new Date(now - 104 * 7 * 86_400_000).toISOString();
+  const [{ count }, { data }, recent] = await Promise.all([
+    supabase.from("workout_logs").select("id", { count: "exact", head: true }).eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null),
+    supabase
+      .from("workout_logs")
+      .select("id,started_at,ended_at,total_volume,unit")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .gte("started_at", since)
+      .order("started_at", { ascending: true }),
+    getWorkouts(5),
+  ]);
+  const displayUnit = profile.unit ?? "metric";
+  const logs = (data ?? []) as { id: string; started_at: string; ended_at: string; total_volume: number; unit: string }[];
+  const recentIds = logs.filter((l) => Date.parse(l.started_at) >= now - 13 * 7 * 86_400_000);
+  const working = await getWorkingVolumesForLogs(
+    recentIds.map((l) => l.id),
+    new Map(recentIds.map((l) => [l.id, l.unit])),
+    displayUnit,
+  );
+  const points = logs.map((l) => ({
+    startedAt: Date.parse(l.started_at),
+    volumeKg: working.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit),
+    durationMs: Date.parse(l.ended_at) - Date.parse(l.started_at),
+  }));
+  const streakWeeks = weekStreak(weeklyBuckets(points, now, 1, 104));
+  const pinnedKeys = parsePinned(profile.pinned_lifts);
+  const pinned = pinnedKeys.length ? (await getRecords(displayUnit)) : [];
+  const byKey = new Map(pinned.map((r) => [r.key, r]));
+  return {
+    totalWorkouts: count ?? 0,
+    weeks: weeklyBuckets(points, now, 1),
+    streakWeeks,
+    pinned: pinnedKeys.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])),
+    recent: recent.logs,
+  };
+}
+
+function parsePinned(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 3) : [];
+}

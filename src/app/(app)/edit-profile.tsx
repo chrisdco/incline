@@ -1,52 +1,129 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Alert, Image, Pressable, ScrollView, View } from 'react-native';
+import { useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { documentDirectory, makeDirectoryAsync, copyAsync } from 'expo-file-system/legacy';
-import { Camera } from 'lucide-react-native';
+import { Camera, Check } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { Caption } from '@/components/common/text';
+import { Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/common/chip';
+import { SegmentedControl } from '@/components/common/segmented-control';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
-import { useProfile } from '@/hooks/use-data';
+import { ListGroup, ListRow, Section } from '@/components/layout';
+import { useAllTimeRecords, useProfile } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { commitInputToKg, displayToKg, kgToInput } from '@/lib/units';
 import { useToast } from '@/components/ui/toast';
-import { saveProfile } from '@/db/queries';
+import { saveProfile, listProgressPhotos } from '@/db/queries';
+import { exerciseRefKeys } from '@/db/queries/profile-page';
 import { EXPERIENCE_LABELS, GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
-import type { ExperienceLevel, Goal } from '@/db/types';
+import { cn } from '@/lib/cn';
+import type { ExperienceLevel, Goal, ProgressPhoto } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { cleanDecimalInput } from '@/lib/decimal-input';
+import { useAppAuth } from '@/auth/use-app-auth';
+import { claimHandle, isHandleAvailable } from '@/lib/handle';
+import { HANDLE_CHANGES_PER_WINDOW, HANDLE_WINDOW_DAYS, normalizeHandle, suggestHandle, validateHandle } from '@/contracts/social/handle';
+import { BIO_MAX, NAME_MAX, PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
+type BannerSource = 'plain' | 'photos';
+const BANNER_SOURCES: { value: BannerSource; label: string }[] = [
+  { value: 'plain', label: 'Plain' },
+  { value: 'photos', label: 'Your photos' },
+];
+
+async function copyInto(folder: string, from: string): Promise<string> {
+  const dir = `${documentDirectory}${folder}/`;
+  await makeDirectoryAsync(dir, { intermediates: true });
+  const to = `${dir}${folder}_${Date.now()}.jpg`;
+  await copyAsync({ from, to });
+  return to;
+}
+
+/** Local exercise ids → stored ref keys; nothing when pins weren't touched. */
+async function pinnedPatch(ids: number[] | null): Promise<{ pinnedLifts?: string[] }> {
+  if (!ids) return {};
+  const keys = await exerciseRefKeys(ids);
+  return { pinnedLifts: ids.flatMap((id) => (keys.has(id) ? [keys.get(id)!] : [])) };
+}
 
 export default function EditProfileScreen() {
   const router = useRouter();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const { toast } = useToast();
+  const { getToken, isSignedIn } = useAppAuth();
   const unit = useSettings((s) => s.unit);
   const { data: profile, refetch } = useProfile();
+  const { data: records } = useAllTimeRecords();
 
+  const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState('');
+  const [bio, setBio] = useState('');
   const [goal, setGoal] = useState<Goal>('build_muscle');
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('intermediate');
   const [bodyweight, setBodyweight] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [bannerSource, setBannerSource] = useState<BannerSource>('plain');
+  const [photos, setPhotos] = useState<ProgressPhoto[] | null>(null);
+  const [pinnedIds, setPinnedIds] = useState<number[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pinnedTouched, setPinnedTouched] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+
+  const [handleDraft, setHandleDraft] = useState('');
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || loaded) return;
     setName(profile.name ?? '');
+    setBio(profile.bio);
     setGoal(profile.goal ?? 'build_muscle');
     setExperienceLevel(profile.experienceLevel ?? 'intermediate');
     setBodyweight(profile.bodyweight != null ? String(kgToInput(profile.bodyweight, unit)) : '');
     setAvatarUrl(profile.avatarUrl);
-  }, [profile, unit]);
+    setBannerUrl(profile.bannerUrl);
+    setBannerSource(profile.bannerUrl ? 'photos' : 'plain');
+    setHandleDraft(profile.handle ?? suggestHandle(profile.name ?? ''));
+    setLoaded(true);
+  }, [profile, unit, loaded]);
+
+  // Pinned lifts come back as ref keys; map to local ids via the records list.
+  const pinnedKeys = profile?.pinnedLifts;
+  useEffect(() => {
+    if (!records || !pinnedKeys || pinnedIds !== null) return;
+    void exerciseRefKeys(records.map((r) => r.exerciseId)).then((keys) => {
+      const byKey = new Map([...keys].map(([id, k]) => [k, id]));
+      setPinnedIds(pinnedKeys.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])));
+    });
+  }, [records, pinnedKeys, pinnedIds]);
+
+  useEffect(() => {
+    if (bannerSource !== 'photos' || photos) return;
+    void listProgressPhotos({ limit: 30 }).then(setPhotos);
+  }, [bannerSource, photos]);
+
+  // Live availability, debounced; only when the draft differs from the claimed handle.
+  const normalized = normalizeHandle(handleDraft);
+  const check = validateHandle(handleDraft);
+  const unchangedHandle = profile?.handle === normalized;
+  useEffect(() => {
+    setAvailable(null);
+    if (!check.ok || unchangedHandle || !isSignedIn) return;
+    const t = setTimeout(() => {
+      void isHandleAvailable(normalized, getToken).then(setAvailable);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [normalized, check.ok, unchangedHandle, isSignedIn, getToken]);
 
   const pickAvatar = useCallback(async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -54,51 +131,124 @@ export default function EditProfileScreen() {
       Alert.alert('Permission needed', 'Allow photo access to set a profile picture.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
     if (result.canceled || !result.assets?.[0]) return;
-
-    const asset = result.assets[0];
-    const dir = `${documentDirectory}avatars/`;
-    await makeDirectoryAsync(dir, { intermediates: true });
-    const filename = `avatar_${Date.now()}.jpg`;
-    const localUri = `${dir}${filename}`;
-    await copyAsync({ from: asset.uri, to: localUri });
-    setAvatarUrl(localUri);
+    setAvatarUrl(await copyInto('avatars', result.assets[0].uri));
   }, []);
+
+  const pickBannerFromLibrary = useCallback(async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Allow photo access to set a banner.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 1], quality: 0.7 });
+    if (result.canceled || !result.assets?.[0]) return;
+    setBannerUrl(await copyInto('banners', result.assets[0].uri));
+  }, []);
+
+  // A copy, so the source photo keeps its own visibility (PROFILE.md §1).
+  const pickBannerPhoto = async (p: ProgressPhoto) => {
+    try {
+      setBannerUrl(await copyInto('banners', p.uri));
+    } catch {
+      toast({ title: 'Could not use that photo', variant: 'destructive' });
+    }
+  };
+
+  const togglePin = (exerciseId: number) => {
+    setPinnedIds((ids) => {
+      const cur = ids ?? [];
+      if (cur.includes(exerciseId)) return cur.filter((x) => x !== exerciseId);
+      if (cur.length >= PINNED_LIFTS_MAX) {
+        toast({ title: `Pin up to ${PINNED_LIFTS_MAX} lifts` });
+        return cur;
+      }
+      return [...cur, exerciseId];
+    });
+  };
+
+  const onClaim = async () => {
+    setClaiming(true);
+    setClaimError(null);
+    const res = await claimHandle(handleDraft, getToken);
+    setClaiming(false);
+    if (res.ok) {
+      setHandleDraft(res.handle);
+      refetch();
+      toast({ title: `You're @${res.handle}`, variant: 'success' });
+    } else {
+      setClaimError(res.message);
+    }
+  };
+
+  const bodyweightKg = (): number | null => {
+    const bw = bodyweight.trim() ? parseFloat(bodyweight.replace(',', '.')) : null;
+    const prevKg = profile?.bodyweight ?? null;
+    if (!Number.isFinite(bw as number)) return null;
+    return prevKg != null ? (commitInputToKg(bw as number, prevKg, unit) ?? prevKg) : displayToKg(bw as number, unit);
+  };
+
+  const dirty =
+    loaded &&
+    !!profile &&
+    (name.trim() !== (profile.name ?? '').trim() ||
+      bio.trim() !== profile.bio.trim() ||
+      goal !== profile.goal ||
+      experienceLevel !== profile.experienceLevel ||
+      avatarUrl !== profile.avatarUrl ||
+      bannerUrl !== profile.bannerUrl ||
+      (bodyweight.trim() ? bodyweightKg() !== profile.bodyweight : profile.bodyweight != null) ||
+      pinnedTouched);
+
+  // Leaving with edits asks first: nothing is dropped without a word.
+  usePreventRemove(dirty && !saving && !discarding, ({ repeat }) => {
+    Alert.alert('Discard changes?', 'Your profile edits are not saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setDiscarding(true);
+          repeat();
+        },
+      },
+    ]);
+  });
 
   const save = async () => {
     setSaving(true);
-    // Computed outside the try: the compiler can't lower conditionals inside one.
-    const bw = bodyweight.trim() ? parseFloat(bodyweight.replace(',', '.')) : null;
-    // Typed in the display unit; profile stores canonical kg. An untouched
-    // field keeps the stored kg instead of a rounded round trip (#136).
-    const prevKg = profile?.bodyweight ?? null;
-    const savedBodyweight = Number.isFinite(bw as number)
-      ? prevKg != null
-        ? (commitInputToKg(bw as number, prevKg, unit) ?? prevKg)
-        : displayToKg(bw as number, unit)
-      : null;
+    const savedBodyweight = bodyweightKg();
+    const patch = {
+      name: name.trim(),
+      bio: bio.trim(),
+      goal,
+      experienceLevel,
+      bodyweight: savedBodyweight,
+      avatarUrl,
+      bannerUrl,
+    };
+    const pins = pinnedTouched ? pinnedIds : null;
     try {
-      await saveProfile({
-        name: name.trim(),
-        goal,
-        experienceLevel,
-        bodyweight: savedBodyweight,
-        avatarUrl,
-      });
+      await saveProfile({ ...patch, ...(await pinnedPatch(pins)) });
       refetch();
       toast({ title: 'Profile updated', variant: 'success' });
       router.back();
     } catch {
       toast({ title: 'Could not save profile', variant: 'destructive' });
+      setSaving(false);
     }
-    setSaving(false);
   };
+
+  const handleStatus = (() => {
+    if (claimError) return { text: claimError, tone: 'error' as const };
+    if (!check.ok) return { text: check.message, tone: 'error' as const };
+    if (unchangedHandle) return { text: 'Your username', tone: 'ok' as const };
+    if (!isSignedIn) return { text: 'Sign in to claim a username', tone: 'muted' as const };
+    if (available === true) return { text: 'Available', tone: 'ok' as const };
+    if (available === false) return { text: 'Taken', tone: 'error' as const };
+    return { text: 'Needs a connection to claim', tone: 'muted' as const };
+  })();
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
@@ -121,8 +271,89 @@ export default function EditProfileScreen() {
 
         <View className="gap-5">
           <View className="gap-1.5">
+            <Caption>Username</Caption>
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1">
+                <Input
+                  value={handleDraft}
+                  onChangeText={(t) => {
+                    setClaimError(null);
+                    setHandleDraft(t.replace(/\s/g, '').toLowerCase());
+                  }}
+                  placeholder="username"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoFocus={focus === 'handle'}
+                  maxLength={21}
+                />
+              </View>
+              {!unchangedHandle ? (
+                <Button size="sm" onPress={() => void onClaim()} disabled={!check.ok || claiming || available === false || !isSignedIn}>
+                  {claiming ? 'Claiming…' : profile?.handle ? 'Change' : 'Claim'}
+                </Button>
+              ) : null}
+            </View>
+            <Text
+              className={cn(
+                'text-xs',
+                handleStatus.tone === 'error' ? 'text-destructive' : handleStatus.tone === 'ok' ? 'text-primary-text' : 'text-muted-foreground',
+              )}>
+              {handleStatus.text}
+            </Text>
+            <Caption className="text-xs">
+              3–20 letters, numbers, _ or . · lowercase · change it {HANDLE_CHANGES_PER_WINDOW} times every {HANDLE_WINDOW_DAYS} days.
+            </Caption>
+          </View>
+
+          <View className="gap-1.5">
             <Caption>Name</Caption>
-            <Input value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
+            <Input value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" maxLength={NAME_MAX} />
+          </View>
+
+          <View className="gap-1.5">
+            <View className="flex-row justify-between">
+              <Caption>Bio</Caption>
+              <Caption className="text-xs">{bio.length}/{BIO_MAX}</Caption>
+            </View>
+            <Input value={bio} onChangeText={setBio} placeholder="What you train for" multiline maxLength={BIO_MAX} />
+          </View>
+
+          <View className="gap-1.5">
+            <Caption>Banner</Caption>
+            <SegmentedControl
+              values={BANNER_SOURCES}
+              value={bannerSource}
+              onChange={(v) => {
+                setBannerSource(v);
+                if (v === 'plain') setBannerUrl(null);
+              }}
+            />
+            {bannerSource === 'photos' ? (
+              <>
+                {bannerUrl ? (
+                  <Image source={{ uri: bannerUrl }} className="mt-2 h-24 w-full rounded-2xl" resizeMode="cover" accessibilityIgnoresInvertColors />
+                ) : null}
+                <View className="mt-2 flex-row flex-wrap gap-1">
+                  {(photos ?? []).map((p) => (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => void pickBannerPhoto(p)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use photo from ${p.workoutName}`}
+                      className="w-1/4 p-0.5 active:opacity-70">
+                      <Image source={{ uri: p.uri }} className="aspect-square w-full rounded-xl" accessibilityIgnoresInvertColors />
+                    </Pressable>
+                  ))}
+                </View>
+                {photos && photos.length === 0 ? <Caption className="mt-1">No workout photos yet.</Caption> : null}
+                <Button variant="outline" size="sm" className="mt-2" onPress={() => void pickBannerFromLibrary()}>
+                  Choose from library
+                </Button>
+                <Caption className="text-xs">
+                  Your banner is shown to anyone who can see your profile. It is a copy; the original photo keeps its own setting.
+                </Caption>
+              </>
+            ) : null}
           </View>
 
           <View className="gap-1.5">
@@ -138,26 +369,50 @@ export default function EditProfileScreen() {
             <Caption>Experience</Caption>
             <View className="flex-row flex-wrap gap-2">
               {LEVELS.map((level) => (
-                <Chip
-                  key={level}
-                  label={EXPERIENCE_LABELS[level]}
-                  selected={experienceLevel === level}
-                  onPress={() => setExperienceLevel(level)}
-                />
+                <Chip key={level} label={EXPERIENCE_LABELS[level]} selected={experienceLevel === level} onPress={() => setExperienceLevel(level)} />
               ))}
             </View>
           </View>
 
           <View className="gap-1.5">
             <Caption>Bodyweight ({unit === 'metric' ? 'kg' : 'lb'})</Caption>
-            <Input
-              value={bodyweight}
-              onChangeText={(t) => setBodyweight(cleanDecimalInput(t))}
-              placeholder="Optional"
-              keyboardType="decimal-pad"
-            />
+            <Input value={bodyweight} onChangeText={(t) => setBodyweight(cleanDecimalInput(t))} placeholder="Optional" keyboardType="decimal-pad" />
           </View>
         </View>
+
+        <Section title={`Pinned lifts · up to ${PINNED_LIFTS_MAX}`}>
+          {records && records.length > 0 ? (
+            <ListGroup>
+              {records.slice(0, 30).map((r) => {
+                const on = (pinnedIds ?? []).includes(r.exerciseId);
+                return (
+                  <ListRow
+                    key={r.exerciseId}
+                    title={r.exerciseName}
+                    onPress={() => {
+                      setPinnedTouched(true);
+                      togglePin(r.exerciseId);
+                    }}
+                    accessibilityLabel={`${on ? 'Unpin' : 'Pin'} ${r.exerciseName}`}>
+                    {on ? <Icon icon={Check} size={18} color="primary" /> : <View />}
+                  </ListRow>
+                );
+              })}
+            </ListGroup>
+          ) : (
+            <Caption>Log a few working sets and your lifts show up here to pin.</Caption>
+          )}
+        </Section>
+
+        <Section title="Who sees what">
+          <ListGroup>
+            <ListRow
+              title="Privacy"
+              subtitle={profile?.accountVisibility === 'public' ? 'Public account' : 'Private account'}
+              onPress={() => router.push('/(app)/privacy' as Href)}
+            />
+          </ListGroup>
+        </Section>
 
         <Button className="mt-8" onPress={() => void save()} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
