@@ -11,6 +11,7 @@ import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
+import { usePushStore } from '@/store/push-store';
 import { mutate } from '@/db/write';
 import type { Settings, Unit, ThemeMode, AccentTheme, CalendarHeatMetric, WeekStartsOn, BodyMetric, ExerciseMediaStyle, ExerciseMediaAnimation, DevExerciseMediaOverride } from '@/db/types';
 import { isCalendarHeatMetric, isWeekStartsOn, DEFAULT_ENABLED_BODY_METRICS } from '@/db/types';
@@ -539,6 +540,8 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
   } finally {
     suppressPrefSync = false;
   }
+  // Push follows the device setup: a new account on this phone starts with it off.
+  if (!options.keepDeviceSettings) usePushStore.getState().reset();
   void kvStorage.removeItem(ACCOUNT_PREFS_UPDATED_AT_KEY);
 }
 

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
@@ -13,9 +15,20 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * profile, and anything in app config feeds the fingerprint, which the
  * deploy workflow computes without a profile. eas.json sets
  * ORG_GRADLE_PROJECT_reactNativeArchitectures per profile instead.
+ *
+ * - Android push (inbox pushes, docs/decisions/INBOX.md) needs Firebase's
+ *   google-services.json. EAS builds get it from the `GOOGLE_SERVICES_JSON`
+ *   file variable (set it in every environment, or the fingerprint differs);
+ *   local builds read ./google-services.json when it exists. Without it the
+ *   app still runs and the Notifications screen says this build can't get
+ *   pushes.
  */
+const googleServicesFile =
+  process.env.GOOGLE_SERVICES_JSON || (existsSync('./google-services.json') ? './google-services.json' : undefined);
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
+  ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
   extra: {
     ...config.extra,
     EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID,

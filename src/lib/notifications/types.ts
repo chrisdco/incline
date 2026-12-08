@@ -1,7 +1,7 @@
 /**
  * Typed notification payloads.
  *
- * Local schedules and (later) remote Expo push should carry the same `type`
+ * Local schedules and remote Expo push (inbox items) carry the same `type`
  * discriminator so deep-link handling stays one place.
  */
 export type NotificationPayload =
@@ -11,7 +11,9 @@ export type NotificationPayload =
   | { type: 'monthly_recap'; monthKey?: string }
   | { type: 'abandoned_session'; sessionId: number }
   | { type: 'streak_nudge'; weekKey: string }
-  | { type: 'milestone'; achievementId: string };
+  | { type: 'milestone'; achievementId: string }
+  /** Remote push for an inbox item (src/contracts/inbox/push.ts `InboxPushData`). */
+  | { type: 'inbox'; id: string; link: string | null; meter?: string };
 
 export const NOTIFICATION_CHANNELS = {
   restTimer: 'rest-timer',
@@ -48,6 +50,7 @@ export function isNotificationPayload(value: unknown): value is NotificationPayl
     type === 'monthly_recap' ||
     type === 'abandoned_session' ||
     type === 'streak_nudge' ||
-    type === 'milestone'
+    type === 'milestone' ||
+    (type === 'inbox' && typeof (value as { id?: unknown }).id === 'string')
   );
 }

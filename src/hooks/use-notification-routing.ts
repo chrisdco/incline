@@ -9,6 +9,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { isNotificationPayload } from '@/lib/notifications/types';
 import { cancelRestCompleteNotification, scheduleRestCompleteNotification } from '@/lib/rest-notification';
 import { signalRestRequest } from '@/lib/rest-timer-signal';
+import { queueInboxRead } from '@/lib/push/inbox-reads';
 
 // App-lifetime: a cold-start tap outlives the first render's effects.
 const pendingRoute = createPendingRoute((path) => {
@@ -79,6 +80,8 @@ export function useNotificationRouting() {
         return;
       }
       if (isNotificationPayload(data)) {
+        // Opening an inbox push reads the item, as a tap in the inbox does.
+        if (data.type === 'inbox') queueInboxRead(data.id);
         const path = pathForNotificationPayload(data);
         if (path) pendingRoute.navigate(path);
       }

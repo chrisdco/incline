@@ -38,6 +38,7 @@ import { useNudgeSync } from '@/hooks/use-nudge-sync';
 import { useCatalogPrefetch } from '@/hooks/use-catalog-prefetch';
 import { useWeeklyDigestSync } from '@/hooks/use-weekly-digest-sync';
 import { useWidgetRefresh } from '@/hooks/use-widget-refresh';
+import { usePushSync } from '@/hooks/use-push-sync';
 import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
@@ -60,6 +61,7 @@ function refreshAiFlagsLazily(): void {
 
 function NotificationBootstrap() {
   useNotificationRouting();
+  usePushSync();
   useWorkoutReminderSync();
   useWeeklyDigestSync();
   useMonthlyRecapSync();
