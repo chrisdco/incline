@@ -26,6 +26,16 @@ export const MEMORY_MAX_FACTS = 60;
 /** Facts put in front of the model per turn (AI-CHAT §3.5). */
 export const MEMORY_PROMPT_LIMIT = 15;
 
+/**
+ * Did this message ask Ask to remember something? `remember` only saves when
+ * it did, so text inside tool data (a routine note, an exercise name) can
+ * never plant a memory, whatever the model does (#153).
+ */
+const ASKS_TO_REMEMBER = /\b(remember|memori[sz]e|keep in mind|don'?t forget|do not forget|make a note|note (that|this|down)|save (that|this))\b/i;
+export function asksToRemember(userText: string): boolean {
+  return ASKS_TO_REMEMBER.test(userText);
+}
+
 export function asMemoryKind(v: unknown): MemoryKind {
   return typeof v === 'string' && (MEMORY_KINDS as readonly string[]).includes(v) ? (v as MemoryKind) : 'other';
 }

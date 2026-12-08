@@ -60,12 +60,12 @@ export function summarize(task: string, provider: string, results: CaseResult[])
 }
 
 /** Writes evals/results/<task>-<provider>-<timestamp>.json (gitignored) and logs the summary. */
-export function writeReport(summary: EvalSummary, results: CaseResult[]): string {
+export function writeReport(summary: EvalSummary, results: CaseResult[], extra?: Record<string, unknown>): string {
   const dir = path.resolve(__dirname, '..', 'results');
   mkdirSync(dir, { recursive: true });
   const safeProvider = summary.provider.replace(/[^a-z0-9._-]+/gi, '_');
   const file = path.join(dir, `${summary.task}-${safeProvider}-${Date.now()}.json`);
-  writeFileSync(file, JSON.stringify({ summary, results }, null, 2));
+  writeFileSync(file, JSON.stringify({ summary, ...extra, results }, null, 2));
   console.log(`\n[eval] ${summary.task} on ${summary.provider}`);
   console.table({
     cases: summary.cases,
