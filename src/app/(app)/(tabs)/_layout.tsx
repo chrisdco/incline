@@ -129,7 +129,7 @@ export default function TabsLayout() {
             <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="workouts">
-            <NativeTabs.Trigger.Icon sf="dumbbell" />
+            <NativeTabs.Trigger.Icon sf={{ default: 'dumbbell', selected: 'dumbbell.fill' }} />
             <NativeTabs.Trigger.Label>Workouts</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="progress">
