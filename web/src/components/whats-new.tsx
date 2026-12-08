@@ -1,7 +1,10 @@
 import { Activity, HeartPulse, LayoutGrid, LogIn, Mic, Settings, Share2, ShieldCheck, Sparkles, TrendingUp, Wrench, type LucideIcon } from "lucide-react";
 
 import { changelog, levelOf, WHATS_NEW, type WhatsNewIcon } from "../../../src/contracts/releases/whats-new";
+import Link from "next/link";
+
 import { Badge, Card, SectionTitle } from "@/components/ui";
+import { ANDROID_URL } from "@/lib/landing";
 
 const ICONS: Record<WhatsNewIcon, LucideIcon> = {
   trending: TrendingUp,
@@ -17,7 +20,7 @@ const ICONS: Record<WhatsNewIcon, LucideIcon> = {
 };
 
 /** Always the newest build (RELEASES.md); never names one, so it doesn't go stale. */
-const APP_URL = "https://hgzihfjzfwdemjaeledc.supabase.co/functions/v1/app-release";
+const APP_URL = ANDROID_URL;
 
 /**
  * Dashboard "What's new": the same pack as the app's carousel
@@ -77,6 +80,9 @@ export function WhatsNew() {
               </ul>
             </div>
           ))}
+          <Link href="/changelog" className="self-start text-sm font-medium text-teal-700 hover:underline focus-visible:ring-2 focus-visible:ring-teal-600 dark:text-teal-300">
+            See every update
+          </Link>
         </div>
       ) : null}
     </Card>

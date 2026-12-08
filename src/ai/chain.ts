@@ -13,7 +13,7 @@ export interface ChainInputs {
   byok: ByokConfig | null;
   getByokKey: () => Promise<string | null>;
   /** Present only when the sync backend is configured and signed in. */
-  gateway: { supabaseUrl: string; anonKey: string; getToken: () => Promise<string | null> } | null;
+  gateway: { supabaseUrl: string; anonKey: string; getToken: () => Promise<string | null>; /** Owner "think harder" (Ask only). */ deep?: boolean } | null;
   /** Third-party AI consent (FOUNDATION-REVIEW G1). Providers without it are dropped. */
   consent: AiConsentState;
   fetchImpl?: typeof fetch;

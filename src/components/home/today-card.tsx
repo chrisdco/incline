@@ -29,6 +29,7 @@ export function TodayCard({
   onAction,
   disabled,
   footnote,
+  titleAccessory,
 }: {
   eyebrow: string;
   trailing?: string | null;
@@ -42,10 +43,13 @@ export function TodayCard({
   onAction: () => void;
   disabled?: boolean;
   footnote?: string;
+  /** Small glyph after the title (the character on a rest day). */
+  titleAccessory?: ReactNode;
 }) {
   const heading = (
     <View className="mt-1 flex-row items-center gap-2">
       <Title numberOfLines={2} className="flex-1">{title}</Title>
+      {titleAccessory}
       {onPreview ? <Icon icon={ChevronRight} size={20} color="muted-foreground" /> : null}
     </View>
   );

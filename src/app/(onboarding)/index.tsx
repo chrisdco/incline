@@ -11,6 +11,7 @@ import { SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { useToast } from '@/components/ui/toast';
 import { BrandFade, InclineMark } from '@/components/brand/incline-mark';
 import { INCLINE_AI_PROCESSORS, useAiConsent } from '@/ai/consent';
@@ -20,6 +21,7 @@ import { GOAL_LABELS } from '@/lib/labels';
 import type { Goal, Unit, ExperienceLevel } from '@/db/types';
 import { Ban, Dumbbell, Target, ChevronRight, ChevronLeft, Check, Send, Settings2, Sparkles } from 'lucide-react-native';
 import { displayToKg } from '@/lib/units';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -138,7 +140,11 @@ export default function OnboardingScreen() {
                   <InitialsAvatar name={name} size={64} />
                 </View>
               ) : null}
-              <Heading className="text-center">Welcome to Incline</Heading>
+              {/* Perks up once you type your name; Off shows nothing extra. */}
+              <View className="flex-row items-center justify-center gap-2">
+                <Heading className="text-center">Welcome to Incline</Heading>
+                <Mascot mood={name.trim() ? 'happy' : 'idle'} size={26} tappable />
+              </View>
               <Body className="mt-2 text-center text-muted-foreground">
                 Your personal strength training companion.
               </Body>
@@ -177,7 +183,7 @@ export default function OnboardingScreen() {
                 <SectionLabel>Bodyweight · optional</SectionLabel>
                 <Input
                   value={bodyweight}
-                  onChangeText={setBodyweight}
+                  onChangeText={(t) => setBodyweight(cleanDecimalInput(t))}
                   placeholder={unit === 'metric' ? 'e.g. 80 kg' : 'e.g. 175 lb'}
                   keyboardType="decimal-pad"
                 />
@@ -245,7 +251,7 @@ export default function OnboardingScreen() {
             <Animated.View entering={FadeInRight.duration(300)} className="flex-1 pt-10">
               <View className="items-center">
                 <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/15">
-                  <Icon icon={Sparkles} size={26} color="primary" />
+                  <Mascot mood="think" size={28} fallback={<Icon icon={Sparkles} size={26} color="primary" />} />
                 </View>
               </View>
               <Heading className="mt-4 text-center">Coaching with AI</Heading>

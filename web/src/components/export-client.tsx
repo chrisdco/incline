@@ -19,7 +19,7 @@ export default function ExportClient() {
     setError(null);
     setExported(null);
     try {
-      const token = await getToken({ template: "supabase" });
+      const token = await getToken();
       if (!token) throw new Error("Sign-in expired — reload and sign in again.");
       const supabase = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,

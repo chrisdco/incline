@@ -9,6 +9,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 
 import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
+import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
 import { mutate } from '@/db/write';
 import type { Settings, Unit, ThemeMode, AccentTheme, CalendarHeatMetric, WeekStartsOn, BodyMetric, ExerciseMediaStyle, ExerciseMediaAnimation, DevExerciseMediaOverride } from '@/db/types';
@@ -22,6 +23,7 @@ import {
   accountPrefsChanged,
   pickAccountPrefs,
   sanitizeExerciseWeightUnits,
+  sanitizeSeedIds,
 } from '@/sync/account-prefs';
 import { enqueueSync } from '@/sync/outbox';
 import { runBackgroundWrite } from '@/sync/background';
@@ -75,6 +77,9 @@ interface SettingsState extends Settings {
   setWeeklyWorkoutGoal: (goal: number) => void;
   dismissAnnouncement: (id: string) => void;
   setShowSessionGhost: (enabled: boolean) => void;
+  setMascot: (mascot: MascotPref) => void;
+  /** Remember a deleted built-in routine so other devices hide it too (#195). */
+  hideSeedTemplate: (id: number) => void;
   setProgressionAutonomy: (mode: ProgressionAutonomy) => void;
   setExerciseMediaStyle: (style: ExerciseMediaStyle) => void;
   setExerciseMediaAnimation: (animation: ExerciseMediaAnimation) => void;
@@ -196,6 +201,8 @@ export const useSettings = create<SettingsState>()(
       weeklyWorkoutGoal: 4,
       dismissedAnnouncementIds: [],
       showSessionGhost: true,
+      mascot: DEFAULT_MASCOT,
+      hiddenSeedTemplates: [],
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -293,6 +300,8 @@ export const useSettings = create<SettingsState>()(
           dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, id]),
         })),
       setShowSessionGhost: (showSessionGhost) => set({ showSessionGhost }),
+      setMascot: (mascot) => set({ mascot }),
+      hideSeedTemplate: (id) => set((s) => ({ hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, id]) })),
       setProgressionAutonomy: (progressionAutonomy) => set({ progressionAutonomy }),
       setExerciseMediaStyle: (exerciseMediaStyle) => set({ exerciseMediaStyle }),
       setExerciseMediaAnimation: (exerciseMediaAnimation) => set({ exerciseMediaAnimation }),
@@ -340,6 +349,8 @@ export const useSettings = create<SettingsState>()(
         weeklyWorkoutGoal: s.weeklyWorkoutGoal,
         dismissedAnnouncementIds: s.dismissedAnnouncementIds,
         showSessionGhost: s.showSessionGhost,
+        mascot: s.mascot,
+        hiddenSeedTemplates: s.hiddenSeedTemplates,
         exerciseWeightUnits: s.exerciseWeightUnits,
         dumbbellLoadDefault: s.dumbbellLoadDefault,
         exerciseDumbbellLoads: s.exerciseDumbbellLoads,
@@ -406,6 +417,8 @@ export const useSettings = create<SettingsState>()(
           weeklyWorkoutGoal: sanitizeWeeklyGoal(p.weeklyWorkoutGoal),
           dismissedAnnouncementIds: sanitizeDismissedIds(p.dismissedAnnouncementIds),
           showSessionGhost: typeof p.showSessionGhost === 'boolean' ? p.showSessionGhost : true,
+          mascot: isMascotPref(p.mascot) ? p.mascot : DEFAULT_MASCOT,
+          hiddenSeedTemplates: sanitizeSeedIds(p.hiddenSeedTemplates),
           progressionAutonomy: isProgressionAutonomy(p.progressionAutonomy) ? p.progressionAutonomy : DEFAULT_PROGRESSION_AUTONOMY,
           exerciseMediaStyle: isExerciseMediaStyle(p.exerciseMediaStyle) ? p.exerciseMediaStyle : 'auto',
           exerciseMediaAnimation: isExerciseMediaAnimation(p.exerciseMediaAnimation)
@@ -507,6 +520,8 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       autoStartRest: ACCOUNT_PREF_DEFAULTS.autoStartRest,
       defaultRestSeconds: ACCOUNT_PREF_DEFAULTS.defaultRestSeconds,
       showSessionGhost: ACCOUNT_PREF_DEFAULTS.showSessionGhost,
+      mascot: ACCOUNT_PREF_DEFAULTS.mascot,
+      hiddenSeedTemplates: [],
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -550,10 +565,14 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       autoStartRest: prefs.autoStartRest,
       defaultRestSeconds: prefs.defaultRestSeconds,
       showSessionGhost: prefs.showSessionGhost,
+      mascot: prefs.mascot,
       exerciseWeightUnits: sanitizeExerciseWeightUnits(prefs.exerciseWeightUnits),
       progressionAutonomy: prefs.progressionAutonomy,
       dumbbellLoadDefault: prefs.dumbbellLoadDefault,
       exerciseDumbbellLoads: prefs.exerciseDumbbellLoads,
+      // A union, never a replace: a device holding an older list must not
+      // bring a deleted built-in routine back.
+      hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, ...prefs.hiddenSeedTemplates]),
     }));
   } finally {
     suppressPrefSync = false;

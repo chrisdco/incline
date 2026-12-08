@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Share2 } from 'lucide-react-native';
+import { Share2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { IconButton } from '@/components/ui/icon-button';
@@ -22,6 +22,7 @@ import { useSettings } from '@/store/settings-store';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { MuscleGroup } from '@/db/types';
+import { ScreenHeader } from '@/components/layout/screen-header';
 
 export default function WeekReportScreen() {
   const { weekStartMs: weekStartParam } = useLocalSearchParams<{ weekStartMs?: string }>();
@@ -64,11 +65,7 @@ export default function WeekReportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <IconButton icon={ArrowLeft} accessibilityLabel="Go back" onPress={() => router.back()} className="-my-1.5 -ml-2" />
-        <Body className="text-base font-semibold text-foreground">Weekly report</Body>
-        <IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} className="-my-1.5 -mr-2" />
-      </View>
+      <ScreenHeader title="Weekly report" right={<IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} />} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Caption>{rangeLabel}</Caption>

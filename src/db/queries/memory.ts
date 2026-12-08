@@ -1,5 +1,5 @@
 import type { MemoryFact, MemoryKind } from '@/contracts/ai/chat';
-import { asMemoryKind, cleanMemoryText, MEMORY_MAX_FACTS, sameMemoryText } from '@/contracts/ai/memory';
+import { asMemoryKind, cleanMemoryText, MEMORY_MAX_FACTS, planMemoryAdd } from '@/contracts/ai/memory';
 import { openDatabase } from '@/db/client';
 import { mutate, type Tx } from '@/db/write';
 import { newUuid } from '@/lib/uuid';
@@ -92,21 +92,24 @@ export async function saveMemoryFact(input: {
   confidence?: number;
   expiresAt?: number | null;
 }): Promise<SaveFactResult> {
-  const text = cleanMemoryText(input.text);
-  if (!text) return { status: 'empty' };
+  if (!cleanMemoryText(input.text)) return { status: 'empty' };
   return mutate(['coach_memory'], async (tx) => {
     const live = await tx.getAllAsync<MemoryRow>('SELECT * FROM coach_memory WHERE deleted_at IS NULL');
-    const dup = live.find((r) => sameMemoryText(r.text, text));
+    const plan = planMemoryAdd(
+      live.map((r) => ({ id: r.uuid, text: r.text, status: r.status === 'confirmed' ? ('confirmed' as const) : ('suggested' as const) })),
+      input,
+    );
     const now = Date.now();
-    if (dup) {
-      if (input.status === 'confirmed' && dup.status !== 'confirmed') {
-        await tx.runAsync('UPDATE coach_memory SET status = ?, updated_at = ? WHERE uuid = ?', 'confirmed', now, dup.uuid);
-        await enqueueFact(tx, dup.uuid);
-        return { status: 'saved', fact: mapFact({ ...dup, status: 'confirmed', updated_at: now }) };
-      }
-      return { status: 'exists', fact: mapFact(dup) };
+    if (plan.action === 'empty') return { status: 'empty' };
+    if (plan.action === 'full') return { status: 'full' };
+    if (plan.action === 'exists') return { status: 'exists', fact: mapFact(live.find((r) => r.uuid === plan.id)!) };
+    if (plan.action === 'confirm') {
+      const dup = live.find((r) => r.uuid === plan.id)!;
+      await tx.runAsync('UPDATE coach_memory SET status = ?, updated_at = ? WHERE uuid = ?', 'confirmed', now, dup.uuid);
+      await enqueueFact(tx, dup.uuid);
+      return { status: 'saved', fact: mapFact({ ...dup, status: 'confirmed', updated_at: now }) };
     }
-    if (live.length >= MEMORY_MAX_FACTS) return { status: 'full' };
+    const text = plan.text;
     const uuid = newUuid();
     await tx.runAsync(
       `INSERT INTO coach_memory (uuid, kind, text, source, source_ref, confidence, status, created_at, expires_at, updated_at)

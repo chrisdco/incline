@@ -1,10 +1,14 @@
 import { isDumbbellExercise, resolveDumbbellLoad, sanitizeDumbbellLoads } from '../_shared/contracts/coaching/dumbbell-load.ts';
 import { asRepQuality, effectiveRpe } from '../_shared/contracts/coaching/rep-quality.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { recordActivity, takeSnapshot, type RecordInput } from './activity.ts';
 import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
+import { helpMissWords, shapeHelp } from '../_shared/contracts/help/help.ts';
+import { recordHelpMisses } from '../_shared/edge/help-miss.ts';
 import { SEED_EXERCISES } from '../_shared/contracts/catalog/seed-exercises.ts';
+import { rankSearch } from '../_shared/contracts/search/exercise-search.ts';
 import {
   argDays,
   argLimit,
@@ -14,6 +18,8 @@ import {
   estimateRoutineMinutes,
   matchExercise,
   parseCreateRoutine,
+  parseEditProgram,
+  parseEditRoutine,
   rankExercises,
   refKey,
   seedIdFromExternal,
@@ -37,9 +43,21 @@ import {
   shapeExerciseHistory,
   shapePersonalRecords,
   shapeTrainingSummary,
+  shapeWorkoutDetail,
   shapeWorkoutList,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
+import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
+import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
+import {
+  diffProgramSlots,
+  parseProgramForm,
+  planProgramEdit,
+  type NamedStoredSlot,
+  type StoredProgramSlot,
+} from '../_shared/contracts/plans/program-form.ts';
+import { diffRoutineRows, parseRoutineForm, type RoutineExerciseRef, type RoutineFormRow, type StoredRoutineRow } from '../_shared/contracts/templates/routine-form.ts';
+import { planRoutineEdit, type NamedStoredRow } from '../_shared/contracts/templates/routine-edit.ts';
 import {
   parseRemedyPlan,
   PROGRESSION_RULE_VERSION,
@@ -59,6 +77,14 @@ interface Ctx {
   userId: string;
   /** Token label slug, for `mcp:<client>` attribution. */
   client?: string;
+  /** Who to show in Settings → Connected AI ("Claude Code"); set for MCP calls. */
+  label?: string;
+  tokenId?: string | null;
+}
+
+/** Log a recorded write (Settings → Connected AI lists it and can undo it). */
+function record(ctx: Ctx, a: Omit<RecordInput, 'userId' | 'tokenId' | 'client'>): Promise<void> {
+  return recordActivity(ctx.db, { ...a, userId: ctx.userId, tokenId: ctx.tokenId ?? null, client: ctx.label ?? ctx.client ?? 'AI app' });
 }
 
 const SET_SCAN = 5000;
@@ -85,7 +111,7 @@ async function catalogRows(db: SupabaseClient): Promise<ExerciseCandidate[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from('exercises')
-      .select('external_id, name, target_muscle, secondary_muscles, equipment')
+      .select('external_id, name, target_muscle, secondary_muscles, equipment, category')
       .order('name')
       .range(from, from + 999);
     if (error || !data) break;
@@ -97,6 +123,7 @@ async function catalogRows(db: SupabaseClient): Promise<ExerciseCandidate[]> {
         primaryMuscle: catalogMuscle(e.target_muscle),
         secondaryMuscles: (e.secondary_muscles ?? []).map(catalogMuscle),
         equipment: catalogEquipment(e.equipment),
+        kind: e.category ?? undefined,
       });
     }
     if (data.length < 1000) break;
@@ -340,6 +367,15 @@ async function createRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
     await ctx.db.from('user_templates').update({ deleted_at: now, updated_at: now }).eq('id', templateId);
     return { ok: false, error: 'could not save the routine' };
   }
+  await record(ctx, {
+    tool: 'create_routine',
+    kind: 'routine',
+    targetId: templateId,
+    targetName: input.name,
+    changes: matched.map(({ row, hit }) => `${hit!.name}: ${row.sets}×${row.repsMin === row.repsMax ? row.repsMin : `${row.repsMin}–${row.repsMax}`}`),
+    snapshot: null,
+    appliedAt: now,
+  });
   return {
     ok: true,
     data: {
@@ -347,9 +383,242 @@ async function createRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
       name: input.name,
       estimated_minutes: minutes,
       exercises: matched.map(({ row, hit }) => ({ requested: row.exercise, saved_as: hit!.name, sets: row.sets, reps: `${row.repsMin}-${row.repsMax}` })),
-      note: 'Saved as a new routine. It appears in the Incline app after its next sync (open the app).',
+      note: 'Saved as a new routine. It appears in the Incline app after its next sync (open the app). The user can undo it in Settings → Connected AI.',
     },
   };
+}
+
+const PREVIEW_NOTE = 'Nothing saved yet. Show the user these changes and call again with apply: true only after they agree.';
+const UNDO_NOTE = 'Saved. The Incline app picks it up on its next sync (open the app). The user can undo it in Incline → Settings → Connected AI.';
+
+/**
+ * edit_routine: preview by default, write with apply. Same rows and the same
+ * diff as the web editor (routine-form.ts), so unchanged rows aren't touched
+ * and the phone pulls the rest on its next sync.
+ */
+async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
+  const parsed = parseEditRoutine(args);
+  if (!parsed.ok) return parsed;
+  const input = parsed.value;
+  const [tplRes, rowsRes] = await Promise.all([
+    ctx.db.from('user_templates').select('id, name, description').eq('user_id', ctx.userId).eq('id', input.routineId).is('deleted_at', null).maybeSingle(),
+    ctx.db
+      .from('user_template_exercises')
+      .select('id, ref_type, catalog_external_id, user_exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, warmup_sets, notes, superset_group')
+      .eq('user_id', ctx.userId)
+      .eq('template_id', input.routineId)
+      .is('deleted_at', null),
+  ]);
+  if (!tplRes.data) return { ok: false, error: 'routine not found (list_routines has the ids)' };
+  if (rowsRes.error) return { ok: false, error: 'could not load the routine; nothing was saved' };
+  const stored = (rowsRes.data ?? []) as StoredRoutineRow[];
+  const meta = await metaFor(ctx, stored);
+  const named: NamedStoredRow[] = stored.map((r) => ({ ...r, name: nameOf(meta, r) }));
+  const name = input.name ?? tplRes.data.name;
+  const description = input.description ?? tplRes.data.description ?? '';
+
+  const changes: string[] = [];
+  if (name !== tplRes.data.name) changes.push(`Rename to "${name}"`);
+  if (description !== (tplRes.data.description ?? '')) changes.push(description ? 'Description updated' : 'Description removed');
+
+  let formRows: RoutineFormRow[] = named.sort((a, b) => a.sort_order - b.sort_order).map((r) => ({
+    id: r.id,
+    ref: (r.ref_type === 'custom'
+      ? { refType: 'custom', userExerciseId: r.user_exercise_id ?? '' }
+      : { refType: 'catalog', externalId: r.catalog_external_id ?? '' }) as RoutineExerciseRef,
+    sets: r.target_sets,
+    repsMin: r.target_reps_min,
+    repsMax: r.target_reps_max,
+    restSeconds: r.rest_seconds,
+    warmupSets: r.warmup_sets ?? 0,
+    notes: r.notes ?? '',
+    supersetGroup: r.superset_group,
+  }));
+
+  if (input.rows) {
+    // The routine's own exercises win ties, so "Bench Press" stays the bench it already has.
+    const current = [...meta.values()];
+    const candidates = [...current, ...(await customRows(ctx)), ...SEED, ...(await catalogRows(ctx.db))];
+    const matched = input.rows.map((r) => ({ row: r, hit: matchExercise(r.exercise, candidates) }));
+    const missing = matched.filter((m) => !m.hit);
+    if (missing.length) {
+      return {
+        ok: false,
+        error: `No match for: ${missing.map((m) => `"${m.row.exercise}"`).join('; ')}. Use search_exercises and retry with listed names. Nothing was saved.`,
+      };
+    }
+    // A stored row may spell a bundled exercise differently than the matcher; reuse its exact ref so it isn't rewritten.
+    const storedRef = new Map<string, RoutineExerciseRef>();
+    for (const r of formRows) {
+      const canon = rowRef({ ref_type: r.ref.refType, catalog_external_id: r.ref.refType === 'catalog' ? r.ref.externalId : null, user_exercise_id: r.ref.refType === 'custom' ? r.ref.userExerciseId : null });
+      if (canon) storedRef.set(refKey(canon), r.ref);
+    }
+    const plan = planRoutineEdit(
+      named,
+      matched.map(({ row, hit }) => ({
+        ref: storedRef.get(refKey(hit!.ref)) ?? (hit!.ref as RoutineExerciseRef),
+        name: hit!.name,
+        sets: row.sets,
+        repsMin: row.repsMin,
+        repsMax: row.repsMax,
+        restSeconds: row.restSeconds,
+        warmupSets: row.warmupSets ?? undefined,
+        notes: row.notes ?? undefined,
+      })),
+    );
+    changes.push(...plan.changes);
+    formRows = plan.rows;
+  }
+
+  if (!changes.length) return { ok: true, data: { routine_id: input.routineId, applied: false, changes: [], note: 'Nothing would change.' } };
+  if (!input.apply) return { ok: true, data: { routine_id: input.routineId, applied: false, changes, note: PREVIEW_NOTE } };
+
+  const form = parseRoutineForm({ name, description, rows: formRows });
+  if (!form.ok) return form;
+  // What this write replaces, so it can be undone from Settings → Connected AI.
+  const snapshot = await takeSnapshot(ctx.db, ctx.userId, 'routine', input.routineId);
+  if (!snapshot) return { ok: false, error: 'could not load the routine; nothing was saved' };
+  const now = new Date().toISOString();
+  const { error: tplError } = await ctx.db
+    .from('user_templates')
+    .update({ name: form.value.name, description: form.value.description, estimated_minutes: estimateRoutineMinutes(form.value.rows), updated_at: now })
+    .eq('id', input.routineId)
+    .eq('user_id', ctx.userId);
+  if (tplError) return { ok: false, error: 'could not save the routine; nothing was saved' };
+  // Logged before the rows so even a half-saved edit can be undone.
+  await record(ctx, { tool: 'edit_routine', kind: 'routine', targetId: input.routineId, targetName: form.value.name, changes, snapshot, appliedAt: now });
+  const { upserts, removedIds } = diffRoutineRows(stored, form.value.rows, () => crypto.randomUUID());
+  if (upserts.length) {
+    const { error } = await ctx.db
+      .from('user_template_exercises')
+      .upsert(upserts.map(({ isNew, ...row }) => (void isNew, { ...row, user_id: ctx.userId, template_id: input.routineId, updated_at: now, deleted_at: null })));
+    if (error) return { ok: false, error: 'saved the name, but not the exercises; try again' };
+  }
+  if (removedIds.length) {
+    const { error } = await ctx.db.from('user_template_exercises').update({ deleted_at: now, updated_at: now }).in('id', removedIds).eq('user_id', ctx.userId);
+    if (error) return { ok: false, error: 'saved, but removed exercises are still there; try again' };
+  }
+  return { ok: true, data: { routine_id: input.routineId, applied: true, changes, note: UNDO_NOTE } };
+}
+
+// ---------- programs ----------
+
+async function listPrograms(ctx: Ctx): Promise<ToolResult> {
+  const [progRes, activeRes] = await Promise.all([
+    ctx.db.from('user_programs').select('id, name, description, weeks').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
+    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+  ]);
+  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number }[];
+  const ids = programs.map((p) => p.id);
+  const slots = ids.length
+    ? (((
+        await ctx.db
+          .from('user_program_workouts')
+          .select('program_id, ref_type, user_template_id, week, day, sort_order')
+          .eq('user_id', ctx.userId)
+          .is('deleted_at', null)
+          .in('program_id', ids)
+      ).data ?? []) as { program_id: string; ref_type: string; user_template_id: string | null; week: number; day: number; sort_order: number }[])
+    : [];
+  const routineIds = [...new Set(slots.flatMap((s) => (s.user_template_id ? [s.user_template_id] : [])))];
+  const names = new Map<string, string>();
+  if (routineIds.length) {
+    const { data } = await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', routineIds);
+    for (const r of (data ?? []) as { id: string; name: string }[]) names.set(r.id, r.name);
+  }
+  const active = activeRes.data as { custom_program_id: string | null; started_at: string | null } | null;
+  const now = Date.now();
+  return {
+    ok: true,
+    data: shapeProgramList(
+      programs.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        weeks: p.weeks,
+        activeSinceDay: active?.custom_program_id === p.id && active.started_at ? dayNumberOf(active.started_at.slice(0, 10)) : null,
+        slots: slots
+          .filter((s) => s.program_id === p.id && (s.ref_type !== 'custom' || (s.user_template_id && names.has(s.user_template_id))))
+          .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: s.user_template_id ? names.get(s.user_template_id)! : null })),
+      })),
+      dayNumberOf(new Date(now).toISOString().slice(0, 10)),
+    ),
+  };
+}
+
+/** edit_program: preview by default, write with apply; the web editor's diff (program-form.ts). */
+async function editProgram(ctx: Ctx, args: Args): Promise<ToolResult> {
+  const parsed = parseEditProgram(args);
+  if (!parsed.ok) return parsed;
+  const input = parsed.value;
+  const [progRes, slotsRes, routinesRes] = await Promise.all([
+    ctx.db.from('user_programs').select('id, name, description, weeks').eq('user_id', ctx.userId).eq('id', input.programId).is('deleted_at', null).maybeSingle(),
+    ctx.db
+      .from('user_program_workouts')
+      .select('id, ref_type, user_template_id, seed_template_id, week, day, sort_order')
+      .eq('user_id', ctx.userId)
+      .eq('program_id', input.programId)
+      .is('deleted_at', null),
+    ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).limit(500),
+  ]);
+  if (!progRes.data) return { ok: false, error: 'program not found (list_programs has the ids)' };
+  if (slotsRes.error || routinesRes.error) return { ok: false, error: 'could not load the program; nothing was saved' };
+  const routines = (routinesRes.data ?? []) as { id: string; name: string }[];
+  const byId = new Map(routines.map((r) => [r.id, r.name]));
+  const byName = new Map(routines.map((r) => [r.name.trim().toLowerCase(), r]));
+  const stored = (slotsRes.data ?? []) as StoredProgramSlot[];
+  const named: NamedStoredSlot[] = stored.map((s) => ({ ...s, name: (s.user_template_id && byId.get(s.user_template_id)) || 'bundled workout' }));
+
+  let days: { week: number; day: number; routineId: string; name: string }[] | null = null;
+  if (input.days) {
+    const unknown: string[] = [];
+    days = [];
+    for (const d of input.days) {
+      const hit = byId.has(d.routine) ? { id: d.routine, name: byId.get(d.routine)! } : byName.get(d.routine.trim().toLowerCase());
+      if (!hit) unknown.push(`"${d.routine}"`);
+      else days.push({ week: d.week, day: d.day, routineId: hit.id, name: hit.name });
+    }
+    if (unknown.length) return { ok: false, error: `No routine named ${[...new Set(unknown)].join(', ')}. Use list_routines and retry with an id or exact name. Nothing was saved.` };
+  }
+
+  const program = progRes.data as { name: string; description: string | null; weeks: number };
+  const name = input.name ?? program.name;
+  const description = input.description ?? program.description ?? '';
+  const weeks = input.weeks ?? program.weeks;
+  const changes: string[] = [];
+  if (name !== program.name) changes.push(`Rename to "${name}"`);
+  if (description !== (program.description ?? '')) changes.push(description ? 'Description updated' : 'Description removed');
+  if (weeks !== program.weeks) changes.push(`Length: ${program.weeks} → ${weeks} weeks`);
+  const plan = planProgramEdit(named, days, weeks);
+  changes.push(...plan.changes);
+
+  if (!changes.length) return { ok: true, data: { program_id: input.programId, applied: false, changes: [], note: 'Nothing would change.' } };
+  const form = parseProgramForm({ name, description, weeks, slots: plan.slots });
+  if (!form.ok) return form;
+  if (!input.apply) return { ok: true, data: { program_id: input.programId, applied: false, changes, note: PREVIEW_NOTE } };
+
+  const snapshot = await takeSnapshot(ctx.db, ctx.userId, 'program', input.programId);
+  if (!snapshot) return { ok: false, error: 'could not load the program; nothing was saved' };
+  const now = new Date().toISOString();
+  const { error: progError } = await ctx.db
+    .from('user_programs')
+    .update({ name: form.value.name, description: form.value.description, weeks: form.value.weeks, updated_at: now })
+    .eq('id', input.programId)
+    .eq('user_id', ctx.userId);
+  if (progError) return { ok: false, error: 'could not save the program; nothing was saved' };
+  await record(ctx, { tool: 'edit_program', kind: 'program', targetId: input.programId, targetName: form.value.name, changes, snapshot, appliedAt: now });
+  const { upserts, removedIds } = diffProgramSlots(stored, form.value.slots, () => crypto.randomUUID());
+  if (upserts.length) {
+    const { error } = await ctx.db
+      .from('user_program_workouts')
+      .upsert(upserts.map(({ isNew, ...row }) => (void isNew, { ...row, user_id: ctx.userId, program_id: input.programId, updated_at: now, deleted_at: null })));
+    if (error) return { ok: false, error: 'saved the name, but not the schedule; try again' };
+  }
+  if (removedIds.length) {
+    const { error } = await ctx.db.from('user_program_workouts').update({ deleted_at: now, updated_at: now }).in('id', removedIds).eq('user_id', ctx.userId);
+    if (error) return { ok: false, error: 'saved, but removed workouts are still there; try again' };
+  }
+  return { ok: true, data: { program_id: input.programId, applied: true, changes, note: UNDO_NOTE } };
 }
 
 // ---------- workouts ----------
@@ -429,33 +698,37 @@ async function getWorkout(ctx: Ctx, args: Args): Promise<ToolResult> {
     .order('created_at')
     .order('set_index');
   const meta = await metaFor(ctx, rows ?? []);
-  const groups = new Map<string, { exercise: string; sets: { weight: number; reps: number; done: boolean; type?: string; dirty?: true }[] }>();
-  for (const s of (rows ?? []) as SetRow[]) {
+  const sets = ((rows ?? []) as SetRow[]).map((s) => {
     const ref = rowRef(s);
-    const key = ref ? refKey(ref) : 'unknown';
-    const g = groups.get(key) ?? { exercise: nameOf(meta, s), sets: [] };
-    const type = (s as { set_type?: string | null }).set_type;
-    g.sets.push({
-      weight: toUnit(s.weight, unit),
+    return {
+      exerciseKey: ref ? refKey(ref) : 'unknown',
+      exercise: nameOf(meta, s),
+      weightKg: s.weight,
       reps: s.reps,
-      done: s.completed,
-      ...(type && type !== 'working' ? { type } : {}),
-      ...(asRepQuality((s as { rep_quality?: string | null }).rep_quality) === 'dirty' ? { dirty: true as const } : {}),
-    });
-    groups.set(key, g);
-  }
+      completed: s.completed,
+      setType: (s as { set_type?: string | null }).set_type,
+      repQuality: (s as { rep_quality?: string | null }).rep_quality,
+    };
+  });
+  // Prefs only when the workout has a dumbbell exercise (one extra read).
+  const hasDumbbell = sets.some((s) => isDumbbellExercise(meta.get(s.exerciseKey)?.equipment));
+  const prefs: Record<string, unknown> = hasDumbbell ? await prefsOf(ctx) : {};
+  const overrides = sanitizeDumbbellLoads(prefs.exerciseDumbbellLoads);
   return {
     ok: true,
-    data: {
-      id: log.id,
-      name: log.name,
-      date: log.started_at,
-      minutes: Math.round((log.duration_seconds ?? 0) / 60),
-      volume: toUnit(log.total_volume ?? 0, unit),
-      unit: unitLabel(unit),
-      notes: log.notes || undefined,
-      exercises: [...groups.values()],
-    },
+    data: shapeWorkoutDetail(
+      {
+        id: log.id,
+        name: log.name,
+        startedAt: log.started_at,
+        durationSeconds: log.duration_seconds,
+        volumeKg: log.total_volume,
+        notes: log.notes,
+      },
+      sets,
+      unit,
+      (key) => resolveDumbbellLoad(meta.get(key)?.equipment, overrides, key, prefs.dumbbellLoadDefault),
+    ),
   };
 }
 
@@ -543,8 +816,80 @@ async function trainingSummary(ctx: Ctx, args: Args): Promise<ToolResult> {
   const weeks = clampWeeks(args.weeks);
   const now = Date.now();
   const since = new Date(now - weeks * 7 * 86_400_000).toISOString();
-  const { sets, meta } = await recentSets(ctx, since);
-  return { ok: true, data: shapeTrainingSummary(normSets(sets, meta), weeks, now) };
+  const [{ sets, meta }, next] = await Promise.all([recentSets(ctx, since), nextWorkout(ctx, now).catch(() => null)]);
+  return { ok: true, data: { ...shapeTrainingSummary(normSets(sets, meta), weeks, now), next_workout: next ?? undefined } };
+}
+
+/**
+ * Today's pick by the shared rule (contracts/plans/next-workout). The server
+ * has no viewer timezone, so "today" is the UTC date; custom programs and
+ * routines only (bundled ones live in the app).
+ */
+async function nextWorkout(ctx: Ctx, now: number) {
+  const todayYmd = new Date(now).toISOString().slice(0, 10);
+  const [activeRes, logsRes, firstRes] = await Promise.all([
+    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+    ctx.db
+      .from('workout_logs')
+      .select('template_id, started_at')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .not('ended_at', 'is', null)
+      .not('template_id', 'is', null)
+      .order('started_at', { ascending: false })
+      .limit(60),
+    ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).order('name').limit(1),
+  ]);
+  const logs = (logsRes.data ?? []) as { template_id: string; started_at: string }[];
+  const active = activeRes.data as { custom_program_id: string | null; started_at: string } | null;
+  const trained = [...new Set(logs.map((l) => l.template_id))];
+  const [programRes, slotsRes, aliveRes] = await Promise.all([
+    active?.custom_program_id
+      ? ctx.db.from('user_programs').select('name, weeks').eq('id', active.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle()
+      : Promise.resolve({ data: null }),
+    active?.custom_program_id
+      ? ctx.db
+          .from('user_program_workouts')
+          .select('week, day, ref_type, user_template_id')
+          .eq('program_id', active.custom_program_id)
+          .eq('user_id', ctx.userId)
+          .is('deleted_at', null)
+      : Promise.resolve({ data: [] }),
+    trained.length
+      ? ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const program = programRes.data as { name: string; weeks: number } | null;
+  const first = (firstRes.data?.[0] as { id: string; name: string } | undefined) ?? null;
+  const names = new Map(((aliveRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  if (first) names.set(first.id, first.name);
+  const pick = pickNextWorkout<string>({
+    program:
+      program && active
+        ? {
+            name: program.name,
+            weeks: program.weeks,
+            startedDay: dayNumberOf(active.started_at.slice(0, 10)),
+            slots: ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).map((s) => ({
+              week: s.week,
+              day: s.day,
+              routineId: s.ref_type === 'custom' ? s.user_template_id : null,
+            })),
+          }
+        : null,
+    today: { day: dayNumberOf(todayYmd), weekdayMon1: new Date(now).getUTCDay() || 7 },
+    recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
+    fallbackRoutineId: first?.id ?? null,
+    now,
+    alive: (id) => names.has(id),
+  });
+  let routine = pick.routineId && names.has(pick.routineId) ? { id: pick.routineId, name: names.get(pick.routineId)! } : null;
+  if (pick.routineId && !routine) {
+    // A program slot's routine you haven't trained yet: one lookup for its name.
+    const { data } = await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).eq('id', pick.routineId).is('deleted_at', null).maybeSingle();
+    routine = (data as { id: string; name: string } | null) ?? null;
+  }
+  return shapeNextWorkout(pick, routine);
 }
 
 // ---------- progression (PROGRESSION.md) ----------
@@ -679,7 +1024,16 @@ async function searchExercises(ctx: Ctx, args: Args): Promise<ToolResult> {
   const equipment = argText(args, 'equipment', 30)?.toLowerCase();
   let candidates = [...(await customRows(ctx)), ...SEED, ...(await catalogRows(ctx.db))];
   if (equipment) candidates = candidates.filter((c) => c.equipment.toLowerCase() === equipment);
-  const hits = rankExercises(query, candidates, argLimit(args, 15));
+  // Same ranker and vocabulary as the app and web ("abs" finds core work).
+  const hits = rankSearch(query, candidates, (c) => ({
+    name: c.name,
+    aliases: c.aliases,
+    muscles: [c.primaryMuscle, ...c.secondaryMuscles],
+    equipment: c.equipment,
+    kind: c.kind,
+  }))
+    .slice(0, argLimit(args, 15))
+    .map((r) => r.item);
   return {
     ok: true,
     data: {
@@ -723,8 +1077,22 @@ async function getChangelog(_ctx: Ctx, args: Args): Promise<ToolResult> {
   return { ok: true, data: shapeChangelog(argDays(args), Date.now()) };
 }
 
+/** App help, not user data: the same entries Ask reads on the phone. */
+async function getHelp(ctx: Ctx, args: Args): Promise<ToolResult> {
+  const question = argText(args, 'question', 200);
+  if (!question) return { ok: false, error: 'question is required' };
+  const data = shapeHelp(question);
+  // Web Ask's misses are recorded by ai-chat (it sees the result next step); count Claude's here.
+  if (!data.answers.length && ctx.client !== 'web-ask') {
+    const words = helpMissWords(question);
+    if (words) await recordHelpMisses(ctx.db, 'mcp', [words]);
+  }
+  return { ok: true, data };
+}
+
 export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResult>> = {
   get_changelog: getChangelog,
+  get_help: getHelp,
   get_memory: getMemory,
   get_profile: getProfile,
   list_routines: listRoutines,
@@ -738,6 +1106,9 @@ export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResu
   propose_progression_change: proposeProgression,
   search_exercises: searchExercises,
   create_routine: createRoutine,
+  list_programs: listPrograms,
+  edit_routine: editRoutine,
+  edit_program: editProgram,
 };
 
-export const WRITE_TOOLS = new Set(['create_routine', 'propose_progression_change']);
+export const WRITE_TOOLS = new Set(['create_routine', 'edit_routine', 'edit_program', 'propose_progression_change']);

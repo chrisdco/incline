@@ -56,7 +56,7 @@ slice named after the failing row (`matrix-photos`, `matrix-programs`,
 
 Explicitly not slices: #94 measurement goals, #112 Google sheet, #78 / #125
 signed public photos, #83, chat coach, program generation, logging a set
-from a notification. (Social is planned now: see “Access and social” below.) (Android home-screen widgets shipped separately; they
+from a notification. (Social is planned now: see “People, access and social” below.) (Android home-screen widgets shipped separately; they
 are a surface, not a queue slice.)
 
 ## Ask memory — remaining (Phase 3, AI-CHAT §5)
@@ -64,12 +64,12 @@ are a surface, not a queue slice.)
 Shipped: synced `coach_memory`, `remember` (Ask) + `get_memory` (Ask and
 MCP), facts in the Ask prompt, "Saved to memory · Undo", What Incline knows.
 
-- `memory-web`: What Incline knows page on web (read, edit, delete) from
+- [x] `memory-web`: What Incline knows page on web (read, edit, delete) from
   `src/contracts/ai/memory.ts`.
 - `memory-extract`: end-of-thread extraction proposing ADD / UPDATE / DELETE
   as `suggested` facts (one cheap call after a quiet thread).
-- `memory-temporary-chat`: composer toggle; sets `memory_off` (plumbed:
-  `executeChatTurn({ memoryOff })` skips reading and `remember`).
+- [x] `memory-temporary-chat`: "Temporary chat" chip on a new Ask thread;
+  saved as the thread's `memory_off`, so memory is neither read nor saved.
 - `memory-feedback`: rejecting the same exercise twice suggests "avoids X".
 - `memory-decay`: "still true?" for goals/constraints after 8 weeks.
 
@@ -79,9 +79,9 @@ Shipped: per-exercise "Each / Total" (session ⋯ menu), account default in
 Settings, `KG EACH` / `KG TOTAL` column header, `weight_is` in MCP / Ask
 exercise history (`src/contracts/coaching/dumbbell-load.ts`).
 
-- `dumbbell-web`: show "per dumbbell" / "both dumbbells" next to weights on
+- [x] `dumbbell-web`: show "per dumbbell" / "both dumbbells" next to weights on
   web exercise and workout pages (read the same `user_preferences` payload).
-- `dumbbell-workout-tool`: add `weight_is` to MCP / Ask `get_workout` sets for
+- [x] `dumbbell-workout-tool`: add `weight_is` to MCP / Ask `get_workout` sets for
   dumbbell exercises (history already has it).
 
 ## Routine changes + skip today — remaining
@@ -99,7 +99,29 @@ Remaining:
 - `skip-in-history`: record skipped exercises on the log (a synced field) so Ask, MCP and web can say "skipped Bench, did Dips instead". Today a skip leaves no trace once finished.
 - `routine-versions-ai`: AI template edits (`template-actions.ts`) save a version too, so every routine change lands in one history.
 
-## Build 4 — next native build (opened 2026-11-30)
+## Release cadence (from 2026-12-01)
+
+- **Phone builds go through EAS** (cloud), about once per native release.
+- **Everything else builds on the dev PC**: emulator and test builds are local
+  (`expo run:android` on emulator-5580), never EAS. Skip a build when an OTA
+  or a JS check covers it.
+
+- **OTA (JS-only):** continuous. Merged to `main` → alpha via deploy-alpha.
+  Batch a day's merges into one update when checking on the emulator.
+- **Native build:** about **weekly**, whenever `release/build-N` holds native
+  work worth a phone install. Cycle, ~7 days:
+  1. Days 1–4: features and fixes land (native on `release/build-N`, OTA on `main`).
+  2. Days 5–6: freeze. Polish and nitpicks only; walk the gym loop as a user
+     (AGENTS "Finish like a user would"); the emulator build from the release
+     branch is the check.
+  3. Day 7: merge `release/build-N` → `main` (with the user's OK), EAS build,
+     install on the phone, open `release/build-N+1`.
+- **Slots stay open:** a build's list is filled as work shows up. Anything
+  not ready at freeze moves to the next build rather than holding it.
+- **Buds app:** builds for it are occasional and don't change this cadence;
+  never share the emulator (see the shared-emulator rule).
+
+### Build 4 — next native build (opened 2026-11-30)
 
 Native work collects on `release/build-4` (cut from `main` at 51badbe) and
 merges to `main` once, which triggers one alpha build. Only the user merges
@@ -129,6 +151,178 @@ quota spent until Dec 1).
 **Gate:** merge `release/build-4` → alpha build → upgrade install over
 Build 3 → update cache ≤ 4 MiB → music: grant, deny, revoke, music stops
 mid-session, app killed and reopened → offline / empty account.
+
+## MCP / Connected AI — follow-ups (2026-12-01)
+
+Shipped: activity log + Undo, Connected AI page (app + web), read-only
+tokens, outputSchema on every tool, tool-choice eval set, OAuth one-click
+connect (server side, dormant). Rules: [MCP-PRACTICE.md](decisions/MCP-PRACTICE.md).
+
+- `mcp-oauth-enable`: user switches on OAuth in the Clerk dashboard (steps in
+  MCP-PRACTICE "To switch OAuth on"), then set `MCP_OAUTH_ISSUER` and verify a
+  claude.ai custom connector end to end (connect, read, edit preview → apply,
+  undo in Connected AI, disconnect → blocked, allow again).
+- `mcp-oauth-readonly`: per-client access for OAuth rows (Clerk has no custom
+  scopes); a read-only toggle on the Connected AI row.
+- [x] `mcp-activity-retention`: rows past 90 days are pruned on each write
+  (`ACTIVITY_KEEP_DAYS`).
+
+## Ask — images and more providers (logged 2026-12-01)
+
+- [x] `ask-images`: photo/screenshot input in Ask (app + web). Shipped
+  2026-12-03: "+" → Photo / Camera in the app, an image button on web; the
+  gateway sends photo turns only to `chat_vision` rows (Groq Qwen 3.8 27B,
+  then Gemini Flash-Lite) and says `no_vision` when none is free. See
+  AI-CHAT §3.6.
+- `ask-images-byok-caps`: with BYOK, a model that can't see fails and Ask
+  shows the "couldn't read the photo" line. Next: read the provider's
+  `/models` modalities where it reports them and grey out Photo up front.
+- Design notes kept from the plan:
+  - Contract: `content` becomes string or parts, with an image part sent as an
+    OpenAI `image_url` data URL. Downscale on device (long edge ≈1024 px,
+    JPEG). Groq needs at least 32 px per side.
+  - The model list knows which models can see. When the chosen one can't,
+    the attach button says so instead of failing.
+  - Vision model on the gateway: `qwen/qwen3.8-27b` on Groq (free tier, image
+    input checked 2026-12-01). It is used only for turns that carry an image.
+  - Free BYOK options: Groq Qwen 3.8 27B; Gemini Flash-Lite (preset already
+    exists); OpenRouter `:free` vision models (Gemma 4, Nemotron VL; the list
+    changes, so read `/models` `input_modalities` rather than hardcoding).
+  - Images aren't stored in the thread past the turn unless a decision says
+    otherwise (privacy and data-use copy in AI-CONSENT).
+  - Parity: app and web Ask. MCP is n/a (the client's own model sees the
+    user's images).
+- `byok-anthropic`: a Claude preset (Sonnet 5.5 `claude-sonnet-5-5`, Haiku
+  5.5 `claude-haiku-5-5`), using a native Messages API adapter next to
+  `openai-compat.ts`, not an OpenAI shim. Until then Claude works through the
+  OpenRouter preset (`anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`)
+  with a paid OpenRouter key.
+
+## Ask — app help (logged 2026-12-03)
+
+Adopted from the Subito assistant study, kept usage-light.
+
+- [x] `ask-help`: `get_help` (app, web Ask, MCP) answers "how do I…" from
+  `src/contracts/help/help.ts`: top 3 short entries, "I don't know" outside
+  them, no help text in the system prompt. Help answers carry an **Open**
+  button (app screen; web link when the web app has it), derived on the
+  client from the tool result. Settings search with no match offers "Ask how
+  to do it" with the Settings screen attached. 3 help questions in
+  `ai-check suite`. See AI-CHAT §3.7.
+- [x] `ask-help-misses`: unanswered help questions (words only) on web
+  /admin/usage → Help misses. Shipped 2026-12-07.
+- `ask-help-entries`: grow HELP from Help misses (aim 40–50);
+  every new screen or moved setting updates its entry in the same PR.
+- `ask-screen-anywhere`: Ask opens only from the four tabs today, and the
+  Ask screen already tailors its doors to the tab. If Ask gets an entry on
+  pushed screens (Settings, Health…), attach `kind: 'screen'` there the same
+  way Settings search does, via `screenForPath`.
+- `ask-permission-modes`: let the user pick how much Ask may do, like
+  Claude's modes: *Suggest* (today: every change is a card you apply),
+  *Auto* for low-risk edits (rename, reorder, swap with undo), *Manual*
+  (read-only). Test with the eval suite first; Ask stays Suggest until then.
+- `ask-highlight`: point at the button to tap next on the current screen
+  (registry of highlightable ids per screen, model picks only from that
+  list). Parked: worth it only once help questions show people get lost.
+
+## AI usage and limits — follow-ups (2026-12-02)
+
+Shipped: per-person meters, limit cards, **Request more**, usage recording
+(stopped answers included), the owner dashboard at web `/admin/usage`,
+temporary boosts with lengths, the 80% heads-up and "used · %", a provider
+test, and inbox notifications for requests, approvals and boosts
+([AI-USAGE.md](decisions/AI-USAGE.md)).
+
+- `ai-provider-registry`: only two provider slots (primary and fallback env
+  sets). To add a third, store slot keys per `ai_models` row (secret names,
+  not values) and let `upstreams()` read them. Do this before a third
+  provider.
+- `ai-consent-router-copy`: consent copy says requests are "routed through
+  Cloudflare AI Gateway". The Gemini fallback calls Google directly. Either
+  route it through the gateway or adjust the copy.
+- Prices in `ai_prices` are list prices entered by hand; check them when a
+  provider changes pricing. Gemini free-tier calls are recorded at $0 until a
+  paid price row is added.
+- Telemetry and terminal checks are live ([AI-MODELS.md](decisions/AI-MODELS.md)):
+  `ai_trace`, `scripts/ai-check.mjs`, and Model calls on `/admin/usage`.
+  All model IDs and Decision 1 were checked 2026-12-02. Hydrogen and Flash
+  answered 503 "high demand" from Google, so routing fell through. After a
+  week of use, read `ai_trace` detail and tune `PICK_TOOL_THRESHOLD` and the
+  model order.
+- [x] `ai-chat-eval`: Ask loop eval (`evals/ask-loop`): 24 cases through the
+  real prompt, loop and tools on a test account, code-graded, pass^k with
+  `EVAL_TRIALS`. Shipped 2026-12-08.
+- [x] `ai-eval-data`: eval runs stored in Supabase, flips against a
+  baseline, `/admin/evals` and `ai-check evals`, candidates from real Ask
+  turns, `EVAL_GATE`, web Ask cases, Decision 1 trimming (`EVAL_DECISION`),
+  grounding share, and code guards (read before change). Shipped 2026-12-08
+  ([AI-EVALS.md](decisions/AI-EVALS.md)).
+- `ai-eval-baseline`: a full 24 on chat-5 with `EVAL_TRIALS=3 EVAL_UPLOAD=1`
+  on gpt-oss-120b (one free day of its quota), then `ai-check baseline` it.
+  Same for `EVAL_SURFACE=web` and `EVAL_DECISION=1`.
+- `ai-eval-models`: the other Ask models (Gemini Flash Lite, Qwen) once
+  their keys are in `.env.local`.
+- `ai-eval-judge`: an answer judge for tone and helpfulness, only after it
+  agrees with hand labels on stored transcripts.
+- `voice-live`: voice mode in Ask on Gemini Live (`gemini-3.8-live`).
+  Plans can work with it too: a `submit_plan` tool whose arguments follow the
+  plan schema (AI-MODELS.md, "Live models").
+  - It returns audio plus a text transcript (`output_audio_transcription`).
+  - Function calling is async, using Ask's own tools.
+  - The client connects with an ephemeral token from `POST /v1beta/auth_tokens`,
+    so no key goes to the device.
+  - Limits: no JSON output, about 15-minute sessions, 65K TPM. Its own pool.
+- `decision-more`: use Decision 1 (10K a day, no output tokens) in more places:
+  - matching exercise names on import and in Ask edits;
+  - flagging typo or outlier sets ("100 kg on a 40 kg lift?");
+  - choosing between progression fixes;
+  - skipping the workout note when there is nothing to say;
+  - choosing which intent chips to show in Ask.
+- [x] `byok-opencode-zen`: shipped as the OpenCode Zen preset (default
+  `deepseek-v4.1-flash`, paid key; Zen's free models only work inside OpenCode).
+- `sign-in-with-chatgpt`: let people use their ChatGPT plan in Ask. It needs
+  OpenAI app registration, OAuth with PKCE, and a Responses API adapter.
+  Claude subscriptions can't be used in-app (Anthropic terms); they work
+  through MCP.
+- `escalate-chip`: Decision 1's reasoning score is in every Ask trace.
+  When nobody has a deep row (non-owner, or BYOK), show a chip on hard
+  questions instead, for example "Think harder?", or suggest a stronger BYOK
+  model.
+- [x] `helper-mascot`: shipped as an icon-sized character with four looks
+  (Eyes default, Pill, Notch, Squiggle) plus Off, 11 moods, synced pref,
+  app + web ([MASCOT.md](design/MASCOT.md)).
+- `mascot-squiggle-range`: give the Squiggle look more range (the user wants
+  it to carry more emotion than eyes alone): per-mood wave shapes beyond
+  amplitude (a dip for concerned, a spike for a record), maybe a mouth.
+- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
+  states and the web sidebar are done. Still open: the deload screen
+  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
+  Keep each one icon-sized, optional, and one per screen.
+- `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
+  real product screenshots or a short screen recording once the UI settles,
+  an app-store / alpha sign-up link when there is one, and Open Graph images.
+- Food: Health Connect nutrition (kcal and protein, yesterday and the 7-day
+  average) already reaches Ask through `get_readiness`. Meal logging inside
+  Incline is not built, and is not planned until someone asks for it.
+
+## Inbox and notifications (2026-12-02)
+
+Shipped: `inbox_items` with app (`/(app)/inbox`, Profile bell, Ask drawer)
+and web (`/inbox`) screens ([INBOX.md](decisions/INBOX.md)).
+
+- `inbox-push`: Expo push tokens per device, and a `send-push` function fed
+  by new `inbox_items` rows. Per-kind toggles go on the Notifications screen.
+  Needs a native build for the token permission flow; batch it with the next
+  build.
+- `inbox-mutes`: per-kind and per-person mutes (`inbox_mutes`) checked in
+  `inbox_notify`, so the owner can get requests only from chosen people.
+- `inbox-social`: `social.*` kinds and a "Friends" group when following
+  ships (`actor_id` is already stored).
+- `inbox-mcp`: a `get_inbox` tool for Claude/Ask, only if a real need shows
+  up. Today inbox items are account notes, not training data.
+- iOS tab: the Ask drawer's scrim covers the screen but not the iOS tab bar
+  (the drawer lives inside the Ask tab now, no Modal). Check on the next iOS
+  run.
 
 ## Build 3 — next native build (planned 2026-11-27)
 
@@ -227,13 +421,60 @@ installed builds).
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
-## Access and social (planned 2026-11-30)
+## Web — remaining (2026-11-30)
+
+- `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
+  - ~~Privacy policy page~~ shipped at `/privacy` (2026-12-07), with
+    `#delete` for Play's deletion URL. Left: link it from the app
+    (Settings, About) and from web Settings, and put both URLs in Play
+    Console. When account deletion goes live, rewrite its "Deleting your
+    account" section.
+  - **Terms.** Needs owner decisions on liability and governing law.
+  - **"Scan to install" QR** next to the Android button. It's blocked on
+    approving a QR generator (the `qrcode` package, used once to write a
+    static SVG).
+  - ~~**Changelog page**~~ shipped: public `/changelog` (UI Stacks
+    `changelog-entry`), items carry `kind` (new, improved, fixed) in the
+    whats-new contract; the app's changelog shows Improved/Fixed, and
+    `get_changelog` (MCP, Ask) returns `kind`. Linked from the landing
+    footer and the dashboard's What's new.
+  - **FAQ**, true today only.
+  - **Pricing line**, the owner to decide.
+  - **More demo scenes:** Ask (typed question, then a streamed answer) and
+    import from Hevy/Strong.
+
+- `search-relevance` ([#448](https://github.com/chrisdco/incline/issues/448)):
+  step 1 shipped (one ranker in `src/contracts/search` for app, web, MCP and
+  Ask; vocabulary like abs→core; golden tests on the real catalog). Next:
+  catalog tier/aliases for staple lifts, popularity, zero-result logging, and
+  clearer tool output and prompt direction for small models.
+- `model-choice` ([#449](https://github.com/chrisdco/incline/issues/449)): the
+  gateway picks the model with no user choice; BYOK (app only) takes a free-text
+  model id. Show the model used, BYOK model lists with a tool-support check,
+  capability profiles, then decide gateway tiers and web BYOK.
+- `web-ask-threads`: Ask on the web (`/ask`) runs the shared loop
+  (`src/contracts/ai/runtime`) with the MCP read handlers via incline-mcp
+  `/ask`. Its thread lives in the browser tab only; app threads are on the
+  device. Sync threads (and "AI data use" records) if people use both. The
+  web can't propose changes, use memory or read Health; it says so.
+- `edit-routine-parity` (what's left): routines and programs are editable
+  on web, by Claude (MCP `edit_routine` / `edit_program`: preview, then
+  `apply: true` after a yes; same contracts as the web editor) and from app
+  Ask (`propose_routine_change` / `propose_program_change` cards that open
+  the screen's review-then-apply). Still open: web Ask can only describe a
+  change (no apply path on the web); no surface can start/stop a program
+  except the web and app UI; supersets and custom exercises are app-only
+  edits; bundled (seed) programs and templates aren't on the server, so web
+  and MCP can keep or remove those slots, not pick them.
+
+## People, access and social (planned 2026-11-30)
 
 Decisions: [decisions/ACCESS.md](./decisions/ACCESS.md),
+[decisions/PEOPLE.md](./decisions/PEOPLE.md),
 [PRODUCT-STRATEGY.md §3b](./decisions/PRODUCT-STRATEGY.md). All OTA + edge;
-no native build needed. Pick in order:
+no native build needed. Pick in order; each step is usable alone.
 
-1. ~~`access-contract`~~ done 2026-11-30: `src/contracts/access/features.ts`,
+1. ~~`access-contract`~~ done 2026-11-30 (#431): `src/contracts/access/features.ts`,
    `account_access` live (owner row, from `ai_user_tiers` staff ×10), checks in
    `ai-task` / `ai-chat` / `incline-mcp` (minting tokens too). Refusals are
    503 `{ error: 'disabled', access: 'paused' | 'feature_off' }`, so current
@@ -241,13 +482,26 @@ no native build needed. Pick in order:
    memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
 2. `access-app`: `['access']` query (new `access` endpoint returning
    `resolveAccess`), hide off features, "Access paused", read `access` on 503.
-3. `access-invites`: Clerk restricted sign-up, invitation tier on first sign-in.
-4. `access-admin-web`: owner/staff page on web (users, tier, suspend, invites, flags).
-5. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
-6. `social-profiles`: public/private profile, follow + requests, block, RLS.
-7. `social-feed`: Following / All filters, reactions, Focus mode toggle.
-8. `share-copy`: copy a visible workout or routine, with credit.
-9. Later: comments (after report/block), curated catalog, paid listings.
+3. `profiles`: `access_profiles` + `account_access.profile_id`, resolution
+   in the contract (profile → overrides → flags), `defaults` applied on the
+   phone as starting values. Managed in the Supabase table editor at first.
+4. `access-invites`: Clerk restricted sign-up; the invitation's metadata
+   sets the starting profile on first sign-in. (A friend can be onboarded here.)
+5. `people-web`: owner/staff dashboard on web via a `people` edge function:
+   list, profile and overrides, suspend, invites, `ai_flags`.
+6. `concerns`: "Message Chris" / "Report a problem" with context,
+   `threads` + `thread_messages`, web inbox, reply notification.
+7. `coach-link`: `relationships` (coach scopes, accept / end),
+   `coach_proposals`, proposal review on the phone, per-friend auto-apply,
+   web plan editor, MCP `list_people` / `get_person_summary` /
+   `propose_plan_for`.
+8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
+9. `social-profiles`: public/private profile, follow + requests (`follow`
+   relationships), block, RLS.
+10. `social-feed`: Following / All filters, reactions, Focus mode toggle.
+11. `share-copy`: copy a visible workout or routine, with credit.
+12. Later: comments (after report/block), mobile people inbox, group
+    programs, curated catalog, paid listings.
 
 ## Verify-to-close (merged code, proof still owed)
 
@@ -555,7 +809,11 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
   write workouts; readiness rule (#7).
 - [ ] **6. Nutrition logging:** grounded in Open Food Facts and USDA;
   two-way sync with Samsung Health through Health Connect.
-- [ ] **7. On-device:** SDK 59 + `expo-ai` adapter.
+- [ ] **7. On-device:** `expo-ai` adapter (0.3.0 builds on Expo 58; no
+  SDK 59 wait). Steps: (a) notes and summaries offline; (b) offline Ask
+  with a small read-only tool set; plans later. It needs a native build slot
+  and a real supported phone (no Gemini Nano on the emulator). Caveats are
+  in AI-MODELS.md, "AI on the phone itself".
 
 ## P2 — Coaching & intelligence
 

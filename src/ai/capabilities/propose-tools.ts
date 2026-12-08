@@ -35,6 +35,15 @@ export interface RoutineChangePayload {
   change: string;
 }
 
+/** The action a program-change card hands to the program screen. */
+export const PROGRAM_CHANGE_ACTION = 'program.edit_intent';
+
+export interface ProgramChangePayload {
+  programId: number;
+  programName: string;
+  change: string;
+}
+
 type Db = Awaited<ReturnType<typeof openDatabase>>;
 
 function clean(text: unknown, max: number): string | null {
@@ -72,6 +81,56 @@ async function proposeRoutineChange(db: Db, args: Record<string, Json>): Promise
     change,
     note: 'Shown to the user as a card. Nothing has changed; they review the exact edit and apply it themselves.',
   };
+}
+
+/** Stored or streamed payload → a valid program change, or null. */
+export function parseProgramChange(raw: Json | undefined): ProgramChangePayload | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const p = raw as Record<string, Json>;
+  const change = clean(p.change, MAX_PROPOSAL_CHANGE);
+  const programName = clean(p.programName, 80);
+  const id = p.programId;
+  if (!change || !programName || typeof id !== 'number' || !Number.isInteger(id) || id < 1) return null;
+  return { programId: id, programName, change };
+}
+
+async function proposeProgramChange(db: Db, args: Record<string, Json>): Promise<Json> {
+  const id = typeof args.program_id === 'string' && /^\d{1,12}$/.test(args.program_id) ? Number(args.program_id) : NaN;
+  if (!Number.isFinite(id)) throw new Error('program_id is required (an id from list_programs)');
+  const change = clean(args.change, MAX_PROPOSAL_CHANGE);
+  if (!change) throw new Error('change is required');
+  const row = await db.getFirstAsync<{ id: number; name: string; slots: number }>(
+    `SELECT p.id, p.name, (SELECT COUNT(*) FROM program_workouts w WHERE w.program_id = p.id AND w.deleted_at IS NULL) AS slots
+     FROM programs p WHERE p.id = ? AND p.deleted_at IS NULL AND p.is_custom = 1`,
+    id,
+  );
+  if (!row) throw new Error('program not found; only their own programs (list_programs) can be changed');
+  // The program screen's ask box needs at least one workout to edit around.
+  if (!row.slots) throw new Error('that program has no workouts yet; tell them to add a routine to a day on the program screen first');
+  return {
+    status: 'proposed',
+    proposal_id: newUuid(),
+    program: row.name,
+    program_id: String(row.id),
+    change,
+    note: 'Shown to the user as a card. Nothing has changed; they review the exact edit and apply it themselves.',
+  };
+}
+
+function programChangePart(result: Json): ChatPart | null {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
+  const r = result as Record<string, Json>;
+  const payload = parseProgramChange({ programId: Number(r.program_id), programName: r.program ?? null, change: r.change ?? null });
+  if (!payload || typeof r.proposal_id !== 'string') return null;
+  const part: ProposalPart = {
+    type: 'proposal',
+    action: PROGRAM_CHANGE_ACTION,
+    proposalId: r.proposal_id,
+    summary: payload.change,
+    payload: { ...payload },
+    status: 'pending',
+  };
+  return part;
 }
 
 function routineChangePart(result: Json): ChatPart | null {
@@ -185,6 +244,7 @@ function progressionPart(result: Json): ChatPart | null {
 
 const HANDLERS: Record<string, { run: (db: Db, args: Record<string, Json>) => Promise<Json>; toPart: (result: Json) => ChatPart | null }> = {
   propose_routine_change: { run: proposeRoutineChange, toPart: routineChangePart },
+  propose_program_change: { run: proposeProgramChange, toPart: programChangePart },
   propose_progression_change: { run: proposeProgressionChange, toPart: progressionPart },
 };
 

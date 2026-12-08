@@ -9,6 +9,7 @@ import { Text } from '@/components/common/text';
 import { clamp } from '@/db/calc';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { SET_INPUT_HEIGHT } from './set-layout';
+import { cleanDecimalInput } from '@/lib/decimal-input';
 
 export interface NumberStepperHandle {
   /** Focus the input. */
@@ -92,7 +93,7 @@ export function NumberStepper({
         }}
         onChangeText={(t) => {
           committedRef.current = false;
-          setDraft(t);
+          setDraft(cleanDecimalInput(t));
         }}
         onBlur={commit}
         onSubmitEditing={() => {

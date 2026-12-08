@@ -7,8 +7,13 @@ import { abuseCheck } from '../_shared/edge/abuse.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { gradeIntegrity } from '../_shared/edge/integrity.ts';
+import { isMeterId, triggerOf } from '../_shared/contracts/ai/usage.ts';
+import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage } from '../_shared/edge/usage.ts';
+import { recordTrace } from '../_shared/edge/trace.ts';
 import { TASKS } from './tasks.ts';
 import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage, type UpstreamUsage } from '../_shared/edge/upstream.ts';
+import { AUTO_POOL_SHARE, routeFor, type ModelUse, type RoutedUpstream } from '../_shared/contracts/ai/routing.ts';
+import { addPoolTokens, catalogRows, refundPool, takePool } from '../_shared/edge/router.ts';
 
 /**
  * Generic AI gateway (AI-PLATFORM §1, §10 step 4). POST
@@ -26,7 +31,7 @@ import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage,
  */
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}`,
+  'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${INTEGRITY_TOKEN_HEADER}, ${INTEGRITY_NONCE_HEADER}, ${APP_VERSION_HEADER}`,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -64,18 +69,22 @@ function useStub(): boolean {
   return Deno.env.get('AI_TASK_STUB') === '1' || upstreams().length === 0;
 }
 
-type Meta = { model: string; usage: { prompt_tokens: number; completion_tokens: number } };
+type Meta = { model: string; provider: string; row: string | null; pool: string | null; usage: { prompt_tokens: number; completion_tokens: number } };
 type RunResult = { ok: true; output: unknown; meta: Meta | null } | { ok: false; status: number; error: string };
 
 /** Below an attempt's useful minimum, stop rather than start a call that can't finish. */
 const MIN_ATTEMPT_MS = 1_500;
 
 /**
- * Primary then fallback, one repair retry each, all inside one deadline that
- * is shorter than the app's own timeout: once the app has given up, any work
- * here only burns quota.
+ * The task's models in order (routing.ts), one repair retry each, all inside
+ * one deadline that is shorter than the app's own timeout: once the app has
+ * given up, any work here only burns quota. A model whose shared pool is full
+ * is skipped; automatic tasks stop at AUTO_POOL_SHARE of a pool.
  */
 async function generate(
+  db: SupabaseClient,
+  routes: RoutedUpstream[],
+  maxShare: number,
   messages: ChatMessage[],
   parse: (raw: unknown) => { ok: true; value: unknown } | { ok: false; error: string },
   budgetMs: number,
@@ -83,17 +92,29 @@ async function generate(
   const deadline = Date.now() + budgetMs;
   let rateLimited = false;
   let modelReplied = false;
+  let poolsFull = 0;
   let meta: Meta | null = null;
-  const onUsage = (u: UpstreamUsage) => {
-    meta = {
-      model: u.model,
-      usage: {
-        prompt_tokens: (meta?.usage.prompt_tokens ?? 0) + u.prompt_tokens,
-        completion_tokens: (meta?.usage.completion_tokens ?? 0) + u.completion_tokens,
-      },
+  for (const up of routes) {
+    if (!(await takePool(db, up.pool, maxShare))) {
+      poolsFull++;
+      continue;
+    }
+    let replied = false;
+    let reached = false;
+    const onUsage = (u: UpstreamUsage) => {
+      replied = true;
+      void addPoolTokens(db, up.pool, u.prompt_tokens + u.completion_tokens);
+      meta = {
+        model: u.model,
+        provider: up.baseUrl,
+        row: up.row,
+        pool: up.pool,
+        usage: {
+          prompt_tokens: (meta?.usage.prompt_tokens ?? 0) + u.prompt_tokens,
+          completion_tokens: (meta?.usage.completion_tokens ?? 0) + u.completion_tokens,
+        },
+      };
     };
-  };
-  for (const up of upstreams()) {
     let hint: string | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const remaining = deadline - Date.now();
@@ -112,12 +133,17 @@ async function generate(
           hint = err.message;
           continue;
         }
+        if (err instanceof UpstreamError) reached = true;
         if (err instanceof UpstreamError && err.status === 429) rateLimited = true;
         break; // next upstream
       }
     }
+    // Only a call that never reached the provider (network, timeout) is given back;
+    // an error reply may still count against its allowance, so the pool keeps it.
+    if (!replied && !reached) await refundPool(db, up.pool);
   }
   if (modelReplied) return { ok: false, status: 502, error: 'invalid_model_output' };
+  if (poolsFull > 0 && poolsFull === routes.length) return { ok: false, status: 503, error: 'busy' };
   if (rateLimited) return { ok: false, status: 429, error: 'upstream_busy' };
   return { ok: false, status: 502, error: 'upstream_failed' };
 }
@@ -168,25 +194,37 @@ Deno.serve(async (req) => {
     .eq('prompt_version', task.promptVersion)
     .eq('cache_key', cacheKey)
     .maybeSingle();
+  const meter = isMeterId(task.id) ? task.id : 'plan_edit';
+  const usage = { user_id: userId, surface: 'task', meter, req } as const;
   if (cached?.output) {
     const checked = task.parseOutput(cached.output, input.value);
+    if (checked.ok) await recordUsage(db, { ...usage, status: 'cached' });
     if (checked.ok) return json(200, { ok: true, cached: true, promptVersion: task.promptVersion, output: checked.value });
   }
 
   // The tier scales the normal allowance (account_access, service-only).
   const multiplier = access.aiMultiplier;
+  const limit = attestedLimit(task.dailyLimit, multiplier, await gradeIntegrity(req, db));
   const { data: allowed, error: rateError } = await db.rpc('ai_task_consume', {
     p_user: userId,
     p_task: task.id,
-    p_limit: attestedLimit(task.dailyLimit, multiplier, await gradeIntegrity(req, db)),
+    p_limit: limit,
     p_window_seconds: DAY_SECONDS,
   });
   if (rateError) return json(500, { ok: false, error: 'quota_unavailable' });
-  if (allowed !== true) return json(429, { ok: false, error: 'rate_limited' });
+  if (allowed !== true) {
+    await recordUsage(db, { ...usage, status: 'quota' });
+    // `rate_limited` stays for older apps; `quota` says which limit and when it resets.
+    return json(429, { ok: false, error: 'rate_limited', quota: await quotaFor(db, userId, meter, limit) });
+  }
   const abuse = await abuseCheck(db, userId, task.id);
   if (abuse === 'unavailable') return json(500, { ok: false, error: 'quota_unavailable' });
   // Burst and the global ceiling are "try again", not "today's limit".
-  if (abuse !== 'ok') return json(503, { ok: false, error: 'busy' });
+  if (abuse !== 'ok') {
+    await recordUsage(db, { ...usage, status: 'busy' });
+    return json(503, { ok: false, error: 'busy' });
+  }
+  const started = Date.now();
 
   let output: unknown;
   let meta: Meta | null = null;
@@ -196,14 +234,43 @@ Deno.serve(async (req) => {
     if (!checked.ok) return json(500, { ok: false, error: 'stub_invalid' });
     output = checked.value;
   } else {
-    const result = await generate(task.messages(input.value), (raw) => task.parseOutput(raw, input.value), task.budgetMs);
+    const routes = routeFor(await catalogRows(db), task.id as ModelUse, { tier: access.tier, slots: upstreams() });
+    const maxShare = triggerOf(meter) === 'auto' ? AUTO_POOL_SHARE : 1;
+    const result = await generate(db, routes, maxShare, task.messages(input.value), (raw) => task.parseOutput(raw, input.value), task.budgetMs);
     if (!result.ok) {
       // Nothing was produced: give the call back so an outage doesn't eat the day's quota.
       await db.rpc('ai_task_refund', { p_user: userId, p_task: task.id });
+      await recordUsage(db, { ...usage, status: result.status === 429 || result.status === 503 ? 'busy' : 'error', latency_ms: Date.now() - started });
+      await recordTrace(db, { user_id: userId, surface: 'task', meter: task.id, status: result.error, latency_ms: Date.now() - started });
       return json(result.status, { ok: false, error: result.error });
     }
     output = result.output;
     meta = result.meta;
+  }
+  const used = meta as Meta | null;
+  await recordUsage(db, {
+    ...usage,
+    status: 'ok',
+    model: used?.model ?? null,
+    provider: providerOf(used?.provider),
+    input_tokens: used?.usage.prompt_tokens ?? 0,
+    output_tokens: used?.usage.completion_tokens ?? 0,
+    latency_ms: Date.now() - started,
+  });
+
+  if (used) {
+    await recordTrace(db, {
+      user_id: userId,
+      surface: 'task',
+      meter: task.id,
+      status: 'ok',
+      model_row: used.row,
+      pool: used.pool,
+      model: used.model,
+      input_tokens: used.usage.prompt_tokens,
+      output_tokens: used.usage.completion_tokens,
+      latency_ms: Date.now() - started,
+    });
   }
 
   // Stub output is never cached, so real wording replaces it once a key is set.
@@ -219,5 +286,5 @@ Deno.serve(async (req) => {
   // Bounded cache without a cron: roughly one request in a hundred prunes old rows.
   if (Math.random() < 0.01) void db.rpc('ai_task_cache_prune');
 
-  return json(200, { ok: true, cached: false, promptVersion: task.promptVersion, output, ...(meta ? { meta } : {}) });
+  return json(200, { ok: true, cached: false, promptVersion: task.promptVersion, output, ...(used ? { meta: { model: used.model, usage: used.usage } } : {}) });
 });

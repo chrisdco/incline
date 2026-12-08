@@ -1,4 +1,5 @@
 import { integrityHeaders } from '@/ai/integrity';
+import { appVersionHeaders } from '@/ai/app-version';
 import { AI_CONSENT_HEADER, AI_CONSENT_VERSION } from '@/contracts/ai/consent';
 import { usageFromCompletion } from '@/contracts/ai/data-use';
 
@@ -47,6 +48,7 @@ export function createGatewayProvider(config: GatewayProviderConfig): AiProvider
             // The chain only includes this provider with consent; the server can audit/enforce it.
             [AI_CONSENT_HEADER]: String(AI_CONSENT_VERSION),
             ...(await integrityHeaders()),
+            ...appVersionHeaders(),
           },
           body: JSON.stringify(await spec.body(input)),
           signal: ctx.signal,

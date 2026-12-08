@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import type { Tabs } from 'expo-router';
-import { BarChart3, Dumbbell, Home, User, type LucideIcon } from 'lucide-react-native';
+import { ChartColumn, Dumbbell, House, User, type LucideIcon } from 'lucide-react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AiMark } from '@/components/ai/ai-mark';
+import { ChartColumnFilled, DumbbellFilled, HomeFilled, UserFilled } from '@/components/layout/tab-icons';
 import { Icon } from '@/components/common/icon';
 import { Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
@@ -33,11 +34,12 @@ export const GLASS_BAR_GAP = 8;
 /** Derived from Expo Router so a tab-bar prop change fails here, not at the call site. */
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-const TABS: Record<string, { label: string; icon: LucideIcon }> = {
-  index: { label: 'Home', icon: Home },
-  workouts: { label: 'Workouts', icon: Dumbbell },
-  progress: { label: 'Progress', icon: BarChart3 },
-  profile: { label: 'Profile', icon: User },
+/** Outline when idle, filled when selected (iOS does the same with SF `.fill`). */
+const TABS: Record<string, { label: string; icon: LucideIcon; selected: LucideIcon }> = {
+  index: { label: 'Home', icon: House, selected: HomeFilled },
+  workouts: { label: 'Workouts', icon: Dumbbell, selected: DumbbellFilled },
+  progress: { label: 'Progress', icon: ChartColumn, selected: ChartColumnFilled },
+  profile: { label: 'Profile', icon: User, selected: UserFilled },
 };
 /** Capsule inner padding; the highlight sits inside it. */
 const PAD = 6;
@@ -113,7 +115,7 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
               accessibilityState={{ selected: focused }}
               accessibilityLabel={options.tabBarAccessibilityLabel ?? tab.label}
               className="flex-1 items-center justify-center gap-0.5">
-              <Icon icon={tab.icon} size={22} color={focused ? 'primary' : 'muted-foreground'} strokeWidth={focused ? 2.4 : 2} />
+              <Icon icon={focused ? tab.selected : tab.icon} size={22} color={focused ? 'primary' : 'muted-foreground'} strokeWidth={2} />
               {/* Same weight on and off, so labels don't shift width as you switch (ASK-UI.md "Tab labels"). */}
               <Text numberOfLines={1} className={cn('text-2xs font-medium', focused ? 'text-primary-text' : 'text-muted-foreground')}>
                 {tab.label}

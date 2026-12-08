@@ -75,6 +75,6 @@ function headerLine(count: number): string {
 function RecordsEmpty({ loading, error, onRetry, searching }: { loading: boolean; error: boolean; onRetry: () => void; searching: boolean }) {
   if (loading) return <ListSkeleton count={6} />;
   if (error) return <ErrorState onRetry={onRetry} />;
-  if (searching) return <EmptyState title="No matching exercises" description="Try another name." />;
-  return <EmptyState title="No records yet" description="Log a few workouts to see your PRs." />;
+  if (searching) return <EmptyState mood="glance" title="No matching exercises" description="Try another name." />;
+  return <EmptyState mood="idle" title="No records yet" description="Log a few workouts to see your PRs." />;
 }

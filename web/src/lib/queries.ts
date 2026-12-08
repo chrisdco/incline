@@ -2,7 +2,11 @@ import { revalidatePath } from "next/cache";
 
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
-import { recencyBonus, scoreField, tokenize } from "./exercise-search";
+import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
+import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
+import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
+
+const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
 import type {
   BodyweightRow,
   CatalogExerciseRow,
@@ -17,6 +21,7 @@ import type {
   SetEntryRow,
   WorkoutLogRow,
 } from "./types";
+import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
 
 const NOT_DELETED = "deleted_at.is.null";
 
@@ -61,7 +66,16 @@ export async function resolveExercises(
 ): Promise<Map<string, ResolvedExercise>> {
   const { supabase, userId } = await authed();
   const out = new Map<string, ResolvedExercise>();
-  const catalogIds = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  const allCatalogIds = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  // Bundled exercises (`seed:N`, early builds `seed_N`) live in the app, not
+  // the server catalog: resolve them from the shared contract.
+  for (const id of allCatalogIds) {
+    const seed = SEED_BY_ID.get(seedIdFromExternal(id) ?? -1);
+    if (!seed) continue;
+    const [, name, primary, secondary, equipment] = seed;
+    out.set(`catalog:${id}`, { key: `catalog:${id}`, name, muscle: primary, secondary, equipment, custom: false });
+  }
+  const catalogIds = allCatalogIds.filter((id) => seedIdFromExternal(id) === null);
   const customIds = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
   const [catalogRes, customRes] = await Promise.all([
     catalogIds.length > 0
@@ -77,6 +91,7 @@ export async function resolveExercises(
       key: `catalog:${row.external_id}`,
       name: row.name,
       muscle: row.target_muscle,
+      secondary: row.secondary_muscles ?? [],
       equipment: row.equipment,
       custom: false,
     });
@@ -87,6 +102,7 @@ export async function resolveExercises(
       key: `custom:${row.id}`,
       name: row.name,
       muscle: row.primary_muscle,
+      secondary: [],
       equipment: row.equipment,
       custom: true,
     });
@@ -105,6 +121,19 @@ export interface DashboardData {
   recent: WorkoutLogRow[];
   /** Per-log working volume in display units (warm-ups excluded, mobile parity). */
   workingVolumeByLog: Record<string, number>;
+  /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
+  last7: WindowTotals;
+  prev7: WindowTotals;
+  /** Volume per day, Monday first: this week (null for days still to come) and last week. */
+  weekByDay: { current: (number | null)[]; previous: number[] };
+}
+
+export interface WindowTotals {
+  sessions: number;
+  volume: number;
+  minutes: number;
+  /** Running volume total at the end of each of the window's 7 days, oldest first. */
+  cumulative: number[];
 }
 
 /**
@@ -206,10 +235,47 @@ export async function getDashboard(): Promise<DashboardData> {
     } else break;
     if (streakWeeks > 520) break;
   }
+  const DAY = 86_400_000;
+  const now = Date.now();
+  const windowTotals = (from: number, to: number): WindowTotals => {
+    const inWindow = logs.filter((l) => {
+      const t = new Date(l.started_at).getTime();
+      return t >= from && t < to;
+    });
+    // Same logs, bucketed by day (no extra query), then summed into a running total.
+    const byDay = new Array<number>(7).fill(0);
+    for (const l of inWindow) {
+      const d = Math.min(6, Math.max(0, Math.floor((new Date(l.started_at).getTime() - from) / DAY)));
+      byDay[d] += vol(l);
+    }
+    let run = 0;
+    return {
+      sessions: inWindow.length,
+      volume: inWindow.reduce((a, l) => a + vol(l), 0),
+      minutes: Math.round(inWindow.reduce((a, l) => a + (l.duration_seconds ?? 0), 0) / 60),
+      cumulative: byDay.map((v) => (run += v)),
+    };
+  };
+  // This Monday-week and the one before, per day, from the same logs (no extra query).
+  const current: (number | null)[] = new Array(7).fill(0);
+  const previous: number[] = new Array(7).fill(0);
+  const prevStart = ws - 7 * DAY;
+  for (const l of logs) {
+    const t = new Date(l.started_at).getTime();
+    if (t < prevStart) continue;
+    const d = Math.min(6, Math.floor((t - (t >= ws ? ws : prevStart)) / DAY));
+    if (t >= ws) current[d] = (current[d] ?? 0) + vol(l);
+    else previous[d] += vol(l);
+  }
+  const todayIndex = Math.min(6, Math.floor((now - ws) / DAY));
+  for (let d = todayIndex + 1; d < 7; d++) current[d] = null;
   return {
     profile,
     totalSessions,
     totalVolume,
+    last7: windowTotals(now - 7 * DAY, now + DAY),
+    prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
+    weekByDay: { current, previous },
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
     streakWeeks,
@@ -305,6 +371,13 @@ export async function getPrograms(): Promise<ProgramRow[]> {
   return (data ?? []) as ProgramRow[];
 }
 
+/** The program the phone runs (custom only; bundled ones live in the app). */
+export async function getActiveProgramId(): Promise<string | null> {
+  const { supabase, userId } = await authed();
+  const { data } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  return (data as { custom_program_id: string | null } | null)?.custom_program_id ?? null;
+}
+
 export async function getProgram(id: string): Promise<{ program: ProgramRow; slots: ProgramSlotRow[]; routineNames: Map<string, string> } | null> {
   const { supabase, userId } = await authed();
   const [programRes, slotsRes] = await Promise.all([
@@ -331,19 +404,26 @@ export async function getProgram(id: string): Promise<{ program: ProgramRow; slo
   return { program: program as ProgramRow, slots: slotRows, routineNames };
 }
 
-export async function searchExercises(query: string, muscle: string): Promise<{ catalog: CatalogExerciseRow[]; custom: CustomExerciseRow[] }> {
+/** What a search result row carries: light, no instructions or media. */
+export type CatalogSearchRow = Pick<CatalogExerciseRow, "external_id" | "name" | "target_muscle" | "secondary_muscles" | "equipment" | "category" | "body_part">;
+const CATALOG_SEARCH_COLUMNS = "external_id,name,target_muscle,secondary_muscles,equipment,category,body_part";
+
+/**
+ * Exercise search, ranked by the shared contract (src/contracts/search), so
+ * the app, web, MCP and Ask agree. Prefilter ORs the query and its vocabulary
+ * ("abs" also looks for "core") over name, muscle and equipment; a query that
+ * matches nothing (all typos) falls back to the whole light catalog so the
+ * fuzzy ranker still gets its chance.
+ */
+export async function searchExercises(query: string, muscle: string): Promise<{ catalog: CatalogSearchRow[]; custom: CustomExerciseRow[] }> {
   const { supabase, userId } = await authed();
-  const tokens = tokenize(query);
-  // Candidate prefilter mirrors mobile: OR over tokens, NULL-safe. A fully
-  // typo'd query matches nothing here and falls through to the full set
-  // below so the fuzzy ranker still gets its chance.
-  async function fetchCandidates() {
-    const orFilter = tokens.map((t) => `name.ilike.%${t}%`).join(",");
-    let catalogQuery = supabase.from("exercises").select("*").order("name").limit(200);
-    let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(200);
-    if (tokens.length > 0) {
-      catalogQuery = catalogQuery.or(orFilter);
-      customQuery = customQuery.or(orFilter);
+  const terms = prefilterTerms(query);
+  async function fetchCandidates(prefilter: boolean) {
+    let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS).order("name").limit(prefilter ? 1000 : 2000);
+    let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(500);
+    if (prefilter && terms.length > 0) {
+      catalogQuery = catalogQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
+      customQuery = customQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `primary_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
     }
     if (muscle) {
       catalogQuery = catalogQuery.eq("target_muscle", muscle);
@@ -351,12 +431,12 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     }
     const [catalogRes, customRes] = await Promise.all([catalogQuery, customQuery]);
     return {
-      catalog: (catalogRes.data ?? []) as CatalogExerciseRow[],
+      catalog: (catalogRes.data ?? []) as CatalogSearchRow[],
       custom: (customRes.data ?? []) as CustomExerciseRow[],
     };
   }
   async function fetchRecency(): Promise<Map<string, number>> {
-    if (tokens.length === 0) return new Map();
+    if (terms.length === 0) return new Map();
     const { data: sets } = await supabase
       .from("set_entries")
       .select("ref_type,catalog_external_id,user_exercise_id,created_at")
@@ -372,40 +452,25 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     }
     return order;
   }
-  const [{ catalog, custom }, recency] = await Promise.all([fetchCandidates(), fetchRecency()]);
-  if (tokens.length === 0) return { catalog, custom };
+  const [prefiltered, recency] = await Promise.all([fetchCandidates(true), fetchRecency()]);
+  let candidates = prefiltered;
+  if (terms.length === 0) return candidates;
+  if (candidates.catalog.length === 0 && candidates.custom.length === 0) candidates = await fetchCandidates(false);
 
-  const NAME_BANDS = { exact: 100, prefix: 88, substring: 72, fuzzy: 55 };
-  const ALIAS_BANDS = { exact: 94, prefix: 82, substring: 66, fuzzy: 50 };
-  function rank<T>(items: T[], fieldTokens: (item: T) => string[], bands: typeof NAME_BANDS, keyOf: (item: T) => string) {
-    const out: { item: T; score: number }[] = [];
-    for (const item of items) {
-      const hit = scoreField(tokens, fieldTokens(item), bands);
-      if (!hit) continue;
-      const recencyRank = recency.get(keyOf(item));
-      out.push({ item, score: hit + (recencyRank == null ? 0 : recencyBonus(recencyRank)) });
-    }
-    return out.sort((a, b) => b.score - a.score);
-  }
-  // Customs score name-fields and aliases separately (alias bands, like
-  // mobile), merged by best score per exercise.
-  const customScored = new Map<string, { ex: CustomExerciseRow; score: number }>();
-  for (const { item: ex, score } of [
-    ...rank(custom, (ex) => [...tokenize(ex.name), ...tokenize(ex.primary_muscle), ...tokenize(ex.equipment)], NAME_BANDS, (ex) => `custom:${ex.id}`),
-    ...rank(custom, (ex) => tokenize((ex.aliases ?? []).join(" ")), ALIAS_BANDS, (ex) => `custom:${ex.id}`),
-  ]) {
-    const cur = customScored.get(ex.id);
-    if (!cur || score > cur.score) customScored.set(ex.id, { ex, score });
-  }
-  const mergedCustom = [...customScored.values()].sort((a, b) => b.score - a.score).map((v) => v.ex);
+  const boost = (key: string) => recencyBonus(recency.get(key) ?? -1);
   return {
-    catalog: rank(
-      catalog,
-      (ex) => tokenize(`${ex.name} ${ex.target_muscle} ${ex.equipment}`),
-      NAME_BANDS,
-      (ex) => `catalog:${ex.external_id}`,
+    catalog: rankSearch(
+      query,
+      candidates.catalog,
+      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category }),
+      (ex) => boost(`catalog:${ex.external_id}`),
     ).map((r) => r.item),
-    custom: mergedCustom,
+    custom: rankSearch(
+      query,
+      candidates.custom,
+      (ex) => ({ name: ex.name, aliases: ex.aliases, muscles: [ex.primary_muscle], equipment: ex.equipment, pattern: ex.movement_pattern, kind: ex.category }),
+      (ex) => boost(`custom:${ex.id}`),
+    ).map((r) => r.item),
   };
 }
 
@@ -583,6 +648,12 @@ export async function getMeasurementMetrics(): Promise<string[]> {
   return [...new Set(((data ?? []) as { metric: string }[]).map((r) => r.metric))];
 }
 
+/** The person's character look (Appearance → Character), validated; 'eyes' by default. */
+export async function getMascot(): Promise<MascotPref> {
+  const prefs = await getPrefs().catch(() => ({}) as Record<string, unknown>);
+  return isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
+}
+
 export async function getPrefs(): Promise<Record<string, unknown>> {
   const { supabase, userId } = await authed();
   const { data } = await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle();
@@ -595,7 +666,12 @@ export interface MuscleSlice {
   volume: number;
 }
 
-/** Completed working sets grouped by primary muscle (catalog + custom resolved in batches). */
+/**
+ * Completed working sets per muscle, counted like MCP's training summary
+ * (src/contracts/mcp/tools.ts weeklyMuscleSets): primary 1, each secondary
+ * 0.5, catalog spellings folded onto app muscles. Bodyweight sets count.
+ * Volume is primary-only.
+ */
 export async function getMuscleSplit(days = 30): Promise<MuscleSlice[]> {
   const { supabase, userId } = await authed();
   const since = new Date();
@@ -607,19 +683,27 @@ export async function getMuscleSplit(days = 30): Promise<MuscleSlice[]> {
     .is("deleted_at", null)
     .eq("completed", true)
     .or("set_type.eq.working,set_type.is.null")
-    .gt("weight", 0)
+    .gt("reps", 0)
     .gte("created_at", since.toISOString())
     .limit(5000);
   const rows = (sets ?? []) as { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number }[];
   const names = await resolveExercises(rows);
   const byMuscle = new Map<string, MuscleSlice>();
+  const bump = (raw: string, sets: number, volume: number) => {
+    const muscle = catalogMuscle(raw);
+    const slice = byMuscle.get(muscle) ?? { muscle, sets: 0, volume: 0 };
+    slice.sets += sets;
+    slice.volume += volume;
+    byMuscle.set(muscle, slice);
+  };
   for (const s of rows) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;
-    const muscle = names.get(key)?.muscle ?? "other";
-    const slice = byMuscle.get(muscle) ?? { muscle, sets: 0, volume: 0 };
-    slice.sets += 1;
-    slice.volume += s.weight * s.reps;
-    byMuscle.set(muscle, slice);
+    const ex = names.get(key);
+    const primary = ex?.muscle ? catalogMuscle(ex.muscle) : "other";
+    bump(primary, 1, s.weight * s.reps);
+    for (const m of ex?.secondary ?? []) {
+      if (catalogMuscle(m) !== primary) bump(m, 0.5, 0);
+    }
   }
   return [...byMuscle.values()].sort((a, b) => b.sets - a.sets);
 }

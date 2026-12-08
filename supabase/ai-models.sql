@@ -41,3 +41,11 @@ values
   ('chat-primary', 'Groq', 'primary', '{chat}', true, 131072, 1, 'Groq: not used for training; transient processing', 10, 'Ask chat; model from AI_MODEL until set here'),
   ('chat-fallback', 'OpenRouter', 'fallback', '{chat}', true, null, 1, 'Depends on the routed provider; free tiers may log prompts', 20, 'Ask chat fallback')
 on conflict (id) do nothing;
+
+-- 2026-12-02: the fallback slot is Google Gemini (AI_FALLBACK_* secrets), not OpenRouter.
+update public.ai_models
+   set provider = 'Google Gemini',
+       retention = 'Gemini free tier: Google may use prompts and answers to improve its products',
+       note = 'Ask chat fallback; model from AI_FALLBACK_MODEL (gemini-flash-lite-latest)',
+       updated_at = now()
+ where id = 'chat-fallback' and provider = 'OpenRouter';
