@@ -18,6 +18,8 @@ export const DUMBBELL_LOAD_DEFAULT: DumbbellLoad = 'each';
 export const DUMBBELL_LOAD_SHORT: Record<DumbbellLoad, string> = { each: 'Each', total: 'Total' };
 /** Column-header suffix after the unit (e.g. "KG EACH"). */
 export const DUMBBELL_LOAD_HEADER: Record<DumbbellLoad, string> = { each: 'each', total: 'total' };
+/** Short phrase beside a weight on web ("Weight (per dumbbell)"). */
+export const DUMBBELL_LOAD_LABEL: Record<DumbbellLoad, string> = { each: 'per dumbbell', total: 'both dumbbells' };
 /** How MCP / Ask describe the number. */
 export const DUMBBELL_LOAD_MEANING: Record<DumbbellLoad, string> = {
   each: 'per dumbbell (one hand)',

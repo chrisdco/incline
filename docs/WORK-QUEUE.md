@@ -79,9 +79,9 @@ Shipped: per-exercise "Each / Total" (session ⋯ menu), account default in
 Settings, `KG EACH` / `KG TOTAL` column header, `weight_is` in MCP / Ask
 exercise history (`src/contracts/coaching/dumbbell-load.ts`).
 
-- `dumbbell-web`: show "per dumbbell" / "both dumbbells" next to weights on
+- [x] `dumbbell-web`: show "per dumbbell" / "both dumbbells" next to weights on
   web exercise and workout pages (read the same `user_preferences` payload).
-- `dumbbell-workout-tool`: add `weight_is` to MCP / Ask `get_workout` sets for
+- [x] `dumbbell-workout-tool`: add `weight_is` to MCP / Ask `get_workout` sets for
   dumbbell exercises (history already has it).
 
 ## Routine changes + skip today — remaining

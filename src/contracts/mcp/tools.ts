@@ -78,7 +78,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_workout',
     title: 'Workout detail',
-    description: 'Every set of one logged workout, grouped by exercise.',
+    description: 'Every set of one logged workout, grouped by exercise. Dumbbell exercises carry weight_is (per dumbbell or both combined).',
     inputSchema: obj({ workout_id: { type: 'string', description: 'id from list_workouts' } }, ['workout_id']),
     annotations: READ,
   },

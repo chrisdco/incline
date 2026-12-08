@@ -9,6 +9,7 @@
 import { DUMBBELL_LOAD_MEANING, type DumbbellLoad } from '../coaching/dumbbell-load.ts';
 import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, weeklyMuscleSets, type ExerciseCandidate, type Unit } from './tools.ts';
 import { reviewMuscleSets } from '../coaching/muscle-review.ts';
+import { asRepQuality } from '../coaching/rep-quality.ts';
 import {
   assessProposal,
   findPlateaus,
@@ -81,6 +82,58 @@ export function shapePersonalRecords(sets: readonly NormSet[], unit: Unit, limit
   };
 }
 
+/** `weight_is` for dumbbell exercises (what the number means); nothing otherwise. */
+export function weightIsField(load: DumbbellLoad | null | undefined): { weight_is?: string } {
+  return load ? { weight_is: DUMBBELL_LOAD_MEANING[load] } : {};
+}
+
+/** One set of a workout, already in log order. Same input from SQLite (Ask) and Supabase (MCP). */
+export interface WorkoutDetailSet {
+  /** Groups sets by exercise ('catalog:…' / 'custom:…', or any stable id). */
+  exerciseKey: string;
+  exercise: string;
+  weightKg: number;
+  reps: number;
+  completed: boolean;
+  setType?: string | null;
+  repQuality?: string | null;
+}
+
+/** get_workout: every set grouped by exercise. `loadOf` gives a dumbbell exercise's weight_is. */
+export function shapeWorkoutDetail(
+  log: { id: string; name: string; startedAt: string; durationSeconds: number | null; volumeKg: number | null; notes: string | null },
+  sets: readonly WorkoutDetailSet[],
+  unit: Unit,
+  loadOf: (exerciseKey: string) => DumbbellLoad | null = () => null,
+) {
+  type Out = { weight: number; reps: number; done: boolean; type?: string; dirty?: true };
+  const groups = new Map<string, { exercise: string; weight_is?: string; sets: Out[] }>();
+  for (const s of sets) {
+    let g = groups.get(s.exerciseKey);
+    if (!g) {
+      g = { exercise: s.exercise, ...weightIsField(loadOf(s.exerciseKey)), sets: [] };
+      groups.set(s.exerciseKey, g);
+    }
+    g.sets.push({
+      weight: toUnit(s.weightKg, unit),
+      reps: s.reps,
+      done: s.completed,
+      ...(s.setType && s.setType !== 'working' ? { type: s.setType } : {}),
+      ...(asRepQuality(s.repQuality) === 'dirty' ? { dirty: true as const } : {}),
+    });
+  }
+  return {
+    id: log.id,
+    name: log.name,
+    date: log.startedAt,
+    minutes: Math.round((log.durationSeconds ?? 0) / 60),
+    volume: toUnit(log.volumeKg ?? 0, unit),
+    unit: unitLabel(unit),
+    notes: log.notes || undefined,
+    exercises: [...groups.values()],
+  };
+}
+
 /** `sets` already filtered to one exercise. */
 export function shapeExerciseHistory(
   exercise: string,
@@ -103,7 +156,7 @@ export function shapeExerciseHistory(
   return {
     exercise,
     unit: unitLabel(unit),
-    ...(dumbbellLoad ? { weight_is: DUMBBELL_LOAD_MEANING[dumbbellLoad] } : {}),
+    ...weightIsField(dumbbellLoad),
     sessions: sessions.map((s) => ({
       date: s.date,
       sets: s.sets,
