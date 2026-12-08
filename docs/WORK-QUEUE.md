@@ -64,7 +64,7 @@ are a surface, not a queue slice.)
 Shipped: synced `coach_memory`, `remember` (Ask) + `get_memory` (Ask and
 MCP), facts in the Ask prompt, "Saved to memory · Undo", What Incline knows.
 
-- `memory-web`: What Incline knows page on web (read, edit, delete) from
+- [x] `memory-web`: What Incline knows page on web (read, edit, delete) from
   `src/contracts/ai/memory.ts`.
 - `memory-extract`: end-of-thread extraction proposing ADD / UPDATE / DELETE
   as `suggested` facts (one cheap call after a quiet thread).

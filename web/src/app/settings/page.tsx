@@ -165,6 +165,14 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
+        <SectionTitle>What Incline knows</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
+        <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          See memory
+        </Link>
+      </Card>
+
+      <Card>
         <SectionTitle>AI limits</SectionTitle>
         <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
         <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">

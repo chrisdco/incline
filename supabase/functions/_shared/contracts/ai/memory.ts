@@ -46,6 +46,31 @@ export function sameMemoryText(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+/**
+ * What adding a fact does, given the live (not deleted) facts. One rule for
+ * the app, web and Ask: text is cleaned; the same fact again is not a
+ * duplicate (a confirmed add confirms a waiting suggestion); past the cap,
+ * nothing is added.
+ */
+export type MemoryAddPlan =
+  | { action: 'empty' }
+  | { action: 'exists'; id: string }
+  | { action: 'confirm'; id: string }
+  | { action: 'full' }
+  | { action: 'insert'; text: string };
+
+export function planMemoryAdd(
+  live: readonly { id: string; text: string; status: MemoryFact['status'] }[],
+  input: { text: string; status: MemoryFact['status'] },
+): MemoryAddPlan {
+  const text = cleanMemoryText(input.text);
+  if (!text) return { action: 'empty' };
+  const dup = live.find((f) => sameMemoryText(f.text, text));
+  if (dup) return input.status === 'confirmed' && dup.status !== 'confirmed' ? { action: 'confirm', id: dup.id } : { action: 'exists', id: dup.id };
+  if (live.length >= MEMORY_MAX_FACTS) return { action: 'full' };
+  return { action: 'insert', text };
+}
+
 /** Confirmed and not expired: the facts that may shape an answer. */
 export function activeFacts<T extends Pick<MemoryFact, 'status' | 'expiresAt'>>(facts: readonly T[], now: number): T[] {
   return facts.filter((f) => f.status === 'confirmed' && (f.expiresAt == null || f.expiresAt > now));

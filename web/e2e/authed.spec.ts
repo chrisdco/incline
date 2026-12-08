@@ -73,3 +73,33 @@ test("unknown route shows not-found when signed in", async ({ page }) => {
   await page.goto("/no-such-route-xyz");
   await expect(page.getByText("Not found", { exact: true })).toBeVisible();
 });
+
+test("memory: add, edit, delete with undo, then remove", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/memory");
+  await expect(page.getByRole("heading", { name: "What Incline knows" })).toBeVisible({ timeout: 15_000 });
+
+  const fact = `e2e fact ${Date.now()}`;
+  await page.getByRole("button", { name: "Add a fact" }).click();
+  await page.getByRole("radio", { name: "Equipment" }).click();
+  await page.getByLabel("Fact").fill(fact);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Remembered.")).toBeVisible();
+  await expect(page.getByText(fact, { exact: true })).toBeVisible();
+
+  const edited = `${fact} edited`;
+  await page.getByRole("button", { name: `Edit: ${fact}` }).click();
+  await page.getByLabel("Fact").fill(edited);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(edited, { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: `Delete: ${edited}` }).click();
+  await expect(page.getByText("Removed from memory.")).toBeVisible();
+  await expect(page.getByText(edited, { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(edited, { exact: true })).toBeVisible();
+
+  // Leave the throwaway account as it was.
+  await page.getByRole("button", { name: `Delete: ${edited}` }).click();
+  await expect(page.getByText(edited, { exact: true })).toHaveCount(0);
+});
