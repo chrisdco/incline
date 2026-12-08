@@ -776,7 +776,7 @@ export async function listExercisesUsedInHistory(): Promise<{ id: number; name: 
   );
 }
 
-export async function listWorkoutFeedLogs(offset = 0, limit = PAGINATION.pageSize): Promise<Paginated<FeedWorkoutLog>> {
+export async function listWorkoutFeedLogs(offset = 0, limit: number = PAGINATION.pageSize): Promise<Paginated<FeedWorkoutLog>> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<LogRow>(
     'SELECT * FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL ORDER BY started_at DESC LIMIT ? OFFSET ?',

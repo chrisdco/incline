@@ -5,6 +5,14 @@
  * names a model sees then come from one place, so an answer in Claude and an
  * answer in Ask can't drift (AI-CHAT §3A.3).
  */
+import {
+  DEFAULT_ACCOUNT_VISIBILITY,
+  describeVisibility,
+  isAccountVisibility,
+  resolveVisibility,
+  type AccountVisibility,
+  type Audience,
+} from '../social/visibility';
 import { DUMBBELL_LOAD_MEANING, type DumbbellLoad } from '../coaching/dumbbell-load';
 import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, weeklyMuscleSets, type ExerciseCandidate, type Unit } from './tools';
 import { reviewMuscleSets } from '../coaching/muscle-review';
@@ -519,5 +527,29 @@ export function shapeChangelog(days: number, now: number, pack: readonly WhatsNe
       })),
     })),
     ...(groups.length === 0 ? { note: `Nothing new in the last ${days} days.` } : {}),
+  };
+}
+
+/**
+ * Identity and visibility part of get_profile (PROFILE.md §6), so Claude and
+ * Ask can answer "who can see my workouts?" the same way the app does.
+ * `row` is the stored profile (Postgres or SQLite column names).
+ */
+export function shapeProfileIdentity(row: {
+  handle?: unknown;
+  bio?: unknown;
+  account_visibility?: unknown;
+  visibility?: unknown;
+} | null): {
+  username: string | null;
+  bio: string | null;
+  visibility: { account: AccountVisibility; sections: Record<string, Audience>; summary: string };
+} {
+  const account = isAccountVisibility(row?.account_visibility) ? row.account_visibility : DEFAULT_ACCOUNT_VISIBILITY;
+  const bio = typeof row?.bio === 'string' && row.bio.trim() ? row.bio.trim() : null;
+  return {
+    username: typeof row?.handle === 'string' && row.handle ? `@${row.handle}` : null,
+    bio,
+    visibility: describeVisibility(account, resolveVisibility(row?.visibility)),
   };
 }

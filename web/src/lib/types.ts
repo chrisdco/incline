@@ -9,6 +9,11 @@ export interface ProfileRow {
   experience_level: string;
   onboarding_completed: boolean;
   avatar_url: string | null;
+  handle?: string | null;
+  bio?: string | null;
+  account_visibility?: string | null;
+  visibility?: Record<string, unknown> | null;
+  pinned_lifts?: unknown;
 }
 
 export interface WorkoutLogRow {

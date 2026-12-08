@@ -10,6 +10,7 @@ import {
   shapeTrainingSummary,
   shapeWorkoutDetail,
   shapeWorkoutList,
+  shapeProfileIdentity,
   type NormSet,
 } from '@/contracts/mcp/shape';
 import {
@@ -201,8 +202,17 @@ async function nextWorkout(now: number) {
 const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async get_profile(db) {
     const unit = await unitOf(db);
-    const p = await db.getFirstAsync<{ name: string; goal: string; experience_level: string; bodyweight: number | null }>(
-      'SELECT name, goal, experience_level, bodyweight FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
+    const p = await db.getFirstAsync<{
+      name: string;
+      goal: string;
+      experience_level: string;
+      bodyweight: number | null;
+      handle: string | null;
+      bio: string | null;
+      account_visibility: string | null;
+      visibility: string | null;
+    }>(
+      'SELECT name, goal, experience_level, bodyweight, handle, bio, account_visibility, visibility FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
     );
     const bw = await db.getFirstAsync<{ weight: number; unit: string; recorded_at: number }>(
       'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL ORDER BY recorded_at DESC LIMIT 1',
@@ -215,6 +225,7 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       unit: unitLabel(unit),
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: bw ? iso(bw.recorded_at) : null,
+      ...shapeProfileIdentity(p ?? null),
     };
   },
 

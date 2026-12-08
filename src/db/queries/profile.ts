@@ -6,8 +6,16 @@ import type { ExperienceLevel, Goal, Unit, UserProfile } from '../types';
 import { mutate, type Tx } from '../write';
 import {
   mapProfile,
+  parsePinnedLifts,
   type ProfileRow,
 } from './helpers';
+import {
+  DEFAULT_ACCOUNT_VISIBILITY,
+  DEFAULT_VISIBILITY,
+  compactVisibility,
+  resolveVisibility,
+} from '@/contracts/social/visibility';
+import { BIO_MAX, NAME_MAX, PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 import { ACTIVE_PROGRAM_KEY } from './programs';
 import { CURRENT_GYM_KEY } from './gyms';
 import { STORAGE_KEYS } from '@/constants/config';
@@ -77,20 +85,57 @@ export async function getProfile(): Promise<UserProfile> {
       onboardingCompleted: false,
       avatarUrl: null,
       updatedAt: now,
+      handle: null,
+      bio: '',
+      bannerUrl: null,
+      accountVisibility: DEFAULT_ACCOUNT_VISIBILITY,
+      visibility: DEFAULT_VISIBILITY,
+      pinnedLifts: [],
     };
   }
   return mapProfile(row);
 }
 
-export async function saveProfile(patch: Partial<Pick<UserProfile, 'name' | 'goal' | 'bodyweight' | 'unit' | 'experienceLevel' | 'avatarUrl'>>): Promise<void> {
-  const sets: string[] = [];
-  const args: (string | number | null)[] = [];
-  if (patch.name !== undefined) { sets.push('name = ?'); args.push(patch.name); }
-  if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(patch.goal); }
-  if (patch.bodyweight !== undefined) { sets.push('bodyweight = ?'); args.push(patch.bodyweight); }
-  if (patch.unit !== undefined) { sets.push('unit = ?'); args.push(patch.unit); }
-  if (patch.experienceLevel !== undefined) { sets.push('experience_level = ?'); args.push(patch.experienceLevel); }
-  if (patch.avatarUrl !== undefined) { sets.push('avatar_url = ?'); args.push(patch.avatarUrl); }
+type ProfilePatch = Partial<
+  Pick<
+    UserProfile,
+    | 'name'
+    | 'goal'
+    | 'bodyweight'
+    | 'unit'
+    | 'experienceLevel'
+    | 'avatarUrl'
+    | 'bio'
+    | 'bannerUrl'
+    | 'accountVisibility'
+    | 'visibility'
+    | 'pinnedLifts'
+  >
+>;
+
+/**
+ * The cloud row for a local profile. `handle` is never pushed (only
+ * claim_handle writes it) and `banner_url` is a device file, so it stays local.
+ */
+function profilePayload(row: ProfileRow): Record<string, unknown> {
+  return {
+    name: row.name,
+    goal: row.goal,
+    bodyweight: row.bodyweight,
+    unit: row.unit,
+    experience_level: row.experience_level,
+    onboarding_completed: row.onboarding_completed,
+    avatar_url: row.avatar_url,
+    bio: row.bio ?? '',
+    account_visibility: row.account_visibility ?? DEFAULT_ACCOUNT_VISIBILITY,
+    visibility: compactVisibility(resolveVisibility(row.visibility)),
+    pinned_lifts: parsePinnedLifts(row.pinned_lifts),
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at,
+  };
+}
+
+async function updateProfile(sets: string[], args: (string | number | null)[]): Promise<void> {
   if (sets.length === 0) {
     await mutate(PROFILE_TABLES, (tx) => ensureProfileRow(tx));
     return;
@@ -103,18 +148,40 @@ export async function saveProfile(patch: Partial<Pick<UserProfile, 'name' | 'goa
     await tx.runAsync(`UPDATE user_profile SET ${sets.join(', ')} WHERE id = ?`, ...args);
     const row = await tx.getFirstAsync<ProfileRow>('SELECT * FROM user_profile WHERE id = 1');
     if (!row) return;
-    await enqueueSync('profiles', uuid, 'upsert', {
-      name: row.name,
-      goal: row.goal,
-      bodyweight: row.bodyweight,
-      unit: row.unit,
-      experience_level: row.experience_level,
-      onboarding_completed: row.onboarding_completed,
-      avatar_url: row.avatar_url,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at,
-    }, tx);
+    await enqueueSync('profiles', uuid, 'upsert', profilePayload(row), tx);
   });
+}
+
+export async function saveProfile(patch: ProfilePatch): Promise<void> {
+  const sets: string[] = [];
+  const args: (string | number | null)[] = [];
+  if (patch.name !== undefined) { sets.push('name = ?'); args.push(patch.name.slice(0, NAME_MAX)); }
+  if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(patch.goal); }
+  if (patch.bodyweight !== undefined) { sets.push('bodyweight = ?'); args.push(patch.bodyweight); }
+  if (patch.unit !== undefined) { sets.push('unit = ?'); args.push(patch.unit); }
+  if (patch.experienceLevel !== undefined) { sets.push('experience_level = ?'); args.push(patch.experienceLevel); }
+  if (patch.avatarUrl !== undefined) { sets.push('avatar_url = ?'); args.push(patch.avatarUrl); }
+  if (patch.bio !== undefined) { sets.push('bio = ?'); args.push(patch.bio.slice(0, BIO_MAX)); }
+  if (patch.bannerUrl !== undefined) { sets.push('banner_url = ?'); args.push(patch.bannerUrl); }
+  if (patch.accountVisibility !== undefined) { sets.push('account_visibility = ?'); args.push(patch.accountVisibility); }
+  if (patch.visibility !== undefined) {
+    sets.push('visibility = ?');
+    args.push(JSON.stringify(compactVisibility(patch.visibility)));
+  }
+  if (patch.pinnedLifts !== undefined) {
+    sets.push('pinned_lifts = ?');
+    args.push(JSON.stringify(patch.pinnedLifts.slice(0, PINNED_LIFTS_MAX)));
+  }
+  await updateProfile(sets, args);
+}
+
+/**
+ * Mirror a handle the server just granted (claim_handle). Bumps updated_at
+ * and re-pushes the row, so local edits made before the claim stay newer
+ * than the server's claim timestamp instead of losing LWW to it.
+ */
+export async function setClaimedHandle(handle: string): Promise<void> {
+  await updateProfile(['handle = ?'], [handle]);
 }
 
 export async function completeOnboarding(patch: { name: string; goal: Goal; unit: Unit; experienceLevel?: ExperienceLevel; bodyweight?: number }): Promise<void> {

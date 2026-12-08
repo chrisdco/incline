@@ -4,7 +4,7 @@ import { PrimaryActivityIndicator } from '@/components/common/primary-activity-i
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { Camera, CalendarRange, Dumbbell, PersonStanding } from 'lucide-react-native';
+import { Camera, CalendarRange, Dumbbell, PersonStanding, Ruler, Trophy } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Caption } from '@/components/common/text';
@@ -260,6 +260,20 @@ export default function ProgressScreen() {
                       title="Muscle distribution"
                       subtitle={topMuscle ? `Top: ${MUSCLE_LABELS[topMuscle.muscle]} · ${topMuscle.sets} sets` : 'Body map and balance radar'}
                       onPress={() => router.push('/(app)/muscle-distribution' as Href)}
+                    />
+                    <Separator />
+                    <ListRow
+                      icon={<Icon icon={Ruler} size={18} color="muted-foreground" />}
+                      title="Body"
+                      subtitle="Weight and measurements"
+                      onPress={() => router.push('/(app)/measurements' as Href)}
+                    />
+                    <Separator />
+                    <ListRow
+                      icon={<Icon icon={Trophy} size={18} color="muted-foreground" />}
+                      title="Milestones"
+                      subtitle="Badges for sessions, volume and streaks"
+                      onPress={() => router.push('/(app)/milestones' as Href)}
                     />
                     <Separator />
                     <ListRow
