@@ -149,6 +149,12 @@ quota spent until Dec 1).
   toggles under Notifications → Inbox. Android delivery waits on
   `inbox-push-fcm`. Web/MCP/Ask: n/a (same rows, no push surface).
 
+- [x] **Rest on the lock screen** (`feat/rest-lock`): the ongoing rest
+  notification (#284) now follows Settings → Rest timer alerts (off = none;
+  off mid-rest takes it down) and is public on a locked screen (expo-widgets
+  patch: `VISIBILITY_PUBLIC` while counting down). iOS Live Activity: #282.
+  Web/MCP/Ask: n/a (device display only).
+
 **Left for this build**
 - [ ] iOS music bar (Apple Music via MediaPlayer; Spotify needs its SDK):
   decide whether it's worth a module.
@@ -870,7 +876,8 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
   notification via `expo-widgets` `createCustomNotification`, iOS Live
   Activity + `delivery: 'alarmClock'`) — see
   [#247](https://github.com/chrisdco/incline/issues/247) before designing it.
-  **Rest on lock/shade: built (Android, needs device check).** Ongoing
+  **Rest on lock/shade: built (Android); gated on Rest timer alerts and
+  public on the lock screen in Build 4.** Ongoing
   `RestTimer` custom notification (`src/widgets/rest-notification.tsx`,
   `src/lib/rest-ongoing/`): native header chronometer via the expo-widgets
   patch, "Until …" + "Next: Set 3 · 80 kg × 8", Skip / +30s mirrored into
