@@ -10,8 +10,12 @@ import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function ExerciseDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+/**
+ * Catch-all: catalog ids carry a slash ("pectorals/dumbbell-incline-bench-press"),
+ * which a single [id] segment never matched (every such link was a 404).
+ */
+export default async function ExerciseDetailPage({ params }: { params: Promise<{ id: string[] }> }) {
+  const id = (await params).id.map(decodeURIComponent).join("/");
   const isCustom = id.startsWith("custom-");
   const catalog = isCustom ? null : await getCatalogExercise(id);
   const custom = isCustom ? await getCustomExercise(id.slice("custom-".length)) : null;
