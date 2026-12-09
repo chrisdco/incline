@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { useGoogleSignIn } from '@/auth/use-google-sign-in';
 import { Heading, Caption, Text } from '@/components/common/text';
+import { WavyDivider } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Mascot } from '@/components/common/mascot';
 import { Dialog } from '@/components/ui/dialog';
@@ -150,11 +151,7 @@ export default function SignInScreen() {
               {googleLoading ? 'Opening Google…' : 'Continue with Google'}
             </Button>
 
-            <View className="flex-row items-center gap-3">
-              <View className="h-px flex-1 bg-border" />
-              <Caption>or</Caption>
-              <View className="h-px flex-1 bg-border" />
-            </View>
+            <WavyDivider label="or" tone="muted-foreground" />
 
             <View className="gap-1.5">
               <Caption>Email</Caption>

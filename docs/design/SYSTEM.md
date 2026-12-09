@@ -187,7 +187,7 @@ Text tiers: `text-foreground` → `text-foreground-secondary` →
 
 ## Components
 
-`src/components/layout`: `Section`, `SectionLabel`, `ListRow` (`stacked`,
+`src/components/layout`: `WavyDivider` (a labelled wavy break: Home's "Time to train", the inbox's "Earlier", the sign-in "or"; one or two per screen at most), `Section`, `SectionLabel`, `ListRow` (`stacked`,
 `onPress`), `ListGroup` (rows in one card), `RowIcon`, `StatBlock`, `Num`
 (value + muted unit). Existing: `Card`, `PressableCard`,
 `SectionHeader`, `EmptyState` / `ErrorState`, `Chip`, `SegmentedControl`.

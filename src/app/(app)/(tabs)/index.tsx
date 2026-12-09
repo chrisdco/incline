@@ -19,7 +19,7 @@ import { TemplatePickerSheet } from '@/components/workout/template-picker-sheet'
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { CardSkeleton } from '@/components/common/skeleton';
 import { ErrorState } from '@/components/common/states';
-import { Section, SectionLabel } from '@/components/layout';
+import { Section, SectionLabel, WavyDivider } from '@/components/layout';
 import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
@@ -209,6 +209,9 @@ export default function HomeScreen() {
   const heroDataReady = todaySlot != null || suggested != null;
   const heroLoading = !heroDataReady && (sugLoading || todayLoading);
 
+  const inactivityCard = contextCards.find((c) => c.kind === 'inactivity') ?? null;
+  const otherCards = inactivityCard ? contextCards.filter((c) => c !== inactivityCard) : contextCards;
+
   const renderHeader = () => (
     <View className="px-4">
       <Caption>{greeting()} · {today}</Caption>
@@ -222,6 +225,14 @@ export default function HomeScreen() {
       </View>
       {hasData && weekInsightLine ? (
         <Caption className="mt-2">{weekInsightLine}</Caption>
+      ) : null}
+
+      {/* A few quiet days: a wavy break above today's plan instead of another card. */}
+      {inactivityCard ? (
+        <View className="mt-5">
+          <WavyDivider label={inactivityCard.title} />
+          <Caption className="mt-1 text-center">{inactivityCard.subtitle}</Caption>
+        </View>
       ) : null}
 
       <View className="mt-4 gap-3">
@@ -283,9 +294,9 @@ export default function HomeScreen() {
       </View>
 
       {/* Announcements sit under today's plan: the screen leads with the task (SYSTEM.md §3.1). */}
-      {contextCards.length > 0 ? (
+      {otherCards.length > 0 ? (
         <View className="mt-6 gap-3">
-          {contextCards.map((card, i) =>
+          {otherCards.map((card, i) =>
             card.kind === 'report_month' ? (
               <MonthlyReportPromo
                 key={card.id}
