@@ -5,7 +5,7 @@
  * number, then a Mon–Sun strip with trained days filled and today ringed.
  * Glanceable without reading — the dots carry the week.
  */
-import { plural, type WidgetPalettes } from './types';
+import { plural, themeOf, type WidgetTheme } from './types';
 
 export interface WidgetDay {
   letter: string;
@@ -13,16 +13,16 @@ export interface WidgetDay {
   isToday: boolean;
 }
 
-export interface ThisWeekProps extends WidgetPalettes {
+export interface ThisWeekProps extends WidgetTheme {
   eyebrow: string;
   count: string;
-  /** "workouts" / "of 4 workouts". */
+  /** "sessions" / "of 4 sessions" — Home's word for the weekly goal. */
   countLabel: string;
   days: WidgetDay[];
   footer: string;
 }
 
-export interface ThisWeekInput extends WidgetPalettes {
+export interface ThisWeekInput extends WidgetTheme {
   sessionsThisWeek: number;
   weeklyGoal: number;
   sessionsToGoal: number;
@@ -36,7 +36,7 @@ const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export function buildThisWeekProps(input: ThisWeekInput): ThisWeekProps {
   const { sessionsThisWeek, weeklyGoal, sessionsToGoal, goalMet } = input;
   const goal = Math.max(0, weeklyGoal);
-  const noun = plural(goal > 0 ? goal : sessionsThisWeek, 'workout');
+  const noun = plural(goal > 0 ? goal : sessionsThisWeek, 'session');
 
   let footer: string;
   if (goal === 0) footer = 'No weekly goal set';
@@ -53,7 +53,6 @@ export function buildThisWeekProps(input: ThisWeekInput): ThisWeekProps {
       isToday: i === input.todayIndex,
     })),
     footer,
-    light: input.light,
-    dark: input.dark,
+    ...themeOf(input),
   };
 }

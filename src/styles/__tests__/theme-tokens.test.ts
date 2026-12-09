@@ -109,7 +109,9 @@ describe('native hex', () => {
         Object.fromEntries(ICONS.map((c) => [c, resolveIconColor(c, scheme === 'dark', accent)])),
       ).toEqual(expected[scheme].icons);
     }
-    expect(widgetPalettes(accent)).toEqual(expected.widget);
+    // Pinned roles stay put; roles added later (primaryText, track, …) are
+    // checked in widget-extra.test.ts.
+    expect(widgetPalettes(accent)).toMatchObject(expected.widget);
     expect(isAuroraAccent(accent)).toBe(expected.aurora);
   });
 });

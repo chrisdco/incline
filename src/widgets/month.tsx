@@ -1,114 +1,145 @@
 /**
- * Month (4x2): calendar of trained days + this month's workouts, duration
- * and volume, each with the change vs the same point last month.
+ * Month (4x2, resizable): calendar of trained days + this month's workouts,
+ * duration and volume, each with the change vs the same point last month.
  * Reference: Hevy "Chart and stats", Lyfta "Monthly progress". Better: the
  * comparison is to-date (day 12 vs day 12), so mid-month never reads as a drop.
  *
- * Isolated widget runtime: props only, no module scope (see next-up.tsx).
- * The whole card is a Button whose `open:` target launches the deep link
- * (patches/expo-widgets@58.0.22.patch).
+ * Adapts to size:
+ * - roomy (day cells ≥ 16 dp): calendar left, stats stacked right; stats drop
+ *   when the calendar alone needs the width;
+ * - short (a 4x1-ish height): no grid, the three stats in a row.
+ *
+ * Layout rules: see this-week.tsx header (explicit cell sizes so weekday
+ * letters and days share columns, `props.ui` scale).
  */
-import { Box, Button, Column, Row, Text } from '@expo/ui/jetpack-compose';
+import { Box, Button, Column, Row, Spacer, Text } from '@expo/ui/jetpack-compose';
 import {
   background,
   cornerRadius,
-  fillMaxHeight,
   fillMaxSize,
-  fillMaxWidth,
-  padding,
+  height,
   paddingAll,
   size,
-  weight,
+  width,
 } from '@expo/ui/jetpack-compose/modifiers';
 import { createWidget } from 'expo-widgets';
 
 import type { MonthProps } from '@/lib/widgets/build-extra';
 
-const MonthWidget = (props: MonthProps, environment: { colorScheme?: 'light' | 'dark'; width?: number; height?: number }) => {
+import { PLACEHOLDER_THEME } from '../lib/widgets/placeholder';
+
+const MonthWidget = (
+  props: MonthProps,
+  environment: { colorScheme?: 'light' | 'dark'; width?: number; height?: number },
+) => {
   'widget';
   const c = environment.colorScheme === 'dark' ? props.dark : props.light;
-  // Day cells scale with the widget: the calendar takes ~55% of the width
-  // and title + letters + weeks share the height. 18dp when size is unknown.
-  const w = environment.width ?? 0;
-  const h = environment.height ?? 0;
-  const fit = Math.min(((w - 32) * 0.55) / 7, (h - 56) / (props.weeks.length + 1));
-  const cell = w && h ? Math.max(16, Math.min(28, Math.floor(fit))) : 18;
-  const dayFont = Math.round(cell / 2);
+  const u = props.ui;
+  const t = u.type;
+  const w = environment.width || 340;
+  const h = environment.height || 170;
+  const pad = u.pad;
+  const inner = w - pad * 2;
+  const innerH = h - pad * 2;
+  const rows = Math.max(1, props.weeks.length);
+  // Title + letter row above the grid, at 1.2x line height.
+  const head = t.title * 1.2 + u.gapXs + t.micro * 1.2 + u.gapXs;
+  const statsW = Math.max(88, Math.min(132, Math.floor(inner * 0.32)));
+  const cellFor = (calW: number) => Math.min(28, Math.floor(calW / 7), Math.floor((innerH - head) / rows));
+  const withStats = cellFor(inner - statsW - u.gapLg) >= 16;
+  const cell = cellFor(withStats ? inner - statsW - u.gapLg : inner);
+  const grid = cell >= 16;
+  const dayFont = cell >= 24 ? t.label : t.micro;
+  const dot = cell - 2;
+
+  const stat = (s: MonthProps['stats'][number], i: number, w0: number) => (
+    <Column key={i} modifiers={[width(w0)]}>
+      <Text color={c.foreground} maxLines={1} style={{ fontSize: t.title, fontWeight: '700' }}>
+        {s.value}
+      </Text>
+      <Text color={c.muted} maxLines={1} style={{ fontSize: t.micro }}>
+        {s.label}
+      </Text>
+      <Text
+        color={s.up ? c.primaryText : c.muted}
+        maxLines={1}
+        style={{ fontSize: t.micro, fontWeight: '600' }}>
+        {s.delta || ' '}
+      </Text>
+    </Column>
+  );
+
   return (
     <Button
       {...({ target: 'open:incline:///calendar' } as object)}
       colors={{ containerColor: c.card }}
-      modifiers={[fillMaxSize(), cornerRadius(24)]}>
-      <Row modifiers={[fillMaxSize(), paddingAll(16)]}>
-        <Column verticalArrangement="spaceBetween" modifiers={[weight(1.25), fillMaxHeight()]}>
-          <Text
-            color={c.foreground}
-            style={{ fontSize: 15, fontWeight: '700' }}
-            modifiers={[padding(0, 0, 0, 4)]}>
-            {props.title}
-          </Text>
-          <Row horizontalArrangement="spaceBetween" modifiers={[fillMaxWidth()]}>
-            {props.weekdayLetters.map((l, i) => (
-              <Box key={i} contentAlignment="center" modifiers={[size(cell, 12)]}>
-                <Text color={c.muted} style={{ fontSize: 8, fontWeight: '600' }}>
-                  {l}
-                </Text>
-              </Box>
-            ))}
-          </Row>
-          {props.weeks.map((week, w) => (
-            <Row
-              key={w}
-              horizontalArrangement="spaceBetween"
-              modifiers={[fillMaxWidth()]}>
-              {week.map((d, i) => (
-                <Box
-                  key={i}
-                  contentAlignment="center"
-                  modifiers={[
-                    size(cell, cell),
-                    cornerRadius(999),
-                    ...(d.trained ? [background(c.primary)] : []),
-                  ]}>
-                  <Text
-                    color={d.trained ? c.card : d.isToday ? c.primary : c.foreground}
-                    style={{
-                      fontSize: dayFont,
-                      fontWeight: d.trained || d.isToday ? '700' : '500',
-                    }}>
-                    {d.label}
-                  </Text>
-                </Box>
-              ))}
-            </Row>
-          ))}
-        </Column>
-        <Column
-          verticalArrangement="spaceBetween"
-          modifiers={[weight(1), fillMaxHeight(), padding(16, 2, 0, 2)]}>
-          {props.stats.map((s, i) => (
-            <Column key={i}>
-              <Row verticalAlignment="bottom">
-                <Text color={c.foreground} maxLines={1} style={{ fontSize: 15, fontWeight: '700' }}>
-                  {s.value}
-                </Text>
-                {s.delta ? (
-                  <Text
-                    color={s.up ? c.primary : c.muted}
-                    maxLines={1}
-                    style={{ fontSize: 10, fontWeight: '600' }}
-                    modifiers={[padding(5, 0, 0, 1)]}>
-                    {s.delta}
-                  </Text>
-                ) : null}
-              </Row>
-              <Text color={c.muted} style={{ fontSize: 10 }}>
-                {s.label}
+      modifiers={[fillMaxSize(), cornerRadius(u.cardRadius)]}>
+      <Box modifiers={[fillMaxSize(), paddingAll(pad)]}>
+        {grid ? (
+          <Row>
+            <Column>
+              <Text color={c.foreground} maxLines={1} style={{ fontSize: t.title, fontWeight: '700' }}>
+                {props.title}
               </Text>
+              <Spacer modifiers={[height(u.gapXs)]} />
+              <Row>
+                {props.weekdayLetters.map((l, i) => (
+                  <Box key={i} contentAlignment="center" modifiers={[width(cell)]}>
+                    <Text color={c.muted} style={{ fontSize: t.micro }}>
+                      {l}
+                    </Text>
+                  </Box>
+                ))}
+              </Row>
+              <Spacer modifiers={[height(u.gapXs)]} />
+              {props.weeks.map((week, r) => (
+                <Row key={r}>
+                  {week.map((d, i) => (
+                    <Box key={i} contentAlignment="center" modifiers={[size(cell, cell)]}>
+                      <Box
+                        contentAlignment="center"
+                        modifiers={[
+                          size(dot, dot),
+                          cornerRadius(dot),
+                          ...(d.trained ? [background(c.primary)] : []),
+                        ]}>
+                        <Text
+                          color={d.trained ? c.onPrimary : d.isToday ? c.primaryText : c.foreground}
+                          style={{ fontSize: dayFont, fontWeight: d.trained || d.isToday ? '700' : '400' }}>
+                          {d.label}
+                        </Text>
+                      </Box>
+                    </Box>
+                  ))}
+                </Row>
+              ))}
             </Column>
-          ))}
-        </Column>
-      </Row>
+            {withStats ? (
+              <Row>
+                <Spacer modifiers={[width(inner - statsW - cell * 7)]} />
+                <Column modifiers={[width(statsW)]}>
+                  {props.stats.map((s, i) => (
+                    <Column key={i}>
+                      {i > 0 ? <Spacer modifiers={[height(u.gap)]} /> : null}
+                      {stat(s, i, statsW)}
+                    </Column>
+                  ))}
+                </Column>
+              </Row>
+            ) : null}
+          </Row>
+        ) : (
+          <Column>
+            <Text color={c.foreground} maxLines={1} style={{ fontSize: t.title, fontWeight: '700' }}>
+              {props.title}
+            </Text>
+            <Spacer modifiers={[height(u.gapXs)]} />
+            <Row>
+              {props.stats.map((s, i) => stat(s, i, Math.floor(inner / props.stats.length)))}
+            </Row>
+          </Column>
+        )}
+      </Box>
     </Button>
   );
 };
@@ -122,20 +153,5 @@ export default createWidget<MonthProps>('Month', MonthWidget, {
     { value: '0m', label: 'Duration', delta: '', up: true },
     { value: '—', label: 'Volume', delta: '', up: true },
   ],
-  light: {
-    background: '#f9f9fb',
-    card: '#ffffff',
-    foreground: '#09090b',
-    muted: '#62626a',
-    primary: '#6D5DF6',
-    border: '#e4e4e7',
-  },
-  dark: {
-    background: '#0c0c0e',
-    card: '#151519',
-    foreground: '#fafafa',
-    muted: '#afafb6',
-    primary: '#8B7CFF',
-    border: '#242428',
-  },
+  ...PLACEHOLDER_THEME,
 });

@@ -9,17 +9,9 @@ import {
   formatDelta,
   formatWidgetDuration,
 } from '@/lib/widgets/build-extra';
-import type { WidgetPalette } from '@/lib/widgets/types';
+import { PLACEHOLDER_THEME } from '@/lib/widgets/placeholder';
 
-const p: WidgetPalette = {
-  background: '#fff',
-  card: '#fff',
-  foreground: '#000',
-  muted: '#666',
-  primary: '#60f',
-  border: '#eee',
-};
-const palettes = { light: p, dark: p };
+const palettes = PLACEHOLDER_THEME;
 const NOW = new Date(2026, 9, 22, 18, 40).getTime(); // Thu 22 Oct 2026
 const kg = (v: number) => `${v} kg`;
 
@@ -66,21 +58,42 @@ describe('widget extras', () => {
     expect(props.stats.map((s) => s.delta)).toEqual(['▲ 1', '▼ 30m', '']);
   });
 
-  it('volume bars scale to the biggest day and label weekdays ending today', () => {
-    const props = buildVolumeChartProps({ dailyVolume: [0, 100, 0, 0, 50, 0, 200], now: NOW, formatVolume: kg, ...palettes });
-    expect(props.total).toBe('350 kg');
-    expect(props.bars.map((b) => b.letter).join('')).toBe('FSSMTWT');
-    expect(props.bars[6]).toEqual({ ratio: 1, letter: 'T', isToday: true });
-    expect(props.bars[0].ratio).toBe(0);
-    expect(props.bars[4].ratio).toBe(0.25);
+  it('volume bars cover this week Monday first, with a to-date delta', () => {
+    // Thursday (index 3): Fri–Sun are still to come.
+    const props = buildVolumeChartProps({
+      dailyVolume: [0, 100, 0, 200, 0, 0, 0],
+      todayIndex: 3,
+      lastWeekToDate: 250,
+      formatVolume: kg,
+      ...palettes,
+    });
+    expect(props.total).toBe('300 kg');
+    expect(props.caption).toBe('This week');
+    expect(props.delta).toBe('▲ 50 kg');
+    expect(props.up).toBe(true);
+    expect(props.bars.map((b) => b.letter).join('')).toBe('MTWTFSS');
+    expect(props.bars[3]).toEqual({ ratio: 1, letter: 'T', isToday: true, future: false });
+    expect(props.bars[1].ratio).toBe(0.5);
+    expect(props.bars.map((b) => b.future)).toEqual([false, false, false, false, true, true, true]);
+    expect(
+      buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 0, lastWeekToDate: 0, formatVolume: kg, ...palettes }).delta,
+    ).toBe('');
   });
 
-  it('routines pad to a square 2-column grid', () => {
-    const props = buildRoutinesProps({ routines: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }], ...palettes });
-    expect(props.rows).toHaveLength(2);
-    expect(props.rows[1][1].url).toBe('');
-    expect(props.rows[0][0].url).toBe('incline:///workout/1');
+  it('routines stay a flat list, newest-trained first, capped at six', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `R${i + 1}` }));
+    const props = buildRoutinesProps({ routines: many, ...palettes });
+    expect(props.items).toHaveLength(6);
+    expect(props.items[0]).toEqual({ name: 'R1', url: 'incline:///workout/1' });
+    expect(props.empty).toBeNull();
     expect(buildRoutinesProps({ routines: [], ...palettes }).empty).toBe('Create a routine in Incline');
+  });
+
+  it('quick start falls back to a short title', () => {
+    const start = buildQuickStartProps({ activeSessionId: null, todayName: null, ...palettes });
+    expect([start.title, start.shortTitle]).toEqual(['Start workout', 'Start']);
+    const resume = buildQuickStartProps({ activeSessionId: 3, todayName: null, ...palettes });
+    expect([resume.title, resume.shortTitle]).toEqual(['Resume workout', 'Resume']);
   });
 
   it('formats deltas and durations compactly', () => {
@@ -119,7 +132,45 @@ describe('widget props are safe for the native bridge', () => {
       ...palettes,
     });
     const routines = buildRoutinesProps({ routines: [{ id: 1, name: 'A' }], ...palettes });
-    const bars = buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], now: NOW, formatVolume: kg, ...palettes });
+    const bars = buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 2, lastWeekToDate: 0, formatVolume: kg, ...palettes });
     expect([month, routines, bars].flatMap((p) => nestedNullPaths(p))).toEqual([]);
+  });
+});
+
+describe('widget theme', () => {
+  it('placeholder theme equals the default-accent theme', async () => {
+    const { widgetTheme } = await import('@/lib/widgets/palette');
+    const { DEFAULT_ACCENT } = await import('@/styles/tokens');
+    expect(PLACEHOLDER_THEME).toEqual(widgetTheme(DEFAULT_ACCENT));
+  });
+
+  it('every scale value sits on the 4 pt grid or the app type scale', async () => {
+    const { WIDGET_UI } = await import('@/lib/widgets/scale');
+    const { type, ...spacing } = WIDGET_UI;
+    for (const v of Object.values(spacing)) expect(v % 4).toBe(0);
+    for (const v of Object.values(type)) expect([11, 12, 14, 16, 18, 20, 24, 30, 34]).toContain(v);
+  });
+
+  // Classic accents, like accent-contrast.test.ts (aurora skins tint their own surfaces).
+  it('accent text and fill labels clear 4.5:1 for every classic accent', async () => {
+    const { widgetPalettes } = await import('@/lib/widgets/palette');
+    const { ACCENT_TOKENS } = await import('@/styles/tokens');
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+      return (x + 0.05) / (y + 0.05);
+    };
+    for (const accent of (Object.keys(ACCENT_TOKENS) as (keyof typeof ACCENT_TOKENS)[]).filter((a) => !ACCENT_TOKENS[a].aurora)) {
+      for (const c of Object.values(widgetPalettes(accent))) {
+        expect(ratio(c.primaryText, c.card), `${accent} primaryText`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(c.onPrimary, c.primary), `${accent} onPrimary`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
