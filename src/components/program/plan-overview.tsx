@@ -3,7 +3,8 @@ import { Check, Play } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
-import { Bleed, FlushGroup, Section } from '@/components/layout';
+import { FlushGroup, Section } from '@/components/layout';
+import { Card } from '@/components/ui/card';
 import { PHASE_COPY, type MuscleBandRow, type PlanOverview, type PlanWeekDay } from '@/contracts/plans/plan-overview';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { cn } from '@/lib/cn';
@@ -30,7 +31,8 @@ export function phaseLine(o: PlanOverview): string {
 
 /**
  * Today first, then the rest of this plan week, then sets per muscle against
- * the target band (PLANS.md §3, §5). Full-bleed rows, no card per day; missed
+ * the target band (PLANS.md §3, §5). Today is a callout card; the week and
+ * muscles are plain rows (SYSTEM.md "Content treatment"). Missed
  * days stay muted, never red.
  */
 export function PlanOverviewView({
@@ -48,9 +50,9 @@ export function PlanOverviewView({
   return (
     <>
       <Section title="Today">
-        <Bleed>
+        <Card>
           <TodayRow overview={o} onStart={onStartToday} starting={starting} />
-        </Bleed>
+        </Card>
         <Caption className="mt-2 px-1">{PHASE_COPY[o.phase].hint}</Caption>
       </Section>
 
@@ -195,7 +197,7 @@ function MuscleRow({ row: m, deload }: { row: MuscleBandRow; deload: boolean }) 
         <Text className="text-sm tabular-nums text-foreground">
           {m.done}
           {m.planned != null ? <Text className="text-sm text-muted-foreground">{` / ${m.planned}`}</Text> : null}
-          {status ? <Text className="text-xs text-muted-foreground">{status === 'below' ? '  below range' : '  above range'}</Text> : null}
+          {status ? <Text className="text-xs text-muted-foreground">{m.planned != null ? (status === 'below' ? '  plan below range' : '  plan above range') : status === 'below' ? '  below range' : '  above range'}</Text> : null}
         </Text>
       </View>
       <View className="h-1.5 overflow-hidden rounded-full bg-muted">
