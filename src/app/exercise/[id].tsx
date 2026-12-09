@@ -5,7 +5,8 @@ import { ChevronRight, Lightbulb, Minus, Plus, Play } from 'lucide-react-native'
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text, Title } from '@/components/common/text';
-import { BLEED_MARGIN, Bleed, FlushGroup, ListRow, Section, splitUnit, StatBlock } from '@/components/layout';
+import { BLEED_MARGIN, Bleed, ListGroup, ListRow, Section, splitUnit, StatBlock } from '@/components/layout';
+import { Card } from '@/components/ui/card';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { Tappable } from '@/components/ui/tappable';
 import { displayE1rm } from '@/contracts/coaching/best-set';
@@ -273,7 +274,7 @@ function SummaryTab({
       {prScopeControl ? <View className="mt-4">{prScopeControl}</View> : null}
       {prSummary && prSummary.heaviestWeight > 0 ? (
         <Section title="Personal records">
-          <Bleed className="py-4">
+          <Card>
             <View className="flex-row">
               <StatBlock align="start" label="Heaviest" value={formatWeight(prSummary.heaviestWeight, unit)} tone="primary" />
               <StatBlock align="start" label="Best e1RM" value={formatWeight(prSummary.best1RM, unit)} />
@@ -282,28 +283,28 @@ function SummaryTab({
               <StatBlock align="start" label="Best set" value={formatWeight(prSummary.bestSetVolume, unit)} />
               <StatBlock align="start" label="Best session" value={formatWeight(prSummary.bestSessionVolume, unit)} />
             </View>
-          </Bleed>
+          </Card>
         </Section>
       ) : null}
 
       {/* Plateau is advisory (same rule as "Why this weight?"): quiet row, no alarm colour. */}
       {plateau ? (
         <Section title="Coaching">
-          <FlushGroup>
+          <ListGroup>
             <ListRow
               icon={<Icon icon={Minus} size={18} color="muted-foreground" />}
               title={RULE_LABEL.plateau}
               subtitle={exercise.refKey ? `${plateau.sentence} See fixes.` : plateau.sentence}
               onPress={exercise.refKey ? () => router.push(progressionHref(normalizeRefKey(exercise.refKey!))) : undefined}
             />
-          </FlushGroup>
+          </ListGroup>
         </Section>
       ) : null}
 
       {/* Rep records: the same column language as a logged workout's sets. */}
       {repRecords.length > 0 ? (
         <Section title="Rep records">
-          <Bleed className="pb-1 pt-3">
+          <View>
             <View className="flex-row items-center gap-2 pb-1">
               <Text className={cn(TABLE_HEAD, 'w-12')}>Reps</Text>
               <Text className={cn(TABLE_HEAD, 'flex-1 text-right')}>{weightLabel(unit)}</Text>
@@ -326,12 +327,12 @@ function SummaryTab({
                 </View>
               );
             })}
-          </Bleed>
+          </View>
         </Section>
       ) : null}
 
       <Section title="Muscles">
-        <Bleed className="py-4">
+        <View>
           <View className="flex-row flex-wrap gap-2">
             <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
             {exercise.secondaryMuscles.map((m) => (
@@ -347,15 +348,15 @@ function SummaryTab({
             scale={0.9}
             className="mt-3"
           />
-        </Bleed>
+        </View>
       </Section>
 
       {/* Tips */}
       {exercise.tips ? (
-        <Bleed className="mt-2 flex-row gap-3 py-4">
+        <Card className="mt-6 flex-row gap-3">
           <Icon icon={Lightbulb} size={20} color="warning" />
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
-        </Bleed>
+        </Card>
       ) : null}
     </View>
   );
@@ -444,10 +445,10 @@ function HowToTab({ exercise }: { exercise: Exercise }) {
       )}
 
       {exercise.tips ? (
-        <Bleed className="mt-6 flex-row gap-3 py-4">
+        <Card className="mt-6 flex-row gap-3">
           <Icon icon={Lightbulb} size={20} color="warning" />
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
-        </Bleed>
+        </Card>
       ) : null}
     </View>
   );
