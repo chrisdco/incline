@@ -137,7 +137,7 @@ export default function InboxScreen() {
               {/* Tilt reads out what's new. Hidden when a filter is empty: that empty state has the face. */}
               {digest && shown.length ? (
                 <View className="flex-row items-center gap-2">
-                  <Mascot mood={digest.mood} size={20} />
+                  <Mascot mood={digest.mood} size={20} gaze="right" act={digest.act} />
                   <Caption className="flex-1">{digest.line}</Caption>
                 </View>
               ) : null}
@@ -157,7 +157,7 @@ export default function InboxScreen() {
           ) : inbox.isError ? (
             <ErrorState onRetry={() => void inbox.refetch()} />
           ) : filter !== 'all' && items.length ? (
-            <EmptyState mood="glance" title="Nothing here" description="Try another filter." />
+            <EmptyState mood="idle" act="search" title="Nothing here" description="Try another filter." />
           ) : (
             <EmptyState mood="happy" title="All caught up" description="Notes about your account and AI limits arrive here." />
           )

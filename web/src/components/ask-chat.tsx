@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskMark, BrandAmbient } from "@/components/brand-ambient";
 import { Mascot } from "@/components/mascot";
-import type { MascotPref } from "../../../src/contracts/visual/mascot";
+import { askWorkingAct, type MascotPref } from "../../../src/contracts/visual/mascot";
 import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
 import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
@@ -30,6 +30,8 @@ interface Msg {
   open?: { label: string; href: string };
   /** Tool currently being read, for the live "Looking at…" line. */
   reading?: string | null;
+  /** The tool behind `reading`, so Tilt can pick its act (askWorkingAct). */
+  tool?: string | null;
   status?: Status;
   error?: string;
   /** The person's own daily allowance ran out: offer the limits page, not a retry. */
@@ -240,7 +242,7 @@ export function AskChat({ context }: { context: AskContext }) {
               patch(answerId, (m) => ({ ...m, text: m.text + ev.delta, reading: null }));
               break;
             case "tool_call_start":
-              patch(answerId, (m) => ({ ...m, reading: TOOL_VERB[ev.name] ?? "Reading your data" }));
+              patch(answerId, (m) => ({ ...m, reading: TOOL_VERB[ev.name] ?? "Reading your data", tool: ev.name }));
               break;
             case "tool_result":
               if (!ev.isError) sources.add(sourceLabel(ev.name, ev.result));
@@ -399,7 +401,12 @@ export function AskChat({ context }: { context: AskContext }) {
                 {m.text ? <RichText text={m.text} /> : null}
                 {m.status === "streaming" && !m.text ? (
                   <p className="flex items-center gap-2 text-sm text-zinc-500">
-                    <Mascot look={context.mascot} mood="think" size={18} />
+                    <Mascot
+                      look={context.mascot}
+                      mood={m.reading && askWorkingAct(m.tool) ? "idle" : "think"}
+                      act={(m.reading && askWorkingAct(m.tool)) || undefined}
+                      size={18}
+                    />
                     <span className="animate-pulse motion-reduce:animate-none">{m.reading ?? "Thinking"}…</span>
                   </p>
                 ) : null}

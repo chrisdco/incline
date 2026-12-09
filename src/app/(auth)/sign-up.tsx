@@ -95,7 +95,13 @@ export default function SignUpScreen() {
             <Heading className="text-center">
               {pendingVerification ? 'Verify email' : 'Create account'}
             </Heading>
-            <Mascot mood={error ? 'concerned' : loading ? 'think' : pendingVerification ? 'glance' : 'happy'} size={26} tappable />
+            {/* Waiting on the emailed code: Tilt holds up the envelope. */}
+            <Mascot
+              mood={error ? 'concerned' : loading ? 'think' : pendingVerification ? 'idle' : 'happy'}
+              act={pendingVerification && !error && !loading ? 'mail' : undefined}
+              size={26}
+              tappable
+            />
           </View>
           <Caption className="mt-2 text-center">
             {pendingVerification

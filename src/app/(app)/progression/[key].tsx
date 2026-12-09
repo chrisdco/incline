@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskAboutLink } from '@/components/ai/ask-about-button';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { Body, Caption, Text } from '@/components/common/text';
 import { ListRow, Section } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
@@ -158,7 +159,11 @@ export default function ProgressionScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Text className="text-2xl font-bold text-foreground">{name}</Text>
-        <Caption className="mt-1">{headline(finding, unit)}</Caption>
+        {/* Tilt has the idea: the bulb flicks on beside the fix it's about (the one face here). */}
+        <View className="mt-1 flex-row items-start gap-2">
+          {finding ? <Mascot mood={applied ? 'happy' : 'idle'} act="idea" size={20} /> : null}
+          <Caption className="flex-1">{headline(finding, unit)}</Caption>
+        </View>
 
         {finding ? (
           <Section title="Why" first={false}>

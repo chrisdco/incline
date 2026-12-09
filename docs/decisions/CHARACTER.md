@@ -66,6 +66,37 @@ keep them when changing the design.
   contract helpers (`greetingMood`, `periodMood`, `milestonesMood`,
   `inboxDigest`) so app and web agree.
 
+- **Looks at things, points, holds props (Dec 2026).** The user wanted it
+  "in between these pages pointing at something, looking at something",
+  with tools "static ones/active ones", and said not to be afraid to
+  innovate. Decided:
+  - **Gaze** is part of the pose, not a mood: nine directions (center and
+    the eight around it). Sideways the eyes close up toward the look and the
+    leading eye stays taller; a plain shift read as "placed off-centre" on
+    the bare Eyes look at 24 px. Sleep ignores gaze.
+  - **Props, one at a time**, held at the face's edge: magnifier, pencil,
+    bulb, flag, envelope, camera, wrench, ruler, mug. Tools for what the
+    screen is doing, never gym equipment (constraint 1 still holds).
+  - **Pointing** is a short arm with a pointed tip (a round "hand" read as a
+    lollipop), only where gaze alone isn't enough: today, the inbox line
+    when an AI-limit warning is unread. A pose has a prop or an arm, never
+    both.
+  - **Wider box, same height.** A hand widens the box from 24 to 32 units on
+    its side; the face never shrinks (shrinking it to fit a prop failed the
+    24 px read). Side defaults to where the eyes look.
+  - **Shape budget:** face ≤ 5 shapes, hand ≤ 3, ≤ 8 in all (unit-tested).
+  - **Still and moving poses.** Still poses (prop + gaze) for empty states
+    and asides. Moving poses are *acts*: 1–3 drawings swapped abruptly, each
+    held 150 ms–1 s, played at most 3 times (or looped only while a state
+    lasts, like Ask drafting), then a rest pose. Never tweened; the box and
+    the hand's side stay fixed through an act so layout never moves.
+    Reduced motion shows the rest pose at once. A posed face only blinks
+    (a glance would undo the gaze).
+  - Same rules as before: one face per screen, never in the gym loop, Off
+    restores the plain icon. The one stretch: Settings shows the Character
+    row's preview face and, only on a sync error, a wrench face on the
+    Backup row (the preview is the setting itself, not a comment).
+
 ## Evaluation (keep doing this)
 
 The first draft looked fine at 48 px and failed at 24 px. `glance` and
@@ -74,9 +105,12 @@ rendering the full grid, not by reading code. Before merging any geometry
 change:
 
 1. `node --experimental-strip-types scripts/mascot-preview.mts out.html`, open
-   it, and check the **24 px row** in light and dark.
-2. Every mood must read differently from its neighbours at 24 px (the unit
-   test only checks the drawings differ, not that they *read* differently).
+   it, and check the **24 px row** in light and dark. It renders moods,
+   every gaze, every prop and its second drawing, pointing, and every act
+   frame by frame.
+2. Every mood, gaze, prop and act frame must read differently from its
+   neighbours at 24 px (the unit test only checks the drawings differ, not
+   that they *read* differently).
 3. Check on a phone once per batch (alpha OTA ships on merge).
 
 ## Open questions
@@ -91,3 +125,10 @@ change:
   muscle yet (same sentence, fewer facts); a weekly goal on web falls back to
   none when the pref is unset.
 - Whether `surprised` and `focused` earn a place or get cut.
+- Props still to place: the pencil on AI plan drafting outside Ask (the
+  Plans flow was being rebuilt in parallel), the flag on program
+  completion, the bulb on the exercise detail Progress tab (rebuilt in
+  parallel; see WORK-QUEUE `tilt-exercise-progress`), and web parity for the
+  places that have no web screen yet (photos, milestones, deload,
+  progression detail).
+- Squiggle could point with its own tail instead of an arm.

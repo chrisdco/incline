@@ -282,6 +282,21 @@ test, and inbox notifications for requests, approvals and boosts
   records in the last 30 days and the top muscle (one query, no per-row
   reads) so it says exactly what the app says. Also read the weekly goal's
   app default (4) on web when the pref is unset.
+- [x] `tilt-gaze-props`: Tilt looks (9-way gaze), points and holds one prop
+  (magnifier, pencil, bulb, flag, envelope, camera, wrench, ruler, mug), with
+  still poses and abrupt 1–3 frame acts; placed on search empties, inbox,
+  Ask's working line, photos, measurements, milestones, deload, progression
+  detail, sync error and sign-up ([CHARACTER.md](decisions/CHARACTER.md)).
+- `tilt-exercise-progress`: on the rebuilt exercise detail Progress tab
+  (`src/app/exercise/[id].tsx`), put Tilt beside the tab's headline
+  sentence (the e1RM/best-set line), 20 px, `gaze="down"` toward the chart;
+  `act="idea"` (bulb) when a plateau finding or fix exists for the lift,
+  `excited` when the latest session set a record, else idle. One face on
+  the tab; web has no exercise detail Progress tab yet.
+- `tilt-web-parity`: web screens for photos, milestones, deload and the
+  progression detail don't exist yet; when they land, use the same poses
+  (snap, flag/cheer, mug, idea). Also the pencil on AI plan drafting
+  outside Ask and the flag on program completion.
 - `mascot-pull-to-refresh`: Tilt thinking while a list refreshes, if it can
   stay icon-sized inside the native refresh control (probably not on
   Android; check before building).

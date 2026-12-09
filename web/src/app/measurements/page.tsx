@@ -3,6 +3,7 @@ import { TrendChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 
 import { getBodyweight, getMeasurementMetrics, getMeasurements } from "@/lib/queries";
+import { Mascot } from "@/components/mascot";
 import { Card, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,11 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
       <div>
         <SectionTitle>Circumference & more</SectionTitle>
         {metrics.length === 0 ? (
-          <p className="text-sm text-zinc-500">No tape measurements yet — log them under Measures on mobile.</p>
+          <p className="flex items-center gap-2 text-sm text-zinc-500">
+            {/* Same ruler as the app's empty Measurements screen. */}
+            <Mascot mood="idle" prop="ruler" size={20} />
+            No tape measurements yet — log them under Measures on mobile.
+          </p>
         ) : (
           <>
             <div className="mb-3 flex flex-wrap gap-1.5">

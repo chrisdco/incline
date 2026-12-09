@@ -24,8 +24,15 @@ export default function MilestonesScreen() {
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <View className="mb-4 flex-row items-center gap-2">
-          {/* Cheers once anything is unlocked; the empty state carries the face otherwise. */}
-          {achievements.length > 0 ? <Mascot mood={milestonesMood(unlockedCount, achievements.length)} size={20} /> : null}
+          {/* Holds a flag once anything is unlocked and raises it when all are; the empty state carries the face otherwise. */}
+          {achievements.length > 0 ? (
+            <Mascot
+              mood={milestonesMood(unlockedCount, achievements.length)}
+              size={20}
+              prop={unlockedCount > 0 ? 'flag' : undefined}
+              act={unlockedCount > 0 && unlockedCount >= achievements.length ? 'cheer' : undefined}
+            />
+          ) : null}
           <Caption>
             {unlockedCount}/{achievements.length} unlocked
           </Caption>

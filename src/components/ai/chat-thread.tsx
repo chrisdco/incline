@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
+import { askWorkingAct } from '@/contracts/visual/mascot';
 import { cn } from '@/lib/cn';
 import { Body, Caption, Text } from '@/components/common/text';
 import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
@@ -246,7 +247,8 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
       {live ? null : opens.slice(0, 2).map((s) => <OpenScreenButton key={s} screen={s} />)}
       {workingLine ? (
         <View className="flex-row items-center gap-2">
-          <Mascot mood="think" size={18} />
+          {/* Magnifier while it searches, pencil while it drafts a change (same as web Ask). */}
+          <Mascot mood={askWorkingAct(working[0]) ? 'idle' : 'think'} act={askWorkingAct(working[0]) ?? undefined} size={18} />
           <ThinkingShimmer label={workingLine} />
         </View>
       ) : null}

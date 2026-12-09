@@ -263,7 +263,7 @@ export default function WorkoutsScreen() {
             ) : templates.error ? (
               <ErrorState onRetry={templates.refetch} />
             ) : routineFiltering ? (
-              <EmptyState mood="glance" icon={<Icon icon={Search} size={28} color="muted-foreground" />} title="No routines match" description="Try a different search." actionLabel="Clear" onAction={() => setRoutineQuery('')} />
+              <EmptyState mood="idle" act="search" icon={<Icon icon={Search} size={28} color="muted-foreground" />} title="No routines match" description="Try a different search." actionLabel="Clear" onAction={() => setRoutineQuery('')} />
             ) : (
               <EmptyState mood="idle" icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />} title="No routines yet" description="Create your first workout routine." actionLabel="Create" onAction={openNewRoutine} />
             )

@@ -79,15 +79,19 @@ export function filterInbox<T extends Pick<InboxItem, 'kind' | 'read_at'>>(items
  * otherwise watching. Null when everything is read (the rows speak for
  * themselves, and the empty state has its own face).
  */
+/**
+ * Tilt's digest line over the inbox. It holds up the envelope as a note
+ * arrives (`mail`); a limit warning gets a pointed "look here" instead.
+ */
 export function inboxDigest(
   items: readonly Pick<InboxItem, 'kind' | 'read_at'>[],
-): { mood: 'concerned' | 'idle'; line: string } | null {
+): { mood: 'concerned' | 'idle'; line: string; act: 'mail' | 'point' } | null {
   const unread = items.filter((i) => !i.read_at);
   if (unread.length === 0) return null;
   const n = unread.length;
   const warn = unread.some((i) => i.kind === 'ai_limit_warning');
   const count = `${n} new note${n === 1 ? '' : 's'}`;
-  return warn ? { mood: 'concerned', line: `${count}. One is about your AI limit.` } : { mood: 'idle', line: `${count}.` };
+  return warn ? { mood: 'concerned', line: `${count}. One is about your AI limit.`, act: 'point' } : { mood: 'idle', line: `${count}.`, act: 'mail' };
 }
 
 export function unreadCount(items: readonly Pick<InboxItem, 'read_at'>[]): number {

@@ -277,6 +277,7 @@ export default function MeasurementsScreen() {
         ) : loaded && loaded.metric === metric && entries.length === 0 ? (
           <EmptyState
             mood="idle"
+            prop="ruler"
             icon={<Icon icon={BarChart3} size={28} color="muted-foreground" />}
             title={`No ${BODY_METRIC_LABELS[metric].toLowerCase()} yet`}
             description="Log it now and again every week or two. Two entries draw a trend."
