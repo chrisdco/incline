@@ -99,6 +99,8 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
       goal: obj({
         goal: str,
         body_goal: str,
+        steps_goal: int,
+        body_trend: obj({ status: str, summary: str, target_rate: str, start_kg: num, current_kg: num, weekly_change_kg: num, weigh_ins: int }, ['status', 'summary']),
         key_lifts: arr(obj({ name: str, target: str, status: str, est_1rm_kg: num, target_e1rm_kg: num }, ['name'])),
       }),
     }, ['id', 'name', 'weeks', 'schedule'])),

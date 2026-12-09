@@ -233,8 +233,8 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async list_programs(db) {
     // Same shape as incline-mcp: the user's own programs; direct SQL so this
     // module doesn't pull in the programs module (sync, kv) at load.
-    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number; goal: string | null; body_goal: string | null; key_lifts: string }>(
-      'SELECT id, name, description, weeks, goal, body_goal, key_lifts FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
+    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number; goal: string | null; body_goal: string | null; key_lifts: string; steps_goal: number | null }>(
+      'SELECT id, name, description, weeks, goal, body_goal, key_lifts, steps_goal FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
     );
     if (!programs.length) return shapeProgramList([], 0);
     const slots = await db.getAllAsync<{ program_id: number; template_id: number | null; week: number; day: number; sort_order: number }>(
@@ -288,6 +288,8 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
         goal: isPlanGoal(p.goal) ? p.goal : null,
         bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
         keyLifts: overview && overview.programId === p.id ? overview.keyLifts : sanitizeKeyLifts(p.key_lifts),
+        stepsGoal: p.steps_goal,
+        bodyTrend: overview && overview.programId === p.id ? overview.bodyTrend : null,
       })),
       localDay(Date.now()),
     );

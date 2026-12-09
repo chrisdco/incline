@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getActiveProgramId, getKeyLiftProgress, getPlanOverview, getProfile, getProgram } from "@/lib/queries";
+import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getProfile, getProgram } from "@/lib/queries";
+import { BODY_TREND_COPY, bandLine, sanitizeStepsGoal, type BodyTrend } from "../../../../../src/contracts/plans/arcs";
 import { formatWeight, kgToDisplay } from "@/lib/format";
-import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
+import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
 import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
 import { ActiveProgramButton } from "@/components/active-program-button";
 import { Card, SectionTitle } from "@/components/ui";
@@ -28,6 +29,8 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const goal = isPlanGoal(program.program.goal) ? program.program.goal : null;
   const bodyGoal = isBodyGoal(program.program.body_goal) ? program.program.body_goal : null;
   const lifts: (KeyLift | KeyLiftProgress)[] = liftProgress ?? sanitizeKeyLifts(program.program.key_lifts);
+  const trend = activeId === id && bodyGoal ? await getPlanBodyTrend(bodyGoal) : null;
+  const stepsGoal = sanitizeStepsGoal(program.program.steps_goal);
   const phases =
     overview?.phases ??
     planPhases(
@@ -59,6 +62,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       </div>
       {overview ? <OverviewBlock o={overview} /> : null}
       {lifts.length ? <KeyLiftsBlock lifts={lifts} endsOn={overview?.endsOn ?? null} unit={unit} /> : null}
+      {bodyGoal || stepsGoal ? <BodyBlock bodyGoal={bodyGoal} trend={trend} stepsGoal={stepsGoal} unit={unit} /> : null}
       {weeks.length === 0 ? <p className="text-sm text-zinc-500">No workouts yet. Edit the plan to add routines to days.</p> : null}
       {weeks.map((week) => (
         <div key={week}>
@@ -104,6 +108,32 @@ function phaseLine(o: PlanOverview): string {
 }
 
 /** Today, this week and sets per muscle: the app's plan screen, same contract (PLANS.md). */
+/** Bodyweight trend vs the goal's weekly range, and the daily walk habit (arcs contract). */
+function BodyBlock({ bodyGoal, trend, stepsGoal, unit }: { bodyGoal: BodyGoal | null; trend: BodyTrend | null; stepsGoal: number | null; unit: string }) {
+  const w = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);
+  return (
+    <div>
+      <SectionTitle>{bodyGoal ? "Bodyweight" : "Daily habit"}</SectionTitle>
+      {bodyGoal ? (
+        <Card>
+          <p className="font-medium">{trend ? BODY_TREND_COPY[bodyGoal][trend.status] : BODY_TREND_COPY[bodyGoal].no_data}</p>
+          <p className="text-sm text-zinc-500">Target {bandLine(bodyGoal)}</p>
+          {trend && trend.status !== "no_data" ? (
+            <dl className="mt-3 grid grid-cols-3 gap-3 text-center">
+              <div><dt className="text-xs text-zinc-500">Start</dt><dd className="font-bold tabular-nums">{trend.startKg != null ? w(trend.startKg) : "–"}</dd></div>
+              <div><dt className="text-xs text-zinc-500">Last 7 days</dt><dd className="font-bold tabular-nums">{trend.currentKg != null ? w(trend.currentKg) : "–"}</dd></div>
+              <div><dt className="text-xs text-zinc-500">Per week</dt><dd className="font-bold tabular-nums">{trend.weeklyKg != null ? `${trend.weeklyKg > 0 ? "+" : trend.weeklyKg < 0 ? "−" : ""}${w(Math.abs(trend.weeklyKg))}` : "–"}</dd></div>
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-zinc-500">The trend needs 3 weigh-ins over a week since the plan started.</p>
+          )}
+        </Card>
+      ) : null}
+      {stepsGoal ? <p className="mt-3 text-sm">Daily walk: {stepsGoal.toLocaleString()} steps <span className="text-zinc-500">(counted on your phone)</span></p> : null}
+    </div>
+  );
+}
+
 /** Key lifts against their targets; same status words as the app (plan-goal contract). */
 function KeyLiftsBlock({ lifts, endsOn, unit }: { lifts: (KeyLift | KeyLiftProgress)[]; endsOn: number | null; unit: string }) {
   const w = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);

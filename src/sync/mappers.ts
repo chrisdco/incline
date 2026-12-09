@@ -283,6 +283,7 @@ export function buildCloudUpsertRow(
       goal: payload.goal ?? null,
       body_goal: payload.body_goal ?? null,
       key_lifts: payload.key_lifts ?? [],
+      steps_goal: payload.steps_goal ?? null,
       created_at: msToIso(payload.created_at as number) ?? msToIso(updatedAt),
     };
   }

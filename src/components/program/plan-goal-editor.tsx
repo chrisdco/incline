@@ -17,6 +17,7 @@ import {
   type KeyLift,
   type PlanGoal,
 } from '@/contracts/plans/plan-goal';
+import { bandLine } from '@/contracts/plans/arcs';
 import { exerciseRefForId, exerciseRefKey } from '@/sync/exercise-ref';
 import { displayToKg, kgToDisplay, weightLabel } from '@/lib/units';
 import type { Unit } from '@/db/types';
@@ -25,7 +26,10 @@ export interface PlanGoalValue {
   goal: PlanGoal | null;
   bodyGoal: BodyGoal | null;
   keyLifts: KeyLift[];
+  stepsGoal: number | null;
 }
+
+const STEP_OPTIONS = [6000, 8000, 10000, 12000];
 
 /**
  * Goal, body goal and up to three key lifts with optional targets
@@ -67,7 +71,21 @@ export function PlanGoalEditor({
             <Chip key={g} label={BODY_GOAL_COPY[g]} selected={value.bodyGoal === g} onPress={() => set({ bodyGoal: value.bodyGoal === g ? null : g })} />
           ))}
         </View>
-        <Caption className="mt-1.5">Optional. Adds your bodyweight trend to the plan when you log it.</Caption>
+        <Caption className="mt-1.5">
+          {value.bodyGoal
+            ? `The plan shows your weigh-in trend against ${bandLine(value.bodyGoal)}.`
+            : 'Optional. Adds your bodyweight trend to the plan when you log it.'}
+        </Caption>
+      </View>
+      <View>
+        <Label>Daily walk</Label>
+        <View className="mt-2 flex-row flex-wrap gap-2">
+          <Chip label="Off" selected={value.stepsGoal == null} onPress={() => set({ stepsGoal: null })} />
+          {STEP_OPTIONS.map((n) => (
+            <Chip key={n} label={`${n / 1000}k steps`} selected={value.stepsGoal === n} onPress={() => set({ stepsGoal: n })} />
+          ))}
+        </View>
+        <Caption className="mt-1.5">Optional habit. Steps come from Health Connect when it&apos;s connected.</Caption>
       </View>
       <View>
         <Label>{`Key lifts · up to ${MAX_KEY_LIFTS}`}</Label>

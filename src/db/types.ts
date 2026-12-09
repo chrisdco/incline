@@ -135,6 +135,8 @@ export interface Program {
   bodyGoal: BodyGoal | null;
   /** Up to three lifts the plan is judged by, with optional targets. */
   keyLifts: KeyLift[];
+  /** Daily steps habit (arcs); null = none. */
+  stepsGoal: number | null;
   createdAt: number;
   updatedAt: number;
   workouts?: ProgramWorkout[];

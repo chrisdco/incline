@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Hr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pencil, Play, Check, RotateCcw } from 'lucide-react-native';
 import { KeyLiftsSection } from '@/components/program/key-lifts';
+import { PlanBodySection } from '@/components/program/plan-body';
 import { PLAN_GOAL_COPY } from '@/contracts/plans/plan-goal';
 import { Icon } from '@/components/common/icon';
 
@@ -245,6 +246,8 @@ export default function ProgramDetailScreen() {
         ) : null}
 
         {live ? <KeyLiftsSection lifts={live.keyLifts} endsOn={live.endsOn} /> : null}
+
+        {live ? <PlanBodySection bodyGoal={live.bodyGoal} trend={live.bodyTrend} stepsGoal={live.stepsGoal} /> : null}
 
         {isActive && planProgress?.programId === programId ? (
           <Section title="Check-ins">

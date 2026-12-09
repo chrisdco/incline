@@ -40,6 +40,7 @@ export const TABLES = {
     'exercise_secondary_muscles',
     'user_profile',
     'kv',
+    'bodyweight_entries',
   ],
   progress: ['workout_logs', 'set_entries', 'exercises', 'bodyweight_entries', 'body_measurements'],
   profile: ['user_profile'],

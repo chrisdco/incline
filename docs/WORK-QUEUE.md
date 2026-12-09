@@ -30,11 +30,15 @@ Order agreed with the owner. Worked in one session, one slice at a time
 PR unless marked.
 
 **A. Plans** ([decisions/PLANS.md](./decisions/PLANS.md) §11–12)
-1. `plans-goal-end`: goal, body_goal, key lifts; plan ends; on-track on the
-   plan screen, exercise page and summary. Schema: SQLite migration +
+1. ✅ `plans-goal-end` (#503): goal, body_goal, key lifts; plan ends; on-track on the
+   plan screen, exercise page (summary line is a follow-up). Schema: SQLite migration +
    `user_programs` columns (live, additive).
-2. `plans-arcs`: Build muscle / Cut / Get strong / Winter arc / Comeback
-   presets; bodyweight trend; steps habit from Health Connect.
+2. ✅ `plans-arcs`: Build muscle / Cut / Get strong / Season arc / Comeback
+   presets in the plan editor (contracts/plans/arcs.ts); bodyweight trend vs
+   the goal's weekly range on the plan screen, web and `list_programs`
+   (`goal.body_trend`, MCP 1.7.0); `steps_goal` habit (steps shown in the
+   app only, from Health Connect). Follow-ups: arcs in the AI builder;
+   Comeback's −10% loads (`plans-crowds`).
 3. `plans-nudges`: plan-day local notification, weekly check-in and phase
    items in the inbox; opt-in, capped.
 4. `plans-shift`, `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
