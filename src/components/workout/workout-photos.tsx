@@ -8,7 +8,7 @@ import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
 import { Tappable } from '@/components/ui/tappable';
-import { RowIcon } from '@/components/layout';
+import { BLEED_MARGIN, RowIcon } from '@/components/layout';
 import { cn } from '@/lib/cn';
 import type { WorkoutPhoto } from '@/db/types';
 import { MAX_SESSION_PHOTOS } from '@/db/queries';
@@ -126,10 +126,10 @@ export function WorkoutPhotoHero({
 
   return (
     <View>
-      <View className="overflow-hidden rounded-2xl bg-surface2">
+      <View className="overflow-hidden bg-surface2" style={BLEED_MARGIN}>
         <Image
           source={{ uri: hero.uri }}
-          style={{ width: '100%', aspectRatio: HERO_ASPECT, borderRadius: 16 }}
+          style={{ width: '100%', aspectRatio: HERO_ASPECT }}
           contentFit="cover"
           recyclingKey={hero.uri}
           accessibilityLabel="Workout photo"
@@ -139,7 +139,7 @@ export function WorkoutPhotoHero({
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Remove this photo"
-          className="absolute right-2 top-2 h-8 w-8 items-center justify-center rounded-full bg-black/60">
+          className="absolute right-4 top-3 h-8 w-8 items-center justify-center rounded-full bg-black/60">
           {/* Fixed white on the black/60 scrim over a photo — not a theme color. */}
           <Icon icon={X} size={16} color="#ffffff" />
         </Pressable>
@@ -149,7 +149,7 @@ export function WorkoutPhotoHero({
             pressedOpacity={0.6}
             accessibilityRole="button"
             accessibilityLabel="Add another photo"
-            className="absolute bottom-2 right-2 flex-row items-center gap-1 rounded-full bg-black/60 px-3 py-1.5">
+            className="absolute bottom-3 right-4 flex-row items-center gap-1 rounded-full bg-black/60 px-3 py-1.5">
             <Icon icon={Plus} size={14} color="#ffffff" />
             <Text className="text-xs font-semibold text-white">Add</Text>
           </Tappable>

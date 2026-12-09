@@ -78,6 +78,14 @@ Deltas = coloured text + arrow, no pill.
 - **Comfortable** rows `py-3`; **compact** (history, records, sets) `py-2`,
   44 pt min height, dividers not gaps.
 - Group rows in one container; no card-per-row.
+- **Content is full-bleed.** What the screen *is* (a logged workout's
+  exercises, an exercise's past sessions, rep records, the feed, a profile's
+  workouts, attached photos) spans the screen edge to edge, like a Hevy
+  workout or an Instagram post: `<Bleed>` blocks with an 8pt background gap
+  between them, `<FlushGroup>` for rows; photos square-cornered, full width.
+  No `<Card>` around repeated content inside the 16pt inset (boxes in a
+  margin waste width and clump numbers). Cards stay for small standalone
+  things: stat tiles, a prompt row, the Today card, callouts.
 - Cards: `rounded-2xl`, no border in dark (fill step does the work), border
   in light only when on `surface-1`-coloured backgrounds.
 
@@ -187,7 +195,7 @@ Text tiers: `text-foreground` → `text-foreground-secondary` →
 
 ## Components
 
-`src/components/layout`: `Section`, `SectionLabel`, `ListRow` (`stacked`,
+`src/components/layout`: `Section`, `SectionLabel`, `Bleed`, `FlushGroup`, `ListRow` (`stacked`,
 `onPress`), `ListGroup` (rows in one card), `RowIcon`, `StatBlock`, `Num`
 (value + muted unit). Existing: `Card`, `PressableCard`,
 `SectionHeader`, `EmptyState` / `ErrorState`, `Chip`, `SegmentedControl`.

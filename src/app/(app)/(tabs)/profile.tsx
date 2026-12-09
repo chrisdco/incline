@@ -11,7 +11,7 @@ import { Heading, Caption, Text } from '@/components/common/text';
 import { Mascot } from '@/components/common/mascot';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
-import { ListGroup, ListRow, Section, StatBlock } from '@/components/layout';
+import { BLEED_MARGIN, ListGroup, ListRow, Section, StatBlock } from '@/components/layout';
 import { InboxButton } from '@/components/common/inbox-button';
 import { PhotoPeek } from '@/components/common/photo-peek';
 import { ProfileHeader } from '@/components/profile/profile-header';
@@ -237,7 +237,7 @@ export default function ProfileScreen() {
                     </Pressable>
                   ) : undefined
                 }>
-                <View className="gap-3">
+                <View className="gap-2" style={BLEED_MARGIN}>
                   {workouts.map((w) => (
                     <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={profile.avatarUrl} />
                   ))}

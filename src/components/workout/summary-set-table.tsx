@@ -44,7 +44,8 @@ export function SummarySetTable({
   showRpe,
   prSetId,
 }: {
-  sets: SessionSet[];
+  /** A logged workout's sets, or an exercise's past-session rows (History). */
+  sets: Pick<SessionSet, 'id' | 'weight' | 'reps' | 'rpe' | 'setType'>[];
   /** Shown set numbers (setNumbers()), same order as `sets`. */
   numbers: number[];
   /** Display unit for this exercise (per-exercise override resolved). */

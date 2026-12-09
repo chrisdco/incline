@@ -107,16 +107,16 @@ export function WorkoutFeedCard({
       </View>
 
       {cover ? (
-        <View className="mt-3 overflow-hidden rounded-xl bg-surface2">
+        <View className="-mx-4 mt-3 overflow-hidden bg-surface2">
           <Image
             source={{ uri: cover.uri }}
-            style={{ width: '100%', aspectRatio: COVER_ASPECT, borderRadius: 12 }}
+            style={{ width: '100%', aspectRatio: COVER_ASPECT }}
             contentFit="cover"
             recyclingKey={cover.uri}
             accessibilityLabel="Workout photo"
           />
           {log.photos.length > 1 ? (
-            <View className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5">
+            <View className="absolute bottom-3 right-4 rounded-full bg-black/60 px-2 py-0.5">
               {/* Fixed white on the black/60 scrim over a photo — not a theme color. */}
               <Text className="text-xs font-semibold text-white">+{log.photos.length - 1}</Text>
             </View>

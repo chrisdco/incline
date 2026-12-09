@@ -1,16 +1,20 @@
 import { useState, useMemo, useLayoutEffect, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
-import { Lightbulb, Minus, Trophy, Plus, Play } from 'lucide-react-native';
+import { ChevronRight, Lightbulb, Minus, Plus, Play } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text, Title } from '@/components/common/text';
-import { ListRow, Section, StatBlock } from '@/components/layout';
+import { BLEED_MARGIN, Bleed, FlushGroup, ListRow, Section, splitUnit, StatBlock } from '@/components/layout';
+import { SummarySetTable } from '@/components/workout/summary-set-table';
+import { Tappable } from '@/components/ui/tappable';
+import { displayE1rm } from '@/contracts/coaching/best-set';
+import { cn } from '@/lib/cn';
+import { SCREEN_PAD } from '@/lib/layout';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
 import { ExerciseMedia, ExerciseThumb } from '@/components/exercise/exercise-media';
 import { progressionHref } from '@/components/progression/stalled-section';
 import { normalizeRefKey } from '@/contracts/mcp/shape';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { SegmentedControl } from '@/components/common/segmented-control';
@@ -36,7 +40,7 @@ import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { MOVEMENT_LABELS, MUSCLE_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
 import { estimated1RM, formatDisplayVolume, formatDisplayWeight, formatWeight, relativeTime } from '@/db/calc';
-import { kgToDisplay } from '@/lib/units';
+import { kgToDisplay, weightLabel } from '@/lib/units';
 import { RULE_LABEL, type CoachingSignal } from '@/coaching/reason';
 import type { Exercise, ExerciseHistoryRow, Unit } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -46,6 +50,9 @@ type Tab = typeof TABS[number];
 const NO_RECORDS: RepRecord[] = [];
 const NO_SERIES: ExerciseSeriesPoint[] = [];
 const TAB_VALUES = TABS.map((t) => ({ value: t, label: t }));
+/** Media runs edge to edge, 8pt under the tabs (half the scroll padding). */
+const MEDIA_BLEED = { ...BLEED_MARGIN, marginTop: -SCREEN_PAD / 2 } as const;
+const TABLE_HEAD = 'text-2xs font-semibold uppercase tracking-wide text-muted-foreground';
 
 interface SessionGroup {
   workoutLogId: number;
@@ -217,7 +224,7 @@ export default function ExerciseDetailScreen() {
       </View>
 
       {/* Tab content */}
-      <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+      <ScrollView className="flex-1" contentContainerStyle={{ padding: SCREEN_PAD, paddingBottom: 40 }}>
         {tab === 'Summary' && (
           <SummaryTab
             exercise={exercise}
@@ -269,13 +276,15 @@ function SummaryTab({
   return (
     <View>
       {/* Exercise GIF / illustration */}
-      <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={200} />
+      <View style={MEDIA_BLEED}>
+        <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={200} className="mb-0 rounded-none border-0" />
+      </View>
 
       {/* Records lead: opening an exercise mid-workout is usually "what's my best?". */}
       {prScopeControl ? <View className="mt-4">{prScopeControl}</View> : null}
       {prSummary && prSummary.heaviestWeight > 0 ? (
-        <Section title="Personal records" first className="mb-6">
-          <Card>
+        <Section title="Personal records">
+          <Bleed className="py-4">
             <View className="flex-row">
               <StatBlock align="start" label="Heaviest" value={formatWeight(prSummary.heaviestWeight, unit)} tone="primary" />
               <StatBlock align="start" label="Best e1RM" value={formatWeight(prSummary.best1RM, unit)} />
@@ -284,74 +293,80 @@ function SummaryTab({
               <StatBlock align="start" label="Best set" value={formatWeight(prSummary.bestSetVolume, unit)} />
               <StatBlock align="start" label="Best session" value={formatWeight(prSummary.bestSessionVolume, unit)} />
             </View>
-          </Card>
+          </Bleed>
         </Section>
       ) : null}
 
       {/* Plateau is advisory (same rule as "Why this weight?"): quiet row, no alarm colour. */}
       {plateau ? (
-        <Section title="Coaching" first className="mb-6">
-          <Card className="py-1">
+        <Section title="Coaching">
+          <FlushGroup>
             <ListRow
               icon={<Icon icon={Minus} size={18} color="muted-foreground" />}
               title={RULE_LABEL.plateau}
               subtitle={exercise.refKey ? `${plateau.sentence} See fixes.` : plateau.sentence}
               onPress={exercise.refKey ? () => router.push(progressionHref(normalizeRefKey(exercise.refKey!))) : undefined}
             />
-          </Card>
+          </FlushGroup>
         </Section>
       ) : null}
 
-      {/* Muscle info */}
-      <View className="mb-4 flex-row flex-wrap gap-2">
-        {exercise.movementPattern ? <Badge variant="outline">{MOVEMENT_LABELS[exercise.movementPattern]}</Badge> : null}
-        {exercise.isCompound ? <Badge variant="default">Compound</Badge> : <Badge variant="secondary">Isolation</Badge>}
-      </View>
-
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>Muscles</CardTitle>
-        </CardHeader>
-        <MuscleBodyMap
-          muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}
-          scale={0.9}
-          className="mt-1"
-        />
-        <View className="mt-3 flex-row flex-wrap gap-2">
-          <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
-          {exercise.secondaryMuscles.map((m) => (
-            <Badge key={m} variant="outline">
-              {MUSCLE_LABELS[m]}
-            </Badge>
-          ))}
-        </View>
-      </Card>
-
-      {/* Set Records by rep range */}
+      {/* Rep records: the same column language as a logged workout's sets. */}
       {repRecords.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Rep records</CardTitle>
-          </CardHeader>
-          <View className="mb-2 flex-row border-b border-border pb-2">
-            <Text className="w-16 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Reps</Text>
-            <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Best weight</Text>
-          </View>
-          {repRecords.map((r) => (
-            <View key={r.reps} className="flex-row py-1.5">
-              <Body className="w-16 text-sm tabular-nums text-foreground">{r.reps}</Body>
-              <Body className="text-sm font-medium tabular-nums text-primary-text">{formatWeight(r.weight, unit)}</Body>
+        <Section title="Rep records">
+          <Bleed className="pb-1 pt-3">
+            <View className="flex-row items-center gap-2 pb-1">
+              <Text className={cn(TABLE_HEAD, 'w-12')}>Reps</Text>
+              <Text className={cn(TABLE_HEAD, 'flex-1 text-right')}>{weightLabel(unit)}</Text>
+              <Text className={cn(TABLE_HEAD, 'flex-1 text-right')}>e1RM</Text>
             </View>
-          ))}
-        </Card>
+            {repRecords.map((r, i) => {
+              const e1rm = displayE1rm(r.weight, r.reps);
+              return (
+                <View key={r.reps}>
+                  {i > 0 ? <View className="h-px bg-hairline" /> : null}
+                  <View className="min-h-11 flex-row items-center gap-2">
+                    <Text className="w-12 text-base font-semibold tabular-nums text-muted-foreground">{r.reps}</Text>
+                    <Text className="flex-1 text-right text-base font-medium tabular-nums text-foreground">
+                      {splitUnit(formatWeight(r.weight, unit))[0]}
+                    </Text>
+                    <Text className="flex-1 text-right text-sm tabular-nums text-muted-foreground">
+                      {e1rm != null ? splitUnit(formatWeight(e1rm, unit))[0] : ''}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </Bleed>
+        </Section>
       ) : null}
+
+      <Section title="Muscles">
+        <Bleed className="py-4">
+          <View className="flex-row flex-wrap gap-2">
+            <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
+            {exercise.secondaryMuscles.map((m) => (
+              <Badge key={m} variant="outline">
+                {MUSCLE_LABELS[m]}
+              </Badge>
+            ))}
+            {exercise.movementPattern ? <Badge variant="outline">{MOVEMENT_LABELS[exercise.movementPattern]}</Badge> : null}
+            <Badge variant="secondary">{exercise.isCompound ? 'Compound' : 'Isolation'}</Badge>
+          </View>
+          <MuscleBodyMap
+            muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}
+            scale={0.9}
+            className="mt-3"
+          />
+        </Bleed>
+      </Section>
 
       {/* Tips */}
       {exercise.tips ? (
-        <Card className="mt-4 flex-row gap-3">
+        <Bleed className="mt-2 flex-row gap-3 py-4">
           <Icon icon={Lightbulb} size={20} color="warning" />
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
-        </Card>
+        </Bleed>
       ) : null}
     </View>
   );
@@ -413,50 +428,47 @@ function HistoryTab({
   maxWeight: number;
   max1RM: number;
 }) {
+  const router = useRouter();
   if (sessions.length === 0) {
     return <EmptyState title="No history yet" description="Log this exercise in a workout to track your progress." />;
   }
 
+  // Full-width session blocks (SYSTEM.md "Content is full-bleed"), sets in
+  // the same table as a logged workout. The all-time best set carries the
+  // incline mark ↗, never a coloured badge (SYSTEM.md §4).
   return (
-    <View className="gap-4">
-      {sessions.map((s) => (
-        <Card key={s.workoutLogId}>
-          <View className="mb-2">
-            <Body className="font-semibold text-foreground">{s.workoutName}</Body>
-            <Caption>{relativeTime(s.startedAt)}</Caption>
-          </View>
-          <View className="flex-row border-b border-border pb-2 mb-2">
-            <Caption style={{ width: 40 }}>SET</Caption>
-            <Caption>WEIGHT & REPS</Caption>
-          </View>
-          {s.sets.map((set) => {
-            const isWeightPR = set.weight === maxWeight && set.weight > 0;
-            const set1RM = estimated1RM(set.weight, set.reps);
-            const is1RMPR = Math.abs(set1RM - max1RM) < 0.1 && set1RM > 0;
-            return (
-              <View key={set.setId} className="flex-row items-center py-1.5">
-                <Body style={{ width: 40 }} className="text-sm text-foreground">{set.setIndex + 1}</Body>
-                <Body className="text-sm text-foreground">
-                  {formatWeight(set.weight, unit)} × {set.reps}
-                  {set.rpe != null ? ` · RPE ${set.rpe}` : ''}
-                </Body>
-                {isWeightPR ? (
-                  <Badge variant="default" className="ml-2 bg-yellow-500">
-                    <Icon icon={Trophy} size={10} color="white" />
-                    <Caption className="ml-1 text-white">Weight</Caption>
-                  </Badge>
-                ) : null}
-                {is1RMPR && !isWeightPR ? (
-                  <Badge variant="default" className="ml-2 bg-yellow-500">
-                    <Icon icon={Trophy} size={10} color="white" />
-                    <Caption className="ml-1 text-white">1RM</Caption>
-                  </Badge>
-                ) : null}
+    <View className="gap-2">
+      {sessions.map((s) => {
+        const rows = s.sets.map((set) => ({ id: set.setId, weight: set.weight, reps: set.reps, rpe: set.rpe, setType: 'working' as const }));
+        const best = s.sets.find((set) => {
+          if (set.weight <= 0) return false;
+          if (max1RM > 0) return Math.abs(estimated1RM(set.weight, set.reps) - max1RM) < 0.1;
+          return set.weight === maxWeight;
+        });
+        return (
+          <Bleed key={s.workoutLogId} className="pb-1 pt-3">
+            <Tappable
+              onPress={() => router.push(`/summary/${s.workoutLogId}` as Href)}
+              pressedOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.workoutName}, ${relativeTime(s.startedAt)}. Open workout`}
+              className="mb-2 flex-row items-center gap-2">
+              <View className="flex-1">
+                <Body className="font-semibold text-foreground" numberOfLines={1}>{s.workoutName}</Body>
+                <Caption>{relativeTime(s.startedAt)}</Caption>
               </View>
-            );
-          })}
-        </Card>
-      ))}
+              <Icon icon={ChevronRight} size={16} color="muted-foreground" />
+            </Tappable>
+            <SummarySetTable
+              sets={rows}
+              numbers={s.sets.map((set) => set.setIndex + 1)}
+              unit={unit}
+              showRpe
+              prSetId={best?.setId ?? null}
+            />
+          </Bleed>
+        );
+      })}
     </View>
   );
 }
@@ -467,7 +479,9 @@ function HowToTab({ exercise }: { exercise: Exercise }) {
   return (
     <View>
       {/* Exercise GIF / illustration */}
-      <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={220} />
+      <View style={MEDIA_BLEED}>
+        <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={220} className="mb-0 rounded-none border-0" />
+      </View>
 
       <Title className="mb-3">{exercise.name}</Title>
 
@@ -487,10 +501,10 @@ function HowToTab({ exercise }: { exercise: Exercise }) {
       )}
 
       {exercise.tips ? (
-        <Card className="mt-6 flex-row gap-3">
+        <Bleed className="mt-6 flex-row gap-3 py-4">
           <Icon icon={Lightbulb} size={20} color="warning" />
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
-        </Card>
+        </Bleed>
       ) : null}
     </View>
   );
