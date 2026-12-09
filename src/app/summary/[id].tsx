@@ -15,6 +15,7 @@ import { Tappable } from '@/components/ui/tappable';
 
 import { Body, Caption } from '@/components/common/text';
 import { Bleed, FlushGroup, Num, Section, splitUnit, StatBlock } from '@/components/layout';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { FinishCelebration } from '@/components/workout/finish-celebration';
@@ -434,7 +435,7 @@ export default function SummaryScreen() {
                 <Caption className="font-medium text-primary-text">{showBodyMap ? 'Hide map' : 'Body map'}</Caption>
               </Tappable>
             }>
-            <Bleed className="gap-3 py-4">
+            <View className="gap-3">
               {showBodyMap ? <MuscleBodyMap distribution={distribution} scale={0.8} /> : null}
               {muscleSplit.map((s) => (
                 <View key={s.muscle} className="flex-row items-center gap-3">
@@ -445,7 +446,7 @@ export default function SummaryScreen() {
                   <Caption className="w-14 text-right tabular-nums">{s.sets} set{s.sets === 1 ? '' : 's'}</Caption>
                 </View>
               ))}
-            </Bleed>
+            </View>
           </Section>
         ) : null}
 
@@ -466,12 +467,12 @@ export default function SummaryScreen() {
 
         {narration ? (
           <Section title="Coach notes">
-            <Bleed className="py-4">
+            <Card>
               <Body className="font-medium text-foreground">{narration.headline}</Body>
               {narration.paragraphs.map((paragraph) => (
                 <Caption key={paragraph} className="mt-1">{paragraph}</Caption>
               ))}
-            </Bleed>
+            </Card>
           </Section>
         ) : null}
 

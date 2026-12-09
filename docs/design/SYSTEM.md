@@ -78,14 +78,21 @@ Deltas = coloured text + arrow, no pill.
 - **Comfortable** rows `py-3`; **compact** (history, records, sets) `py-2`,
   44 pt min height, dividers not gaps.
 - Group rows in one container; no card-per-row.
-- **Content is full-bleed.** What the screen *is* (a logged workout's
-  exercises, an exercise's past sessions, rep records, the feed, a profile's
-  workouts, attached photos) spans the screen edge to edge, like a Hevy
-  workout or an Instagram post: `<Bleed>` blocks with an 8pt background gap
-  between them, `<FlushGroup>` for rows; photos square-cornered, full width.
-  No `<Card>` around repeated content inside the 16pt inset (boxes in a
-  margin waste width and clump numbers). Cards stay for small standalone
-  things: stat tiles, a prompt row, the Today card, callouts.
+- **Content treatment: pick per element, not per screen** (reference: Hevy's
+  exercise screen). Full width is for things that *are* the screen's content
+  and gain from width; boxes are for things that read as one object.
+  - *Full width* (`<Bleed>`, `BLEED_MARGIN`): exercise media and photos;
+    repeated top-level blocks (a logged workout's exercises, past sessions in
+    History, feed posts, a profile's workouts), 8pt background gap between.
+  - *Inset card* (`<Card>`, `ListGroup`): charts, stat groups (Personal
+    records, the Progress overview), callouts (coaching row, tips, coach
+    notes). A chart floating on the background with no edge reads unfinished.
+  - *Plain on the page* (`<FlushGroup>`, a `View` under a `Section`
+    heading): tables and bars (rep records, best weight by reps, records
+    list, rep ranges, muscle split, "Next time"). Hairlines between rows,
+    16pt inset, no band and no box, like Hevy's Set Records.
+  - Never a card per repeated item inside the 16pt inset (the old boxed
+    History). Never stretch a table or bar list into a coloured band.
 - **Sections the person can arrange.** A screen made of independent sections
   (exercise Progress first) opens calm, with extra analyses off by default,
   and offers a Customize icon (sliders) beside its range control. The sheet

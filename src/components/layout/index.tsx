@@ -178,10 +178,10 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
 }
 
 /**
- * Full-width band for a screen's own content (SYSTEM.md "Content is
- * full-bleed"): breaks out of the 16pt screen inset so a logged exercise, a
- * past session or a record list spans the screen like a Hevy workout or an
- * Instagram post, instead of a box inside a margin. Items stack with a
+ * Full-width band for repeated top-level content (SYSTEM.md "Content
+ * treatment"): a logged exercise, a past session or a feed post spans the
+ * screen like a Hevy workout or an Instagram post. Not for charts or stat
+ * groups (Card) or tables and bars (plain rows on the page). Items stack with a
  * `gap-2` of background between them; rows inside keep the 16pt text inset.
  * Use only inside a parent with the standard `SCREEN_PAD` inset.
  */
@@ -198,18 +198,22 @@ const BLEED_STYLE = { marginHorizontal: -SCREEN_PAD, paddingHorizontal: SCREEN_P
 /** Spread onto a View to break out of the screen inset (photos, feed lists). */
 export const BLEED_MARGIN = { marginHorizontal: -SCREEN_PAD } as const;
 
-/** `ListGroup` for content screens: rows in one full-width band, hairlines between. */
+/**
+ * Rows straight on the page (a records list, a table, "Next time"), hairlines
+ * between, no box and no band: like Hevy's Set Records. Use `ListGroup` when
+ * the rows are a standalone callout that should read as one object.
+ */
 export function FlushGroup({ children, className }: { children: ReactNode; className?: string }) {
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <Bleed className={cn('py-0', className)}>
+    <View className={className}>
       {rows.map((row, i) => (
         <Fragment key={row.key ?? i}>
           {i > 0 ? <View className="h-px bg-hairline" /> : null}
           {row}
         </Fragment>
       ))}
-    </Bleed>
+    </View>
   );
 }
 

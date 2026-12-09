@@ -5,7 +5,8 @@
  * rep ranges are one switch away. Numbers come from
  * contracts/progress/exercise-progress so web and Ask agree.
  *
- * Content is full-bleed (SYSTEM.md): each section is one band, 8pt apart.
+ * Treatment (SYSTEM.md "Content treatment"): stats and charts sit in cards;
+ * tables and bars sit plain on the page with a heading, like Hevy's Set Records.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -13,7 +14,8 @@ import { View } from 'react-native';
 import { Caption, Text } from '@/components/common/text';
 import { EmptyState } from '@/components/common/states';
 import { SegmentedControl } from '@/components/common/segmented-control';
-import { Bleed, StatBlock } from '@/components/layout';
+import { StatBlock } from '@/components/layout';
+import { Card } from '@/components/ui/card';
 import { CustomizeButton, SectionCustomizer, useSectionLayout } from '@/components/layout/section-customizer';
 import { SeriesAreaChart } from '@/components/progress/series-area-chart';
 import { VolumeChart, type VolumeBar } from '@/components/progress/volume-chart';
@@ -106,8 +108,8 @@ export function ExerciseProgress({ exerciseId, unit }: { exerciseId: number; uni
   };
 
   return (
-    <View className="gap-2">
-      <View className="mb-2 flex-row items-center gap-2">
+    <View className="gap-4">
+      <View className="flex-row items-center gap-2">
         <SegmentedControl className="flex-1" values={RANGE_VALUES} value={range} onChange={setRange} />
         <CustomizeButton onPress={() => setCustomizing(true)} />
       </View>
@@ -150,7 +152,7 @@ function OverviewSection({
         ? `Level ${PREVIOUS_SPAN[range]}`
         : `${o.changeKg > 0 ? 'Up' : 'Down'} ${fmtW(Math.abs(o.changeKg))} (${o.changePct! > 0 ? '+' : ''}${o.changePct}%) ${PREVIOUS_SPAN[range]}`;
   return (
-    <Bleed className="py-4">
+    <Card>
       <View className="flex-row">
         {loaded ? (
           <StatBlock label="Best e1RM" value={fmtW(o.bestE1rm)} tone="primary" />
@@ -165,7 +167,7 @@ function OverviewSection({
       ) : change ? (
         <Caption className="mt-3 text-center">{change}</Caption>
       ) : null}
-    </Bleed>
+    </Card>
   );
 }
 
@@ -181,14 +183,14 @@ function TrendSection({
   const points = days.map((d) => ({ label: chartDateLabel(d.date), value: pick(d) }));
   const latest = points[points.length - 1];
   return (
-    <Bleed className="py-4">
+    <Card>
       <SectionHead
         title={title}
         note={note}
         right={latest ? <Text className="text-base font-semibold tabular-nums text-foreground">{format(latest.value)}</Text> : null}
       />
       <SeriesAreaChart points={points} formatValue={format} emptyLabel="Two sessions in this range draw a trend." />
-    </Bleed>
+    </Card>
   );
 }
 
@@ -197,7 +199,7 @@ function RepBestsSection({
 }: { sets: LiftSet[]; range: ProgressRange; today: string; fmtW: (kg: number) => string }) {
   const rows = repBests(sets, range, today);
   return (
-    <Bleed className="py-4">
+    <View className="pt-2">
       <SectionHead title="Best weight by reps" note="Heaviest set with at least this many reps" />
       {rows.length === 0 ? (
         <Caption>No weighted sets in this range.</Caption>
@@ -220,7 +222,7 @@ function RepBestsSection({
           ))}
         </View>
       )}
-    </Bleed>
+    </View>
   );
 }
 
@@ -229,7 +231,7 @@ function RecordsSection({
 }: { days: LiftDay[]; range: ProgressRange; today: string; fmtW: (kg: number) => string }) {
   const rows = recordTimeline(days, range, today);
   return (
-    <Bleed className="py-4">
+    <View className="pt-2">
       <SectionHead title="Records" note="Sessions that beat your best estimated 1RM" />
       {rows.length === 0 ? (
         <Caption>No new records in this range.</Caption>
@@ -247,7 +249,7 @@ function RecordsSection({
           </View>
         ))
       )}
-    </Bleed>
+    </View>
   );
 }
 
@@ -268,10 +270,10 @@ function FrequencySection({
     sessions: b.sessions,
   }));
   return (
-    <Bleed className="py-4">
+    <Card>
       <SectionHead title={by === 'week' ? 'Sets per week' : 'Sets per month'} note="Working sets of this lift, sessions on the right; dashed line is the average" />
       <VolumeChart data={bars} unit={unit} formatValue={(v) => `${v} set${v === 1 ? '' : 's'}`} chartLabel="Sets of this exercise over time" />
-    </Bleed>
+    </Card>
   );
 }
 
@@ -279,7 +281,7 @@ function MixSection({ sets, range, today }: { sets: LiftSet[]; range: ProgressRa
   const slices = repMix(sets, range, today);
   const total = slices.reduce((n, s) => n + s.sets, 0);
   return (
-    <Bleed className="py-4">
+    <View className="pt-2">
       <SectionHead title="Rep ranges" note="Low reps build strength; 6–12 is the usual size range" />
       {total === 0 ? (
         <Caption>No sets in this range.</Caption>
@@ -300,6 +302,6 @@ function MixSection({ sets, range, today }: { sets: LiftSet[]; range: ProgressRa
           ))}
         </View>
       )}
-    </Bleed>
+    </View>
   );
 }
