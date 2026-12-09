@@ -15,7 +15,7 @@ import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -113,6 +113,9 @@ export const SCHEMA_STATEMENTS: string[] = [
     description TEXT NOT NULL DEFAULT '',
     weeks INTEGER NOT NULL DEFAULT 4,
     is_custom INTEGER NOT NULL DEFAULT 0,
+    goal TEXT,
+    body_goal TEXT,
+    key_lifts TEXT NOT NULL DEFAULT '[]',
     uuid TEXT,
     deleted_at INTEGER,
     created_at INTEGER NOT NULL,

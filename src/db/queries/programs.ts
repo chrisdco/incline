@@ -19,6 +19,7 @@ import {
   writeTemplateState,
   type TemplateSnapshot,
 } from './templates';
+import { isBodyGoal, isPlanGoal, sanitizeKeyLifts, type BodyGoal, type KeyLift, type PlanGoal } from '@/contracts/plans/plan-goal';
 import type { MuscleGroup, Program, ProgramWorkout } from '../types';
 import {
   type ProgramRow,
@@ -58,6 +59,9 @@ async function enqueueProgramUpsert(tx: Tx, programId: number): Promise<void> {
     name: p.name,
     description: p.description,
     weeks: p.weeks,
+    goal: p.goal,
+    body_goal: p.body_goal,
+    key_lifts: sanitizeKeyLifts(p.key_lifts),
     created_at: p.created_at,
     updated_at: p.updated_at,
     deleted_at: p.deleted_at,
@@ -118,6 +122,9 @@ function mapProgram(p: ProgramRow, workouts?: ProgramWorkout[]): Program {
     description: p.description,
     weeks: p.weeks,
     isCustom: !!p.is_custom,
+    goal: isPlanGoal(p.goal) ? p.goal : null,
+    bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+    keyLifts: sanitizeKeyLifts(p.key_lifts),
     createdAt: p.created_at,
     updatedAt: p.updated_at,
     workouts,
@@ -197,7 +204,7 @@ export async function createProgram(name: string, description: string, weeks = 4
 
 export async function updateProgram(
   id: number,
-  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks'>>,
+  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks' | 'goal' | 'bodyGoal' | 'keyLifts'>>,
 ): Promise<void> {
   await mutate(PROGRAM_TABLES, async (tx) => {
     const existing = await tx.getFirstAsync<ProgramRow>(
@@ -207,7 +214,7 @@ export async function updateProgram(
     if (!existing) return;
 
     const sets: string[] = [];
-    const args: (string | number)[] = [];
+    const args: (string | number | null)[] = [];
     if (patch.name !== undefined) { sets.push('name = ?'); args.push(patch.name.trim() || existing.name); }
     if (patch.description !== undefined) { sets.push('description = ?'); args.push(patch.description.trim()); }
     if (patch.weeks !== undefined) {
@@ -215,6 +222,9 @@ export async function updateProgram(
       sets.push('weeks = ?');
       args.push(weeks);
     }
+    if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(isPlanGoal(patch.goal) ? patch.goal : null); }
+    if (patch.bodyGoal !== undefined) { sets.push('body_goal = ?'); args.push(isBodyGoal(patch.bodyGoal) ? patch.bodyGoal : null); }
+    if (patch.keyLifts !== undefined) { sets.push('key_lifts = ?'); args.push(JSON.stringify(sanitizeKeyLifts(patch.keyLifts))); }
     if (sets.length === 0) return;
     sets.push('updated_at = ?');
     args.push(Date.now());
@@ -594,6 +604,9 @@ export interface PlanInsertInput {
   description: string;
   weeks: number;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
+  goal?: PlanGoal | null;
+  bodyGoal?: BodyGoal | null;
+  keyLifts?: KeyLift[];
   templates: PlanTemplateInput[];
   /** `template` indexes `templates`; `day` is the weekday, 1 = Monday. */
   schedule: { week: number; day: number; template: number }[];
@@ -630,9 +643,11 @@ export async function insertPlan(tx: Tx, plan: PlanInsertInput): Promise<{ progr
   }
   const programUuid = newUuid();
   const res = await tx.runAsync(
-    `INSERT INTO programs (name, description, weeks, is_custom, uuid, created_at, updated_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?)`,
-    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)), programUuid, now, now,
+    `INSERT INTO programs (name, description, weeks, is_custom, goal, body_goal, key_lifts, uuid, created_at, updated_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)),
+    isPlanGoal(plan.goal) ? plan.goal : null, isBodyGoal(plan.bodyGoal) ? plan.bodyGoal : null,
+    JSON.stringify(sanitizeKeyLifts(plan.keyLifts ?? [])), programUuid, now, now,
   );
   const programId = res.lastInsertRowId;
   await enqueueProgramUpsert(tx, programId);

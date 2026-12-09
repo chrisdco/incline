@@ -33,6 +33,7 @@ import { ACTIVE_PROGRAM_KEY } from '@/db/queries/programs';
 import { applyRemoteAccountPrefs, useSettings } from '@/store/settings-store';
 import { hideSeedTemplates } from '@/db/queries/templates';
 import type { Tx } from '@/db/write';
+import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import { ACCOUNT_PREFS_UPDATED_AT_KEY } from './account-prefs';
 
 export async function applyRemoteRow(
@@ -615,10 +616,13 @@ export async function applyRemoteRow(
     if (local && local.updated_at > updatedAt) return 'ok';
     if (local) {
       await db.runAsync(
-        `UPDATE programs SET name = ?, description = ?, weeks = ?, updated_at = ?, deleted_at = ? WHERE id = ? AND is_custom = 1`,
+        `UPDATE programs SET name = ?, description = ?, weeks = ?, goal = ?, body_goal = ?, key_lifts = ?, updated_at = ?, deleted_at = ? WHERE id = ? AND is_custom = 1`,
         asStr(remote.name),
         asStr(remote.description),
         asNum(remote.weeks, 4),
+        isPlanGoal(remote.goal) ? remote.goal : null,
+        isBodyGoal(remote.body_goal) ? remote.body_goal : null,
+        JSON.stringify(sanitizeKeyLifts(remote.key_lifts)),
         updatedAt,
         deletedAt,
         local.id,
@@ -626,11 +630,14 @@ export async function applyRemoteRow(
     } else if (!deletedAt) {
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
-        `INSERT INTO programs (name, description, weeks, is_custom, uuid, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, 1, ?, ?, ?, ?)`,
+        `INSERT INTO programs (name, description, weeks, goal, body_goal, key_lifts, is_custom, uuid, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         asStr(remote.name),
         asStr(remote.description),
         asNum(remote.weeks, 4),
+        isPlanGoal(remote.goal) ? remote.goal : null,
+        isBodyGoal(remote.body_goal) ? remote.body_goal : null,
+        JSON.stringify(sanitizeKeyLifts(remote.key_lifts)),
         id,
         created,
         updatedAt,
