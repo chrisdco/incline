@@ -1,4 +1,5 @@
 import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
+import type { SectionLayout } from '@/contracts/layout/sections';
 import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
@@ -316,6 +317,8 @@ export interface Settings {
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
   /** Built-in routines the user deleted; synced as their tombstone (#195). */
   hiddenSeedTemplates: number[];
+  /** screenKey → section order/visibility (contracts/layout/sections). Synced. */
+  sectionLayouts: Record<string, SectionLayout>;
   /** Exercise demonstration artwork source preference. */
   exerciseMediaStyle: ExerciseMediaStyle;
   /** Cycle illustration frames on the detail screen vs a single static pose. */

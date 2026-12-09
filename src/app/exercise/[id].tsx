@@ -22,7 +22,7 @@ import { EmptyState } from '@/components/common/states';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { TABLES } from '@/lib/query-keys';
 import { ListSkeleton } from '@/components/common/skeleton';
-import { SeriesAreaChart } from '@/components/progress/series-area-chart';
+import { ExerciseProgress } from '@/components/exercise/exercise-progress';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
 import { useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats } from '@/hooks/use-data';
 import { GymPrScopeToggle, type PrScope } from '@/components/gyms/gym-pr-scope';
@@ -31,7 +31,6 @@ import {
   startWorkout,
   type ExercisePRSummary,
   type RepRecord,
-  type ExerciseSeriesPoint,
 } from '@/db/queries';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -39,8 +38,8 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { MOVEMENT_LABELS, MUSCLE_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
-import { estimated1RM, formatDisplayVolume, formatDisplayWeight, formatWeight, relativeTime } from '@/db/calc';
-import { kgToDisplay, weightLabel } from '@/lib/units';
+import { estimated1RM, formatWeight, relativeTime } from '@/db/calc';
+import { weightLabel } from '@/lib/units';
 import { RULE_LABEL, type CoachingSignal } from '@/coaching/reason';
 import type { Exercise, ExerciseHistoryRow, Unit } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -48,7 +47,6 @@ import { resolveWeightUnit } from '@/lib/units';
 const TABS = ['Summary', 'Progress', 'History', 'How to'] as const;
 type Tab = typeof TABS[number];
 const NO_RECORDS: RepRecord[] = [];
-const NO_SERIES: ExerciseSeriesPoint[] = [];
 const TAB_VALUES = TABS.map((t) => ({ value: t, label: t }));
 /** Media runs edge to edge, 8pt under the tabs (half the scroll padding). */
 const MEDIA_BLEED = { ...BLEED_MARGIN, marginTop: -SCREEN_PAD / 2 } as const;
@@ -92,7 +90,6 @@ export default function ExerciseDetailScreen() {
   const { data: stats } = useExerciseStats(exerciseId);
   const prSummary = stats?.prSummary ?? null;
   const repRecords = stats?.repRecords ?? NO_RECORDS;
-  const series = stats?.series ?? NO_SERIES;
   const plateau = stats?.plateau ?? null;
   // Opt-in per-gym records (#243): offered only when this lift has sets at 2+ gyms.
   const { data: splitGym } = useExerciseGymSplit(exerciseId);
@@ -238,7 +235,7 @@ export default function ExerciseDetailScreen() {
           />
         )}
         {tab === 'Progress' && (
-          <ProgressTab series={series} unit={unit} />
+          <ExerciseProgress exerciseId={exerciseId} unit={unit} />
         )}
         {tab === 'History' && (
           <HistoryTab sessions={sessions} unit={unit} maxWeight={maxWeight} max1RM={max1RM} />
@@ -252,14 +249,6 @@ export default function ExerciseDetailScreen() {
 }
 
 /* ───────────── Summary Tab ───────────── */
-
-function chartDateLabel(iso: string): string {
-  const parts = iso.split('-');
-  if (parts.length < 3) return iso;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = months[Number(parts[1]) - 1] ?? parts[1];
-  return `${Number(parts[2])} ${month}`;
-}
 
 function SummaryTab({
   exercise, prSummary, repRecords, plateau, unit, prScopeControl,
@@ -368,52 +357,6 @@ function SummaryTab({
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
         </Bleed>
       ) : null}
-    </View>
-  );
-}
-
-/* ───────────── Progress Tab ───────────── */
-
-function ProgressTab({
-  series,
-  unit,
-}: {
-  series: ExerciseSeriesPoint[];
-  unit: Unit;
-}) {
-  const chartPoints = series.map((p) => ({
-    label: chartDateLabel(p.date),
-    e1rm: p.estimated1RM,
-    setVolume: p.setVolume,
-    weight: p.heaviestWeight,
-  }));
-
-  if (chartPoints.length < 2) {
-    return (
-      <EmptyState
-        title="Not enough data yet"
-        description="Complete a few sets of this exercise to see 1RM, volume, and weight trends."
-      />
-    );
-  }
-
-  return (
-    <View className="gap-4">
-      <SeriesAreaChart
-        title="Estimated 1RM"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.e1rm, unit) }))}
-        formatValue={(v) => formatDisplayWeight(v, unit)}
-      />
-      <SeriesAreaChart
-        title="Set Volume"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.setVolume, unit) }))}
-        formatValue={(v) => formatDisplayVolume(v, unit)}
-      />
-      <SeriesAreaChart
-        title="Heaviest weight"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.weight, unit) }))}
-        formatValue={(v) => formatDisplayWeight(v, unit)}
-      />
     </View>
   );
 }

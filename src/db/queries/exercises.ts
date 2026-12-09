@@ -23,6 +23,7 @@ import {
   type SetRow,
 } from './helpers';
 import { WORKING_PR_PREDICATE } from './coaching/prs';
+import type { LiftSet } from '@/contracts/progress/exercise-progress';
 
 export async function listExercises(): Promise<Exercise[]> {
   const db = await openDatabase();
@@ -572,6 +573,23 @@ export interface ExerciseSeriesPoint {
 export async function getExerciseProgression(exerciseId: number): Promise<ProgressionPoint[]> {
   const series = await getExerciseSeries(exerciseId);
   return series.map((p) => ({ date: p.date, weight: p.heaviestWeight }));
+}
+
+/**
+ * Every completed working set of one lift as (local day, kg, reps): the input
+ * for contracts/progress/exercise-progress. Three narrow columns, one query.
+ */
+export async function getExerciseLiftSets(exerciseId: number): Promise<LiftSet[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ d: string; weight: number; reps: number }>(
+    `SELECT strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch', 'localtime') as d,
+            s.weight as weight, s.reps as reps
+     FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
+     WHERE s.exercise_id = ? AND ${WORKING_PR_PREDICATE}
+     ORDER BY s.created_at`,
+    exerciseId,
+  );
+  return rows.map((r) => ({ date: r.d, weightKg: r.weight ?? 0, reps: r.reps ?? 0 }));
 }
 
 /** Daily bests for heaviest weight, estimated 1RM, and best set volume (completed sets only). */

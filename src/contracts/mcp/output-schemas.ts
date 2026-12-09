@@ -41,7 +41,22 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   get_routine: obj({ id: str, name: str, estimated_minutes: nullable('number'), exercises: arr(obj({ exercise: str }, ['exercise'])) }, ['id', 'name', 'exercises']),
   list_workouts: obj({ unit, workouts: arr(obj({ id: str, name: str, date: str, minutes: num, completed_sets: num, volume: num }, ['id', 'date'])) }, ['unit', 'workouts']),
   get_workout: obj({ id: str, name: str, date: str, minutes: num, volume: num, unit }, ['id', 'date', 'unit']),
-  get_exercise_history: obj({ exercise: str, unit, sessions: arr(obj({ date: str, best_set: str, estimated_1rm: nullable('number') }, ['date'])) }, ['exercise', 'unit', 'sessions']),
+  get_exercise_history: obj(
+    {
+      exercise: str,
+      unit,
+      sessions: arr(obj({ date: str, best_set: str, estimated_1rm: nullable('number') }, ['date'])),
+      progress: obj({
+        range: str,
+        sessions: { type: 'number' },
+        best_estimated_1rm: nullable('number'),
+        change_vs_previous_3_months: nullable('number'),
+        best_weight_by_reps: arr(obj({ reps: str, weight: { type: 'number' }, date: str })),
+        records: arr(obj({ date: str, set: str, estimated_1rm: { type: 'number' } })),
+      }),
+    },
+    ['exercise', 'unit', 'sessions'],
+  ),
   get_personal_records: obj({ unit, records: arr(obj({ exercise: str, estimated_1rm: nullable('number'), heaviest_set: str }, ['exercise'])), note: str }, ['unit', 'records']),
   get_training_summary: obj({
     weeks: int,

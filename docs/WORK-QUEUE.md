@@ -427,6 +427,20 @@ Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
   under them. This shows on every screen, so fix it app-wide and check each screen.
 - `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
 
+## Exercise Progress + arrangeable sections — follow-ups (2026-12-09)
+
+The exercise Progress tab is one range (1M/3M/1Y/All) over sections: overview, the three trend charts, best
+weight by reps and records on by default; sets per week and rep ranges off until turned on (Customize).
+Maths: `src/contracts/progress/exercise-progress.ts` (MCP `get_exercise_history.progress`, web exercise page).
+
+- `sections-more-screens`: offer Customize on Home and the main Progress tab (same hook and pref).
+- `web-exercise-charts`: the web exercise page shows overview, rep bests and records in the saved order;
+  it has no range control, and no e1RM/volume/frequency/mix charts yet.
+- `exercise-history-limit`: the History tab reads only the last 10 sets (`getExerciseHistory` default), so it
+  shows two or three sessions. Page it by session in a virtualized list.
+- `progress-utc-day`: MCP and web group sets by the UTC day of the workout start; the app uses the local day.
+  A late-evening session can land on the next day there.
+
 ## Web — remaining (2026-11-30)
 
 - `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
