@@ -25,6 +25,8 @@ const MAX_LABELS = 7;
 /** Bar gap (gap-1) and cap (maxWidth), mirrored for the scrub geometry. */
 const BAR_GAP = 4;
 const BAR_MAX = 36;
+/** Axis label box: fits "12/10" or "Sep" in text-2xs. */
+const LABEL_W = 44;
 
 /**
  * Volume over the selected range as flex bars (plain Views, no chart lib).
@@ -143,9 +145,13 @@ export const VolumeChart = memo(function VolumeChart({
             style={{ maxWidth: 36 }}
           >
             {i % every === (data.length - 1) % every ? (
-              <Caption className="text-2xs" numberOfLines={1}>
-                {d.label}
-              </Caption>
+              // Wider than a narrow bar on purpose: centred, it spills into
+              // the unlabeled neighbours instead of clipping to "12/…".
+              <View style={{ width: LABEL_W }} className="items-center">
+                <Caption className="text-2xs" numberOfLines={1}>
+                  {d.label}
+                </Caption>
+              </View>
             ) : null}
           </View>
         ))}

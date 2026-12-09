@@ -100,7 +100,7 @@ export function WorkoutPhotoHero({
   onAdd: (uris: string[]) => void;
   onRemove: (photoId: number) => void;
   /** Two or more photos: open them side by side. */
-  onCompare?: () => void;
+  onCompare?: (photoId: number) => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const { remaining, promptAdd } = usePhotoPicker(photos.length, onAdd);
@@ -188,7 +188,7 @@ export function WorkoutPhotoHero({
             ) : null}
           </ScrollView>
           {photos.length >= 2 && onCompare ? (
-            <Tappable onPress={onCompare} pressedOpacity={0.6} accessibilityRole="button" accessibilityLabel="Compare photos" className="py-2 pl-3">
+            <Tappable onPress={() => onCompare(hero.id)} pressedOpacity={0.6} accessibilityRole="button" accessibilityLabel="Compare photos" className="py-2 pl-3">
               <Caption className="font-medium text-primary-text">Compare</Caption>
             </Tappable>
           ) : null}

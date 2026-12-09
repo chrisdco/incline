@@ -22,7 +22,8 @@ const METRICS: { value: WeeklyMetric; label: string }[] = [
 
 function weekLabel(start: number): string {
   const d = new Date(start);
-  return `${d.getDate()}/${d.getMonth() + 1}`;
+  // Same M/D as the Progress volume chart, so both charts read one way.
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 function formatMinutes(ms: number): string {
@@ -86,7 +87,7 @@ export function PinnedLiftsCard({
           key={p.key}
           onPress={() => router.push(`/exercise/${p.exerciseId}` as Href)}
           accessibilityRole="button"
-          className={cn('flex-row items-center justify-between py-3 active:opacity-70', i > 0 && 'border-t border-hairline')}>
+          className={cn('flex-row items-center justify-between py-3 active:opacity-70', i > 0 && 'border-t border-divider')}>
           <View className="min-w-0 flex-1 pr-3">
             <Text className="text-base font-medium text-foreground" numberOfLines={1}>
               {p.name}
