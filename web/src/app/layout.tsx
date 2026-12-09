@@ -8,7 +8,8 @@ import "./globals.css";
 
 import { ClerkThemed } from "@/components/clerk-themed";
 import { CommandPalette } from "@/components/command-palette";
-import { Sidebar, DesktopUserButton } from "@/components/sidebar";
+import { Sidebar } from "@/components/sidebar";
+import { getShellData } from "@/lib/shell";
 import { MascotLookProvider } from "@/components/mascot";
 import { getMascot } from "@/lib/queries";
 import { DEFAULT_MASCOT } from "../../../src/contracts/visual/mascot";
@@ -45,18 +46,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {userId ? (
             <>
             <CommandPalette />
-            <Sidebar />
+            {/* Not awaited: the sidebar paints its links at once and streams the live parts. */}
+            <Sidebar shell={getShellData()} />
           <div className="relative min-w-0 flex-1">
-            <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
+            <div className="mx-auto max-w-5xl px-4 pt-6 pb-24 md:px-8 md:py-8">
               <a
                 href="#main"
                 className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-zinc-900 focus:px-4 focus:py-2 focus:text-sm focus:text-white"
               >
                 Skip to content
               </a>
-              <div className="relative mb-4 flex justify-end">
-                <DesktopUserButton />
-              </div>
               <main id="main">{children}</main>
             </div>
           </div>
