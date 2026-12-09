@@ -126,7 +126,7 @@ function OverviewBlock({ o }: { o: PlanOverview }) {
             ))}
           </ul>
           <p className="mt-2 text-sm text-zinc-500 tabular-nums">
-            Whole plan: {a.done} of {a.due} due sessions done{o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ""}
+            {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}{o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ""}
           </p>
         </div>
       ) : null}

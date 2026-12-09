@@ -68,7 +68,7 @@ export function PlanOverviewView({
             ))}
           </FlushGroup>
           <Caption className="mt-2 px-1 tabular-nums">
-            Whole plan: {a.done} of {a.due} due sessions done
+            {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}
             {o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
             {o.progress.extra > 0 ? ` · +${o.progress.extra} extra` : ''}
           </Caption>
