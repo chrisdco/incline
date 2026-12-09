@@ -1,0 +1,178 @@
+/**
+ * The plan screen's query (getActivePlanOverview, PLANS.md §3, §5) over the
+ * real schema: activate a plan, log a session, miss one, an empty account.
+ * Proves the SQL side (logs in the plan window, this week's working sets,
+ * planned sets from this week's routines, experience) feeds the contract.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createTestDatabase, type TestDbHandle } from './sqlite-adapter';
+
+vi.mock('expo-crypto', () => {
+  let n = 0;
+  return {
+    randomUUID: () => `test-uuid-${++n}`,
+    CryptoDigestAlgorithm: { SHA256: 'SHA256' },
+    digestStringAsync: async () => 'deadbeef',
+  };
+});
+vi.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///tmp/',
+  makeDirectoryAsync: async () => {},
+  copyAsync: async () => {},
+  deleteAsync: async () => {},
+  getInfoAsync: async () => ({ exists: false }),
+}));
+
+let currentDb: TestDbHandle | null = null;
+vi.mock('../client', () => ({
+  openDatabase: async () => {
+    if (!currentDb) throw new Error('test db not mounted');
+    return currentDb;
+  },
+  openWriterDatabase: async () => {
+    if (!currentDb) throw new Error('test db not mounted');
+    return currentDb;
+  },
+  isDatabaseReady: () => currentDb != null,
+  __resetDatabaseCacheForTests: () => {},
+}));
+
+import { ACTIVE_PROGRAM_KEY, createProgram, getActivePlanOverview, setProgramDay } from '../queries/programs';
+import { addDays } from '@/contracts/plans/plan-progress';
+
+let closeDb = () => {};
+beforeEach(() => {
+  closeDb();
+  const t = createTestDatabase({ failOn: null });
+  currentDb = t.db;
+  closeDb = t.close;
+});
+afterEach(() => {
+  closeDb();
+  currentDb = null;
+});
+const db = () => currentDb!;
+
+// Monday 2026-11-02, local time; the plan starts that day.
+const MON = new Date(2026, 10, 2).getTime();
+const at = (days: number, hour = 18) => addDays(MON, days) + hour * 3_600_000;
+
+async function exercise(id: number, name: string, primary: string, secondary: string[] = []) {
+  await db().runAsync(
+    `INSERT INTO exercises (id, name, primary_muscle, equipment, category, created_at, updated_at) VALUES (?, ?, ?, 'barbell', 'strength', 1, 1)`,
+    id,
+    name,
+    primary,
+  );
+  for (const m of secondary) await db().runAsync('INSERT INTO exercise_secondary_muscles (exercise_id, muscle) VALUES (?, ?)', id, m);
+}
+
+async function routine(name: string, rows: [exerciseId: number, sets: number][]): Promise<number> {
+  const res = await db().runAsync(
+    `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+     VALUES (?, '', 'strength', 'intermediate', 45, 1, ?, 1, 1)`,
+    name,
+    `tpl-${name}`,
+  );
+  for (const [i, [exerciseId, sets]] of rows.entries()) {
+    await db().runAsync(
+      `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max) VALUES (?, ?, ?, ?, 8, 12)`,
+      res.lastInsertRowId,
+      exerciseId,
+      i,
+      sets,
+    );
+  }
+  return res.lastInsertRowId;
+}
+
+async function logWorkout(name: string, startedAt: number, sets: [exerciseId: number, reps: number, type?: string][], finished = true) {
+  const res = await db().runAsync(
+    `INSERT INTO workout_logs (name, started_at, ended_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+    name,
+    startedAt,
+    finished ? startedAt + 3_600_000 : null,
+    startedAt,
+    startedAt,
+  );
+  for (const [i, [exerciseId, reps, type]] of sets.entries()) {
+    await db().runAsync(
+      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, set_type, created_at) VALUES (?, ?, ?, 60, ?, 1, ?, ?)`,
+      res.lastInsertRowId,
+      exerciseId,
+      i,
+      reps,
+      type ?? 'working',
+      startedAt,
+    );
+  }
+}
+
+async function activate(programId: number) {
+  await db().runAsync('INSERT INTO kv (key, value) VALUES (?, ?)', ACTIVE_PROGRAM_KEY, JSON.stringify({ programId, startedAt: MON, updatedAt: MON }));
+}
+
+describe('getActivePlanOverview (plan screen)', () => {
+  it('is null on an empty account and with no active plan', async () => {
+    expect(await getActivePlanOverview(at(1))).toBeNull();
+    await createProgram('Block', '', 4);
+    expect(await getActivePlanOverview(at(1))).toBeNull();
+  });
+
+  it('shows this week, adherence and sets vs band after a logged and a missed session', async () => {
+    await exercise(1, 'Bench Press', 'chest', ['triceps', 'shoulders']);
+    await exercise(2, 'Barbell Row', 'back', ['biceps']);
+    await exercise(3, 'Squat', 'quads', ['glutes']);
+    const upper = await routine('Upper', [[1, 4], [2, 4]]);
+    const lower = await routine('Lower', [[3, 4]]);
+    const deload = await routine('Upper (Deload)', [[1, 2], [2, 2]]);
+    const programId = await createProgram('UL', '', 4);
+    for (const week of [1, 2, 3]) {
+      await setProgramDay(programId, week, 1, upper); // Mon
+      await setProgramDay(programId, week, 3, lower); // Wed
+      await setProgramDay(programId, week, 5, upper); // Fri
+    }
+    await setProgramDay(programId, 4, 1, deload);
+    await activate(programId);
+
+    // Week 1 all done; week 2: Mon done with 3 bench + 1 warm-up + 2 rows, Wed missed; today is Fri.
+    await logWorkout('Upper', at(0), [[1, 8], [2, 8]]);
+    await logWorkout('Lower', at(2), [[3, 5]]);
+    await logWorkout('Upper', at(4), [[1, 8]]);
+    await logWorkout('Upper', at(7), [[1, 8], [1, 8], [1, 8], [1, 10, 'warmup'], [2, 8], [2, 8]]);
+    // An unfinished workout never counts.
+    await logWorkout('Lower', at(9), [[3, 5]], false);
+
+    const o = await getActivePlanOverview(at(11, 9));
+    expect(o).not.toBeNull();
+    expect(o!.programName).toBe('UL');
+    expect(o!.week).toBe(2);
+    expect(o!.phase).toBe('build');
+    expect(o!.phases.map((p) => p.phase)).toEqual(['base', 'build', 'peak', 'deload']);
+    expect(o!.today).toMatchObject({ status: 'session', planned: 'Upper' });
+    expect(o!.thisWeek.map((d) => d.status)).toEqual(['done', 'missed', 'today']);
+    expect(o!.adherence).toMatchObject({ weekDone: 1, weekDue: 3, done: 4, due: 6, scheduled: 10 });
+
+    const by = Object.fromEntries(o!.muscles!.map((m) => [m.muscle, m]));
+    // Done this week: 3 working bench (warm-up excluded) → chest 3, shoulders 1.5; 2 rows → back 2.
+    expect(by.chest).toMatchObject({ done: 3, planned: 8, band: [10, 16], status: 'below' });
+    expect(by.shoulders).toMatchObject({ done: 1.5, planned: 4 });
+    expect(by.back).toMatchObject({ done: 2, planned: 8 });
+    // Planned: Upper twice (bench 4 + row 4 each) and Lower once (squat 4).
+    expect(by.quads).toMatchObject({ done: 0, planned: 4 });
+    expect(by.glutes).toMatchObject({ planned: 2 });
+  });
+
+  it('uses the profile experience for the band', async () => {
+    await db().runAsync(
+      `INSERT INTO user_profile (id, name, goal, unit, experience_level, onboarding_completed, updated_at) VALUES (1, 'T', 'general', 'metric', 'beginner', 1, 1)`,
+    );
+    const programId = await createProgram('Solo', '', 1);
+    await activate(programId);
+    const o = await getActivePlanOverview(at(1));
+    expect(o!.muscles![0]!.band).toEqual([6, 10]);
+    expect(o!.thisWeek).toEqual([]);
+    expect(o!.today.status).toBe('rest');
+  });
+});
