@@ -21,7 +21,7 @@ import { WorkoutCard } from '@/components/workout/workout-card';
 import { ProgramCard } from '@/components/workout/program-card';
 import { HeroGlow } from '@/components/common/hero-glow';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
-import { useTemplateSummaries, usePrograms } from '@/hooks/use-data';
+import { useActivePlanOverview, useTemplateSummaries, usePrograms } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { useActiveWorkout } from '@/store/active-workout-store';
@@ -47,6 +47,7 @@ export default function WorkoutsScreen() {
   const screenContent = useTabScreenContent();
   const templates = useTemplateSummaries();
   const programs = usePrograms();
+  const { data: activePlan } = useActivePlanOverview();
   const refetchTemplates = templates.refetch;
   const refetchPrograms = programs.refetch;
   const { session } = useActiveSession();
@@ -280,7 +281,7 @@ export default function WorkoutsScreen() {
               onPress={() => router.push({ pathname: '/(app)/program/[id]', params: { id: String(item.id) } } as Href)}
               accessibilityRole="button"
               accessibilityLabel={`Open plan ${item.name}`}>
-              <ProgramCard program={item} />
+              <ProgramCard program={item} active={activePlan?.programId === item.id} />
             </Pressable>
           )}
           keyExtractor={(item) => String(item.id)}
