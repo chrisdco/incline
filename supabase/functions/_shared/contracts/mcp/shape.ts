@@ -17,6 +17,7 @@ import {
 import { DUMBBELL_LOAD_MEANING, type DumbbellLoad } from '../coaching/dumbbell-load.ts';
 import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, weeklyMuscleSets, type ExerciseCandidate, type Unit } from './tools.ts';
 import { reviewMuscleSets } from '../coaching/muscle-review.ts';
+import { exerciseProgress } from '../progress/exercise-progress.ts';
 import { asRepQuality } from '../coaching/rep-quality.ts';
 import {
   assessProposal,
@@ -150,6 +151,7 @@ export function shapeExerciseHistory(
   limit: number,
   /** Dumbbell exercises: what the logged number means (resolveDumbbellLoad). */
   dumbbellLoad: DumbbellLoad | null = null,
+  now: number = Date.now(),
 ) {
   const byLog = new Map<string, { date: string; best: { weight: number; reps: number }; e1rm: number | null; sets: number }>();
   for (const s of sets) {
@@ -171,6 +173,25 @@ export function shapeExerciseHistory(
       best_set: `${toUnit(s.best.weight, unit)} x ${s.best.reps}`,
       estimated_1rm: s.e1rm === null ? null : toUnit(s.e1rm, unit),
     })),
+    progress: shapeLiftProgress(sets, unit, now),
+  };
+}
+
+/**
+ * The exercise Progress tab's headline for the last 3 months, from the same
+ * contract (progress/exercise-progress), so Claude and Ask quote the numbers
+ * the app shows.
+ */
+function shapeLiftProgress(sets: readonly NormSet[], unit: Unit, now: number) {
+  const lift = sets.filter(isWorkingSet).map((s) => ({ date: s.startedAt.slice(0, 10), weightKg: s.weightKg, reps: s.reps }));
+  const p = exerciseProgress(lift, '3m', new Date(now).toISOString().slice(0, 10));
+  return {
+    range: 'last 3 months',
+    sessions: p.overview.sessions,
+    best_estimated_1rm: p.overview.bestE1rm > 0 ? toUnit(p.overview.bestE1rm, unit) : null,
+    change_vs_previous_3_months: p.overview.changeKg === null ? null : toUnit(p.overview.changeKg, unit),
+    best_weight_by_reps: p.repBests.map((r) => ({ reps: `${r.reps}+`, weight: toUnit(r.weightKg, unit), date: r.date })),
+    records: p.records.map((r) => ({ date: r.date, set: `${toUnit(r.weightKg, unit)} x ${r.reps}`, estimated_1rm: toUnit(r.e1rm, unit) })),
   };
 }
 

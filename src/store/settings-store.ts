@@ -9,6 +9,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 
 import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
+import { sanitizeSectionLayout, sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
 import { mutate } from '@/db/write';
@@ -79,6 +80,8 @@ interface SettingsState extends Settings {
   setMascot: (mascot: MascotPref) => void;
   /** Remember a deleted built-in routine so other devices hide it too (#195). */
   hideSeedTemplate: (id: number) => void;
+  /** Save one screen's section order/visibility; null restores the default. */
+  setSectionLayout: (screen: string, layout: SectionLayout | null) => void;
   setProgressionAutonomy: (mode: ProgressionAutonomy) => void;
   setExerciseMediaStyle: (style: ExerciseMediaStyle) => void;
   setExerciseMediaAnimation: (animation: ExerciseMediaAnimation) => void;
@@ -201,6 +204,7 @@ export const useSettings = create<SettingsState>()(
       showSessionGhost: true,
       mascot: DEFAULT_MASCOT,
       hiddenSeedTemplates: [],
+      sectionLayouts: {},
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -298,6 +302,14 @@ export const useSettings = create<SettingsState>()(
         })),
       setShowSessionGhost: (showSessionGhost) => set({ showSessionGhost }),
       setMascot: (mascot) => set({ mascot }),
+      setSectionLayout: (screen, layout) =>
+        set((s) => {
+          const next = { ...s.sectionLayouts };
+          const clean = layout ? sanitizeSectionLayout(layout) : null;
+          if (clean) next[screen] = clean;
+          else delete next[screen];
+          return { sectionLayouts: next };
+        }),
       hideSeedTemplate: (id) => set((s) => ({ hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, id]) })),
       setProgressionAutonomy: (progressionAutonomy) => set({ progressionAutonomy }),
       setExerciseMediaStyle: (exerciseMediaStyle) => set({ exerciseMediaStyle }),
@@ -347,6 +359,7 @@ export const useSettings = create<SettingsState>()(
         showSessionGhost: s.showSessionGhost,
         mascot: s.mascot,
         hiddenSeedTemplates: s.hiddenSeedTemplates,
+        sectionLayouts: s.sectionLayouts,
         exerciseWeightUnits: s.exerciseWeightUnits,
         dumbbellLoadDefault: s.dumbbellLoadDefault,
         exerciseDumbbellLoads: s.exerciseDumbbellLoads,
@@ -414,6 +427,7 @@ export const useSettings = create<SettingsState>()(
           showSessionGhost: typeof p.showSessionGhost === 'boolean' ? p.showSessionGhost : true,
           mascot: isMascotPref(p.mascot) ? p.mascot : DEFAULT_MASCOT,
           hiddenSeedTemplates: sanitizeSeedIds(p.hiddenSeedTemplates),
+          sectionLayouts: sanitizeSectionLayouts(p.sectionLayouts),
           progressionAutonomy: isProgressionAutonomy(p.progressionAutonomy) ? p.progressionAutonomy : DEFAULT_PROGRESSION_AUTONOMY,
           exerciseMediaStyle: isExerciseMediaStyle(p.exerciseMediaStyle) ? p.exerciseMediaStyle : 'auto',
           exerciseMediaAnimation: isExerciseMediaAnimation(p.exerciseMediaAnimation)
@@ -516,6 +530,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       showSessionGhost: ACCOUNT_PREF_DEFAULTS.showSessionGhost,
       mascot: ACCOUNT_PREF_DEFAULTS.mascot,
       hiddenSeedTemplates: [],
+      sectionLayouts: {},
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -567,6 +582,7 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       // A union, never a replace: a device holding an older list must not
       // bring a deleted built-in routine back.
       hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, ...prefs.hiddenSeedTemplates]),
+      sectionLayouts: prefs.sectionLayouts,
     }));
   } finally {
     suppressPrefSync = false;

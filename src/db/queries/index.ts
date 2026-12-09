@@ -21,6 +21,7 @@ export {
   getExerciseRepRecords,
   getExerciseProgression,
   getExerciseSeries,
+  getExerciseLiftSets,
   getRecentTopSetsForExercises,
   type ExerciseFilters,
   type CreateCustomExerciseInput,

@@ -6,6 +6,7 @@ import {
   sanitizeDumbbellLoads,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { DEFAULT_ACCENT_THEME } from '@/lib/accent-themes';
 
@@ -27,6 +28,7 @@ export const ACCOUNT_PREF_KEYS = [
   'exerciseDumbbellLoads',
   'mascot',
   'hiddenSeedTemplates',
+  'sectionLayouts',
 ] as const;
 
 export const ACCOUNT_PREFS_ROW = 'prefs';
@@ -61,6 +63,8 @@ export type AccountPrefsPayload = {
    * so this list is their tombstone; devices merge it as a union.
    */
   hiddenSeedTemplates: number[];
+  /** screenKey → the person's section order and visibility (contracts/layout/sections). */
+  sectionLayouts: Record<string, SectionLayout>;
 };
 
 export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
@@ -81,6 +85,7 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   exerciseDumbbellLoads: {},
   mascot: DEFAULT_MASCOT,
   hiddenSeedTemplates: [],
+  sectionLayouts: {},
 };
 
 export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPayload {
@@ -128,6 +133,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
     exerciseDumbbellLoads: sanitizeDumbbellLoads(state.exerciseDumbbellLoads),
     mascot: isMascotPref(state.mascot) ? state.mascot : DEFAULT_MASCOT,
     hiddenSeedTemplates: sanitizeSeedIds(state.hiddenSeedTemplates),
+    sectionLayouts: sanitizeSectionLayouts(state.sectionLayouts),
   };
 }
 

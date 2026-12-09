@@ -9,7 +9,7 @@
 import { OUTPUT_SCHEMAS } from './output-schemas';
 
 export const MCP_SERVER_NAME = 'incline';
-export const MCP_SERVER_VERSION = '1.3.0';
+export const MCP_SERVER_VERSION = '1.4.0';
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 /** Server instructions sent on initialize (also the tool-choice eval's system prompt). */
@@ -85,7 +85,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_exercise_history',
     title: 'Exercise history',
-    description: 'Per-session best set and estimated 1RM for one exercise, newest first. Use for progress and next-load questions.',
+    description: 'Per-session best set and estimated 1RM for one exercise, newest first, plus a 3-month progress summary (best e1RM and change, best weight by reps, records) matching the app Progress tab. Use for progress and next-load questions.',
     inputSchema: obj({ exercise: { type: 'string', description: 'Exercise name, e.g. "bench press"' }, limit: limit(10) }, ['exercise']),
     annotations: READ,
   },

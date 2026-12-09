@@ -86,6 +86,13 @@ Deltas = coloured text + arrow, no pill.
   No `<Card>` around repeated content inside the 16pt inset (boxes in a
   margin waste width and clump numbers). Cards stay for small standalone
   things: stat tiles, a prompt row, the Today card, callouts.
+- **Sections the person can arrange.** A screen made of independent sections
+  (exercise Progress first) opens calm, with extra analyses off by default,
+  and offers a Customize icon (sliders) beside its range control. The sheet
+  (`SectionCustomizer`, `useSectionLayout` in `components/layout`) moves a
+  section up or down and turns it on or off. It saves on every change to the
+  synced `sectionLayouts` pref (`contracts/layout/sections`), so web honours it
+  too. One section always stays on. New screens add a key to `SECTION_SCREENS`.
 - Cards: `rounded-2xl`, no border in dark (fill step does the work), border
   in light only when on `surface-1`-coloured backgrounds.
 

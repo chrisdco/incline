@@ -9,6 +9,7 @@ import {
   getExercisePRSummary,
   getExerciseRepRecords,
   getExerciseSeries,
+  getExerciseLiftSets,
   getExerciseGymUuids,
   getGymsState,
   getRecentTopSetsForExercises,
@@ -103,6 +104,10 @@ export function useSearchExercises(query: string, filters?: ExerciseFilters) {
 }
 export function useExerciseHistory(exerciseId: number) {
   return useDbQuery(TABLES.logs, ['exerciseHistory', exerciseId], () => getExerciseHistory(exerciseId));
+}
+/** Every working set of one lift (day, kg, reps) for the Progress tab; read only when that tab opens. */
+export function useExerciseLiftSets(exerciseId: number) {
+  return useDbQuery(TABLES.logs, ['exerciseLiftSets', exerciseId], () => (exerciseId ? getExerciseLiftSets(exerciseId) : Promise.resolve([])));
 }
 /** PRs, rep records, chart series and plateau signal for exercise detail: one cached read, refreshed by set writes. */
 export function useExerciseStats(exerciseId: number) {
