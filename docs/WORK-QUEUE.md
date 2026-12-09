@@ -131,6 +131,28 @@ cap (4 MiB) + eviction of an over-size cache (fixes app storage growing to
 - Polish / fixes: _open_ (from the Build 3 walk-through and alpha use)
 - Freeze: ~5 days after the first slot is filled; build when the freeze walk passes.
 
+### Next native build — home-screen widgets (logged 2026-12-09, widgets cleanup PR)
+
+Layouts, copy and data ship by OTA; these need the expo-widgets patch or
+config plugin, so they wait for a binary:
+
+- **Follow dark mode without opening the app.** Widgets repaint only when the
+  app posts a snapshot, so a system theme switch leaves them in the old
+  scheme. Fix in the patch: emit day/night `ColorProvider`s (or reload all
+  widgets on `ACTION_CONFIGURATION_CHANGED`).
+- **Roll over at midnight / Monday.** "Today", the week dots and the month
+  stay on yesterday until Incline is opened. Needs a native daily refresh
+  (AlarmManager at local midnight → run the JS snapshot builders, or a
+  `updatePeriodMillis` fallback).
+- **Map `weight`, `border` and `spaceBetween` in the renderer**
+  (`ExpoWidgetEmittableTree.kt`: `defaultWeight()`, a border via nested
+  background). Today they are silently dropped; layouts work around it with
+  explicit widths (docs/design/SYSTEM.md → Home-screen widgets). Optional.
+- **Refresh picker previews** (`plugins/widget-previews`): still the old
+  layouts (indigo, "workouts", rolling 7-day volume, outlined routine tiles).
+- **Allow Streak / Quick start to resize vertically** (`resizeMode: both`) once
+  the layouts' short and tall variants have had a walk.
+
 ## MCP / Connected AI — follow-ups (2026-12-01)
 
 Shipped: activity log + Undo, Connected AI page (app + web), read-only
