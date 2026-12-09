@@ -36,6 +36,7 @@ export async function updateInboxAction(input: { ids: string[]; action: "read" |
           : { deleted_at: null };
   const { supabase } = await supabaseForUser();
   const { error } = await supabase.from("inbox_items").update(values).in("id", parsed.data.ids);
-  revalidatePath("/inbox");
+  // The layout too: the sidebar's unread count reads the same rows.
+  revalidatePath("/", "layout");
   return { ok: !error };
 }

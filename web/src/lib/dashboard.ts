@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { cache } from "react";
 
 import { supabaseForUser } from "./supabase";
 import { getRoutine } from "./queries";
@@ -49,7 +50,8 @@ function ymdIn(tz: string, iso: string): string {
  * (seed) programs and routines live in the app, so the web falls back to the
  * suggestion for those.
  */
-export async function getNextWorkout(): Promise<NextWorkout> {
+/** Cached per request: Home and the sidebar's Today block share one read. */
+export const getNextWorkout = cache(async function getNextWorkout(): Promise<NextWorkout> {
   const { supabase, userId } = await supabaseForUser();
   const today = await localToday();
 
@@ -133,4 +135,4 @@ export async function getNextWorkout(): Promise<NextWorkout> {
     : null;
 
   return { source: program ? "program" : "suggested", program, restDay, routine };
-}
+});

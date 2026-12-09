@@ -529,6 +529,27 @@ Maths: `src/contracts/progress/exercise-progress.ts` (MCP `get_exercise_history.
 - `progress-utc-day`: MCP and web group sets by the UTC day of the workout start; the app uses the local day.
   A late-evening session can land on the next day there.
 
+## Web pass (docs/design/WEB-PASS.md, agreed 2026-12-10)
+
+Build in order without asking; each slice updates FLOWS.md and runs the
+screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
+
+1. ✅ `web-shell`: sidebar with Today, nesting, rail, inbox count, account
+   menu; phone bottom bar + More sheet.
+2. `web-language`: `PageHeader` (title, plain-words line, action),
+   sentence-case section headings, content treatment (stats/charts in
+   cards, lists plain); Home first, then every page.
+3. `web-states`: first-run / filtered / error / loading on every route;
+   Getting started card on Home that ticks itself off.
+4. `web-ask-panel`: Ask as a side panel with page context, IndexedDB
+   thread history (search, rename, delete), dictation.
+5. Screen passes in WEB-PASS §6 order (Workouts month groups + heat strip,
+   Exercises search-first, Body = bodyweight + measurements + plan trend…).
+6. Later, opt-in: synced chat threads (`web-ask-threads`).
+
+Known: the sidebar's live parts load with the layout, so they refresh on
+reload or a server action, not on every client navigation.
+
 ## Web — remaining (2026-11-30)
 
 - `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
