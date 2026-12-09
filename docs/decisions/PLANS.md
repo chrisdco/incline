@@ -231,9 +231,17 @@ Design so the coach view falls out of the same data:
    on this week with today first; phases (derived); adherence; sets per
    muscle vs band; same overview on web and in MCP/Ask `list_programs`
    (MCP version bump). No schema change.
-2. **`plans-goal-end`**: `goal`, `ends_on`, `key_lifts` columns (SQLite
-   migration + `user_programs` columns, sync), builder asks for them, plan
-   ends instead of cycling, key-lift "on track" indicator. Edge redeploy.
+2. **`plans-goal-end`**: `goal`, `body_goal`, `key_lifts` columns (SQLite
+   migration + `user_programs` columns, sync). The end is derived (start +
+   weeks), so no `ends_on` column; "by 1 March" sets the weeks. Builder and
+   plan editor ask for them; the plan ends instead of cycling ("Run it
+   again"); key-lift "on track" on the plan screen, exercise page and
+   summary. Edge redeploy.
+2b. **`plans-arcs`**: arc presets in the builder (Build muscle, Cut, Get
+   strong, Winter arc, Comeback), `body_goal` + bodyweight trend on the plan
+   screen, optional steps habit from Health Connect (§12).
+2c. **`plans-nudges`**: plan-day local notification, weekly check-in and
+   phase-change inbox items, all opt-in and capped (§12).
 3. **`plans-shift`**: missed sessions shift (§4a) with `shift_days` on the
    active plan; pause on a missed week; replaces the catch-up card.
 4. **`plans-report`**: end-of-plan report + phase completion moments (Tilt),
@@ -248,6 +256,55 @@ Design so the coach view falls out of the same data:
 Native build needed only for: an Android home-screen widget showing today's
 plan session (widget layouts are native), and a lock-screen "plan day"
 notification action. Neither blocks the list above.
+
+## 12. Arcs: goals people actually say (owner, 2026-12-10)
+
+People don't ask for "a 4-week upper/lower"; they say "winter arc", "build
+muscle", "cut without losing strength", "get back into it". A plan carries
+that intent, and the app uses it everywhere instead of being a schedule you
+forget about.
+
+**Two fields, not a zoo of plan types.**
+- `goal` (training): `muscle` | `strength` | `general`. It picks rep ranges,
+  rest and the headline metric (PROGRAMMING §2).
+- `body_goal` (optional): `gain` | `lose` | `maintain`. It adds the
+  bodyweight trend (body_measurements, or Health Connect weight) and changes
+  what "on track" means.
+- An **arc** is a named preset over those two plus a length and optional
+  habits: the plan name and its template, no extra column.
+
+| Arc | goal + body_goal | Length | Headline on track | Extra |
+|---|---|---|---|---|
+| **Build muscle** | muscle + gain | 8–12 wk | sets per muscle in band; bodyweight up ~0.25–0.5%/wk | key lifts trending up |
+| **Cut** | muscle or strength + lose | 6–12 wk | key-lift e1RM held (within ~5%); bodyweight down ~0.5–1%/wk | volume not raised; deload as planned |
+| **Get strong** | strength + maintain | 6–12 wk | key-lift e1RM vs target | peak week, test day |
+| **Winter / Summer arc** | any + any | 8–12 wk (a season) | sessions done, streak | optional daily habit: steps (Health Connect), check-in |
+| **Comeback** | general + maintain | 4–6 wk | sessions done | Restart from Base, loads −10% after 4+ wk off (§7) |
+
+Evidence for the bodyweight rates and strength retention while cutting is
+in PROGRAMMING (refs to add with `plans-arcs`); the app shows a range, never
+a single "should".
+
+**Where the plan shows up (involved, not nagging).** Each touchpoint uses
+data we already have; the column says what it needs.
+
+| Place | What it says | Data | Slice |
+|---|---|---|---|
+| Home Today card | today's session, phase, "2 of 4 this week" | exists | done (#499) |
+| Plan screen | this week, sets vs band, key lifts on track, arc habits | goal, key_lifts | `plans-goal-end` |
+| Exercise page | a key lift shows "Target 140 kg by 5 Jan · on track" | key_lifts | `plans-goal-end` |
+| Workout summary | "Build week 2: 3 of 4 done; bench +2.5 kg toward target" | exists + key_lifts | `plans-goal-end` |
+| Local notification | plan day reminder at the person's usual time; no remote push needed | exists (local notifications) | `plans-nudges` |
+| Inbox | weekly plan check-in, phase change, missed-week offer to shift | inbox contract | `plans-nudges` |
+| Tilt | phase moments (Peak week, deload, plan done), arc badge | mascot | `plans-report` |
+| Ask / MCP | knows the arc and what's on track | plan contract | each slice |
+| Feed (later) | "Finished Winter Arc: 34 of 36 sessions" card, opt-in | report | `social-feed` |
+| Coach (later) | the friend's arc and on-track state on their person page | same contract | `coach-link` |
+
+**Rules.** Nudges are opt-in per kind and capped (one plan nudge a day at
+most); missed days are information, never red; every indicator says what it
+is measured against.
+
 
 ## Sources
 
