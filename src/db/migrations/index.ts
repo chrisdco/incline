@@ -29,6 +29,7 @@ import { migration027 } from './027_template_versions';
 import { migration028 } from './028_template_warmups';
 import { migration029 } from './029_seed_exercise_identity';
 import { migration030 } from './030_profile_identity';
+import { migration031 } from './031_plan_goal';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -65,6 +66,7 @@ export const MIGRATIONS: Migration[] = [
   migration028,
   migration029,
   migration030,
+  migration031,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 1;

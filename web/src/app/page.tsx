@@ -114,7 +114,7 @@ async function DashboardPage() {
 }
 
 function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: MascotPref; className?: string }) {
-  const eyebrow = next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
+  const eyebrow = next.program?.finished ? `${next.program.name} is complete · next up from your recent sessions` : next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
   if (next.restDay) {
     return (
       <Card className={className}>

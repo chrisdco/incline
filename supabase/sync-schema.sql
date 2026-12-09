@@ -295,6 +295,10 @@ CREATE TABLE IF NOT EXISTS user_programs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
 );
+-- What the plan is for (PLANS.md §12). Nullable / defaulted: older apps omit them.
+ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS goal TEXT CHECK (goal IN ('muscle','strength','general'));
+ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS body_goal TEXT CHECK (body_goal IN ('gain','lose','maintain'));
+ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS key_lifts JSONB NOT NULL DEFAULT '[]'::jsonb;
 CREATE INDEX IF NOT EXISTS idx_user_programs_user_updated
   ON user_programs (user_id, updated_at);
 

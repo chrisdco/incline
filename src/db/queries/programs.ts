@@ -1,9 +1,10 @@
 import { openDatabase } from '../client';
+import { exerciseRefFromRow, exerciseRefKey } from '@/sync/exercise-ref';
 import { newUuid } from '@/lib/uuid';
 import { kvStorage } from '../kv';
 import { mutate, type Tx } from '../write';
 import { startOfDay, weekdayMon1 } from '../calc';
-import { programWeek } from '@/contracts/plans/next-workout';
+import { planIsFinished, programWeek } from '@/contracts/plans/next-workout';
 import { addDays, planProgress, type PlanProgress } from '@/contracts/plans/plan-progress';
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '@/contracts/plans/plan-overview';
 import type { PlanExperience } from '@/contracts/plans/rules';
@@ -19,6 +20,8 @@ import {
   writeTemplateState,
   type TemplateSnapshot,
 } from './templates';
+import { BUNDLED_PLAN_GOALS, isBodyGoal, isPlanGoal, keyLiftProgress, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress, type LiftPoint, type PlanGoal } from '@/contracts/plans/plan-goal';
+import { WORKING_PR_PREDICATE } from './coaching/prs';
 import type { MuscleGroup, Program, ProgramWorkout } from '../types';
 import {
   type ProgramRow,
@@ -44,6 +47,8 @@ export interface TodayProgramSlot {
   muscles: MuscleGroup[];
   /** True when this calendar day has no programmed session. */
   isRestDay: boolean;
+  /** The plan's last week is over: it schedules nothing until run again. */
+  finished: boolean;
 }
 
 const PROGRAM_TABLES = ['programs', 'program_workouts'] as const;
@@ -58,6 +63,9 @@ async function enqueueProgramUpsert(tx: Tx, programId: number): Promise<void> {
     name: p.name,
     description: p.description,
     weeks: p.weeks,
+    goal: p.goal,
+    body_goal: p.body_goal,
+    key_lifts: sanitizeKeyLifts(p.key_lifts),
     created_at: p.created_at,
     updated_at: p.updated_at,
     deleted_at: p.deleted_at,
@@ -118,6 +126,9 @@ function mapProgram(p: ProgramRow, workouts?: ProgramWorkout[]): Program {
     description: p.description,
     weeks: p.weeks,
     isCustom: !!p.is_custom,
+    goal: isPlanGoal(p.goal) ? p.goal : p.is_custom ? null : BUNDLED_PLAN_GOALS[p.id]?.goal ?? null,
+    bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+    keyLifts: p.is_custom ? sanitizeKeyLifts(p.key_lifts) : BUNDLED_PLAN_GOALS[p.id]?.keyLifts ?? [],
     createdAt: p.created_at,
     updatedAt: p.updated_at,
     workouts,
@@ -197,7 +208,7 @@ export async function createProgram(name: string, description: string, weeks = 4
 
 export async function updateProgram(
   id: number,
-  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks'>>,
+  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks' | 'goal' | 'bodyGoal' | 'keyLifts'>>,
 ): Promise<void> {
   await mutate(PROGRAM_TABLES, async (tx) => {
     const existing = await tx.getFirstAsync<ProgramRow>(
@@ -207,7 +218,7 @@ export async function updateProgram(
     if (!existing) return;
 
     const sets: string[] = [];
-    const args: (string | number)[] = [];
+    const args: (string | number | null)[] = [];
     if (patch.name !== undefined) { sets.push('name = ?'); args.push(patch.name.trim() || existing.name); }
     if (patch.description !== undefined) { sets.push('description = ?'); args.push(patch.description.trim()); }
     if (patch.weeks !== undefined) {
@@ -215,6 +226,9 @@ export async function updateProgram(
       sets.push('weeks = ?');
       args.push(weeks);
     }
+    if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(isPlanGoal(patch.goal) ? patch.goal : null); }
+    if (patch.bodyGoal !== undefined) { sets.push('body_goal = ?'); args.push(isBodyGoal(patch.bodyGoal) ? patch.bodyGoal : null); }
+    if (patch.keyLifts !== undefined) { sets.push('key_lifts = ?'); args.push(JSON.stringify(sanitizeKeyLifts(patch.keyLifts))); }
     if (sets.length === 0) return;
     sets.push('updated_at = ?');
     args.push(Date.now());
@@ -428,8 +442,12 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
   const anchor = startOfDay(active.startedAt);
   const today = startOfDay(now);
   // Same week rule as the web, Claude and Ask (contracts/plans/next-workout).
-  const week = programWeek(0, Math.floor((today - anchor) / 86_400_000), program.weeks);
+  const elapsedDays = Math.floor((today - anchor) / 86_400_000);
+  const week = programWeek(0, elapsedDays, program.weeks);
   const day = weekdayMon1(today);
+  if (planIsFinished(0, elapsedDays, program.weeks)) {
+    return { program, week, day, workout: null, muscles: [], isRestDay: false, finished: true };
+  }
   const workout = (program.workouts ?? []).find((w) => w.week === week && w.day === day) ?? null;
 
   let muscles: MuscleGroup[] = [];
@@ -452,6 +470,7 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
     workout,
     muscles,
     isRestDay: !workout,
+    finished: false,
   };
 }
 
@@ -490,6 +509,74 @@ export interface ActivePlanOverview extends PlanOverview {
   programId: number;
   programName: string;
   startedAt: number;
+  goal: PlanGoal | null;
+  bodyGoal: BodyGoal | null;
+  /** Key lifts with on-track status; exerciseId is the local id (null if not on this device). */
+  keyLifts: (KeyLiftProgress & { exerciseId: number | null })[];
+}
+
+/**
+ * Local exercise ids for stable key-lift keys, in two batched lookups
+ * (catalog external ids, custom uuids) plus legacy seed ids.
+ */
+export async function exerciseIdsForKeys(keys: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!keys.length) return out;
+  const db = await openDatabase();
+  const ext = keys.filter((k) => k.startsWith('catalog:')).map((k) => k.slice(8));
+  const uuids = keys.filter((k) => k.startsWith('custom:')).map((k) => k.slice(7));
+  const [extRows, uuidRows] = await Promise.all([
+    ext.length
+      ? db.getAllAsync<{ id: number; external_id: string }>(
+          `SELECT id, external_id FROM exercises WHERE deleted_at IS NULL AND external_id IN (${inList(ext.length)})`,
+          ...ext,
+        )
+      : Promise.resolve([]),
+    uuids.length
+      ? db.getAllAsync<{ id: number; uuid: string }>(
+          `SELECT id, uuid FROM exercises WHERE deleted_at IS NULL AND is_custom = 1 AND uuid IN (${inList(uuids.length)})`,
+          ...uuids,
+        )
+      : Promise.resolve([]),
+  ]);
+  for (const r of extRows) out.set(`catalog:${r.external_id}`, r.id);
+  for (const r of uuidRows) out.set(`custom:${r.uuid}`, r.id);
+  // Legacy seed rows not yet backfilled with an external id (see resolveExerciseRef).
+  const seeds = ext.filter((e) => e.startsWith('seed:') && !out.has(`catalog:${e}`)).map((e) => Number(e.slice(5))).filter(Number.isInteger);
+  if (seeds.length) {
+    const rows = await db.getAllAsync<{ id: number }>(
+      `SELECT id FROM exercises WHERE is_custom = 0 AND source = 'seed' AND external_id IS NULL AND deleted_at IS NULL AND id IN (${inList(seeds.length)})`,
+      ...seeds,
+    );
+    for (const r of rows) out.set(`catalog:seed:${r.id}`, r.id);
+  }
+  return out;
+}
+
+/** Key-lift progress over a plan window: one batched set query for all lifts. */
+async function keyLiftsFor(lifts: readonly KeyLift[], start: number, end: number, now: number): Promise<ActivePlanOverview['keyLifts']> {
+  if (!lifts.length) return [];
+  const ids = await exerciseIdsForKeys(lifts.map((l) => l.key));
+  const local = [...new Set(ids.values())];
+  const db = await openDatabase();
+  const rows = local.length
+    ? await db.getAllAsync<{ exercise_id: number; at: number; weight: number; reps: number }>(
+        `SELECT s.exercise_id, s.created_at AS at, s.weight, s.reps
+         FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
+         WHERE s.exercise_id IN (${inList(local.length)}) AND ${WORKING_PR_PREDICATE}`,
+        ...local,
+      )
+    : [];
+  const byId = new Map<number, LiftPoint[]>();
+  for (const r of rows) {
+    const list = byId.get(r.exercise_id) ?? [];
+    list.push({ at: r.at, weightKg: r.weight, reps: r.reps });
+    byId.set(r.exercise_id, list);
+  }
+  return lifts.map((l) => {
+    const id = ids.get(l.key) ?? null;
+    return { ...keyLiftProgress(l, id ? byId.get(id) ?? [] : [], start, end, now), exerciseId: id };
+  });
 }
 
 const inList = (n: number) => Array.from({ length: n }, () => '?').join(', ');
@@ -579,7 +666,16 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
       ? fractionalSets(plannedRows.map((r) => muscleRow(r.exercise_id, r.target_sets * (timesThisWeek.get(r.template_id) ?? 1))))
       : null,
   });
-  return { ...overview, programId: program.id, programName: program.name, startedAt: start };
+  const keyLifts = await keyLiftsFor(program.keyLifts, start, addDays(start, program.weeks * 7 - 1), now);
+  return {
+    ...overview,
+    programId: program.id,
+    programName: program.name,
+    startedAt: start,
+    goal: program.goal,
+    bodyGoal: program.bodyGoal,
+    keyLifts,
+  };
 }
 
 /** One routine of an AI-built plan; rows are already resolved to catalog ids. */
@@ -594,6 +690,11 @@ export interface PlanInsertInput {
   description: string;
   weeks: number;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
+  goal?: PlanGoal | null;
+  bodyGoal?: BodyGoal | null;
+  keyLifts?: KeyLift[];
+  /** Local exercise ids to become key lifts (resolved to stable keys here). */
+  keyLiftExerciseIds?: number[];
   templates: PlanTemplateInput[];
   /** `template` indexes `templates`; `day` is the weekday, 1 = Monday. */
   schedule: { week: number; day: number; template: number }[];
@@ -629,10 +730,21 @@ export async function insertPlan(tx: Tx, plan: PlanInsertInput): Promise<{ progr
     }
   }
   const programUuid = newUuid();
+  const keyLifts = [...(plan.keyLifts ?? [])];
+  for (const id of plan.keyLiftExerciseIds ?? []) {
+    const row = await tx.getFirstAsync<{ name: string; is_custom: number; uuid: string | null; external_id: string | null }>(
+      'SELECT name, is_custom, uuid, external_id FROM exercises WHERE id = ?',
+      id,
+    );
+    const key = row ? exerciseRefKey(exerciseRefFromRow(id, row)) : null;
+    if (row && key) keyLifts.push({ key, name: row.name });
+  }
   const res = await tx.runAsync(
-    `INSERT INTO programs (name, description, weeks, is_custom, uuid, created_at, updated_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?)`,
-    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)), programUuid, now, now,
+    `INSERT INTO programs (name, description, weeks, is_custom, goal, body_goal, key_lifts, uuid, created_at, updated_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)),
+    isPlanGoal(plan.goal) ? plan.goal : null, isBodyGoal(plan.bodyGoal) ? plan.bodyGoal : null,
+    JSON.stringify(sanitizeKeyLifts(keyLifts)), programUuid, now, now,
   );
   const programId = res.lastInsertRowId;
   await enqueueProgramUpsert(tx, programId);

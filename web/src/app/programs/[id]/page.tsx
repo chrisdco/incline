@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getActiveProgramId, getPlanOverview, getProgram } from "@/lib/queries";
+import { getActiveProgramId, getKeyLiftProgress, getPlanOverview, getProfile, getProgram } from "@/lib/queries";
+import { formatWeight, kgToDisplay } from "@/lib/format";
+import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
 import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
 import { ActiveProgramButton } from "@/components/active-program-button";
 import { Card, SectionTitle } from "@/components/ui";
@@ -12,11 +14,20 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [program, activeId] = await Promise.all([getProgram(id), getActiveProgramId()]);
+  const [program, activeId, profile] = await Promise.all([getProgram(id), getActiveProgramId(), getProfile()]);
+  const unit = profile?.unit ?? "metric";
   if (!program) notFound();
 
   const weeks = [...new Set(program.slots.map((s) => s.week))].sort((a, b) => a - b);
-  const overview = activeId === id ? await getPlanOverview(id, program.program.weeks, program.slots, program.routineNames) : null;
+  const [overview, liftProgress] = activeId === id
+    ? await Promise.all([
+        getPlanOverview(id, program.program.weeks, program.slots, program.routineNames),
+        getKeyLiftProgress(program.program.weeks, program.program.key_lifts),
+      ])
+    : [null, null];
+  const goal = isPlanGoal(program.program.goal) ? program.program.goal : null;
+  const bodyGoal = isBodyGoal(program.program.body_goal) ? program.program.body_goal : null;
+  const lifts: (KeyLift | KeyLiftProgress)[] = liftProgress ?? sanitizeKeyLifts(program.program.key_lifts);
   const phases =
     overview?.phases ??
     planPhases(
@@ -36,7 +47,9 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
         {overview ? (
           <p className="mt-1 text-sm font-medium text-teal-700 dark:text-teal-300">{phaseLine(overview)}</p>
         ) : null}
-        <p className="mt-1 text-sm text-zinc-500">{program.program.weeks} weeks</p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {[goal ? PLAN_GOAL_COPY[goal].label : null, bodyGoal ? BODY_GOAL_COPY[bodyGoal] : null, `${program.program.weeks} weeks`].filter(Boolean).join(" · ")}
+        </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <ActiveProgramButton programId={id} active={activeId === id} />
           <Link href={`/programs/${id}/edit`} className="rounded-xl border border-hairline px-4 py-2 text-sm font-semibold hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
@@ -45,6 +58,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
       {overview ? <OverviewBlock o={overview} /> : null}
+      {lifts.length ? <KeyLiftsBlock lifts={lifts} endsOn={overview?.endsOn ?? null} unit={unit} /> : null}
       {weeks.length === 0 ? <p className="text-sm text-zinc-500">No workouts yet. Edit the plan to add routines to days.</p> : null}
       {weeks.map((week) => (
         <div key={week}>
@@ -90,6 +104,42 @@ function phaseLine(o: PlanOverview): string {
 }
 
 /** Today, this week and sets per muscle: the app's plan screen, same contract (PLANS.md). */
+/** Key lifts against their targets; same status words as the app (plan-goal contract). */
+function KeyLiftsBlock({ lifts, endsOn, unit }: { lifts: (KeyLift | KeyLiftProgress)[]; endsOn: number | null; unit: string }) {
+  const w = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);
+  const by = endsOn ? new Date(endsOn).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" }) : null;
+  return (
+    <div>
+      <SectionTitle action={by ? <span className="text-sm text-zinc-500">by {by}</span> : undefined}>Key lifts</SectionTitle>
+      <ul className="divide-y divide-hairline border-y border-hairline">
+        {lifts.map((l) => {
+          const p = "status" in l ? l : null;
+          const good = p && (p.status === "ahead" || p.status === "on_track" || p.status === "reached");
+          return (
+            <li key={l.key} className="py-2.5">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-medium">{l.name}</span>
+                {p ? <span className={good ? "text-teal-700 dark:text-teal-300" : "text-zinc-500"}>{KEY_LIFT_STATUS_COPY[p.status]}</span> : null}
+              </div>
+              <p className="text-sm text-zinc-500 tabular-nums">
+                {[
+                  p?.bestE1rm ? `Est. 1RM ${w(p.bestE1rm)}` : null,
+                  l.target ? `target ${w(l.target.kg)} × ${l.target.reps}` : "no target set",
+                ].filter(Boolean).join(" · ")}
+              </p>
+              {p?.fraction != null ? (
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  <div className="h-full rounded-full bg-teal-600" style={{ width: `${Math.round(p.fraction * 100)}%` }} />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function OverviewBlock({ o }: { o: PlanOverview }) {
   const a = o.adherence;
   const today = o.finished

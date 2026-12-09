@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pencil, Play, Check } from 'lucide-react-native';
+import { Pencil, Play, Check, RotateCcw } from 'lucide-react-native';
+import { KeyLiftsSection } from '@/components/program/key-lifts';
+import { PLAN_GOAL_COPY } from '@/contracts/plans/plan-goal';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Body, Caption } from '@/components/common/text';
@@ -203,6 +205,7 @@ export default function ProgramDetailScreen() {
         </View>
 
         <View className="mt-3 flex-row flex-wrap gap-2">
+          {program.goal ? <Badge variant="default">{PLAN_GOAL_COPY[program.goal].label}</Badge> : null}
           <Badge variant="outline">{weeks} weeks</Badge>
           <Badge variant="outline">{workouts.length} sessions</Badge>
           {program.isCustom ? <Badge variant="neutral">Custom</Badge> : null}
@@ -210,13 +213,23 @@ export default function ProgramDetailScreen() {
         </View>
 
         <View className="mt-5 gap-2">
-          <Button
+          {live?.finished ? (
+            <>
+              <Button leftIcon={<Icon icon={RotateCcw} size={16} color="primary-foreground" />} onPress={() => void restart()}>
+                Run it again
+              </Button>
+              <Caption className="text-center text-muted-foreground">
+                Plan complete. Run it again from today, or pick another plan.
+              </Caption>
+            </>
+          ) : null}
+          {live?.finished ? null : <Button
             variant={isActive ? 'tonal' : 'default'}
             leftIcon={isActive ? <Icon icon={Check} size={16} color="primary" /> : undefined}
             onPress={() => void toggleActive()}>
             {isActive ? 'Active plan' : 'Start this plan'}
-          </Button>
-          {isActive ? (
+          </Button>}
+          {isActive && !live?.finished ? (
             <Caption className="text-center text-muted-foreground">
               Home shows today&apos;s session from this plan. Tap to stop it.
             </Caption>
@@ -231,14 +244,11 @@ export default function ProgramDetailScreen() {
           />
         ) : null}
 
+        {live ? <KeyLiftsSection lifts={live.keyLifts} endsOn={live.endsOn} /> : null}
+
         {isActive && planProgress?.programId === programId ? (
           <Section title="Check-ins">
             <PlanProgressCard progress={planProgress} />
-            {planProgress.finished ? (
-              <Button variant="tonal" className="mt-3" onPress={() => void restart()}>
-                Run it again
-              </Button>
-            ) : null}
           </Section>
         ) : null}
 

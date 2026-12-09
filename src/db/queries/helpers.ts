@@ -84,6 +84,9 @@ export interface ProgramRow {
   description: string;
   weeks: number;
   is_custom: number;
+  goal: string | null;
+  body_goal: string | null;
+  key_lifts: string | null;
   uuid: string | null;
   deleted_at: number | null;
   created_at: number;

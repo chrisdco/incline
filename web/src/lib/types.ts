@@ -112,6 +112,9 @@ export interface ProgramRow {
   name: string;
   description: string;
   weeks: number;
+  goal?: string | null;
+  body_goal?: string | null;
+  key_lifts?: unknown;
 }
 
 export interface ProgramSlotRow {

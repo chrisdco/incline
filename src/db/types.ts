@@ -1,3 +1,4 @@
+import type { BodyGoal, KeyLift, PlanGoal } from '@/contracts/plans/plan-goal';
 import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
 import type { SectionLayout } from '@/contracts/layout/sections';
 import type { MascotPref } from '@/contracts/visual/mascot';
@@ -129,6 +130,11 @@ export interface Program {
   description: string;
   weeks: number;
   isCustom: boolean;
+  /** What the plan is for (PLANS.md §12); null when not set. */
+  goal: PlanGoal | null;
+  bodyGoal: BodyGoal | null;
+  /** Up to three lifts the plan is judged by, with optional targets. */
+  keyLifts: KeyLift[];
   createdAt: number;
   updatedAt: number;
   workouts?: ProgramWorkout[];

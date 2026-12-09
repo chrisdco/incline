@@ -1,3 +1,4 @@
+import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import { isDumbbellExercise, resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { Json, ToolSpec } from '@/contracts/ai/chat';
 import { CHAT_READ_TOOLS } from '@/contracts/ai/chat-tools';
@@ -189,12 +190,12 @@ async function nextWorkout(now: number) {
     import('@/db/queries/templates'),
   ]);
   const slot = await getTodayProgramSlot(now);
-  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day } : null;
+  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day, finished: slot.finished || undefined } : null;
   if (slot?.isRestDay) return shapeNextWorkout({ source: 'program', program, restDay: true, routineId: null }, null);
   const fromSlot = slot?.workout?.templateId ? await getTemplate(slot.workout.templateId) : null;
   const tpl = fromSlot ?? (await getSuggestedTemplate());
   return shapeNextWorkout(
-    { source: slot ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
+    { source: slot && !slot.finished ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
     tpl ? { id: tpl.id, name: tpl.name } : null,
   );
 }
@@ -232,8 +233,8 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async list_programs(db) {
     // Same shape as incline-mcp: the user's own programs; direct SQL so this
     // module doesn't pull in the programs module (sync, kv) at load.
-    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number }>(
-      'SELECT id, name, description, weeks FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
+    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number; goal: string | null; body_goal: string | null; key_lifts: string }>(
+      'SELECT id, name, description, weeks, goal, body_goal, key_lifts FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
     );
     if (!programs.length) return shapeProgramList([], 0);
     const slots = await db.getAllAsync<{ program_id: number; template_id: number | null; week: number; day: number; sort_order: number }>(
@@ -284,6 +285,9 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
           .filter((s) => s.program_id === p.id && s.template_id !== null && names.has(s.template_id))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: names.get(s.template_id!)! })),
         overview: overview && overview.programId === p.id ? overview : null,
+        goal: isPlanGoal(p.goal) ? p.goal : null,
+        bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+        keyLifts: overview && overview.programId === p.id ? overview.keyLifts : sanitizeKeyLifts(p.key_lifts),
       })),
       localDay(Date.now()),
     );

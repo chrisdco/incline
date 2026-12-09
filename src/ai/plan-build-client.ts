@@ -155,7 +155,17 @@ export function buildPlanProposal(
     unresolved,
     offEquipment,
     payload: usable
-      ? { name: assembled.name, description, weeks: input.weeks, difficulty: input.experience, templates, schedule }
+      ? {
+          name: assembled.name,
+          description,
+          weeks: input.weeks,
+          difficulty: input.experience,
+          goal: input.goal === 'hypertrophy' ? 'muscle' : input.goal,
+          // Key lifts default to the plan's main lifts (PLANS.md §2); targets are the person's to set.
+          keyLiftExerciseIds: [...new Set(build.flatMap((d) => d.rows.filter((r) => r.role === 'main').map((r) => r.exerciseId)))].slice(0, 3),
+          templates,
+          schedule,
+        }
       : null,
   };
 }

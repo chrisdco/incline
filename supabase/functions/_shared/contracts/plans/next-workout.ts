@@ -16,10 +16,18 @@ export function dayNumberOf(ymd: string): number {
   return Math.floor(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / DAY);
 }
 
-/** Program week (1-based) for today, cycling through `weeks` from the activation day. */
+/**
+ * Program week (1-based) for today from the activation day, held at the last
+ * week once the plan is over (plans end, PLANS.md §2; see planIsFinished).
+ */
 export function programWeek(startedDay: number, todayDay: number, weeks: number): number {
   const elapsed = Math.max(0, todayDay - startedDay);
-  return (Math.floor(elapsed / 7) % Math.max(1, weeks)) + 1;
+  return Math.min(Math.max(1, weeks), Math.floor(elapsed / 7) + 1);
+}
+
+/** True from the day after the plan's last day. "Run it again" re-activates it. */
+export function planIsFinished(startedDay: number, todayDay: number, weeks: number): boolean {
+  return todayDay - startedDay >= Math.max(1, weeks) * 7;
 }
 
 export interface ProgramSlot<Id> {
@@ -43,7 +51,7 @@ export interface NextWorkoutInput<Id> {
 
 export interface NextWorkoutPick<Id> {
   source: 'program' | 'suggested';
-  program: { name: string; week: number; day: number } | null;
+  program: { name: string; week: number; day: number; finished?: boolean } | null;
   restDay: boolean;
   routineId: Id | null;
 }
@@ -72,6 +80,15 @@ export function pickNextWorkout<Id>(input: NextWorkoutInput<Id>): NextWorkoutPic
   const p = input.program;
   if (p && p.weeks >= 1) {
     const week = programWeek(p.startedDay, input.today.day, p.weeks);
+    if (planIsFinished(p.startedDay, input.today.day, p.weeks)) {
+      // A finished plan schedules nothing; suggest from history and say so.
+      return {
+        source: 'suggested',
+        program: { name: p.name, week, day: input.today.weekdayMon1, finished: true },
+        restDay: false,
+        routineId: suggestRoutine(input.recent, input.now, input.fallbackRoutineId, input.alive),
+      };
+    }
     const slot = p.slots.find((s) => s.week === week && s.day === input.today.weekdayMon1);
     const program = { name: p.name, week, day: input.today.weekdayMon1 };
     if (!slot) return { source: 'program', program, restDay: true, routineId: null };
@@ -85,12 +102,16 @@ export function pickNextWorkout<Id>(input: NextWorkoutInput<Id>): NextWorkoutPic
 export function shapeNextWorkout(pick: NextWorkoutPick<string | number>, routine: { id: string | number; name: string } | null) {
   return {
     source: pick.source,
-    program: pick.program ? { name: pick.program.name, week: pick.program.week, weekday: pick.program.day } : null,
+    program: pick.program
+      ? { name: pick.program.name, week: pick.program.week, weekday: pick.program.day, finished: pick.program.finished || undefined }
+      : null,
     rest_day: pick.restDay,
     routine: pick.restDay || !routine ? null : { id: String(routine.id), name: routine.name },
     note: pick.restDay
       ? "The active program has no workout today."
-      : pick.source === 'program'
+      : pick.program?.finished
+        ? 'The active plan is finished; suggesting from recent training. The user can run it again or pick a new plan.'
+        : pick.source === 'program'
         ? "Today's slot in the active program."
         : 'Suggested: the routine last finished, else the most used this month, else the first.',
   };

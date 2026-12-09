@@ -51,6 +51,7 @@ import {
 } from '../_shared/contracts/mcp/shape.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
+import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress, type LiftPoint } from '../_shared/contracts/plans/plan-goal.ts';
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
 import {
   diffProgramSlots,
@@ -509,10 +510,10 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
 
 async function listPrograms(ctx: Ctx): Promise<ToolResult> {
   const [progRes, activeRes] = await Promise.all([
-    ctx.db.from('user_programs').select('id, name, description, weeks').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
+    ctx.db.from('user_programs').select('id, name, description, weeks, goal, body_goal, key_lifts').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
     ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
   ]);
-  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number }[];
+  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number; goal: string | null; body_goal: string | null; key_lifts: unknown }[];
   const ids = programs.map((p) => p.id);
   const slots = ids.length
     ? (((
@@ -542,6 +543,9 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
         now,
       ).catch(() => null)
     : null;
+  const activeLifts = activeProgram && active?.started_at
+    ? await keyLiftsProgress(ctx, sanitizeKeyLifts(activeProgram.key_lifts), activeProgram.weeks, active.started_at, now).catch(() => null)
+    : null;
   return {
     ok: true,
     data: shapeProgramList(
@@ -555,10 +559,34 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
           .filter((s) => s.program_id === p.id && (s.ref_type !== 'custom' || (s.user_template_id && names.has(s.user_template_id))))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: s.user_template_id ? names.get(s.user_template_id)! : null })),
         overview: activeProgram?.id === p.id ? overview : null,
+        goal: isPlanGoal(p.goal) ? p.goal : null,
+        bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+        keyLifts: activeProgram?.id === p.id && activeLifts ? activeLifts : sanitizeKeyLifts(p.key_lifts),
       })),
       dayNumberOf(new Date(now).toISOString().slice(0, 10)),
     ),
   };
+}
+
+/**
+ * Key-lift progress for the active plan (contracts/plans/plan-goal). Uses the
+ * recent-sets window (last 150 workouts), the same one get_exercise_history
+ * reads; days are UTC like the overview.
+ */
+async function keyLiftsProgress(ctx: Ctx, lifts: KeyLift[], weeks: number, startedIso: string, now: number): Promise<KeyLiftProgress[]> {
+  if (!lifts.length) return [];
+  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
+  const end = start + (Math.max(1, weeks) * 7 - 1) * 86_400_000;
+  const { sets, meta } = await recentSets(ctx);
+  const byKey = new Map<string, LiftPoint[]>();
+  for (const s of normSets(sets, meta)) {
+    if (!isWorkingSet(s) || !(s.weightKg > 0)) continue;
+    const k = normalizeLiftKey(s.exerciseKey);
+    const list = byKey.get(k) ?? [];
+    list.push({ at: Date.parse(s.startedAt), weightKg: s.weightKg, reps: s.reps });
+    byKey.set(k, list);
+  }
+  return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, now));
 }
 
 /**

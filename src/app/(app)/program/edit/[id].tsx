@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, Copy } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
@@ -10,6 +10,8 @@ import { SectionLabel } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PlanGoalEditor, type PlanGoalValue } from '@/components/program/plan-goal-editor';
+import { useSettings } from '@/store/settings-store';
 import { Label } from '@/components/ui/label';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
@@ -46,6 +48,12 @@ export default function ProgramEditScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [weeks, setWeeks] = useState(4);
+  const [goalValue, setGoalValue] = useState<PlanGoalValue>({ goal: null, bodyGoal: null, keyLifts: [] });
+  const unit = useSettings((s) => s.unit);
+  // What was last saved; leaving with anything else asks first (no silent loss).
+  const snapshot = JSON.stringify({ name, description, weeks, goalValue });
+  const [savedSnap, setSavedSnap] = useState<string | null>(isNew ? snapshot : null);
+  const [leaving, setLeaving] = useState(false);
   const [workouts, setWorkouts] = useState<ProgramWorkout[]>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
@@ -68,6 +76,8 @@ export default function ProgramEditScreen() {
     setName(p.name);
     setDescription(p.description);
     setWeeks(p.weeks);
+    setGoalValue({ goal: p.goal, bodyGoal: p.bodyGoal, keyLifts: p.keyLifts });
+    setSavedSnap(JSON.stringify({ name: p.name, description: p.description, weeks: p.weeks, goalValue: { goal: p.goal, bodyGoal: p.bodyGoal, keyLifts: p.keyLifts } }));
     setWorkouts(p.workouts ?? []);
     setLoading(false);
   }, [router, toast]);
@@ -82,13 +92,28 @@ export default function ProgramEditScreen() {
 
   const ensureProgram = async (): Promise<number | null> => {
     if (programId) {
-      await updateProgram(programId, { name, description, weeks });
+      await updateProgram(programId, { name, description, weeks, ...goalValue });
       return programId;
     }
     const idCreated = await createProgram(name, description, weeks);
+    await updateProgram(idCreated, goalValue);
     setProgramId(idCreated);
     return idCreated;
   };
+
+  usePreventRemove(savedSnap !== null && snapshot !== savedSnap && !saving && !leaving, ({ data }) => {
+    Alert.alert('Discard changes?', 'Your plan edits are not saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          navigation.dispatch(data.action);
+        },
+      },
+    ]);
+  });
 
   const saveMeta = async () => {
     setSaving(true);
@@ -98,6 +123,7 @@ export default function ProgramEditScreen() {
         impact();
         toast({ title: 'Plan saved', variant: 'success' });
         if (isNew) {
+          setLeaving(true);
           router.replace(`/program/edit/${idSaved}`);
         } else {
           await reload(idSaved);
@@ -155,6 +181,7 @@ export default function ProgramEditScreen() {
   const confirmDelete = async () => {
     if (!programId) return;
     try {
+      setLeaving(true);
       await deleteProgram(programId);
       toast({ title: 'Plan deleted', variant: 'info' });
       router.replace('/(app)/(tabs)/workouts');
@@ -206,6 +233,8 @@ export default function ProgramEditScreen() {
               ))}
             </View>
           </View>
+
+          <PlanGoalEditor value={goalValue} onChange={setGoalValue} unit={unit} />
 
           <View className="mt-2">
             <View className="mb-2 flex-row items-center justify-between">

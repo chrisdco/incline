@@ -10,7 +10,7 @@
 import { OUTPUT_SCHEMAS } from './output-schemas.ts';
 
 export const MCP_SERVER_NAME = 'incline';
-export const MCP_SERVER_VERSION = '1.5.0';
+export const MCP_SERVER_VERSION = '1.6.0';
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 /** Server instructions sent on initialize (also the tool-choice eval's system prompt). */
