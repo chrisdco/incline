@@ -23,6 +23,49 @@ Deferred verification (Tier 3, later): Maestro E2E on an emulator in CI
 `pnpm run test:integration` in CI only. Hardware behaviors (haptics,
 notifications, camera) stay manual gym-smoke.
 
+## Next arc: plans that pull you in, then friends, then social (owner, 2026-12-10)
+
+Order agreed with the owner. Worked in one session, one slice at a time
+(parallel sessions cost more and fought over the emulator). Each line is a
+PR unless marked.
+
+**A. Plans** ([decisions/PLANS.md](./decisions/PLANS.md) §11–12)
+1. `plans-goal-end`: goal, body_goal, key lifts; plan ends; on-track on the
+   plan screen, exercise page and summary. Schema: SQLite migration +
+   `user_programs` columns (live, additive).
+2. `plans-arcs`: Build muscle / Cut / Get strong / Winter arc / Comeback
+   presets; bodyweight trend; steps habit from Health Connect.
+3. `plans-nudges`: plan-day local notification, weekly check-in and phase
+   items in the inbox; opt-in, capped.
+4. `plans-shift`, `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
+
+**B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))
+- `tilt-big-empty`: 64 px on empty states, 40–56 px end-of-list and sparse
+  Home gaps (OTA).
+- `tilt-splash` (**native build**): static eyes-only splash at ~96 px.
+
+**C. Friends you coach** ([decisions/PEOPLE.md](./decisions/PEOPLE.md))
+Steps 2–7 of "People, access and social" below, in order:
+`access-app` → `profiles` → `access-invites` (a friend can join here) →
+`people-web` → `concerns` → `coach-link`. Plus two pieces PEOPLE.md lacks:
+- `coach-signals`: with the friend's consent (scope `view_training`), the
+  coach sees friction, not just results: exercise searches that ended with
+  no pick, custom exercises created because search failed, workouts started
+  and discarded, sets edited after finishing. A small local event log
+  (`app_events`, synced, 30-day retention), counted on the person page and
+  in `get_person_summary`. Also fixes our own search gaps (owner sees
+  aggregate misses for every consenting account).
+- `push-remote` (**native build + FCM credentials in EAS**): coach replies,
+  proposals and nudges as real push. Until then they arrive as inbox items
+  and local notifications on next sync.
+
+**D. Social** (PRODUCT-STRATEGY §3b): `feed-mine` → `social-profiles` →
+`social-feed` → `share-copy`. Plans feed it: an opt-in "finished an arc" card.
+
+Native-build bundle (do together, one build): `tilt-splash`, `push-remote`,
+plan-day widget (PLANS §11), widget follow-ups (dark mode, midnight
+rollover).
+
 ## How to pick up work (one slice per session)
 
 Rules for every slice:

@@ -97,6 +97,19 @@ keep them when changing the design.
     row's preview face and, only on a sync error, a wrench face on the
     Backup row (the preview is the setting itself, not a comment).
 
+- **Big where there's room (owner, 2026-12-10).** Revises "Not big" for a few
+  places that are otherwise empty. Same glyph, scaled (it's vector): no
+  extra detail at large sizes, still one face per screen, still optional.
+  - *Splash* (~96 px, static): needs a native build (the splash image is a
+    native asset), so it rides the next build; the eyes-only look in the
+    accent on the dark and light backgrounds.
+  - *Empty states* (64 px instead of 28): the screen is empty anyway.
+  - *Quiet gaps in lists*: the end of a long list ("That's everything"),
+    a Home with few cards, between sections of a sparse plan screen. 40–56
+    px, beside a short line, never between rows of real content.
+  - Not in the gym loop, not on dense screens, never as decoration in a card.
+  - Check: render the preview at 64 and 96 px as well as 24 before shipping.
+
 ## Evaluation (keep doing this)
 
 The first draft looked fine at 48 px and failed at 24 px. `glance` and
