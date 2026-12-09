@@ -1,6 +1,7 @@
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, CalendarDays, History, Timer, Zap } from 'lucide-react-native';
+import { Bell, CalendarDays, ClipboardList, History, Timer, Zap } from 'lucide-react-native';
+import { usePlanRemindersActive } from '@/hooks/use-plan-reminder-sync';
 
 import { Icon } from '@/components/common/icon';
 import { Chip } from '@/components/common/chip';
@@ -29,12 +30,14 @@ export default function NotificationsScreen() {
   const {
     workoutRemindersEnabled, workoutReminderDays, workoutReminderHour, workoutReminderMinute,
     weeklyDigestEnabled, weeklyDigestHour, weeklyDigestMinute,
-    monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled,
+    monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled, planRemindersEnabled,
+    setPlanRemindersEnabled,
     setWorkoutRemindersEnabled, setWorkoutReminderDays, setWorkoutReminderTime,
     setWeeklyDigestEnabled, setWeeklyDigestTime,
     setMonthlyRecapEnabled, setAbandonedNudgeEnabled, setStreakNudgeEnabled, setMilestoneNudgeEnabled,
   } = useSettings();
   const { toast } = useToast();
+  const planOwns = usePlanRemindersActive();
 
   /** Turning a toggle on asks for permission on its channel first. */
   const gate = async (next: boolean, set: (v: boolean) => void, channel: Channel, feature: string, what: string) => {
@@ -77,7 +80,7 @@ export default function NotificationsScreen() {
             <ListRow
               icon={<Icon icon={Bell} size={18} color="muted-foreground" />}
               title="Workout reminders"
-              subtitle="Local weekly alerts on the days you choose">
+              subtitle={planOwns ? 'Paused while plan reminders cover your active plan' : 'Local weekly alerts on the days you choose'}>
               <Switch
                 value={workoutRemindersEnabled}
                 onValueChange={(v) =>
@@ -101,8 +104,20 @@ export default function NotificationsScreen() {
                 </View>
               </ListRow>
             ) : null}
-            {workoutRemindersEnabled ? (
-              <ListRow stacked icon={<Icon icon={Timer} size={18} color="muted-foreground" />} title="Time" subtitle="Same time each selected day">
+            <ListRow
+              icon={<Icon icon={ClipboardList} size={18} color="muted-foreground" />}
+              title="Plan reminders"
+              subtitle="Your active plan's session days, phase starts and a Sunday check-in. One a day at most.">
+              <Switch
+                value={planRemindersEnabled}
+                onValueChange={(v) =>
+                  void gate(v, setPlanRemindersEnabled, NOTIFICATION_CHANNELS.workoutReminders, 'Plan reminders', 'schedule plan reminders')
+                }
+                accessibilityLabel="Plan reminders"
+              />
+            </ListRow>
+            {workoutRemindersEnabled || planRemindersEnabled ? (
+              <ListRow stacked icon={<Icon icon={Timer} size={18} color="muted-foreground" />} title="Time" subtitle="Same time for workout and plan reminders">
                 <View className="flex-row flex-wrap gap-1.5">
                   {WORKOUT_REMINDER_TIME_PRESETS.map((t) => (
                     <Chip

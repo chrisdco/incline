@@ -4,13 +4,16 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { syncWorkoutReminderSchedules } from '@/lib/notifications/reminders';
 import { runExclusive } from '@/lib/run-exclusive';
 import { useSettings } from '@/store/settings-store';
+import { usePlanRemindersActive } from '@/hooks/use-plan-reminder-sync';
 
 /**
  * Keep OS weekly reminder schedules aligned with Settings prefs.
  * Runs on mount, prefs change, and return to foreground (OS may drop schedules).
  */
 export function useWorkoutReminderSync() {
-  const enabled = useSettings((s) => s.workoutRemindersEnabled);
+  // An active plan with plan reminders on owns the day: one reminder, not two.
+  const planOwns = usePlanRemindersActive();
+  const enabled = useSettings((s) => s.workoutRemindersEnabled) && !planOwns;
   const days = useSettings((s) => s.workoutReminderDays);
   const hour = useSettings((s) => s.workoutReminderHour);
   const minute = useSettings((s) => s.workoutReminderMinute);

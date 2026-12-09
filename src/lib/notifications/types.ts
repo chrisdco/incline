@@ -11,7 +11,8 @@ export type NotificationPayload =
   | { type: 'monthly_recap'; monthKey?: string }
   | { type: 'abandoned_session'; sessionId: number }
   | { type: 'streak_nudge'; weekKey: string }
-  | { type: 'milestone'; achievementId: string };
+  | { type: 'milestone'; achievementId: string }
+  | { type: 'plan_reminder'; programId: number };
 
 export const NOTIFICATION_CHANNELS = {
   restTimer: 'rest-timer',
@@ -48,6 +49,7 @@ export function isNotificationPayload(value: unknown): value is NotificationPayl
     type === 'monthly_recap' ||
     type === 'abandoned_session' ||
     type === 'streak_nudge' ||
-    type === 'milestone'
+    type === 'milestone' ||
+    type === 'plan_reminder'
   );
 }

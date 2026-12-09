@@ -39,8 +39,12 @@ PR unless marked.
    (`goal.body_trend`, MCP 1.7.0); `steps_goal` habit (steps shown in the
    app only, from Health Connect). Follow-ups: arcs in the AI builder;
    Comeback's −10% loads (`plans-crowds`).
-3. `plans-nudges`: plan-day local notification, weekly check-in and phase
-   items in the inbox; opt-in, capped.
+3. ✅ `plans-nudges`: opt-in Plan reminders (Settings → Notifications):
+   session days at the reminder time, the first session of a new phase, a
+   Sunday check-in; one a day, replaces the weekday reminder while a plan
+   runs (contracts/plans/plan-nudges.ts). App-only by nature. Follow-up:
+   server-written inbox items for check-ins (needs a scheduled job), and
+   the web key-lift query should skip sets from deleted workouts.
 4. `plans-shift`, `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
 
 **B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))

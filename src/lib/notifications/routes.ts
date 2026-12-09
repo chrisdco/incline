@@ -27,6 +27,8 @@ export function pathForNotificationPayload(payload: NotificationPayload): string
       return HOME;
     case 'milestone':
       return '/(app)/(tabs)/progress';
+    case 'plan_reminder':
+      return `/program/${payload.programId}`;
     default:
       return null;
   }

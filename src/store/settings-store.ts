@@ -68,6 +68,7 @@ interface SettingsState extends Settings {
   setMonthlyRecapEnabled: (enabled: boolean) => void;
   setAbandonedNudgeEnabled: (enabled: boolean) => void;
   setStreakNudgeEnabled: (enabled: boolean) => void;
+  setPlanRemindersEnabled: (enabled: boolean) => void;
   setMilestoneNudgeEnabled: (enabled: boolean) => void;
   markAbandonedNudged: (logId: number) => void;
   markStreakNudged: (weekKey: string) => void;
@@ -194,6 +195,7 @@ export const useSettings = create<SettingsState>()(
       abandonedNudgeEnabled: false,
       streakNudgeEnabled: false,
       milestoneNudgeEnabled: false,
+      planRemindersEnabled: false,
       // Nudge caps live next to the toggles: device-local helpers, not prefs.
       lastAbandonedNudgeLogId: null,
       lastStreakNudgeWeekKey: null,
@@ -276,6 +278,7 @@ export const useSettings = create<SettingsState>()(
       setMonthlyRecapEnabled: (monthlyRecapEnabled) => set({ monthlyRecapEnabled }),
       setAbandonedNudgeEnabled: (abandonedNudgeEnabled) => set({ abandonedNudgeEnabled }),
       setStreakNudgeEnabled: (streakNudgeEnabled) => set({ streakNudgeEnabled }),
+      setPlanRemindersEnabled: (planRemindersEnabled) => set({ planRemindersEnabled }),
       setMilestoneNudgeEnabled: (milestoneNudgeEnabled) => set({ milestoneNudgeEnabled }),
       markAbandonedNudged: (logId: number) => set({ lastAbandonedNudgeLogId: logId }),
       markStreakNudged: (weekKey: string) => set({ lastStreakNudgeWeekKey: weekKey }),
@@ -349,6 +352,7 @@ export const useSettings = create<SettingsState>()(
         monthlyRecapEnabled: s.monthlyRecapEnabled,
         abandonedNudgeEnabled: s.abandonedNudgeEnabled,
         streakNudgeEnabled: s.streakNudgeEnabled,
+        planRemindersEnabled: s.planRemindersEnabled,
         milestoneNudgeEnabled: s.milestoneNudgeEnabled,
         lastAbandonedNudgeLogId: s.lastAbandonedNudgeLogId,
         lastStreakNudgeWeekKey: s.lastStreakNudgeWeekKey,
@@ -414,6 +418,8 @@ export const useSettings = create<SettingsState>()(
             typeof p.abandonedNudgeEnabled === 'boolean' ? p.abandonedNudgeEnabled : false,
           streakNudgeEnabled:
             typeof p.streakNudgeEnabled === 'boolean' ? p.streakNudgeEnabled : false,
+          planRemindersEnabled:
+            typeof p.planRemindersEnabled === 'boolean' ? p.planRemindersEnabled : false,
           milestoneNudgeEnabled:
             typeof p.milestoneNudgeEnabled === 'boolean' ? p.milestoneNudgeEnabled : false,
           lastAbandonedNudgeLogId:
@@ -507,6 +513,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
     abandonedNudgeEnabled: false,
     streakNudgeEnabled: false,
     milestoneNudgeEnabled: false,
+    planRemindersEnabled: false,
     exerciseMediaStyle: 'auto' as const,
     exerciseMediaAnimation: 'cycle' as const,
     devExerciseMediaOverride: 'off' as const,
