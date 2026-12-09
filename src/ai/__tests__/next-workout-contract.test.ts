@@ -10,7 +10,7 @@ describe('next workout (app, web, MCP, Ask)', () => {
   it('cycles program weeks from the activation day', () => {
     expect(programWeek(100, 100, 4)).toBe(1);
     expect(programWeek(100, 107, 4)).toBe(2);
-    expect(programWeek(100, 128, 4)).toBe(1);
+    expect(programWeek(100, 128, 4)).toBe(4);
     expect(programWeek(100, 90, 4)).toBe(1);
   });
 

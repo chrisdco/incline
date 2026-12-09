@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { keyLiftProgress, planEndDay, sanitizeKeyLifts, weeksUntil, type KeyLift } from '@/contracts/plans/plan-goal';
+import { keyLiftProgress, normalizeLiftKey, planEndDay, sanitizeKeyLifts, shapePlanGoal, weeksUntil, type KeyLift } from '@/contracts/plans/plan-goal';
+import { pickNextWorkout, planIsFinished, programWeek } from '@/contracts/plans/next-workout';
 
 const DAY = 86_400_000;
 const start = Date.UTC(2026, 11, 1);
@@ -66,5 +67,35 @@ describe('plan dates', () => {
     expect(planEndDay(start, 4)).toBe(start + 27 * DAY);
     expect(weeksUntil(start, start + 55 * DAY)).toBe(8);
     expect(weeksUntil(start, start)).toBe(1);
+  });
+});
+
+describe('plan end and shapes', () => {
+  it('holds the last week and marks the plan finished after its last day', () => {
+    expect(programWeek(100, 127, 4)).toBe(4);
+    expect(planIsFinished(100, 127, 4)).toBe(false);
+    expect(planIsFinished(100, 128, 4)).toBe(true);
+  });
+
+  it('suggests instead of scheduling once the plan is over', () => {
+    const pick = pickNextWorkout<number>({
+      program: { name: 'Block', weeks: 1, startedDay: 0, slots: [{ week: 1, day: 1, routineId: 7 }] },
+      today: { day: 14, weekdayMon1: 1 },
+      recent: [],
+      fallbackRoutineId: 3,
+      now: 0,
+      alive: () => true,
+    });
+    expect(pick.source).toBe('suggested');
+    expect(pick.program?.finished).toBe(true);
+    expect(pick.routineId).toBe(3);
+  });
+
+  it('shapes goal and key lifts for tools, and normalizes legacy seed keys', () => {
+    expect(normalizeLiftKey('catalog:seed_2')).toBe('catalog:seed:2');
+    expect(shapePlanGoal(null, null, [])).toBeUndefined();
+    const out = shapePlanGoal('strength', 'maintain', [{ key: 'catalog:seed:2', name: 'Squat', target: { kg: 120, reps: 1 } }]);
+    expect(out?.goal).toBe('Get stronger');
+    expect(out?.key_lifts?.[0]).toMatchObject({ name: 'Squat', target: '120 kg x 1' });
   });
 });

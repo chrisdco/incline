@@ -8,7 +8,7 @@ import { dayNumberOf, pickNextWorkout } from "../../../src/contracts/plans/next-
 export interface NextWorkout {
   source: "program" | "suggested";
   /** Program name and week when it comes from the active program. */
-  program: { name: string; week: number } | null;
+  program: { name: string; week: number; finished?: boolean } | null;
   /** Active program says today is a rest day. */
   restDay: boolean;
   routine: {
@@ -109,7 +109,7 @@ export async function getNextWorkout(): Promise<NextWorkout> {
     now: Date.now(),
     alive: (id) => alive.has(id),
   });
-  const program: NextWorkout["program"] = pick.program ? { name: pick.program.name, week: pick.program.week } : null;
+  const program: NextWorkout["program"] = pick.program ? { name: pick.program.name, week: pick.program.week, finished: pick.program.finished } : null;
   const restDay = pick.restDay;
   const routineId = pick.routineId;
 

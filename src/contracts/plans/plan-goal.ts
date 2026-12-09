@@ -98,6 +98,7 @@ export type KeyLiftStatus = 'ahead' | 'on_track' | 'behind' | 'reached' | 'no_ta
 export interface KeyLiftProgress {
   key: string;
   name: string;
+  target?: KeyLiftTarget;
   status: KeyLiftStatus;
   /** Best e1RM before the plan started (else the first session in it). */
   startE1rm: number | null;
@@ -140,7 +141,7 @@ export function keyLiftProgress(lift: KeyLift, sets: readonly LiftPoint[], start
   const startE1rm = before > 0 ? before : firstIn?.v ?? null;
   const bestE1rm = best > 0 ? best : null;
   const tgt = lift.target ? targetE1rm(lift.target) : null;
-  const base = { key: lift.key, name: lift.name, startE1rm, bestE1rm, targetE1rm: tgt };
+  const base = { key: lift.key, name: lift.name, target: lift.target, startE1rm, bestE1rm, targetE1rm: tgt };
 
   if (tgt == null) return { ...base, status: bestE1rm == null ? 'no_data' : 'no_target', expectedE1rm: null, fraction: null };
   if (startE1rm == null || bestE1rm == null) return { ...base, status: 'no_data', expectedE1rm: null, fraction: null };
@@ -174,4 +175,53 @@ export function planEndDay(startDay: number, weeks: number): number {
 export function weeksUntil(startDay: number, endDay: number): number {
   const days = Math.floor((endDay - startDay) / 86_400_000) + 1;
   return Math.min(16, Math.max(1, Math.round(days / 7)));
+}
+
+/**
+ * Goals for the bundled plans (seed program ids in src/db/seed.ts). They
+ * can't be edited, so their goal and key lifts live here for every surface.
+ */
+export const BUNDLED_PLAN_GOALS: Record<number, { goal: PlanGoal; keyLifts: KeyLift[] }> = {
+  1: {
+    goal: 'muscle',
+    keyLifts: [
+      { key: 'catalog:seed:1', name: 'Barbell Bench Press' },
+      { key: 'catalog:seed:2', name: 'Barbell Back Squat' },
+      { key: 'catalog:seed:5', name: 'Barbell Bent-Over Row' },
+    ],
+  },
+  2: {
+    goal: 'strength',
+    keyLifts: [
+      { key: 'catalog:seed:2', name: 'Barbell Back Squat' },
+      { key: 'catalog:seed:1', name: 'Barbell Bench Press' },
+      { key: 'catalog:seed:5', name: 'Barbell Bent-Over Row' },
+    ],
+  },
+};
+
+/** Early builds wrote bundled exercises as `seed_N`; compare keys in one form. */
+export function normalizeLiftKey(key: string): string {
+  return key.replace(/^catalog:seed_(\d+)$/, 'catalog:seed:$1');
+}
+
+/** The tool-output shape (MCP list_programs, Ask), snake_case; weights in kg. */
+export function shapePlanGoal(goal: PlanGoal | null, bodyGoal: BodyGoal | null, lifts: readonly (KeyLift | KeyLiftProgress)[]) {
+  if (!goal && !bodyGoal && !lifts.length) return undefined;
+  return {
+    goal: goal ? PLAN_GOAL_COPY[goal].label : undefined,
+    body_goal: bodyGoal ? BODY_GOAL_COPY[bodyGoal] : undefined,
+    key_lifts: lifts.length
+      ? lifts.map((l) => {
+          const p = 'status' in l ? l : null;
+          return {
+            name: l.name,
+            target: l.target ? `${l.target.kg} kg x ${l.target.reps}` : undefined,
+            status: p ? p.status : undefined,
+            est_1rm_kg: p?.bestE1rm != null ? Math.round(p.bestE1rm * 10) / 10 : undefined,
+            target_e1rm_kg: p?.targetE1rm != null ? Math.round(p.targetE1rm * 10) / 10 : undefined,
+          };
+        })
+      : undefined,
+  };
 }

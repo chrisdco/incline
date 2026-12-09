@@ -25,7 +25,8 @@ import { TABLES } from '@/lib/query-keys';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ExerciseProgress } from '@/components/exercise/exercise-progress';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
-import { useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats } from '@/hooks/use-data';
+import { useActivePlanOverview, useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats } from '@/hooks/use-data';
+import { KEY_LIFT_STATUS_COPY } from '@/contracts/plans/plan-goal';
 import { GymPrScopeToggle, type PrScope } from '@/components/gyms/gym-pr-scope';
 import {
   addExerciseToWorkout,
@@ -83,6 +84,9 @@ export default function ExerciseDetailScreen() {
   // One query for local and catalog (`supabase:`) ids, so Retry refetches on both (#174).
   const { data: exercise, loading, error, refetch } = useExerciseByRouteId(typeof id === 'string' ? id : '');
   const exerciseId = exercise?.id ?? 0;
+  // A key lift of the active plan shows its target here too (PLANS.md §2).
+  const { data: activePlan } = useActivePlanOverview();
+  const keyLift = activePlan?.keyLifts.find((l) => l.exerciseId === exerciseId && exerciseId > 0) ?? null;
   // This exercise's own display unit (override or global, §15).
   const refKey = exercise && 'refKey' in exercise ? exercise.refKey : null;
   const unit = resolveWeightUnit(exerciseWeightUnits, refKey, globalUnit);
@@ -177,6 +181,11 @@ export default function ExerciseDetailScreen() {
             {exercise.difficulty ? ` · ${exercise.difficulty}` : ''}
             {exercise.secondaryMuscles.length > 0 ? ` · +${exercise.secondaryMuscles.length} secondary` : ''}
           </Caption>
+          {keyLift && activePlan ? (
+            <Caption className="mt-0.5 text-primary-text" numberOfLines={1}>
+              {`Key lift · ${activePlan.programName} · ${KEY_LIFT_STATUS_COPY[keyLift.status]}`}
+            </Caption>
+          ) : null}
         </View>
         {/* Per-exercise unit: applies to every tab; picking the global unit clears the override. */}
         {refKey ? (

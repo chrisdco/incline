@@ -6,6 +6,7 @@ import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
+import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
 
 const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
 import type {
@@ -933,4 +934,47 @@ export async function getPlanOverview(
       ? fractionalSets(planned.map((r) => ({ sets: (r.target_sets ?? 0) * (times.get(r.template_id) ?? 1), ...muscles(r) })))
       : null,
   });
+}
+
+/**
+ * Key-lift progress for the active plan (contracts/plans/plan-goal): the same
+ * status the app and MCP give. Two set queries (catalog and custom refs), no
+ * per-lift round trips. Days are UTC like getPlanOverview.
+ */
+export async function getKeyLiftProgress(weeks: number, rawLifts: unknown): Promise<KeyLiftProgress[]> {
+  const lifts = sanitizeKeyLifts(rawLifts);
+  if (!lifts.length) return [];
+  const { supabase, userId } = await authed();
+  const { data: active } = await supabase
+    .from("user_active_program")
+    .select("started_at")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  const startedAt = (active as { started_at: string | null } | null)?.started_at;
+  if (!startedAt) return [];
+  const start = Date.parse(`${startedAt.slice(0, 10)}T00:00:00Z`);
+  const end = start + (Math.max(1, weeks) * 7 - 1) * 86_400_000;
+  const ext = lifts.filter((l) => l.key.startsWith("catalog:")).flatMap((l) => {
+    const e = l.key.slice(8);
+    return e.startsWith("seed:") ? [e, e.replace("seed:", "seed_")] : [e];
+  });
+  const custom = lifts.filter((l) => l.key.startsWith("custom:")).map((l) => l.key.slice(7));
+  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at";
+  const base = () =>
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0).limit(5000);
+  const [catRes, cusRes] = await Promise.all([
+    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
+    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
+  ]);
+  type Row = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number; set_type: string | null; created_at: string };
+  const byKey = new Map<string, LiftPoint[]>();
+  for (const r of [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])]) {
+    if ((r.set_type ?? "working") !== "working") continue;
+    const k = normalizeLiftKey(r.ref_type === "custom" ? `custom:${r.user_exercise_id}` : `catalog:${r.catalog_external_id}`);
+    const list = byKey.get(k) ?? [];
+    list.push({ at: Date.parse(r.created_at), weightKg: r.weight, reps: r.reps });
+    byKey.set(k, list);
+  }
+  return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, Date.now()));
 }

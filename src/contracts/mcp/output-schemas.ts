@@ -79,6 +79,7 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
       weeks: int,
       active: bool,
       current_week: int,
+      finished: bool,
       schedule: arr(str),
       plan: obj({
         headline: str,
@@ -95,6 +96,11 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
         phases: arr(str),
         note: str,
       }, ['headline', 'phase', 'week', 'total_weeks']),
+      goal: obj({
+        goal: str,
+        body_goal: str,
+        key_lifts: arr(obj({ name: str, target: str, status: str, est_1rm_kg: num, target_e1rm_kg: num }, ['name'])),
+      }),
     }, ['id', 'name', 'weeks', 'schedule'])),
     note: str,
   }, ['programs']),

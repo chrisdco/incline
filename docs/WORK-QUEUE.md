@@ -868,8 +868,17 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
       this week, today first; phases (Base/Build/Peak/Deload, derived);
       adherence; sets per muscle vs the PROGRAMMING band. App, web plan page,
       MCP/Ask `list_programs` (`plan`, MCP 1.4.0).
-    - [ ] `plans-goal-end`: `goal`, `ends_on`, `key_lifts` (SQLite + `user_programs`),
-      builder asks, plan ends instead of cycling, key-lift "on track".
+    - [x] `plans-goal-end`: `goal`, `body_goal`, `key_lifts` (SQLite + `user_programs`;
+      the end date is start + weeks, no column). A finished plan schedules
+      nothing (Home, Ask, web, MCP say so) and offers Run it again; editor sets
+      goal, bodyweight goal, key lifts with targets; the builder sets the goal
+      and its main lifts; key lifts show on track on the plan screen, the
+      exercise page, the web plan page and MCP/Ask `list_programs` (`goal`,
+      MCP 1.6.0). Bundled plans get default goals in code.
+      - [ ] Follow-ups: goal and key lifts in the web plan editor and MCP
+        `edit_program`; key-lift line on the workout summary; "by date" in
+        the editor (`weeksUntil` is in the contract). MCP reads key lifts
+        from the recent-sets window (last 150 workouts).
     - [ ] `plans-shift`: missed sessions move to the next open day, a missed
       week pauses (`shift_days` on the active plan); replaces the catch-up card.
     - [ ] `plans-report`: end-of-plan report + phase completion (Tilt), app,
@@ -883,7 +892,7 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
     - Known limits of `plans-overview`: web and MCP count days in UTC (no
       viewer timezone), as `next_workout` already does; bundled (seed)
       plans have no server overview (not synced); Home's Today card still
-      cycles a finished plan until `plans-goal-end`.
+      cycled a finished plan until `plans-goal-end` (fixed).
 - [ ] **4. Smart surfaces + personalisation:**
   - [ ] **Ask chat** — design in [AI-CHAT.md](decisions/AI-CHAT.md): device-side
     agent loop (own OpenAI-compatible adapter), `ai-chat` streaming proxy,

@@ -216,7 +216,7 @@ export default function HomeScreen() {
           One face per screen: on a rest day it sleeps on the Today card instead. */}
       <View className="mt-1 flex-row items-center gap-3">
         <Hero className="flex-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
-        {todaySlot?.isRestDay ? null : (
+        {todaySlot?.isRestDay || todaySlot?.finished ? null : (
           <Mascot mood={greetingMood({ streakWeeks: streak, weekSessions, weeklyGoal: weeklyWorkoutGoal })} size={28} tappable />
         )}
       </View>
@@ -228,6 +228,17 @@ export default function HomeScreen() {
         <BuildUpdateCard />
         {heroLoading ? (
           <CardSkeleton />
+        ) : todaySlot?.finished ? (
+          <TodayCard
+            eyebrow={`Plan complete · ${todaySlot.program.name}`}
+            title={planProgress ? `${planProgress.done} of ${planProgress.scheduled} sessions done` : 'You finished the plan'}
+            titleAccessory={<Mascot mood="excited" size={24} />}
+            meta="Run it again, or pick your next plan."
+            actionLabel="Open plan"
+            actionVariant="outline"
+            onAction={() => router.push(`/program/${todaySlot.program.id}` as Href)}
+            disabled={starting}
+          />
         ) : programWorkout ? (
           <TodayCard
             eyebrow={`Today · ${todaySlot!.program.name}`}
