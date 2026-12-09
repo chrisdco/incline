@@ -80,9 +80,9 @@ export default function DeloadScreen() {
       <ScreenHeader title="Deload week" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        {/* Tilt is concerned for you, not alarmed: the one face on this screen. */}
+        {/* Tilt is concerned for you, not alarmed, and offers a mug: take it easy. The one face on this screen. */}
         <View className="mb-4 flex-row items-start gap-3">
-          <Mascot mood="concerned" size={24} />
+          <Mascot mood="concerned" prop="mug" size={24} />
           <Caption className="flex-1">
             {detail
               ? `${MASCOT_NAME} noticed several hard weeks in a row. Cutting sets to about 60% for one week helps you recover.`

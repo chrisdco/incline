@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { Mascot } from "@/components/mascot";
-import type { MascotMood } from "../../../src/contracts/visual/mascot";
+import type { MascotActName, MascotMood, MascotProp } from "../../../src/contracts/visual/mascot";
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -36,16 +36,22 @@ export function EmptyState({
   description,
   action,
   mood = "idle",
+  prop,
+  act,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   /** The character's reaction (src/contracts/visual/mascot.ts); hidden when the person turned it off. */
   mood?: MascotMood;
+  /** A still prop held at the face's edge (MASCOT.md → Props). */
+  prop?: MascotProp;
+  /** Or a moving pose: `search` for a search or filter with no match. */
+  act?: MascotActName;
 }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-zinc-300 px-6 py-12 text-center dark:border-zinc-700">
-      <Mascot mood={mood} size={28} />
+      <Mascot mood={mood} prop={prop} act={act} size={28} />
       <p className="mt-3 font-semibold">{title}</p>
       {description ? <p className="mt-1 max-w-sm text-sm text-zinc-500">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}

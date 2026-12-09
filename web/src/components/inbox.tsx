@@ -57,7 +57,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
       {/* Same line as the app (inboxDigest); hidden when a filter is empty, which shows its own face. */}
       {digest && list.length ? (
         <p className="flex items-center gap-2 text-sm text-zinc-500">
-          <Mascot mood={digest.mood} size={20} />
+          <Mascot mood={digest.mood} size={20} gaze="right" act={digest.act} />
           {digest.line}
         </p>
       ) : null}
@@ -127,7 +127,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
           })}
         </ul>
       ) : (
-        <EmptyState mood="glance" title="Nothing here" description="Try another filter." />
+        <EmptyState mood="idle" act="search" title="Nothing here" description="Try another filter." />
       )}
 
       <div role="status" aria-live="polite" className="text-xs text-zinc-500">

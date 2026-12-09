@@ -7,7 +7,7 @@ import { Subtitle, Body, Caption } from './text';
 import { AlertTriangle } from 'lucide-react-native';
 import { Icon } from './icon';
 import { Mascot } from './mascot';
-import type { MascotMood } from '@/contracts/visual/mascot';
+import type { MascotActName, MascotMood, MascotProp } from '@/contracts/visual/mascot';
 
 /**
  * Empty / error / loading states. Composed everywhere lists appear so the
@@ -16,6 +16,8 @@ import type { MascotMood } from '@/contracts/visual/mascot';
 export function EmptyState({
   icon,
   mood,
+  prop,
+  act,
   title,
   description,
   actionLabel,
@@ -25,6 +27,10 @@ export function EmptyState({
   icon?: ReactNode;
   /** Show the character in this mood instead (icon stays the Off fallback). Not in pickers or the session. */
   mood?: MascotMood;
+  /** A still prop (camera on photos, ruler on measurements…), looking up at the title's reader. */
+  prop?: MascotProp;
+  /** Or a moving pose: `search` for a search or filter with no match. */
+  act?: MascotActName;
   title: string;
   description?: string;
   actionLabel?: string;
@@ -35,7 +41,7 @@ export function EmptyState({
     <View className={cn('items-center justify-center px-6 py-12', className)}>
       {mood ? (
         <View className="mb-4">
-          <Mascot mood={mood} size={28} fallback={icon ?? null} />
+          <Mascot mood={mood} prop={prop} act={act} size={28} fallback={icon ?? null} />
         </View>
       ) : icon ? (
         <View className="mb-4">{icon}</View>

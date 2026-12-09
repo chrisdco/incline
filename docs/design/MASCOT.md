@@ -32,6 +32,35 @@ Why it looks like this, and what the user ruled out: [decisions/CHARACTER.md](..
 - **Speaks rarely by name.** "Tilt noticed…" only where the character is
   the one noticing (deload). Elsewhere the face beside a sentence is enough.
 
+## Gaze, pointing and props
+
+Tilt can look toward what it's about, point at it, and hold one prop. Pass
+them to `Mascot` (app and web take the same props):
+
+- `gaze`: `up`, `down`, `left`, `right` or a diagonal. Beside a sentence it
+  looks at the sentence (`right`); above a button, `down`.
+- `prop`: one of the tools below, held at the face's edge. The drawing gets
+  wider (32 by 24 units), never smaller; plan for `size × 4/3` of width.
+- `point`: a short arm toward the gaze side. Only where looking isn't enough.
+- `act`: a moving pose, 1–3 frames swapped abruptly, then a rest pose.
+  Reduced motion shows the rest pose straight away.
+
+| Prop / act | Means | Used at |
+|---|---|---|
+| magnifier · `search` (eyes dart, lens hops, twice) | looking for it | every "no match" empty state (app: exercises, routines, records, inbox filter; web: exercises, inbox filter); Ask while it searches (app + web) |
+| pencil · `draft` (taps while drafting, loops) | writing something for you | Ask while it drafts a routine/program change or saves a memory (app + web) |
+| bulb · `idea` (off while thinking, then on) | a tip or a fix | progression detail headline (app) |
+| flag · `cheer` (goes up once) | done | Milestones count (holds it once any is unlocked, raises it when all are) |
+| envelope · `mail` (the "new" dot appears) | a note is waiting | inbox digest line (app + web); sign-up while waiting for the emailed code |
+| camera · `snap` (blinks at the flash) | photos | progress photos empty state |
+| wrench · `fix` | fixing | sync error on Settings → Backup (still) |
+| ruler | measuring | Measurements empty state (app), "No tape measurements yet" (web) |
+| mug | take it easy | deload screen, with `concerned` |
+| point (arm) | look here | inbox digest line when an AI-limit warning is unread (app + web) |
+
+Shared choices live in the contract: `askWorkingAct(tool)` (Ask's working
+line), `inboxDigest(...).act`. Add new ones there, not in a screen.
+
 ## Looks
 
 | Look | What it is |
@@ -67,8 +96,9 @@ MCP has no visual surface; Claude doesn't see the character.
 
 ## Adding a place
 
-Pick the mood by meaning (shared helpers in the contract: `greetingMood`,
-`periodMood`, `milestonesMood`; `inboxDigest` in `contracts/inbox/items.ts`), keep the size within 16–28 px, and pass the old
+Pick the mood by meaning, then a pose if it adds something (a prop for
+what the screen is about, a gaze toward the thing it comments on). Shared mood helpers in the contract: `greetingMood`,
+`periodMood`, `milestonesMood`; `inboxDigest` in `contracts/inbox/items.ts`. Keep the size within 16–28 px, and pass the old
 icon as `fallback` so Off still looks right. **One face per screen**: if a
 screen already shows it (Home on a rest day shows it on the Today card), the
 other spot stays plain. Progress carries it on the headline, so its records
@@ -80,6 +110,6 @@ session's set rows: the gym loop stays plain.
 ## Checking a change
 
 Run `node --experimental-strip-types scripts/mascot-preview.mts out.html` and
-look at the 24 px row in light and dark. Each mood must read differently at
-that size; this is how weak glance/think moods and Notch's tiny face were
+look at the 24 px rows in light and dark. Each mood, gaze, prop and act frame
+must read differently at that size; this is how weak glance/think moods and Notch's tiny face were
 caught before #471 merged.

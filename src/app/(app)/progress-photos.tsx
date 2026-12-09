@@ -167,6 +167,7 @@ export default function ProgressPhotosScreen() {
         ) : total < 2 || !left || !right ? (
           <EmptyState
             mood={total === 1 ? 'happy' : 'idle'}
+            act="snap"
             icon={<Icon icon={Camera} size={28} color="muted-foreground" />}
             title={total === 1 ? 'One more photo to compare' : 'Compare your progress'}
             description={

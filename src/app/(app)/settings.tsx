@@ -539,7 +539,14 @@ export default function SettingsScreen() {
             <ListGroup>
               {show('backup') ? (
                 <ListRow
-                  icon={<Icon icon={Cloud} size={18} color={isSyncError ? 'destructive' : 'muted-foreground'} />}
+                  icon={
+                    isSyncError && !syncing ? (
+                      // Tilt with a wrench on a sync error; Off keeps the red cloud.
+                      <Mascot mood="concerned" prop="wrench" size={18} fallback={<Icon icon={Cloud} size={18} color="destructive" />} />
+                    ) : (
+                      <Icon icon={Cloud} size={18} color="muted-foreground" />
+                    )
+                  }
                   title={syncing ? 'Syncing…' : isSyncError ? 'Sync error' : 'Backup & restore'}
                   subtitle={syncSubtitle}>
                   <Button
