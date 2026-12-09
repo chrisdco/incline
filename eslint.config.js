@@ -50,6 +50,12 @@ module.exports = defineConfig([
           message: "rounded-lg is retired: use rounded-md (inset), rounded-xl (controls), rounded-2xl (tiles) or rounded-3xl (cards).",
         },
         {
+          // NativeWind reads border-hairline as a hairline *width* on all four
+          // sides, so border-t / border-y next to it still draws a box.
+          selector: "Literal[value=/(^|\\s)border-hairline(\\s|$)/][value=/(^|\\s)border-[tbxylr](\\s|$)/]",
+          message: "border-hairline sets a width on all four sides: colour a one-sided border with border-divider.",
+        },
+        {
           // NativeWind v4 drops a style *function* when className is also set
           // (#291/#292): press feedback and any layout in it never apply.
           selector: "JSXOpeningElement:has(JSXAttribute[name.name='className']) > JSXAttribute[name.name='style'] > JSXExpressionContainer > ArrowFunctionExpression",

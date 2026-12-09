@@ -139,7 +139,7 @@ function WorkoutsCard({ card }: { card: Extract<AnswerCard, { kind: 'workouts' }
           pressedOpacity={0.6}
           accessibilityRole="button"
           accessibilityLabel={`${w.name}, ${shortDate(w.date)}, ${w.minutes} minutes, ${w.sets} sets. Open workout`}
-          className={cn('flex-row items-center gap-3 px-4 py-3', i > 0 && 'border-t border-hairline')}>
+          className={cn('flex-row items-center gap-3 px-4 py-3', i > 0 && 'border-t border-divider')}>
           <View className="flex-1">
             <Text numberOfLines={1} className="text-sm font-medium text-foreground">
               {w.name}

@@ -153,7 +153,7 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <View className="mt-5 flex-row border-y border-hairline py-3">
+        <View className="mt-5 flex-row border-y border-divider py-3">
           {can.workouts || own ? <StatBlock label="Workouts" value={page?.totalWorkouts ?? 0} /> : null}
           {can.stats ? <StatBlock label="This week" value={page?.sessionsThisWeek ?? 0} /> : null}
           {can.stats ? <StatBlock label="Streak" value={`${page?.streakWeeks ?? 0} wk`} /> : null}

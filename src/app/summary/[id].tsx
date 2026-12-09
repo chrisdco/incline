@@ -314,9 +314,9 @@ export default function SummaryScreen() {
               photos={photos}
               onAdd={(uris) => void onAddPhotos(uris)}
               onRemove={(id) => void onRemovePhoto(id)}
-              onCompare={() =>
-                router.push(`/(app)/progress-photos?leftId=${photos[0].id}&rightId=${photos[photos.length - 1].id}` as Href)
-              }
+              // The shown photo against your earliest one: change over time,
+              // not two shots from this same workout.
+              onCompare={(photoId) => router.push(`/(app)/progress-photos?rightId=${photoId}` as Href)}
             />
           </View>
         ) : null}
