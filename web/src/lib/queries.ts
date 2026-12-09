@@ -7,6 +7,8 @@ import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
 import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
+import { bodyTrend, type BodyTrend } from "../../../src/contracts/plans/arcs";
+import type { BodyGoal } from "../../../src/contracts/plans/plan-goal";
 
 const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
 import type {
@@ -977,4 +979,28 @@ export async function getKeyLiftProgress(weeks: number, rawLifts: unknown): Prom
     byKey.set(k, list);
   }
   return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, Date.now()));
+}
+
+/** Weigh-in trend for the active plan's body goal (contracts/plans/arcs); UTC days. */
+export async function getPlanBodyTrend(bodyGoal: BodyGoal): Promise<BodyTrend | null> {
+  const { supabase, userId } = await authed();
+  const { data: active } = await supabase
+    .from("user_active_program")
+    .select("started_at")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  const startedAt = (active as { started_at: string | null } | null)?.started_at;
+  if (!startedAt) return null;
+  const start = Date.parse(`${startedAt.slice(0, 10)}T00:00:00Z`);
+  const { data } = await supabase
+    .from("bodyweight_entries")
+    .select("weight, unit, recorded_at")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .gte("recorded_at", new Date(start - 14 * 86_400_000).toISOString())
+    .order("recorded_at")
+    .limit(400);
+  const rows = (data ?? []) as { weight: number; unit: string | null; recorded_at: string }[];
+  return bodyTrend(bodyGoal, rows.map((r) => ({ at: Date.parse(r.recorded_at), kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight })), start, Date.now());
 }

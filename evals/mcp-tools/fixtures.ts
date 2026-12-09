@@ -33,6 +33,7 @@ export const TOOL_FIXTURES: ToolFixture[] = [
   { id: 'programs', ask: 'Which program am I running and what week am I on?', expect: ['list_programs'] },
   { id: 'plan-week', ask: 'How is my plan going this week? Am I doing enough sets for each muscle?', expect: ['list_programs'] },
   { id: 'key-lifts', ask: 'Am I on track to hit my squat target by the end of my plan?', expect: ['list_programs'] },
+  { id: 'cut-weight', ask: 'Am I losing weight at a good pace on my cut?', expect: ['list_programs'] },
   { id: 'edit-program', ask: 'Move my Friday workout to Saturday in my program.', expect: ['list_programs', 'edit_program'] },
   { id: 'propose-fix', ask: 'My bench is stalled. Send Incline a deload suggestion for it.', expect: ['get_progression_review', 'propose_progression_change'] },
   { id: 'off-topic', ask: "What's the capital of France?", expect: ['none'] },

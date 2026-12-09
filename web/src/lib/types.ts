@@ -115,6 +115,7 @@ export interface ProgramRow {
   goal?: string | null;
   body_goal?: string | null;
   key_lifts?: unknown;
+  steps_goal?: number | null;
 }
 
 export interface ProgramSlotRow {

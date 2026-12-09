@@ -1,3 +1,4 @@
+import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
 import { parsePinnedLifts } from '@/db/queries/helpers';
@@ -616,13 +617,14 @@ export async function applyRemoteRow(
     if (local && local.updated_at > updatedAt) return 'ok';
     if (local) {
       await db.runAsync(
-        `UPDATE programs SET name = ?, description = ?, weeks = ?, goal = ?, body_goal = ?, key_lifts = ?, updated_at = ?, deleted_at = ? WHERE id = ? AND is_custom = 1`,
+        `UPDATE programs SET name = ?, description = ?, weeks = ?, goal = ?, body_goal = ?, key_lifts = ?, steps_goal = ?, updated_at = ?, deleted_at = ? WHERE id = ? AND is_custom = 1`,
         asStr(remote.name),
         asStr(remote.description),
         asNum(remote.weeks, 4),
         isPlanGoal(remote.goal) ? remote.goal : null,
         isBodyGoal(remote.body_goal) ? remote.body_goal : null,
         JSON.stringify(sanitizeKeyLifts(remote.key_lifts)),
+        sanitizeStepsGoal(remote.steps_goal),
         updatedAt,
         deletedAt,
         local.id,
@@ -630,14 +632,15 @@ export async function applyRemoteRow(
     } else if (!deletedAt) {
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
-        `INSERT INTO programs (name, description, weeks, goal, body_goal, key_lifts, is_custom, uuid, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+        `INSERT INTO programs (name, description, weeks, goal, body_goal, key_lifts, steps_goal, is_custom, uuid, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         asStr(remote.name),
         asStr(remote.description),
         asNum(remote.weeks, 4),
         isPlanGoal(remote.goal) ? remote.goal : null,
         isBodyGoal(remote.body_goal) ? remote.body_goal : null,
         JSON.stringify(sanitizeKeyLifts(remote.key_lifts)),
+        sanitizeStepsGoal(remote.steps_goal),
         id,
         created,
         updatedAt,

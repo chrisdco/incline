@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS user_programs (
 ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS goal TEXT CHECK (goal IN ('muscle','strength','general'));
 ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS body_goal TEXT CHECK (body_goal IN ('gain','lose','maintain'));
 ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS key_lifts JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE user_programs ADD COLUMN IF NOT EXISTS steps_goal INTEGER CHECK (steps_goal IS NULL OR steps_goal BETWEEN 1000 AND 50000);
 CREATE INDEX IF NOT EXISTS idx_user_programs_user_updated
   ON user_programs (user_id, updated_at);
 

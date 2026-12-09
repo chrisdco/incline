@@ -13,6 +13,7 @@
  *   never a failure.
  */
 import { e1rm } from '../coaching/progression.ts';
+import { shapeBodyTrend, type BodyTrend } from './arcs.ts';
 
 export const PLAN_GOALS = ['muscle', 'strength', 'general'] as const;
 export type PlanGoal = (typeof PLAN_GOALS)[number];
@@ -207,9 +208,16 @@ export function normalizeLiftKey(key: string): string {
 }
 
 /** The tool-output shape (MCP list_programs, Ask), snake_case; weights in kg. */
-export function shapePlanGoal(goal: PlanGoal | null, bodyGoal: BodyGoal | null, lifts: readonly (KeyLift | KeyLiftProgress)[]) {
-  if (!goal && !bodyGoal && !lifts.length) return undefined;
+export function shapePlanGoal(
+  goal: PlanGoal | null,
+  bodyGoal: BodyGoal | null,
+  lifts: readonly (KeyLift | KeyLiftProgress)[],
+  extra: { stepsGoal?: number | null; bodyTrend?: BodyTrend | null } = {},
+) {
+  if (!goal && !bodyGoal && !lifts.length && extra.stepsGoal == null) return undefined;
   return {
+    steps_goal: extra.stepsGoal ?? undefined,
+    body_trend: bodyGoal && extra.bodyTrend ? shapeBodyTrend(bodyGoal, extra.bodyTrend) : undefined,
     goal: goal ? PLAN_GOAL_COPY[goal].label : undefined,
     body_goal: bodyGoal ? BODY_GOAL_COPY[bodyGoal] : undefined,
     key_lifts: lifts.length

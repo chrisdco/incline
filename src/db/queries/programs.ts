@@ -1,3 +1,5 @@
+import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '@/contracts/plans/arcs';
+import { labelledToCanonical } from '@/lib/units';
 import { openDatabase } from '../client';
 import { exerciseRefFromRow, exerciseRefKey } from '@/sync/exercise-ref';
 import { newUuid } from '@/lib/uuid';
@@ -66,6 +68,7 @@ async function enqueueProgramUpsert(tx: Tx, programId: number): Promise<void> {
     goal: p.goal,
     body_goal: p.body_goal,
     key_lifts: sanitizeKeyLifts(p.key_lifts),
+    steps_goal: sanitizeStepsGoal(p.steps_goal),
     created_at: p.created_at,
     updated_at: p.updated_at,
     deleted_at: p.deleted_at,
@@ -129,6 +132,7 @@ function mapProgram(p: ProgramRow, workouts?: ProgramWorkout[]): Program {
     goal: isPlanGoal(p.goal) ? p.goal : p.is_custom ? null : BUNDLED_PLAN_GOALS[p.id]?.goal ?? null,
     bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
     keyLifts: p.is_custom ? sanitizeKeyLifts(p.key_lifts) : BUNDLED_PLAN_GOALS[p.id]?.keyLifts ?? [],
+    stepsGoal: sanitizeStepsGoal(p.steps_goal),
     createdAt: p.created_at,
     updatedAt: p.updated_at,
     workouts,
@@ -208,7 +212,7 @@ export async function createProgram(name: string, description: string, weeks = 4
 
 export async function updateProgram(
   id: number,
-  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks' | 'goal' | 'bodyGoal' | 'keyLifts'>>,
+  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks' | 'goal' | 'bodyGoal' | 'keyLifts' | 'stepsGoal'>>,
 ): Promise<void> {
   await mutate(PROGRAM_TABLES, async (tx) => {
     const existing = await tx.getFirstAsync<ProgramRow>(
@@ -229,6 +233,7 @@ export async function updateProgram(
     if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(isPlanGoal(patch.goal) ? patch.goal : null); }
     if (patch.bodyGoal !== undefined) { sets.push('body_goal = ?'); args.push(isBodyGoal(patch.bodyGoal) ? patch.bodyGoal : null); }
     if (patch.keyLifts !== undefined) { sets.push('key_lifts = ?'); args.push(JSON.stringify(sanitizeKeyLifts(patch.keyLifts))); }
+    if (patch.stepsGoal !== undefined) { sets.push('steps_goal = ?'); args.push(sanitizeStepsGoal(patch.stepsGoal)); }
     if (sets.length === 0) return;
     sets.push('updated_at = ?');
     args.push(Date.now());
@@ -513,6 +518,9 @@ export interface ActivePlanOverview extends PlanOverview {
   bodyGoal: BodyGoal | null;
   /** Key lifts with on-track status; exerciseId is the local id (null if not on this device). */
   keyLifts: (KeyLiftProgress & { exerciseId: number | null })[];
+  /** Bodyweight trend over the plan, when it has a body goal. */
+  bodyTrend: BodyTrend | null;
+  stepsGoal: number | null;
 }
 
 /**
@@ -666,7 +674,18 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
       ? fractionalSets(plannedRows.map((r) => muscleRow(r.exercise_id, r.target_sets * (timesThisWeek.get(r.template_id) ?? 1))))
       : null,
   });
-  const keyLifts = await keyLiftsFor(program.keyLifts, start, addDays(start, program.weeks * 7 - 1), now);
+  const [keyLifts, weighIns] = await Promise.all([
+    keyLiftsFor(program.keyLifts, start, addDays(start, program.weeks * 7 - 1), now),
+    program.bodyGoal
+      ? db.getAllAsync<{ weight: number; unit: string; recorded_at: number }>(
+          'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL AND recorded_at >= ? ORDER BY recorded_at',
+          start - 14 * 86_400_000,
+        )
+      : Promise.resolve([]),
+  ]);
+  const bodyTrendNow = program.bodyGoal
+    ? bodyTrend(program.bodyGoal, weighIns.map((w) => ({ at: w.recorded_at, kg: labelledToCanonical(w.weight, w.unit) })), start, now)
+    : null;
   return {
     ...overview,
     programId: program.id,
@@ -675,6 +694,8 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
     goal: program.goal,
     bodyGoal: program.bodyGoal,
     keyLifts,
+    bodyTrend: bodyTrendNow,
+    stepsGoal: program.stepsGoal,
   };
 }
 
@@ -695,6 +716,7 @@ export interface PlanInsertInput {
   keyLifts?: KeyLift[];
   /** Local exercise ids to become key lifts (resolved to stable keys here). */
   keyLiftExerciseIds?: number[];
+  stepsGoal?: number | null;
   templates: PlanTemplateInput[];
   /** `template` indexes `templates`; `day` is the weekday, 1 = Monday. */
   schedule: { week: number; day: number; template: number }[];
@@ -740,11 +762,11 @@ export async function insertPlan(tx: Tx, plan: PlanInsertInput): Promise<{ progr
     if (row && key) keyLifts.push({ key, name: row.name });
   }
   const res = await tx.runAsync(
-    `INSERT INTO programs (name, description, weeks, is_custom, goal, body_goal, key_lifts, uuid, created_at, updated_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO programs (name, description, weeks, is_custom, goal, body_goal, key_lifts, steps_goal, uuid, created_at, updated_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
     plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)),
     isPlanGoal(plan.goal) ? plan.goal : null, isBodyGoal(plan.bodyGoal) ? plan.bodyGoal : null,
-    JSON.stringify(sanitizeKeyLifts(keyLifts)), programUuid, now, now,
+    JSON.stringify(sanitizeKeyLifts(keyLifts)), sanitizeStepsGoal(plan.stepsGoal), programUuid, now, now,
   );
   const programId = res.lastInsertRowId;
   await enqueueProgramUpsert(tx, programId);

@@ -87,6 +87,7 @@ export interface ProgramRow {
   goal: string | null;
   body_goal: string | null;
   key_lifts: string | null;
+  steps_goal: number | null;
   uuid: string | null;
   deleted_at: number | null;
   created_at: number;

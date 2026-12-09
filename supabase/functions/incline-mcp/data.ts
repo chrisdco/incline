@@ -51,6 +51,8 @@ import {
 } from '../_shared/contracts/mcp/shape.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
+import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '../_shared/contracts/plans/arcs.ts';
+import type { BodyGoal } from '../_shared/contracts/plans/plan-goal.ts';
 import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress, type LiftPoint } from '../_shared/contracts/plans/plan-goal.ts';
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
 import {
@@ -510,10 +512,10 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
 
 async function listPrograms(ctx: Ctx): Promise<ToolResult> {
   const [progRes, activeRes] = await Promise.all([
-    ctx.db.from('user_programs').select('id, name, description, weeks, goal, body_goal, key_lifts').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
+    ctx.db.from('user_programs').select('id, name, description, weeks, goal, body_goal, key_lifts, steps_goal').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
     ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
   ]);
-  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number; goal: string | null; body_goal: string | null; key_lifts: unknown }[];
+  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number; goal: string | null; body_goal: string | null; key_lifts: unknown; steps_goal: number | null }[];
   const ids = programs.map((p) => p.id);
   const slots = ids.length
     ? (((
@@ -546,6 +548,10 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
   const activeLifts = activeProgram && active?.started_at
     ? await keyLiftsProgress(ctx, sanitizeKeyLifts(activeProgram.key_lifts), activeProgram.weeks, active.started_at, now).catch(() => null)
     : null;
+  const activeBodyGoal = activeProgram && isBodyGoal(activeProgram.body_goal) ? activeProgram.body_goal : null;
+  const activeTrend = activeProgram && activeBodyGoal && active?.started_at
+    ? await bodyTrendFor(ctx, activeBodyGoal, active.started_at, now).catch(() => null)
+    : null;
   return {
     ok: true,
     data: shapeProgramList(
@@ -562,10 +568,27 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
         goal: isPlanGoal(p.goal) ? p.goal : null,
         bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
         keyLifts: activeProgram?.id === p.id && activeLifts ? activeLifts : sanitizeKeyLifts(p.key_lifts),
+        stepsGoal: sanitizeStepsGoal(p.steps_goal),
+        bodyTrend: activeProgram?.id === p.id ? activeTrend : null,
       })),
       dayNumberOf(new Date(now).toISOString().slice(0, 10)),
     ),
   };
+}
+
+/** Weigh-in trend since the plan started (contracts/plans/arcs); UTC days. */
+async function bodyTrendFor(ctx: Ctx, goal: BodyGoal, startedIso: string, now: number): Promise<BodyTrend> {
+  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
+  const { data } = await ctx.db
+    .from('bodyweight_entries')
+    .select('weight, unit, recorded_at')
+    .eq('user_id', ctx.userId)
+    .is('deleted_at', null)
+    .gte('recorded_at', new Date(start - 14 * 86_400_000).toISOString())
+    .order('recorded_at')
+    .limit(400);
+  const rows = (data ?? []) as { weight: number; unit: string | null; recorded_at: string }[];
+  return bodyTrend(goal, rows.map((r) => ({ at: Date.parse(r.recorded_at), kg: r.unit === 'lb' ? r.weight * 0.45359237 : r.weight })), start, now);
 }
 
 /**

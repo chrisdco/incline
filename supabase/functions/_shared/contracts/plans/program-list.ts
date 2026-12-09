@@ -7,6 +7,7 @@
  */
 import { planIsFinished, programWeek } from './next-workout.ts';
 import { shapePlanOverview, type PlanOverview } from './plan-overview.ts';
+import type { BodyTrend } from './arcs.ts';
 import { shapePlanGoal, type BodyGoal, type KeyLift, type KeyLiftProgress, type PlanGoal } from './plan-goal.ts';
 
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -26,6 +27,10 @@ export interface ProgramListInput {
   bodyGoal?: BodyGoal | null;
   /** Progress for the active plan; plain lifts (targets only) for the others. */
   keyLifts?: readonly (KeyLift | KeyLiftProgress)[];
+  /** Daily steps habit (arcs). */
+  stepsGoal?: number | null;
+  /** Active plan with a body goal: the weigh-in trend. */
+  bodyTrend?: BodyTrend | null;
 }
 
 export function scheduleLines(weeks: number, slots: ProgramListInput['slots']): string[] {
@@ -60,8 +65,8 @@ export function shapeProgramList(programs: readonly ProgramListInput[], todayDay
       finished: p.activeSinceDay !== null && planIsFinished(p.activeSinceDay, todayDay, p.weeks) ? true : undefined,
       schedule: scheduleLines(p.weeks, p.slots),
       plan: p.overview ? shapePlanOverview(p.overview) : undefined,
-      goal: shapePlanGoal(p.goal ?? null, p.bodyGoal ?? null, p.keyLifts ?? []),
+      goal: shapePlanGoal(p.goal ?? null, p.bodyGoal ?? null, p.keyLifts ?? [], { stepsGoal: p.stepsGoal ?? null, bodyTrend: p.bodyTrend ?? null }),
     })),
-    note: "The user calls these plans. Only the user's own plans; bundled ones from the app aren't listed. Days are Mon-Sun. The active plan carries `plan`: its phase, this week day by day, adherence and sets per muscle vs the target band; lead with its headline. `goal` carries the plan's goal and key lifts; for the active plan each lift has a status (ahead, on_track, behind, reached, no_target, no_data) against a straight line from its start to the target e1RM by the plan's end. A finished plan schedules nothing until the user runs it again.",
+    note: "The user calls these plans. Only the user's own plans; bundled ones from the app aren't listed. Days are Mon-Sun. The active plan carries `plan`: its phase, this week day by day, adherence and sets per muscle vs the target band; lead with its headline. `goal` carries the plan's goal and key lifts; for the active plan each lift has a status (ahead, on_track, behind, reached, no_target, no_data) against a straight line from its start to the target e1RM by the plan's end. `goal.body_trend` (active plan with a body goal) is the weigh-in trend vs the goal's weekly range; `goal.steps_goal` is a daily walk habit (steps live on the phone, not here). A finished plan schedules nothing until the user runs it again.",
   };
 }
