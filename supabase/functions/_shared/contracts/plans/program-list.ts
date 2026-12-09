@@ -6,6 +6,7 @@
  * consecutive weeks folded ("Weeks 1-4") so a 16-week block stays short.
  */
 import { programWeek } from './next-workout.ts';
+import { shapePlanOverview, type PlanOverview } from './plan-overview.ts';
 
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -18,6 +19,8 @@ export interface ProgramListInput {
   activeSinceDay: number | null;
   /** `name` null: a bundled workout this surface can't name. */
   slots: { week: number; day: number; sortOrder: number; name: string | null }[];
+  /** The active plan's overview (phases, this week, adherence, sets vs band), when the surface computed it. */
+  overview?: PlanOverview | null;
 }
 
 export function scheduleLines(weeks: number, slots: ProgramListInput['slots']): string[] {
@@ -50,7 +53,8 @@ export function shapeProgramList(programs: readonly ProgramListInput[], todayDay
       active: p.activeSinceDay !== null || undefined,
       current_week: p.activeSinceDay !== null ? programWeek(p.activeSinceDay, todayDay, p.weeks) : undefined,
       schedule: scheduleLines(p.weeks, p.slots),
+      plan: p.overview ? shapePlanOverview(p.overview) : undefined,
     })),
-    note: "Only the user's own programs; bundled programs from the app aren't listed. Days are Mon-Sun.",
+    note: "The user calls these plans. Only the user's own plans; bundled ones from the app aren't listed. Days are Mon-Sun. The active plan carries `plan`: its phase, this week day by day, adherence and sets per muscle vs the target band; lead with its headline.",
   };
 }

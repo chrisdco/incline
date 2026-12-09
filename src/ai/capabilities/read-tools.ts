@@ -263,6 +263,16 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       const d = new Date(ms);
       return dayNumberOf(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
     };
+    // The active plan's overview, same query as the plan screen (loaded lazily).
+    let overview: Awaited<ReturnType<typeof import('@/db/queries/programs').getActivePlanOverview>> = null;
+    if (active && programs.some((p) => p.id === active?.programId)) {
+      try {
+        const { getActivePlanOverview } = await import('@/db/queries/programs');
+        overview = await getActivePlanOverview();
+      } catch {
+        overview = null;
+      }
+    }
     return shapeProgramList(
       programs.map((p) => ({
         id: String(p.id),
@@ -273,6 +283,7 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
         slots: slots
           .filter((s) => s.program_id === p.id && s.template_id !== null && names.has(s.template_id))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: names.get(s.template_id!)! })),
+        overview: overview && overview.programId === p.id ? overview : null,
       })),
       localDay(Date.now()),
     );

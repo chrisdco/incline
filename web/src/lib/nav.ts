@@ -33,7 +33,7 @@ export const NAV: NavItem[] = [
   { href: "/ask", label: "Ask", key: "a", icon: Sparkles, section: "main" },
   { href: "/workouts", label: "Workouts", key: "w", icon: Dumbbell, section: "train" },
   { href: "/routines", label: "Routines", key: "r", icon: ClipboardList, section: "train" },
-  { href: "/programs", label: "Programs", key: "o", icon: Layers, section: "train" },
+  { href: "/programs", label: "Plans", key: "o", icon: Layers, section: "train" },
   { href: "/exercises", label: "Exercises", key: "e", icon: Activity, section: "train" },
   { href: "/progress", label: "Progress", key: "p", icon: TrendingUp, section: "review" },
   { href: "/measurements", label: "Measurements", key: "m", icon: Ruler, section: "review" },

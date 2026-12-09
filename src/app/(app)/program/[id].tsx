@@ -6,15 +6,16 @@ import { Pencil, Play, Check } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Body, Caption } from '@/components/common/text';
-import { SectionLabel } from '@/components/layout';
-import { Card } from '@/components/ui/card';
+import { FlushGroup, Section } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { PlanProgressCard } from '@/components/program/plan-progress-card';
+import { PlanOverviewView, phaseLine } from '@/components/program/plan-overview';
 import { PlanAsk } from '@/components/ai/plan-ask';
-import { useActivePlanProgress } from '@/hooks/use-data';
+import { useActivePlanOverview, useActivePlanProgress } from '@/hooks/use-data';
+import { PHASE_COPY, planPhases } from '@/contracts/plans/plan-overview';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -32,6 +33,7 @@ import { setCachedSession, TABLES } from '@/lib/query-keys';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { Program, ProgramWorkout } from '@/db/types';
+import { cn } from '@/lib/cn';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -62,6 +64,7 @@ export default function ProgramDetailScreen() {
   const [pendingStart, setPendingStart] = useState<{ templateId: number; name: string } | null>(null);
   const [todayDay] = useState(() => weekdayMon1(Date.now()));
   const { data: planProgress } = useActivePlanProgress();
+  const { data: overview } = useActivePlanOverview();
 
   const load = useCallback(async () => {
     try {
@@ -82,7 +85,7 @@ export default function ProgramDetailScreen() {
   }, [programId, navigation]);
 
   useEffect(() => {
-    navigation.setOptions({ headerShown: true, title: 'Program' });
+    navigation.setOptions({ headerShown: true, title: 'Plan' });
   }, [navigation]);
 
   useFocusEffect(
@@ -138,15 +141,15 @@ export default function ProgramDetailScreen() {
       if (isActive) {
         await clearActiveProgram();
         setIsActive(false);
-        toast({ title: 'Program deactivated', variant: 'info' });
+        toast({ title: 'Plan stopped', variant: 'info' });
       } else {
         await setActiveProgram(programId);
         setIsActive(true);
-        toast({ title: 'Program activated', variant: 'success' });
+        toast({ title: 'Plan started from today', variant: 'success' });
       }
       impact();
     } catch {
-      toast({ title: 'Could not update program', variant: 'destructive' });
+      toast({ title: 'Could not update the plan', variant: 'destructive' });
     }
   };
 
@@ -162,7 +165,7 @@ export default function ProgramDetailScreen() {
 
   if (loading) return <ListSkeleton count={3} />;
   if (error || !program)
-    return <RecordUnavailable noun="Program" error={error} tables={TABLES.programs} onRetry={() => void load()} />;
+    return <RecordUnavailable noun="Plan" error={error} tables={TABLES.programs} onRetry={() => void load()} />;
 
   const workouts = program.workouts ?? [];
   const weeks = program.weeks ?? 1;
@@ -171,6 +174,10 @@ export default function ProgramDetailScreen() {
     if (!grouped[w.week]) grouped[w.week] = [];
     grouped[w.week].push(w);
   }
+  // The overview is the active plan's; this screen may show another one.
+  const live = isActive && overview?.programId === programId ? overview : null;
+  const phases = live?.phases ?? planPhases(weeks, workouts.map((w) => ({ week: w.week, name: w.templateName ?? null })));
+  const todaySlot = live && live.today.status === 'session' ? (grouped[live.week] ?? []).find((w) => w.day === todayDay) : undefined;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
@@ -178,6 +185,7 @@ export default function ProgramDetailScreen() {
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1">
             <Heading>{program.name}</Heading>
+            {live ? <Body className="mt-1 font-medium text-primary-text">{phaseLine(live)}</Body> : null}
             {program.description ? (
               <Body className="mt-2 text-muted-foreground">{program.description}</Body>
             ) : null}
@@ -186,7 +194,7 @@ export default function ProgramDetailScreen() {
             <Pressable
               onPress={() => router.push(`/program/edit/${programId}` as Href)}
               accessibilityRole="button"
-              accessibilityLabel="Edit program"
+              accessibilityLabel="Edit plan"
               className="h-11 w-11 items-center justify-center rounded-xl bg-muted"
               hitSlop={8}>
               <Icon icon={Pencil} size={18} color="muted-foreground" />
@@ -206,25 +214,32 @@ export default function ProgramDetailScreen() {
             variant={isActive ? 'tonal' : 'default'}
             leftIcon={isActive ? <Icon icon={Check} size={16} color="primary" /> : undefined}
             onPress={() => void toggleActive()}>
-            {isActive ? 'Active program' : 'Use this program'}
+            {isActive ? 'Active plan' : 'Start this plan'}
           </Button>
           {isActive ? (
             <Caption className="text-center text-muted-foreground">
-              Home will highlight today&apos;s session from this plan
+              Home shows today&apos;s session from this plan. Tap to stop it.
             </Caption>
           ) : null}
         </View>
 
+        {live ? (
+          <PlanOverviewView
+            overview={live}
+            starting={starting}
+            onStartToday={todaySlot?.templateId ? () => handleStart(todaySlot.templateId, todaySlot.templateName ?? program.name) : undefined}
+          />
+        ) : null}
+
         {isActive && planProgress?.programId === programId ? (
-          <View className="mt-6">
-            <SectionLabel>Progress</SectionLabel>
+          <Section title="Check-ins">
             <PlanProgressCard progress={planProgress} />
             {planProgress.finished ? (
               <Button variant="tonal" className="mt-3" onPress={() => void restart()}>
                 Run it again
               </Button>
             ) : null}
-          </View>
+          </Section>
         ) : null}
 
         {program.isCustom && workouts.length > 0 ? (
@@ -233,54 +248,62 @@ export default function ProgramDetailScreen() {
           </View>
         ) : null}
 
-        <View className="mt-6 gap-4">
-          {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => (
-            <View key={week}>
-              <SectionLabel>Week {week}</SectionLabel>
-              <View className="gap-2">
-                {(grouped[week] ?? []).length === 0 ? (
-                  <Card>
-                    <Caption>No sessions scheduled</Caption>
-                  </Card>
-                ) : (
-                  (grouped[week] ?? []).map((pw) => (
-                    <Card key={pw.id} className={pw.day === todayDay ? 'border border-primary/30' : undefined}>
-                      <View className="flex-row items-center justify-between gap-3">
-                        <View className="flex-1">
-                          <Body className="font-medium text-foreground">
-                            {DAY_LABELS[pw.day - 1] ?? `Day ${pw.day}`} — {pw.templateName ?? 'Workout'}
-                          </Body>
-                          {pw.estimatedMinutes ? (
-                            <Caption className="mt-0.5">{pw.estimatedMinutes} min</Caption>
+        <Section title="Schedule">
+          <View className="gap-4">
+            {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => {
+              const phase = phases[week - 1]?.phase;
+              const current = live && !live.finished && live.week === week;
+              return (
+                <View key={week}>
+                  <Caption className={cn('mb-2 px-1 font-medium', current ? 'text-primary-text' : undefined)}>
+                    Week {week}
+                    {phase ? ` · ${PHASE_COPY[phase].label}` : ''}
+                    {current ? ' · this week' : ''}
+                  </Caption>
+                  {(grouped[week] ?? []).length === 0 ? (
+                    <Caption className="px-1">Rest week</Caption>
+                  ) : (
+                    <FlushGroup>
+                      {(grouped[week] ?? []).map((pw) => (
+                        <View key={pw.id} className="flex-row items-center justify-between gap-3 py-3">
+                          <View className="flex-1">
+                            <Body className="text-foreground" numberOfLines={1}>
+                              <Body className={cn('text-muted-foreground', current && pw.day === todayDay && 'font-semibold text-primary-text')}>
+                                {DAY_LABELS[pw.day - 1] ?? `Day ${pw.day}`}
+                                {'  '}
+                              </Body>
+                              {pw.templateName ?? 'Workout'}
+                            </Body>
+                            {pw.estimatedMinutes ? <Caption className="mt-0.5">{pw.estimatedMinutes} min</Caption> : null}
+                          </View>
+                          {pw.templateId ? (
+                            <View className="flex-row gap-2">
+                              <Pressable
+                                onPress={() => router.push(`/workout/${pw.templateId}`)}
+                                className="rounded-xl bg-muted px-3 py-2"
+                                accessibilityRole="button"
+                                accessibilityLabel={`View ${pw.templateName ?? 'routine'}`}>
+                                <Body className="text-xs font-medium text-foreground">View</Body>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => handleStart(pw.templateId, pw.templateName ?? program.name)}
+                                disabled={starting}
+                                className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10"
+                                accessibilityRole="button"
+                                accessibilityLabel={`Start ${pw.templateName ?? 'workout'}`}>
+                                <Icon icon={Play} size={14} color="primary" />
+                              </Pressable>
+                            </View>
                           ) : null}
                         </View>
-                        {pw.templateId ? (
-                          <View className="flex-row gap-2">
-                            <Pressable
-                              onPress={() => router.push(`/workout/${pw.templateId}`)}
-                              className="rounded-xl bg-muted px-3 py-2"
-                              accessibilityRole="button"
-                              accessibilityLabel="View routine">
-                              <Body className="text-xs font-medium text-foreground">View</Body>
-                            </Pressable>
-                            <Pressable
-                              onPress={() => handleStart(pw.templateId, pw.templateName ?? program.name)}
-                              disabled={starting}
-                              className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10"
-                              accessibilityRole="button"
-                              accessibilityLabel="Start workout">
-                              <Icon icon={Play} size={14} color="primary" />
-                            </Pressable>
-                          </View>
-                        ) : null}
-                      </View>
-                    </Card>
-                  ))
-                )}
-              </View>
-            </View>
-          ))}
-        </View>
+                      ))}
+                    </FlushGroup>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </Section>
       </ScrollView>
 
       <ActiveSessionConflictDialog

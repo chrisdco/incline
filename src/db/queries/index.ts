@@ -65,10 +65,12 @@ export {
   clearActiveProgram,
   getTodayProgramSlot,
   getActivePlanProgress,
+  getActivePlanOverview,
   weekdayMon1,
   type ActiveProgramState,
   type TodayProgramSlot,
   type ActivePlanProgress,
+  type ActivePlanOverview,
 } from './programs';
 
 export {
