@@ -152,6 +152,13 @@ export const WEEKLY_SETS: Record<PlanExperience, [number, number]> = {
   advanced: [8, 24],
 };
 
+/** Weekly fractional sets per major muscle: the target band (PROGRAMMING §2). */
+export const TARGET_SETS: Record<PlanExperience, [number, number]> = {
+  beginner: [6, 10],
+  intermediate: [10, 16],
+  advanced: [12, 20],
+};
+
 export const MAX_SETS_PER_ROW = 5;
 export const MAX_DIRECT_SETS_PER_SESSION = 10;
 export const MIN_SLOTS_PER_DAY = 4;
@@ -188,7 +195,12 @@ export function deloadWeeks(weeks: number, experience: PlanExperience): number[]
  * about 1 short in the last hard week (PROGRAMMING §3).
  */
 export function weekPlan(weeks: number, experience: PlanExperience): WeekPlan[] {
-  const deloads = new Set(deloadWeeks(weeks, experience));
+  return weekPlanFor(weeks, deloadWeeks(weeks, experience));
+}
+
+/** The same ramp for a plan whose deload weeks are already known (PLANS.md §2a). */
+export function weekPlanFor(weeks: number, deloadWeekList: readonly number[]): WeekPlan[] {
+  const deloads = new Set(deloadWeekList);
   const out: WeekPlan[] = [];
   let blockStart = 1;
   for (let w = 1; w <= weeks; w++) {

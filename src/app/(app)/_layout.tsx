@@ -49,8 +49,8 @@ export default function AppLayout() {
         <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Ask' }} />
         <Stack.Screen name="import" options={{ headerShown: false }} />
         <Stack.Screen name="template/[id]" options={{ headerShown: true, title: 'Routine' }} />
-        <Stack.Screen name="program/[id]" options={{ headerShown: true, title: 'Program' }} />
-      <Stack.Screen name="program/edit/[id]" options={{ headerShown: true, title: 'Edit program' }} />
+        <Stack.Screen name="program/[id]" options={{ headerShown: true, title: 'Plan' }} />
+      <Stack.Screen name="program/edit/[id]" options={{ headerShown: true, title: 'Edit plan' }} />
         <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Measurements' }} />
         <Stack.Screen name="calendar" options={{ headerShown: false }} />
         <Stack.Screen name="calculators" options={{ headerShown: false }} />

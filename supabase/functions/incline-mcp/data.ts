@@ -46,10 +46,12 @@ import {
   shapeWorkoutDetail,
   shapeWorkoutList,
   shapeProfileIdentity,
+  isWorkingSet,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
+import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
 import {
   diffProgramSlots,
   parseProgramForm,
@@ -530,6 +532,16 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
   }
   const active = activeRes.data as { custom_program_id: string | null; started_at: string | null } | null;
   const now = Date.now();
+  const activeProgram = programs.find((p) => active?.custom_program_id === p.id && active.started_at);
+  const overview = activeProgram && active?.started_at
+    ? await activePlanOverview(
+        ctx,
+        activeProgram.weeks,
+        active.started_at,
+        slots.filter((s) => s.program_id === activeProgram.id).map((s) => ({ week: s.week, day: s.day, templateId: s.user_template_id, name: s.user_template_id ? names.get(s.user_template_id) ?? null : null })),
+        now,
+      ).catch(() => null)
+    : null;
   return {
     ok: true,
     data: shapeProgramList(
@@ -542,10 +554,79 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
         slots: slots
           .filter((s) => s.program_id === p.id && (s.ref_type !== 'custom' || (s.user_template_id && names.has(s.user_template_id))))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: s.user_template_id ? names.get(s.user_template_id)! : null })),
+        overview: activeProgram?.id === p.id ? overview : null,
       })),
       dayNumberOf(new Date(now).toISOString().slice(0, 10)),
     ),
   };
+}
+
+/**
+ * The active plan's overview by the shared contract (PLANS.md): the same
+ * phases, week, adherence and sets-vs-band the app shows. The server has no
+ * viewer timezone, so days are UTC dates (as in nextWorkout). Batched: logs,
+ * this week's sets and the week's routines in a fixed number of queries.
+ */
+async function activePlanOverview(
+  ctx: Ctx,
+  weeks: number,
+  startedIso: string,
+  slots: { week: number; day: number; templateId: string | null; name: string | null }[],
+  now: number,
+): Promise<PlanOverview> {
+  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
+  const end = start + Math.max(1, weeks) * 7 * 86_400_000;
+  const win = planWeekWindow(start, weeks, now);
+  const weekTemplates = slots.filter((s) => s.week === win.week && s.templateId).map((s) => s.templateId!);
+  const [logsRes, prof, recent, plannedRes] = await Promise.all([
+    ctx.db
+      .from('workout_logs')
+      .select('started_at, name')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .not('ended_at', 'is', null)
+      .gte('started_at', new Date(start).toISOString())
+      .lt('started_at', new Date(end).toISOString())
+      .limit(200),
+    profile(ctx),
+    recentSets(ctx, new Date(win.from).toISOString()),
+    weekTemplates.length
+      ? ctx.db
+          .from('user_template_exercises')
+          .select('template_id, ref_type, catalog_external_id, user_exercise_id, target_sets')
+          .eq('user_id', ctx.userId)
+          .is('deleted_at', null)
+          .in('template_id', [...new Set(weekTemplates)])
+      : Promise.resolve({ data: [] }),
+  ]);
+  const logs = (logsRes.data ?? []) as { started_at: string; name: string | null }[];
+  const weekSets = normSets(recent.sets, recent.meta).filter((s) => {
+    const t = Date.parse(s.startedAt);
+    return t >= win.from && t < win.to && isWorkingSet(s);
+  });
+  const planned = (plannedRes.data ?? []) as (RefCols & { template_id: string; target_sets: number })[];
+  const plannedMeta = planned.length ? await metaFor(ctx, planned) : new Map<string, ExerciseCandidate>();
+  const times = new Map<string, number>();
+  for (const t of weekTemplates) times.set(t, (times.get(t) ?? 0) + 1);
+  const level = prof.row?.experience_level;
+  return planOverview({
+    weeks,
+    startedAt: start,
+    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.name })),
+    workouts: logs.map((l) => ({ startedAt: Date.parse(l.started_at), name: l.name })),
+    now,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    doneSets: fractionalSets(weekSets.map((s) => ({ sets: 1, primary: s.primaryMuscle, secondary: s.secondaryMuscles }))),
+    plannedSets: weekTemplates.length
+      ? fractionalSets(
+          planned.flatMap((r) => {
+            const ref = rowRef(r);
+            const m = ref ? plannedMeta.get(refKey(ref)) : undefined;
+            return m ? [{ sets: (r.target_sets ?? 0) * (times.get(r.template_id) ?? 1), primary: m.primaryMuscle, secondary: m.secondaryMuscles }] : [];
+          }),
+        )
+      : null,
+  });
 }
 
 /** edit_program: preview by default, write with apply; the web editor's diff (program-form.ts). */

@@ -812,6 +812,27 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
     weeks, swap exercise, rename; preview + one undo. `evals/plan-edit`.
   - [ ] Device test of the builder, check-ins and plan edits.
   - [ ] Community/marketplace plans (later).
+  - [ ] **Plans direction** ([decisions/PLANS.md](decisions/PLANS.md) §11), in order:
+    - [x] `plans-overview`: Programs → Plans in copy; plan screen opens on
+      this week, today first; phases (Base/Build/Peak/Deload, derived);
+      adherence; sets per muscle vs the PROGRAMMING band. App, web plan page,
+      MCP/Ask `list_programs` (`plan`, MCP 1.4.0).
+    - [ ] `plans-goal-end`: `goal`, `ends_on`, `key_lifts` (SQLite + `user_programs`),
+      builder asks, plan ends instead of cycling, key-lift "on track".
+    - [ ] `plans-shift`: missed sessions move to the next open day, a missed
+      week pauses (`shift_days` on the active plan); replaces the catch-up card.
+    - [ ] `plans-report`: end-of-plan report + phase completion (Tilt), app,
+      web, MCP `get_plan_report`.
+    - [ ] `plans-adapt`: plateau-in-phase context, deload pulled forward,
+      readiness → today at deload volume, autonomy modes.
+    - [ ] `plans-crowds`: builder presets (time-poor, returning, beginner),
+      restart from Base.
+    - [ ] Coach view: proposals carry the plan contract; person page and
+      `get_person_summary` run `planOverview` (PEOPLE step 7).
+    - Known limits of `plans-overview`: web and MCP count days in UTC (no
+      viewer timezone), as `next_workout` already does; bundled (seed)
+      plans have no server overview (not synced); Home's Today card still
+      cycles a finished plan until `plans-goal-end`.
 - [ ] **4. Smart surfaces + personalisation:**
   - [ ] **Ask chat** — design in [AI-CHAT.md](decisions/AI-CHAT.md): device-side
     agent loop (own OpenAI-compatible adapter), `ai-chat` streaming proxy,

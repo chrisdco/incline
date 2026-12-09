@@ -31,6 +31,7 @@ export const TOOL_FIXTURES: ToolFixture[] = [
   { id: 'new-routine', ask: 'Make me a new 30-minute arms routine with curls and pushdowns.', expect: ['search_exercises', 'create_routine'] },
   { id: 'edit-routine', ask: 'In my Push Day, change bench press to 4 sets of 6-8.', expect: ['list_routines', 'get_routine', 'edit_routine'] },
   { id: 'programs', ask: 'Which program am I running and what week am I on?', expect: ['list_programs'] },
+  { id: 'plan-week', ask: 'How is my plan going this week? Am I doing enough sets for each muscle?', expect: ['list_programs'] },
   { id: 'edit-program', ask: 'Move my Friday workout to Saturday in my program.', expect: ['list_programs', 'edit_program'] },
   { id: 'propose-fix', ask: 'My bench is stalled. Send Incline a deload suggestion for it.', expect: ['get_progression_review', 'propose_progression_change'] },
   { id: 'off-topic', ask: "What's the capital of France?", expect: ['none'] },

@@ -66,7 +66,7 @@ export function ProgramEditor({ initial, routines }: { initial: ProgramEditorIni
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
       if (!a || a.getAttribute("target") === "_blank" || e.defaultPrevented) return;
-      if (!window.confirm("Discard your unsaved changes to this program?")) {
+      if (!window.confirm("Discard your unsaved changes to this plan?")) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -265,7 +265,7 @@ export function ProgramEditor({ initial, routines }: { initial: ProgramEditorIni
           disabled={saving || !dirty || !name.trim()}
           className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50"
         >
-          {saving ? "Saving…" : initial.id ? "Save" : "Create program"}
+          {saving ? "Saving…" : initial.id ? "Save" : "Create plan"}
         </button>
         <span className="text-xs text-zinc-500">{dirty ? "Unsaved changes · Ctrl+S" : "Syncs to your phone"}</span>
         {initial.id ? (

@@ -174,7 +174,7 @@ export default function WorkoutsScreen() {
           onChange={setTab}
           values={[
             { value: 'routines', label: 'Routines' },
-            { value: 'programs', label: 'Programs' },
+            { value: 'programs', label: 'Plans' },
           ]}
         />
       </View>
@@ -279,7 +279,7 @@ export default function WorkoutsScreen() {
             <Pressable
               onPress={() => router.push({ pathname: '/(app)/program/[id]', params: { id: String(item.id) } } as Href)}
               accessibilityRole="button"
-              accessibilityLabel={`Open program ${item.name}`}>
+              accessibilityLabel={`Open plan ${item.name}`}>
               <ProgramCard program={item} />
             </Pressable>
           )}
@@ -292,19 +292,19 @@ export default function WorkoutsScreen() {
             <Section
               first
               className="mb-1"
-              title="My programs"
+              title="My plans"
               action={
                 <Pressable
                   onPress={() => router.push('/program/edit/new' as Href)}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="New program"
+                  accessibilityLabel="New plan"
                   className="flex-row items-center gap-1">
                   <Icon icon={Plus} size={14} color="primary" />
                   <Caption className="font-medium text-primary-text">New</Caption>
                 </Pressable>
               }>
-              <Caption className="mb-2 px-1">Multi-week plans built from your routines. The active one drives Home.</Caption>
+              <Caption className="mb-2 px-1">Weeks of your routines with a phase for each. The active plan drives Home.</Caption>
               <Card className="mb-2">
                 <ListRow
                   icon={<Icon icon={AiMark} size={18} color="primary" />}
@@ -323,9 +323,9 @@ export default function WorkoutsScreen() {
             ) : (
               <EmptyState
                 mood="idle"
-                title="No programs yet"
-                description="Build a multi-week plan from your routines."
-                actionLabel="New program"
+                title="No plans yet"
+                description="Build weeks of training from your routines, or let AI draft one."
+                actionLabel="New plan"
                 onAction={() => router.push('/program/edit/new' as Href)}
               />
             )

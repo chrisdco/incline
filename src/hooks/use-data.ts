@@ -22,6 +22,7 @@ import {
   getTemplate,
   getTodayProgramSlot,
   getActivePlanProgress,
+  getActivePlanOverview,
   getWeeklyRecap,
   getMonthlyRecap,
   listPrograms,
@@ -33,6 +34,7 @@ import {
   type GymsState,
   type TodayProgramSlot,
   type ActivePlanProgress,
+  type ActivePlanOverview,
   type WorkoutLogFilters,
 } from '@/db/queries';
 import { getProfilePage, type ProfilePage } from '@/db/queries/profile-page';
@@ -172,6 +174,11 @@ export function useTodayProgramSlot() {
 /** Done/missed days and streak for the active program (null when none is active). */
 export function useActivePlanProgress() {
   return useDbQuery<ActivePlanProgress | null>(TABLES.programs, ['activePlanProgress'], () => getActivePlanProgress());
+}
+
+/** The active plan: phases, this week, adherence, sets per muscle vs band (PLANS.md). */
+export function useActivePlanOverview() {
+  return useDbQuery<ActivePlanOverview | null>(TABLES.planOverview, ['activePlanOverview'], () => getActivePlanOverview());
 }
 
 /* ---- progress & profile ---- */

@@ -28,6 +28,19 @@ export const TABLES = {
   logs: ['workout_logs', 'set_entries', 'exercises', 'exercise_images'],
   templates: ['workout_templates', 'template_exercises', 'exercises', 'workout_logs'],
   programs: ['programs', 'program_workouts', 'workout_templates', 'template_exercises', 'workout_logs', 'kv'],
+  /** The active plan's overview: programs + this week's sets and muscles + experience (PLANS.md). */
+  planOverview: [
+    'programs',
+    'program_workouts',
+    'workout_templates',
+    'template_exercises',
+    'workout_logs',
+    'set_entries',
+    'exercises',
+    'exercise_secondary_muscles',
+    'user_profile',
+    'kv',
+  ],
   progress: ['workout_logs', 'set_entries', 'exercises', 'bodyweight_entries', 'body_measurements'],
   profile: ['user_profile'],
   /** Load suggestions + ghosts: template shape, last sets, readiness (kv), gym plates. */

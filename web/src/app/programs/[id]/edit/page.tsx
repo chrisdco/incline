@@ -29,7 +29,7 @@ export default async function EditProgramPage({ params }: { params: Promise<{ id
         <Link href={`/programs/${id}`} className="text-sm text-zinc-500 hover:underline">
           ← {detail.program.name}
         </Link>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Edit program</h1>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Edit plan</h1>
       </div>
       <ProgramEditor
         initial={{ id, name: detail.program.name, description: detail.program.description ?? "", weeks: detail.program.weeks, slots }}
