@@ -348,7 +348,7 @@ export default function PlanBuilderScreen() {
               <Caption>
                 {state.started
                   ? 'Active now. Home shows today’s workout from this plan.'
-                  : 'Saved to My programs with its routines. Start it to follow it from Home.'}
+                  : 'Saved to My plans with its routines. Start it to follow it from Home.'}
               </Caption>
               {!state.started ? (
                 <Button size="sm" onPress={() => startPlan(state.programId, state.name)}>

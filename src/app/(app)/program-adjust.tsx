@@ -89,7 +89,7 @@ export default function ProgramAdjustScreen() {
       router.replace(`/program/${diff.programId}` as Href);
     } catch (e) {
       toast({
-        title: 'Could not update program',
+        title: 'Could not update the plan',
         description: e instanceof Error ? e.message : 'Try again.',
         variant: 'destructive',
       });
@@ -109,7 +109,7 @@ export default function ProgramAdjustScreen() {
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Caption className="mb-4">
-          Suggestions only — your program stays put until you confirm.
+          Suggestions only — your plan stays put until you confirm.
         </Caption>
 
         {diff ? (

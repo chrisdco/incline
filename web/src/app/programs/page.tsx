@@ -11,15 +11,15 @@ export default async function ProgramsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Programs</h1>
-          <p className="text-sm text-zinc-500">Multi-week plans. Changes sync to your phone.</p>
+          <h1 className="text-2xl font-extrabold tracking-tight">Plans</h1>
+          <p className="text-sm text-zinc-500">Weeks of your routines, with a phase for each. Changes sync to your phone.</p>
         </div>
         <Link href="/programs/new" className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600">
-          New program
+          New plan
         </Link>
       </div>
       {programs.length === 0 ? (
-        <EmptyState title="No programs yet" description="Plan weeks ahead: pick a routine for each training day." />
+        <EmptyState title="No plans yet" description="Plan weeks ahead: pick a routine for each training day." />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {programs.map((p) => (

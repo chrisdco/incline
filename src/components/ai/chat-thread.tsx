@@ -68,7 +68,7 @@ const WORKING: Record<string, string> = {
   get_profile: 'Checking your profile…',
   search_exercises: 'Searching exercises…',
   propose_routine_change: 'Drafting a change…',
-  list_programs: 'Looking at your programs…',
+  list_programs: 'Looking at your plans…',
   propose_program_change: 'Drafting a change…',
   get_readiness: 'Checking your sleep and recovery…',
   get_progression_review: 'Checking for stalled lifts…',
@@ -179,7 +179,7 @@ function SuggestedChange({ part }: { part: ProposalPart }) {
         <Button
           size="sm"
           variant="outline"
-          accessibilityHint="Opens the program to review the exact edit before anything changes"
+          accessibilityHint="Opens the plan to review the exact edit before anything changes"
           onPress={() => router.push(`/program/${plan.programId}?ask=${encodeURIComponent(plan.change)}`)}>
           Review change
         </Button>

@@ -151,7 +151,7 @@ export function CommandPalette() {
     ];
     const rest: Item[] = [
       ...(index?.routines ?? []).map((r) => ({ ...r, id: `r:${r.href}`, group: "Routines" })),
-      ...(index?.programs ?? []).map((p) => ({ ...p, id: `p:${p.href}`, group: "Programs" })),
+      ...(index?.programs ?? []).map((p) => ({ ...p, id: `p:${p.href}`, group: "Plans" })),
       ...(index?.workouts ?? []).map((w) => ({ ...w, id: `w:${w.href}`, group: "Recent workouts" })),
     ];
     if (!q) return [...pages, ...actions, ...rest.filter((i) => i.group === "Recent workouts").slice(0, 5)];

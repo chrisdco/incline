@@ -4,7 +4,9 @@ import { kvStorage } from '../kv';
 import { mutate, type Tx } from '../write';
 import { startOfDay, weekdayMon1 } from '../calc';
 import { programWeek } from '@/contracts/plans/next-workout';
-import { addDays, planProgress, type PlanProgress } from '@/lib/plan-progress';
+import { addDays, planProgress, type PlanProgress } from '@/contracts/plans/plan-progress';
+import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '@/contracts/plans/plan-overview';
+import type { PlanExperience } from '@/contracts/plans/rules';
 import { enqueueSync } from '@/sync/outbox';
 import { templateRefForId } from '@/sync/template-ref';
 import {
@@ -482,6 +484,102 @@ export async function getActivePlanProgress(now = Date.now()): Promise<ActivePla
     now,
   });
   return { ...progress, programId: program.id, programName: program.name, startedAt: start };
+}
+
+export interface ActivePlanOverview extends PlanOverview {
+  programId: number;
+  programName: string;
+  startedAt: number;
+}
+
+const inList = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+/**
+ * The active plan's overview (PLANS.md §3, §5): phases, this week, adherence
+ * and sets per muscle vs the target band. A fixed number of batched queries,
+ * never one per row.
+ */
+export async function getActivePlanOverview(now = Date.now()): Promise<ActivePlanOverview | null> {
+  const active = await getActiveProgramState();
+  if (!active) return null;
+  const program = await getProgram(active.programId);
+  if (!program || program.weeks < 1) return null;
+  const start = startOfDay(active.startedAt);
+  const end = addDays(start, program.weeks * 7);
+  const db = await openDatabase();
+  const slots = program.workouts ?? [];
+  const win = planWeekWindow(start, program.weeks, now);
+
+  const [logs, profile, doneRows] = await Promise.all([
+    db.getAllAsync<{ started_at: number; name: string }>(
+      `SELECT started_at, name FROM workout_logs
+       WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ? AND started_at < ?`,
+      start,
+      end,
+    ),
+    db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
+    db.getAllAsync<{ exercise_id: number; n: number }>(
+      `SELECT s.exercise_id, COUNT(*) AS n FROM set_entries s
+       JOIN workout_logs w ON w.id = s.workout_log_id
+       WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1
+         AND s.set_type = 'working' AND s.reps > 0 AND w.started_at >= ? AND w.started_at < ?
+       GROUP BY s.exercise_id`,
+      win.from,
+      win.to,
+    ),
+  ]);
+
+  // This week's routines, counted once per scheduled slot.
+  const weekTemplates = slots.filter((s) => s.week === win.week && s.templateId).map((s) => s.templateId);
+  const uniqueTemplates = [...new Set(weekTemplates)];
+  const plannedRows = uniqueTemplates.length
+    ? await db.getAllAsync<{ template_id: number; exercise_id: number; target_sets: number }>(
+        `SELECT template_id, exercise_id, target_sets FROM template_exercises
+         WHERE deleted_at IS NULL AND template_id IN (${inList(uniqueTemplates.length)})`,
+        ...uniqueTemplates,
+      )
+    : [];
+
+  const exerciseIds = [...new Set([...doneRows.map((r) => r.exercise_id), ...plannedRows.map((r) => r.exercise_id)])];
+  const primary = new Map<number, string>();
+  const secondary = new Map<number, string[]>();
+  if (exerciseIds.length) {
+    const [prim, sec] = await Promise.all([
+      db.getAllAsync<{ id: number; primary_muscle: string }>(
+        `SELECT id, primary_muscle FROM exercises WHERE id IN (${inList(exerciseIds.length)})`,
+        ...exerciseIds,
+      ),
+      db.getAllAsync<{ exercise_id: number; muscle: string }>(
+        `SELECT exercise_id, muscle FROM exercise_secondary_muscles WHERE exercise_id IN (${inList(exerciseIds.length)})`,
+        ...exerciseIds,
+      ),
+    ]);
+    for (const r of prim) primary.set(r.id, r.primary_muscle);
+    for (const r of sec) secondary.set(r.exercise_id, [...(secondary.get(r.exercise_id) ?? []), r.muscle]);
+  }
+  const muscleRow = (exerciseId: number, sets: number) => ({
+    sets,
+    primary: primary.get(exerciseId) ?? null,
+    secondary: secondary.get(exerciseId) ?? [],
+  });
+  const timesThisWeek = new Map<number, number>();
+  for (const t of weekTemplates) timesThisWeek.set(t, (timesThisWeek.get(t) ?? 0) + 1);
+
+  const level = profile?.experience_level;
+  const experience: PlanExperience = level === 'beginner' || level === 'advanced' ? level : 'intermediate';
+  const overview = planOverview({
+    weeks: program.weeks,
+    startedAt: start,
+    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.templateName ?? null })),
+    workouts: logs.map((l) => ({ startedAt: l.started_at, name: l.name })),
+    now,
+    experience,
+    doneSets: fractionalSets(doneRows.map((r) => muscleRow(r.exercise_id, r.n))),
+    plannedSets: weekTemplates.length
+      ? fractionalSets(plannedRows.map((r) => muscleRow(r.exercise_id, r.target_sets * (timesThisWeek.get(r.template_id) ?? 1))))
+      : null,
+  });
+  return { ...overview, programId: program.id, programName: program.name, startedAt: start };
 }
 
 /** One routine of an AI-built plan; rows are already resolved to catalog ids. */

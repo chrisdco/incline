@@ -1,0 +1,211 @@
+import { Pressable, View } from 'react-native';
+import { Check, Play } from 'lucide-react-native';
+
+import { Icon } from '@/components/common/icon';
+import { Body, Caption, Text } from '@/components/common/text';
+import { Bleed, FlushGroup, Section } from '@/components/layout';
+import { PHASE_COPY, type MuscleBandRow, type PlanOverview, type PlanWeekDay } from '@/contracts/plans/plan-overview';
+import { MUSCLE_LABELS } from '@/lib/labels';
+import { cn } from '@/lib/cn';
+import type { MuscleGroup } from '@/db/types';
+
+const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const STATUS: Record<PlanWeekDay['status'], string> = {
+  done: 'Done',
+  missed: 'Missed',
+  today: 'Today',
+  upcoming: 'Coming up',
+};
+
+export function dayLabel(date: number): string {
+  return new Date(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** "Build · week 2 of 6 · ends 20 Jan": the plan screen's subtitle when active. */
+export function phaseLine(o: PlanOverview): string {
+  if (o.finished) return `Plan complete · ${o.totalWeeks} week${o.totalWeeks === 1 ? '' : 's'}`;
+  const ends = new Date(o.endsOn).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return `${PHASE_COPY[o.phase].label} · week ${o.week} of ${o.totalWeeks} · ends ${ends}`;
+}
+
+/**
+ * Today first, then the rest of this plan week, then sets per muscle against
+ * the target band (PLANS.md §3, §5). Full-bleed rows, no card per day; missed
+ * days stay muted, never red.
+ */
+export function PlanOverviewView({
+  overview,
+  onStartToday,
+  starting,
+}: {
+  overview: PlanOverview;
+  /** Present when today has a session that can start. */
+  onStartToday?: () => void;
+  starting?: boolean;
+}) {
+  const o = overview;
+  const a = o.adherence;
+  return (
+    <>
+      <Section title="Today">
+        <Bleed>
+          <TodayRow overview={o} onStart={onStartToday} starting={starting} />
+        </Bleed>
+        <Caption className="mt-2 px-1">{PHASE_COPY[o.phase].hint}</Caption>
+      </Section>
+
+      {o.thisWeek.length ? (
+        <Section
+          title="This week"
+          action={
+            <Caption className="tabular-nums">
+              {a.weekDone} of {a.weekScheduled} done
+            </Caption>
+          }>
+          <FlushGroup>
+            {o.thisWeek.map((d) => (
+              <WeekDayRow key={d.date} day={d} />
+            ))}
+          </FlushGroup>
+          <Caption className="mt-2 px-1 tabular-nums">
+            {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}
+            {o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
+            {o.progress.extra > 0 ? ` · +${o.progress.extra} extra` : ''}
+          </Caption>
+        </Section>
+      ) : null}
+
+      {o.muscles ? (
+        <Section
+          title="Sets per muscle this week"
+          action={
+            <Caption className="tabular-nums">
+              target {o.muscles[0]?.band[0]}–{o.muscles[0]?.band[1]}
+            </Caption>
+          }>
+          <FlushGroup>
+            {o.muscles.map((m) => (
+              <MuscleRow key={m.muscle} row={m} deload={o.deloadWeek} />
+            ))}
+          </FlushGroup>
+          <Caption className="mt-2 px-1">
+            {o.deloadWeek
+              ? 'Deload week: lighter on purpose, so the band doesn’t apply.'
+              : 'Working sets logged this plan week; a secondary muscle counts half. The tick is what this week’s routines plan.'}
+          </Caption>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; onStart?: () => void; starting?: boolean }) {
+  if (o.finished) {
+    return (
+      <View className="py-1">
+        <Body className="font-medium text-foreground">Plan complete</Body>
+        <Caption className="mt-0.5">
+          {o.adherence.done} of {o.adherence.scheduled} sessions done. Run it again or pick your next plan.
+        </Caption>
+      </View>
+    );
+  }
+  if (o.today.status === 'done') {
+    return (
+      <View className="flex-row items-center gap-3 py-1">
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-primary">
+          <Icon icon={Check} size={16} color="primary-foreground" />
+        </View>
+        <View className="flex-1">
+          <Body className="font-medium text-foreground">Done: {o.today.did}</Body>
+          <Caption className="mt-0.5">{nextLine(o)}</Caption>
+        </View>
+      </View>
+    );
+  }
+  if (o.today.status === 'rest') {
+    return (
+      <View className="py-1">
+        <Body className="font-medium text-foreground">Rest day</Body>
+        <Caption className="mt-0.5">{nextLine(o)}</Caption>
+      </View>
+    );
+  }
+  return (
+    <View className="flex-row items-center gap-3 py-1">
+      <View className="flex-1">
+        <Body className="font-medium text-foreground">{o.today.planned}</Body>
+        <Caption className="mt-0.5">Scheduled for today</Caption>
+      </View>
+      {onStart ? (
+        <Pressable
+          onPress={onStart}
+          disabled={starting}
+          accessibilityRole="button"
+          accessibilityLabel={`Start ${o.today.planned ?? 'workout'}`}
+          className="h-11 flex-row items-center gap-2 rounded-xl bg-primary px-4 active:opacity-80">
+          <Icon icon={Play} size={14} color="primary-foreground" />
+          <Text className="text-sm font-semibold text-primary-foreground">Start</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function nextLine(o: PlanOverview): string {
+  if (!o.next) return 'Nothing else scheduled in this plan.';
+  return `Next: ${o.next.planned ?? 'Workout'} · ${dayLabel(o.next.date)}`;
+}
+
+function WeekDayRow({ day: d }: { day: PlanWeekDay }) {
+  const swapped = d.status === 'done' && d.did && d.planned && d.did !== d.planned;
+  return (
+    <View className="flex-row items-center gap-3 py-3" accessible accessibilityLabel={`${dayLabel(d.date)}: ${d.planned ?? 'Workout'}, ${STATUS[d.status]}`}>
+      <Text className={cn('w-10 text-sm tabular-nums', d.status === 'today' ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>
+        {WEEKDAY[d.day - 1]}
+      </Text>
+      <View className="min-w-0 flex-1">
+        <Body className={cn('text-foreground', d.status === 'missed' && 'text-muted-foreground')} numberOfLines={1}>
+          {d.planned ?? 'Workout'}
+        </Body>
+        {swapped ? <Caption className="mt-0.5" numberOfLines={1}>Did {d.did}</Caption> : null}
+      </View>
+      {d.status === 'done' ? (
+        <View className="flex-row items-center gap-1">
+          <Icon icon={Check} size={14} color="primary" />
+          <Caption className="text-primary-text">Done</Caption>
+        </View>
+      ) : (
+        <Caption className={cn(d.status === 'today' && 'font-medium text-foreground')}>{STATUS[d.status]}</Caption>
+      )}
+    </View>
+  );
+}
+
+function MuscleRow({ row: m, deload }: { row: MuscleBandRow; deload: boolean }) {
+  const [lo, hi] = m.band;
+  const scale = Math.max(hi * 1.25, m.done, m.planned ?? 0, 1);
+  const pct = (n: number) => `${Math.min(100, (n / scale) * 100)}%` as const;
+  const label = MUSCLE_LABELS[m.muscle as MuscleGroup] ?? m.muscle;
+  const status = deload ? null : m.status === 'below' ? 'below' : m.status === 'above' ? 'above' : null;
+  return (
+    <View className="gap-2 py-3" accessible accessibilityLabel={`${label}: ${m.done} sets done${m.planned != null ? ` of ${m.planned} planned` : ''}, target ${lo} to ${hi}`}>
+      <View className="flex-row items-baseline justify-between">
+        <Body className="text-foreground">{label}</Body>
+        <Text className="text-sm tabular-nums text-foreground">
+          {m.done}
+          {m.planned != null ? <Text className="text-sm text-muted-foreground">{` / ${m.planned}`}</Text> : null}
+          {status ? <Text className="text-xs text-muted-foreground">{status === 'below' ? '  below range' : '  above range'}</Text> : null}
+        </Text>
+      </View>
+      <View className="h-1.5 overflow-hidden rounded-full bg-muted">
+        {/* Target band, then what's done, then the planned tick. */}
+        <View className="absolute h-full bg-primary/20" style={{ left: pct(lo), width: `${((hi - lo) / scale) * 100}%` }} />
+        <View className="h-full rounded-full bg-primary" style={{ width: pct(m.done) }} />
+        {m.planned != null && m.planned > 0 ? (
+          <View className="absolute h-full w-0.5 bg-foreground/60" style={{ left: pct(m.planned) }} />
+        ) : null}
+      </View>
+    </View>
+  );
+}

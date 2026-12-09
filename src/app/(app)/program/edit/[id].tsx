@@ -55,13 +55,13 @@ export default function ProgramEditScreen() {
   const [editWeek, setEditWeek] = useState(1);
 
   useEffect(() => {
-    navigation.setOptions({ headerShown: true, title: isNew ? 'New program' : 'Edit program' });
+    navigation.setOptions({ headerShown: true, title: isNew ? 'New plan' : 'Edit plan' });
   }, [navigation, isNew]);
 
   const reload = useCallback(async (idToLoad: number) => {
     const p = await getProgram(idToLoad);
     if (!p || !p.isCustom) {
-      toast({ title: 'Program not found', variant: 'destructive' });
+      toast({ title: 'Plan not found', variant: 'destructive' });
       router.back();
       return;
     }
@@ -96,7 +96,7 @@ export default function ProgramEditScreen() {
       const idSaved = await ensureProgram();
       if (idSaved) {
         impact();
-        toast({ title: 'Program saved', variant: 'success' });
+        toast({ title: 'Plan saved', variant: 'success' });
         if (isNew) {
           router.replace(`/program/edit/${idSaved}`);
         } else {
@@ -139,7 +139,7 @@ export default function ProgramEditScreen() {
 
   const copyWeek1 = async () => {
     if (!programId) {
-      toast({ title: 'Save the program first', variant: 'info' });
+      toast({ title: 'Save the plan first', variant: 'info' });
       return;
     }
     try {
@@ -156,7 +156,7 @@ export default function ProgramEditScreen() {
     if (!programId) return;
     try {
       await deleteProgram(programId);
-      toast({ title: 'Program deleted', variant: 'info' });
+      toast({ title: 'Plan deleted', variant: 'info' });
       router.replace('/(app)/(tabs)/workouts');
     } catch {
       toast({ title: 'Could not delete', variant: 'destructive' });
@@ -268,7 +268,7 @@ export default function ProgramEditScreen() {
           </View>
 
           <Button onPress={() => void saveMeta()} disabled={saving || !name.trim()}>
-            {saving ? 'Saving…' : 'Save program'}
+            {saving ? 'Saving…' : 'Save plan'}
           </Button>
 
           {programId ? (
@@ -304,7 +304,7 @@ export default function ProgramEditScreen() {
       <Dialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete program?"
+        title="Delete plan?"
         description="This cannot be undone. Your routines stay intact."
         footer={
           <>
