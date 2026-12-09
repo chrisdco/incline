@@ -10,6 +10,7 @@ import { Pressable, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 
 import { cn } from '@/lib/cn';
+import { SCREEN_PAD } from '@/lib/layout';
 import { Icon } from '@/components/common/icon';
 import { Card } from '@/components/ui/card';
 import { Body, Caption, Text } from '@/components/common/text';
@@ -173,6 +174,42 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
         </Fragment>
       ))}
     </Card>
+  );
+}
+
+/**
+ * Full-width band for a screen's own content (SYSTEM.md "Content is
+ * full-bleed"): breaks out of the 16pt screen inset so a logged exercise, a
+ * past session or a record list spans the screen like a Hevy workout or an
+ * Instagram post, instead of a box inside a margin. Items stack with a
+ * `gap-2` of background between them; rows inside keep the 16pt text inset.
+ * Use only inside a parent with the standard `SCREEN_PAD` inset.
+ */
+export function Bleed({ children, className }: { children: ReactNode; className?: string }) {
+  // Exact SCREEN_PAD, not `-mx-4`: NativeWind's rem is 14, so `-mx-4` left a
+  // 2pt strip of background at each edge.
+  return (
+    <View className={cn('bg-card py-3', className)} style={BLEED_STYLE}>
+      {children}
+    </View>
+  );
+}
+const BLEED_STYLE = { marginHorizontal: -SCREEN_PAD, paddingHorizontal: SCREEN_PAD };
+/** Spread onto a View to break out of the screen inset (photos, feed lists). */
+export const BLEED_MARGIN = { marginHorizontal: -SCREEN_PAD } as const;
+
+/** `ListGroup` for content screens: rows in one full-width band, hairlines between. */
+export function FlushGroup({ children, className }: { children: ReactNode; className?: string }) {
+  const rows = Children.toArray(children).filter(isValidElement);
+  return (
+    <Bleed className={cn('py-0', className)}>
+      {rows.map((row, i) => (
+        <Fragment key={row.key ?? i}>
+          {i > 0 ? <View className="h-px bg-hairline" /> : null}
+          {row}
+        </Fragment>
+      ))}
+    </Bleed>
   );
 }
 

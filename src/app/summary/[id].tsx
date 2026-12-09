@@ -14,8 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Tappable } from '@/components/ui/tappable';
 
 import { Body, Caption } from '@/components/common/text';
-import { ListGroup, Num, Section, splitUnit, StatBlock } from '@/components/layout';
-import { Card } from '@/components/ui/card';
+import { Bleed, FlushGroup, Num, Section, splitUnit, StatBlock } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { FinishCelebration } from '@/components/workout/finish-celebration';
@@ -372,9 +371,9 @@ export default function SummaryScreen() {
           {breakdown.length === 0 ? (
             <Caption>No completed sets in this session.</Caption>
           ) : (
-            <View className="gap-3">
+            <View className="gap-2">
               {breakdown.map((b) => (
-                <Card key={b.exerciseId} className="pb-2 pt-3">
+                <Bleed key={b.exerciseId} className="pb-1 pt-3">
                   <Tappable
                     onPress={() => router.push(`/exercise/${b.exerciseId}`)}
                     pressedOpacity={0.6}
@@ -392,7 +391,7 @@ export default function SummaryScreen() {
                     showRpe={showRpe}
                     prSetId={prSetByExercise.get(b.exerciseId) ?? null}
                   />
-                </Card>
+                </Bleed>
               ))}
             </View>
           )}
@@ -400,7 +399,7 @@ export default function SummaryScreen() {
 
         {prs.length > 0 ? (
           <Section title="Records">
-            <ListGroup>
+            <FlushGroup>
               {prs.map((pr) => {
                 const prUnit = resolveWeightUnit(exerciseWeightUnits, breakdown.find((b) => b.exerciseId === pr.exerciseId)?.sets[0]?.exerciseRefKey, unit);
                 return (
@@ -418,7 +417,7 @@ export default function SummaryScreen() {
                   </View>
                 );
               })}
-            </ListGroup>
+            </FlushGroup>
           </Section>
         ) : null}
 
@@ -435,7 +434,7 @@ export default function SummaryScreen() {
                 <Caption className="font-medium text-primary-text">{showBodyMap ? 'Hide map' : 'Body map'}</Caption>
               </Tappable>
             }>
-            <Card className="gap-3">
+            <Bleed className="gap-3 py-4">
               {showBodyMap ? <MuscleBodyMap distribution={distribution} scale={0.8} /> : null}
               {muscleSplit.map((s) => (
                 <View key={s.muscle} className="flex-row items-center gap-3">
@@ -446,20 +445,20 @@ export default function SummaryScreen() {
                   <Caption className="w-14 text-right tabular-nums">{s.sets} set{s.sets === 1 ? '' : 's'}</Caption>
                 </View>
               ))}
-            </Card>
+            </Bleed>
           </Section>
         ) : null}
 
         {nextSuggestions.length > 0 ? (
           <Section title="Next time">
-            <ListGroup>
+            <FlushGroup>
               {nextSuggestions.map((sug) => (
                 <View key={sug.exerciseName} className="py-3">
                   <Body className="font-medium text-foreground" numberOfLines={1}>{sug.exerciseName}</Body>
                   <Caption className="mt-0.5">{sug.reasonText}</Caption>
                 </View>
               ))}
-            </ListGroup>
+            </FlushGroup>
           </Section>
         ) : null}
 
@@ -467,12 +466,12 @@ export default function SummaryScreen() {
 
         {narration ? (
           <Section title="Coach notes">
-            <Card>
+            <Bleed className="py-4">
               <Body className="font-medium text-foreground">{narration.headline}</Body>
               {narration.paragraphs.map((paragraph) => (
                 <Caption key={paragraph} className="mt-1">{paragraph}</Caption>
               ))}
-            </Card>
+            </Bleed>
           </Section>
         ) : null}
 
