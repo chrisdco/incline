@@ -245,6 +245,40 @@ through `applyAiChange` (`src/ai/activity.ts`) so every change is logged and rev
 - **Third-party components** (bottom sheet, gesture-handler inputs) only take
   `className` if registered with `cssInterop`; otherwise use `style`.
 
+## Home-screen widgets (Android)
+
+Layouts in `src/widgets/*.tsx`, data in `src/lib/widgets/build-*.ts`, both
+shipped by OTA (the layout is a JS string the app registers on refresh).
+Picker previews, sizes and resize modes (app.json) need a native build.
+
+- **One scale, from props.** The widget runtime has no module scope, so
+  spacing and type arrive as `props.ui` from `src/lib/widgets/scale.ts`:
+  inset 16 (12 when one row tall), gaps 4 · 8 · 12, card radius 24, tiles
+  48 high / radius 12, type 11 · 12 · 14 · 16 · 20 · 24 · 30. No literal sizes
+  in a layout.
+- **Colour roles** (`palette.ts`, both schemes in props): `card` fill,
+  `foreground` value, `muted` labels, `primary` marks only (trained days,
+  bars, the one action), `primaryText` for accent text (deltas up),
+  `onPrimary` on a fill, `track` for empty dots and zero bars, `tile` for
+  tappable tiles, `hairline` between columns. No outlines.
+- **The renderer is not Compose.** Only Box / Row / Column / Text / Button /
+  Spacer with padding, size, width, height, fillMax*, background and
+  cornerRadius. `weight`, `border` and `spaceBetween` are dropped silently.
+  So: column widths come from `environment.width`/`height` (dp); a top and a
+  bottom block are two full-size Boxes aligned top and bottom; a ring is a
+  fill Box inside a fill Box.
+- **Adapt, don't stretch.** Each layout picks what fits its size (hero 24 →
+  30 when roomy, title 1–3 lines, the Volume column only when wide, Month's
+  grid → a stats row when short, Routines 1–2 columns and as many rows as
+  fit). Text is `sp`, so size estimates allow 1.15× for larger system fonts.
+- **Same facts as the app.** Week is Monday–Sunday everywhere (This week,
+  Volume, Next workout); weekly goal counts "sessions" like Home; deltas are
+  to-date (this Wednesday vs last Wednesday, day 12 vs day 12).
+- **Freshness.** Snapshots post on app start/foreground, writes to the tables
+  they read (logs, sets, routines, program, settings) and accent / goal / unit
+  changes. Dark-mode switches and midnight need the app opened until the
+  next native build (WORK-QUEUE).
+
 ## Gym-loop surfaces
 
 Session rows, cards and pickers still need the side-by-side reference check

@@ -28,7 +28,7 @@ import {
 } from './build-extra';
 import { buildNextUpProps } from './build-next-up';
 import { buildThisWeekProps } from './build-this-week';
-import { widgetPalettes } from './palette';
+import { widgetTheme } from './palette';
 
 let inFlight = false;
 let rerun = false;
@@ -73,7 +73,7 @@ export async function refreshWidgets(now = Date.now()): Promise<void> {
           }
         : null;
 
-    const palettes = widgetPalettes(settings.accentTheme);
+    const palettes = widgetTheme(settings.accentTheme);
 
     NextUp.updateSnapshot(
       buildNextUpProps({
@@ -136,7 +136,13 @@ export async function refreshWidgets(now = Date.now()): Promise<void> {
       buildMonthProps({ ...extra.month, now, formatVolume: fmtVolume, ...palettes }),
     );
     widgets.VolumeChart.updateSnapshot(
-      buildVolumeChartProps({ dailyVolume: extra.dailyVolume, now, formatVolume: fmtVolume, ...palettes }),
+      buildVolumeChartProps({
+        dailyVolume: week.dailyVolume,
+        todayIndex: week.todayIndex,
+        lastWeekToDate: week.volumeLastWeek,
+        formatVolume: fmtVolume,
+        ...palettes,
+      }),
     );
     widgets.Routines.updateSnapshot(buildRoutinesProps({ routines: extra.routines, ...palettes }));
   } catch {

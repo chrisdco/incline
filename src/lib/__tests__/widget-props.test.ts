@@ -2,26 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { buildNextUpProps } from '@/lib/widgets/build-next-up';
 import { buildThisWeekProps } from '@/lib/widgets/build-this-week';
-import { formatElapsed, formatUpdatedAt, type WidgetPalettes } from '@/lib/widgets/types';
+import { PLACEHOLDER_THEME } from '@/lib/widgets/placeholder';
+import { formatElapsed, formatUpdatedAt } from '@/lib/widgets/types';
 
-const palettes: WidgetPalettes = {
-  light: {
-    background: '#ffffff',
-    card: '#f4f4f5',
-    foreground: '#09090b',
-    muted: '#62626a',
-    primary: '#6D5DF6',
-    border: '#e4e4e7',
-  },
-  dark: {
-    background: '#0c0c0e',
-    card: '#151519',
-    foreground: '#fafafa',
-    muted: '#afafb6',
-    primary: '#8B7CFF',
-    border: '#242428',
-  },
-};
+const palettes = PLACEHOLDER_THEME;
 
 const NOW = new Date(2026, 9, 22, 18, 40).getTime(); // Thu 22 Oct 2026, local
 
@@ -138,7 +122,7 @@ describe('buildThisWeekProps', () => {
     });
     expect(props.eyebrow).toBe('This week');
     expect(props.count).toBe('3');
-    expect(props.countLabel).toBe('of 4 workouts');
+    expect(props.countLabel).toBe('of 4 sessions');
     expect(props.days.map((d) => d.letter).join('')).toBe('MTWTFSS');
     expect(props.days.filter((d) => d.trained)).toHaveLength(3);
     expect(props.days[3].isToday).toBe(true);
@@ -151,9 +135,9 @@ describe('buildThisWeekProps', () => {
 
   it('drops the goal without one and pluralises the noun', () => {
     const props = thisWeek({ sessionsThisWeek: 3, weeklyGoal: 0, sessionsToGoal: 0 });
-    expect(props.countLabel).toBe('workouts');
+    expect(props.countLabel).toBe('sessions');
     expect(props.footer).toBe('No weekly goal set');
-    expect(thisWeek({ sessionsThisWeek: 1, weeklyGoal: 0, sessionsToGoal: 0 }).countLabel).toBe('workout');
+    expect(thisWeek({ sessionsThisWeek: 1, weeklyGoal: 0, sessionsToGoal: 0 }).countLabel).toBe('session');
   });
 });
 

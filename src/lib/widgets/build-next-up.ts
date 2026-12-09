@@ -5,26 +5,27 @@
  * an in-progress session wins, then today's program slot, then the suggested
  * template, then an empty ready state.
  */
-import { WIDGET_LINKS } from './build-extra';
-import { formatElapsed, formatUpdatedAt, plural, type WidgetPalettes } from './types';
+import { formatDelta, WIDGET_LINKS } from './build-extra';
+import { formatElapsed, formatUpdatedAt, plural, themeOf, type WidgetTheme } from './types';
 
-export interface NextUpProps extends WidgetPalettes {
+export interface NextUpProps extends WidgetTheme {
   eyebrow: string;
   title: string;
   detail: string;
-  /** Rendered as a pill next to the eyebrow when present. */
+  /** "8-week streak"; the layout adds it to the footer when there is room. */
   streakLabel: string | null;
+  /** "1 of 4 sessions · Updated 10:48". */
   footer: string;
   /** Right-hand stat column: this week's volume vs last week. */
   volume: string;
-  /** "▲ 2.1k kg" / "▼ 302 kg" vs last week; null without last-week data. */
+  /** "▲ 2.1k kg" / "▼ 302 kg" vs last week to date; null without last-week data. */
   volumeDelta: string | null;
   volumeUp: boolean;
   /** Deep link the card opens: the running session, else Home. */
   url: string;
 }
 
-export interface NextUpInput extends WidgetPalettes {
+export interface NextUpInput extends WidgetTheme {
   activeSession: { id?: number; name: string; startedAt: number } | null;
   today: {
     templateName: string;
@@ -38,6 +39,7 @@ export interface NextUpInput extends WidgetPalettes {
   now: number;
   /** Working volume in kg. */
   volumeThisWeek: number;
+  /** Last week up to the same weekday and time (fair mid-week, like Month). */
   volumeLastWeek: number;
   formatVolume: (kg: number) => string;
 }
@@ -76,13 +78,9 @@ export function buildNextUpProps(input: NextUpInput): NextUpProps {
     streakLabel: streak >= 2 ? `${streak}-week streak` : null,
     footer: `${progress} · ${formatUpdatedAt(now, now)}`,
     volume: input.formatVolume(input.volumeThisWeek),
-    volumeDelta:
-      input.volumeLastWeek > 0
-        ? `${input.volumeThisWeek >= input.volumeLastWeek ? '▲' : '▼'} ${input.formatVolume(Math.abs(input.volumeThisWeek - input.volumeLastWeek))}`
-        : null,
+    volumeDelta: formatDelta(input.volumeThisWeek, input.volumeLastWeek, input.formatVolume) || null,
     volumeUp: input.volumeThisWeek >= input.volumeLastWeek,
     url: activeSession?.id != null ? WIDGET_LINKS.session(activeSession.id) : WIDGET_LINKS.home,
-    light: input.light,
-    dark: input.dark,
+    ...themeOf(input),
   };
 }
