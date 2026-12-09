@@ -300,6 +300,8 @@ export interface Settings {
   abandonedNudgeEnabled: boolean;
   /** Opt-in late-week ping when a live streak has no session yet. Default off. */
   streakNudgeEnabled: boolean;
+  /** Plan-day reminders, phase starts and the Sunday check-in (plans-nudges). */
+  planRemindersEnabled: boolean;
   /** Opt-in congrats ping for newly unlocked milestones. Default off. */
   milestoneNudgeEnabled: boolean;
   /** Which body metrics appear on the Measurements screen (bodyweight always available). */
