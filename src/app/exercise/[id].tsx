@@ -332,7 +332,7 @@ function SummaryTab({
       ) : null}
 
       <Section title="Muscles">
-        <View>
+        <Card>
           <View className="flex-row flex-wrap gap-2">
             <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
             {exercise.secondaryMuscles.map((m) => (
@@ -348,7 +348,7 @@ function SummaryTab({
             scale={0.9}
             className="mt-3"
           />
-        </View>
+        </Card>
       </Section>
 
       {/* Tips */}
