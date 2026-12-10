@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { getCatalogExercise, getCustomExercise, getExerciseHistory, getPrefs, getProfile } from "@/lib/queries";
-import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
+import { dumbbellLabel, dumbbellPrefKey } from "@/lib/dumbbell-load";
 import { formatDate, formatWeight, kgToDisplay } from "@/lib/format";
 import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { resolveSections, sanitizeSectionLayouts, SECTION_SCREENS } from "../../../../../src/contracts/layout/sections";

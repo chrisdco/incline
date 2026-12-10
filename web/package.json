@@ -6,13 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "oxlint && eslint",
     "e2e": "playwright test",
     "demo": "node scripts/demo.mjs full",
     "demo:empty": "node scripts/demo.mjs empty 3131",
     "perf": "npx -y @lhci/cli autorun",
     "catalogue": "node scripts/catalogue.mjs full",
-    "catalogue:empty": "node scripts/catalogue.mjs empty"
+    "catalogue:empty": "node scripts/catalogue.mjs empty",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.7",
@@ -44,7 +45,10 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "oxlint": "1.94.0",
+    "eslint-plugin-oxlint": "1.94.0",
+    "typescript-7": "npm:typescript@7.0.2"
   },
   "packageManager": "pnpm@12.6.0"
 }

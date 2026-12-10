@@ -80,7 +80,7 @@ export async function saveProgramAction(id: string | null, input: unknown): Prom
   if (upserts.length > 0) {
     const { error } = await supabase
       .from("user_program_workouts")
-      .upsert(upserts.map(({ isNew, ...row }) => (void isNew, { ...row, user_id: userId, program_id: programId, updated_at: now, deleted_at: null })));
+      .upsert(upserts.map(({ isNew, ...row }) => ({ ...row, user_id: userId, program_id: programId, updated_at: now, deleted_at: null })));
     if (error) return { ok: false, error: "Saved the name, but not the workouts. Try again." };
   }
   if (removedIds.length > 0) {
