@@ -273,6 +273,13 @@ announcement pack (`src/lib/announcements`), not a new system:
   note (a stall, a missed session) grows out of the button as a small solid
   card for a few seconds, then tucks back in. Tilt is the face of Ask, not a
   second bot.
+  - **Now:** the button shows the chat icon at rest and crossfades to Tilt's
+    eyes while Ask is thinking or has a note (about 150 ms, opacity and
+    scale only), then back.
+  - **Later, as an experiment:** when a note carries more (a chart, a plan
+    change to approve), it can take more space Pulso-style: the card grows
+    from the button into a wide card above the bar, then shrinks back. It
+    must make room for the session bar, never stack on it.
 - **Better use of the existing slot**: the button gets the dither mark and
   stays visible while you scroll. During a workout it opens the Phase 4
   sheet over the session, not a new screen.
