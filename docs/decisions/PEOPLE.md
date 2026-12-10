@@ -103,6 +103,37 @@ service-role edge function (`people`), never elevated keys in the browser.
   the same people tools.
 - Web: the dashboard. App: proposals, concerns, profile defaults.
 
+## Where coaching and social meet (proposed 2026-12-10)
+
+A friend you coach may also follow you, be followed by you, block you, or
+switch on Focus mode. These rules keep each surface honest about it. Each
+is one function in `src/contracts/` with a truth-table test, so app, web,
+MCP and Ask answer the same way.
+
+| Situation | Rule |
+|---|---|
+| Coach who also follows | Two separate grants; neither widens the other. The feed shows only what the follow allows. The person page shows what the coach scopes allow. `canSee` stays social-only; a sibling `coachCan(scopes, read)` decides coach reads. |
+| Item set to "Only me" | Hidden from followers. A coach with `view_training` still sees it in training summaries: the friend granted that scope knowingly. The scope screen says "includes workouts marked Only me", and each workout can opt out ("Hide from my coach"). |
+| Block | Ends every relationship row between the two (follow both ways, coach) at once. Pending proposals are withdrawn. Threads close but stay readable to each side. Unblocking restores nothing. |
+| Coaching ends | Access stops at once. Plans the coach made stay with the friend, still credited ("by Chris"), and become ordinary plans. Pending proposals are withdrawn with a note. Auto-apply switches off. The follow is unchanged. |
+| Focus mode | Hides every social surface: feed, counts, reactions, people search. It never hides coaching: proposals, threads and the coach's replies still arrive, because the friend asked for them. |
+| Notifications | One budget across plan reminders, coach items and social: at most one push a day that isn't a reply to the friend's own message. Order: coach reply, proposal, plan reminder, social. Social never pushes by default; it goes to the inbox. |
+| Inbox | Groups: From your coach · Plan · Friends. Coach items are never batched with social ones. |
+| Sharing and copying | Copying a coach-made plan or routine credits both: "by Chris, shared by Sam". A friend can share a coach-made plan only if they own their copy, which they always do once it's applied. |
+| Coach signals | Friction counts (abandoned searches, discarded workouts) are coach-only, never social, never shown on the profile, and off unless `view_training` is granted. |
+| "View as" | Adds "as your coach" next to "as a follower" and "as anyone". It shows exactly what each scope reveals. |
+| Ask and MCP | People tools go through `coachCan` and `canSee`, never a raw query. Ask can say "Chris changed Push day yesterday" but not "Chris also follows 40 people". |
+| Access profiles | `social.*` and `coach.*` feature keys are independent. A beginner friend can have coaching with social off. |
+| Export and delete | Export includes relationships, threads, proposals received and plans with their credit. Deleting the account ends every relationship and anonymises the person's messages in others' threads ("Former member"). |
+
+Owner to confirm: the "Only me" vs coach rule (scope wins, with a per-workout
+opt-out), and one push a day across everything.
+
+## Ideas to fold in (owner references, X, 2026-12-10)
+
+_Waiting for the links or screenshots. Each idea gets a line here: what it
+is, where it lands (coach, friends, social, plans), and which slice takes it._
+
 ## Decisions taken (owner can revisit)
 
 - Coach changes are proposals; auto-apply is a per-friend opt-in.
