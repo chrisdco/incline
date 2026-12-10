@@ -47,6 +47,21 @@ blocking or ending a link (PEOPLE.md overlap table) also closes the space.
   hardest for a beginner friend. Revisit when someone coaches more than a
   few people.
 
+**Keep the other modes alive** (owner, 2026-12-10: combine C + D + B, but
+don't close the door).
+- Navigation goes through one `openSpace(spaceId, screen?)` entry, so a
+  rail, tabs per space or something new can be added without touching
+  screens.
+- The rail (A) and any new idea ship first behind a feature key
+  (ACCESS.md) for the owner and a few friends, and are compared on use:
+  switches per week and time to reach a coached person.
+- Offer a user choice only once two modes have each proven better for a
+  different kind of person (for example a rail for people coaching
+  several friends). Until then, one good default beats a setting nobody
+  finds.
+- Revisit this section when someone coaches more than three people, or
+  when groups ship.
+
 ## 3. Friend instructions (in the gym loop)
 
 - A coach **cue** shows as text under the exercise name in the session,
