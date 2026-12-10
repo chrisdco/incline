@@ -29,6 +29,10 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 ## Web speed (budgets, not bans)
 
 - **Ambitious UI is welcome; it just loads smart.** Heavy or playful pieces (charts, animation, 3D, big media) load on view or on interaction (`next/dynamic`, `import()`), never in the first paint of every page.
+- **What loads later arrives calmly.**
+  - Its space is reserved up front: a skeleton of the same size, so nothing jumps.
+  - It appears with a short opacity fade (about 150 ms, no slide, no bounce), and none if it arrives within about 100 ms or reduced motion is on.
+  - Anything the server can render is in the first HTML already (real numbers, not "0" waiting for JS), so loading it later changes nothing visible.
 - **CI guards it.** `pnpm catalogue` + `pnpm perf` (Lighthouse budgets in `web/lighthouserc.cjs`) run on every web PR. Over budget? Make it lazy, or raise the budget in the PR and say why. Don't silently loosen it.
 - **Known traps** (each one cost real KB):
   - big SVG/path data inline: use a cached sprite (`web/public/sprites`);

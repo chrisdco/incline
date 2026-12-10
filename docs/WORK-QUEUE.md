@@ -55,7 +55,9 @@ PR unless marked.
 **C. Friends you coach** ([decisions/PEOPLE.md](./decisions/PEOPLE.md))
 Steps 2–7 of "People, access and social" below, in order:
 `access-app` → `profiles` → `access-invites` (a friend can join here) →
-`people-web` → `concerns` → `coach-link`. Plus two pieces PEOPLE.md lacks:
+`people-web` → `concerns` → `coach-link`. Overlap rules (coach × follow ×
+block × Focus × notifications): PEOPLE.md "Where coaching and social meet";
+each slice implements the rows it touches. Plus two pieces PEOPLE.md lacks:
 - `coach-signals`: with the friend's consent (scope `view_training`), the
   coach sees friction, not just results: exercise searches that ended with
   no pick, custom exercises created because search failed, workouts started
@@ -571,7 +573,7 @@ screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
      2. **Home paint.** The headline text is in the DOM at 0.18 s but paints
         at 1.2 s, behind hydration's long tasks (4× CPU). Less startup JS
         (item 1) is what moves it.
-     3. **Clerk in production.** Demo mode doesn't measure it: production
+     3. **Clerk in production** (owner, 2026-12-10: low priority while the app is in early use). Demo mode doesn't measure it: production
         also loads clerk-js from Clerk's CDN. Check the bundle with a
         Vercel preview + Speed Insights, and consider rendering
         ClerkProvider only around what needs it (account menu, Ask, export).
