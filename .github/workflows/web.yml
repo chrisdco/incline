@@ -27,7 +27,10 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec tsc --noEmit
+      # TypeScript 7 (native) for the check, like the app (docs/decisions/LINT.md);
+      # Next's build keeps using `typescript` for its JS API.
+      - run: node node_modules/typescript-7/bin/tsc --noEmit
+      # oxlint first, then ESLint for what oxlint can't run.
       - run: pnpm run lint
 
   e2e:

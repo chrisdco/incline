@@ -15,6 +15,11 @@ Run `pnpm exec oxlint`, then `pnpm lint` (ESLint). CI runs both.
 - **Adding a rule:** put it in `.oxlintrc.json` if oxlint has it. Use ESLint only for AST selectors or plugins oxlint lacks. Keep the oxlint and eslint-plugin-oxlint versions equal.
 - **Both configs ignore `.claude/**`.** Agent worktrees there are full repo copies; linting them took local ESLint from about 35s to over 200s and caused the bogus `import/no-unresolved` errors.
 
+**The web app (`web/`) works the same way** (Dec 2026):
+- `web/.oxlintrc.json` mirrors what eslint-config-next (core-web-vitals + typescript) enabled: Next.js, React and every React Compiler rule, jsx-a11y, import, TypeScript. Under a second for the whole app.
+- `web/eslint.config.mjs` keeps eslint-config-next plus `buildFromOxlintConfigFile`, so ESLint runs only the leftovers. It doesn't report unused disable comments, because oxlint reads those comments too.
+- `pnpm --dir web lint` runs `oxlint && eslint`. CI typechecks with TypeScript 7 (about 4s, against 24s for tsc 6). Web scripts aren't part of the Expo fingerprint, so they can change freely.
+
 Revisit when oxlint supports `no-restricted-syntax` or its JS plugins leave alpha. ESLint could then go entirely.
 
 ## Typecheck: TypeScript 7
