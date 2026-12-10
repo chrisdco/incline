@@ -1,8 +1,9 @@
+import fs from "node:fs";
 import path from "node:path";
 
 import { test, type Page } from "@playwright/test";
 
-import { AUTH_FILE, expect, needsKeys } from "./helpers";
+import { AUTH_FILE, DEMO, expect, needsKeys } from "./helpers";
 
 /**
  * Screen catalogue (docs/design/FLOWS.md): every signed-in page at desktop
@@ -20,9 +21,9 @@ const WRITE = process.env.CATALOGUE === "1";
 const OUT = path.resolve(process.cwd(), "../docs/design/screens/web");
 
 test.beforeEach(async ({}, testInfo) => {
-  testInfo.skip(!EMAIL || !PASSWORD, "needs E2E_TEST_EMAIL + E2E_TEST_PASSWORD (throwaway Clerk user)");
+  testInfo.skip(!DEMO && (!EMAIL || !PASSWORD), "needs E2E_TEST_EMAIL + E2E_TEST_PASSWORD (throwaway Clerk user)");
 });
-test.use({ storageState: EMAIL && PASSWORD ? AUTH_FILE : undefined });
+test.use({ storageState: !DEMO && EMAIL && PASSWORD ? AUTH_FILE : undefined });
 
 /** One row per page; flows in FLOWS.md name these slugs. */
 const SCREENS = [
@@ -53,9 +54,11 @@ const VIEWPORTS = [
 ] as const;
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle").catch(() => undefined);
-  // Streaming sections replace their skeletons; give them a beat.
-  await expect(page.locator('[role="status"][aria-label="Loading…"]')).toHaveCount(0, { timeout: 15_000 }).catch(() => undefined);
+  // Not "networkidle": link prefetching and analytics keep the network busy,
+  // so it measures background traffic, not the page. Ready = loaded and every
+  // streaming skeleton (loading.tsx shells, Suspense fallbacks) replaced.
+  await page.waitForLoadState("load");
+  await expect(page.locator('[role="status"][aria-label="Loading…"], .animate-pulse')).toHaveCount(0, { timeout: 15_000 });
 }
 
 for (const vp of VIEWPORTS) {
@@ -66,13 +69,23 @@ for (const vp of VIEWPORTS) {
         test(screen.slug, async ({ page }) => {
           const errors: string[] = [];
           page.on("pageerror", (e) => errors.push(e.message));
+          const t0 = Date.now();
           await page.goto(screen.path);
           await settle(page);
+          // Load timing per page (navigation timing + when it settled), appended to
+          // test-results/catalogue-timing.jsonl so slow pages show up without anyone clicking.
+          const nav = await page.evaluate(() => {
+            const n = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+            const fcp = performance.getEntriesByName("first-contentful-paint")[0];
+            return n ? { ttfb: Math.round(n.responseStart), domReady: Math.round(n.domContentLoadedEventEnd), fcp: fcp ? Math.round(fcp.startTime) : null } : null;
+          });
+          fs.mkdirSync("test-results", { recursive: true });
+          fs.appendFileSync("test-results/catalogue-timing.jsonl", JSON.stringify({ screen: screen.slug, vp: vp.name, scheme, settledMs: Date.now() - t0, ...nav }) + "\n");
           await expect(page.locator("main#main")).toBeVisible();
           // The shell is there at every width: sidebar on desktop, bottom bar on phone.
           await expect(page.getByRole("navigation", { name: "Main" }).filter({ visible: true }).first()).toBeVisible();
           expect(errors, "uncaught page errors").toEqual([]);
-          if (WRITE) await page.screenshot({ path: path.join(OUT, `${screen.slug}-${vp.name}-${scheme}.png`), fullPage: true });
+          if (WRITE) await page.screenshot({ path: path.join(OUT, `${screen.slug}${process.env.E2E_DEMO === "empty" ? "-empty" : ""}-${vp.name}-${scheme}.png`), fullPage: true });
         });
       }
     });

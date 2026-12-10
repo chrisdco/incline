@@ -61,3 +61,47 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run e2e
+
+  # Keyless checks against the demo build (web/src/lib/demo, docs/design/FLOWS.md → Checks):
+  # every page × desktop/phone × light/dark renders with no page errors, then
+  # Lighthouse speed budgets. No secrets, so they run on every PR.
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # One production demo build serves both checks.
+      - name: Start demo build
+        run: |
+          node scripts/demo.mjs full 3134 --prod > demo-server.log 2>&1 &
+          timeout 420 bash -c 'until curl -sf -o /dev/null http://localhost:3134/; do sleep 5; done' || (tail -50 demo-server.log; exit 1)
+      - name: Screen catalogue (demo build)
+        run: pnpm catalogue
+        env:
+          E2E_BASE_URL: http://localhost:3134
+      - name: Lighthouse budgets
+        run: pnpm perf
+        env:
+          LH_BASE: http://localhost:3134
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-checks
+          path: |
+            web/test-results
+            docs/design/screens/web/*.png
+          retention-days: 14

@@ -546,6 +546,19 @@ screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
 5. Screen passes in WEB-PASS §6 order (Workouts month groups + heat strip,
    Exercises search-first, Body = bodyweight + measurements + plan trend…).
 6. Later, opt-in: synced chat threads (`web-ask-threads`).
+7. `web-perf` (measured 2026-12-10, `pnpm perf`, throttled mid-range phone).
+   Server is fast (TTFB 0.1–0.26 s); the cost is client JavaScript.
+   - Home: LCP 4.5 s, TBT 0.7 s. Progress: TBT 0.9 s, 415 KB JS. Ask: LCP
+     3.8 s.
+   - The largest text only paints after hydration. Ask's consent gate
+     renders after a localStorage read: move consent to a cookie so the
+     server renders the right state.
+   - Trim client components in the shell (palette, sidebar, mascot) and on
+     Progress (charts behind interaction or viewport).
+   - Goal: LCP ≤ 2.5 s, TBT ≤ 300 ms, then tighten the error budgets in
+     `web/lighthouserc.cjs` to match.
+   - Done already: long link lists (exercises, chips, workouts) no longer
+     prefetch every row.
 
 Known: the sidebar's live parts load with the layout, so they refresh on
 reload or a server action, not on every client navigation.

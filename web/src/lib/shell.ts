@@ -17,9 +17,11 @@ export interface ShellData {
   unread: number;
 }
 
-/** `catalog:<external id>` → /exercises/<id>; `custom:<uuid>` → /exercises/custom-<uuid>. */
+/** `catalog:<external id>` → /exercises/<id>; `custom:<uuid>` → /exercises/custom-<uuid>. External ids hold colons (`seed:1`). */
 export function liftHref(key: string): string | null {
-  const [kind, id] = key.split(":", 2);
+  const at = key.indexOf(":");
+  const kind = key.slice(0, at);
+  const id = at > 0 ? key.slice(at + 1) : "";
   if (!id) return null;
   if (kind === "catalog") return `/exercises/${encodeURIComponent(id)}`;
   if (kind === "custom") return `/exercises/custom-${encodeURIComponent(id)}`;
