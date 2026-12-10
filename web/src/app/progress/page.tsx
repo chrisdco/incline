@@ -31,30 +31,20 @@ function CalendarYear({ days, year }: { days: Map<string, number>; year: number 
     cells.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
   }
   while (cells.length % 7 !== 0) cells.push(null);
-  const weeks: (string | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   const activeDays = [...days.values()].filter((c) => c > 0).length;
+  // ~370 cells: shared look lives on the grid (`*:` variants), each cell only
+  // carries its level and tooltip. Was ~190 bytes a cell, twice (HTML + React payload).
   return (
-    <div role="img" aria-label={`${year} training calendar: ${activeDays} active days`}>
-      <div className="flex gap-[3px] overflow-x-auto pb-1">
-        {weeks.map((week, wi) => (
-          <div key={wi} className="flex flex-col gap-[3px]">
-            {week.map((day, di) => {
-              const count = day ? (days.get(day) ?? 0) : 0;
-              const level = !day ? 0 : count === 0 ? 1 : count === 1 ? 2 : count === 2 ? 3 : 4;
-              const fills = ["transparent", "rgb(235 240 238)", "rgb(172 214 207)", "rgb(64 156 144)", "rgb(13 105 94)"];
-              return (
-                <div
-                  key={di}
-                  title={day ? `${day}: ${count} workout${count === 1 ? "" : "s"}` : ""}
-                  aria-hidden="true"
-                  className="h-[11px] w-[11px] rounded-[3px] border border-zinc-200/60 dark:border-zinc-800"
-                  style={{ backgroundColor: fills[level] }}
-                />
-              );
-            })}
-          </div>
-        ))}
+    <div role="img" aria-label={`${year} training calendar: ${activeDays} active days`} className="overflow-x-auto pb-1">
+      <div
+        aria-hidden="true"
+        className="grid w-max grid-flow-col grid-rows-7 gap-[3px] *:size-[11px] *:rounded-[3px] *:border *:border-zinc-200/60 dark:*:border-zinc-800 *:data-[l=0]:border-transparent *:data-[l=1]:bg-zinc-100 dark:*:data-[l=1]:bg-zinc-900 *:data-[l=2]:bg-teal-200 dark:*:data-[l=2]:bg-teal-900 *:data-[l=3]:bg-teal-500 *:data-[l=4]:bg-teal-700 dark:*:data-[l=4]:bg-teal-400"
+      >
+        {cells.map((day, i) => {
+          const count = day ? (days.get(day) ?? 0) : 0;
+          const level = !day ? 0 : count === 0 ? 1 : count === 1 ? 2 : count === 2 ? 3 : 4;
+          return <i key={i} data-l={level} title={day ? `${day}: ${count} workout${count === 1 ? "" : "s"}` : undefined} />;
+        })}
       </div>
     </div>
   );
