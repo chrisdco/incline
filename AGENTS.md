@@ -26,6 +26,18 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 - **PR checklist line:** app / MCP / web / Ask: done, or a named follow-up in docs/WORK-QUEUE.md.
 - **MCP tools follow [docs/decisions/MCP-PRACTICE.md](docs/decisions/MCP-PRACTICE.md):** output schema + annotations on every tool, edits preview then apply, every write logged with Undo (`mcp_activity`), user data never instructions, an eval fixture per tool, version bump on shape change.
 
+## Web speed (budgets, not bans)
+
+- **Ambitious UI is welcome; it just loads smart.** Heavy or playful pieces (charts, animation, 3D, big media) load on view or on interaction (`next/dynamic`, `import()`), never in the first paint of every page.
+- **CI guards it.** `pnpm catalogue` + `pnpm perf` (Lighthouse budgets in `web/lighthouserc.cjs`) run on every web PR. Over budget? Make it lazy, or raise the budget in the PR and say why. Don't silently loosen it.
+- **Known traps** (each one cost real KB):
+  - big SVG/path data inline: use a cached sprite (`web/public/sprites`);
+  - hundreds of identical elements with long class lists: put the shared styles on the parent;
+  - long link lists: `prefetch={false}`;
+  - signed-out-only code imported on signed-in pages;
+  - count-ups that render "0" before JS runs.
+- **Review with the skills:** `vercel-react-best-practices` while writing; the `vercel:performance-optimizer` agent when a budget fails.
+
 ## UI changes (screenshots beat memory)
 
 - **Tokens and layout primitives first:** [docs/design/SYSTEM.md](docs/design/SYSTEM.md) (type scale, spacing, radius, `Section` / `ListRow` / `StatBlock`). Lint rejects arbitrary style values.
