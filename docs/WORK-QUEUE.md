@@ -77,7 +77,7 @@ C + D + B, with other modes kept behind a feature key (SPACES §2).
 `motion-tokens` (SYSTEM.md durations + one ease-out curve), `ask-tilt`
 (keep the floating bar; the Ask button becomes Tilt's eyes, breathes while
 thinking, and proactive notes grow out of it for a moment: ASK-UI.md
-"Where Ask sits"). Now: chat icon ↔ Tilt crossfade while thinking. Later experiment: rich notes grow into a wide card above the bar (`ask-wide-note`), `recovery-map` (three tints, staggered fade), then a
+"Where Ask sits"). Now: chat icon ↔ Tilt crossfade while thinking. Later experiment: rich notes grow into a wide card above the bar (`ask-wide-note`). Shipped on Android (#514, #515). `ask-tilt-ios` (iOS-only, run native-sim): the native Ask tab can't host a custom view, so use what UIKit gives: swap the tab icon while thinking (a Tilt-eyes template image, or an SF Symbol with its built-in pulse), a tab badge when an answer is waiting, and a local notification if the answer finishes while the app is in the background, `recovery-map` (three tints, staggered fade), then a
 per-screen detail checklist. iOS checks run on native-sim at the checkpoints.
 Parked by the owner (2026-12-10, "looks very nice anyway"; come back later): `color-unify`: the web hard-codes Tailwind teal
 (about 10 shades, 200–950) and ignores the user's accent; six web screens mix
