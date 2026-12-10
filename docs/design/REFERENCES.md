@@ -70,6 +70,7 @@ Source: x.com/nachomargulies/status/2130653304006889830 (61 s bento video).
 - **Devices:**
   - Android: the `incline_pixel` emulator (a Pixel 7 profile on Android
     15, 1080 × 2400).
-  - iOS: there's no Mac here. Check with a remote iOS simulator through
-    EAS, or a TestFlight build on a real iPhone, at the checkpoints in
-    the iOS memory.
+  - iOS: there's no Mac here. At iOS checkpoints, run native-sim
+    (reactnativefeel.com/sim): the app on a free GitHub macOS runner,
+    about 33 min cold and 7 min cached. Warm its cache just before the
+    checkpoint. TestFlight on a real iPhone comes before release.
