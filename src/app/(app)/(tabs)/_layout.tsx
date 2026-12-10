@@ -9,6 +9,7 @@ import { themeHex } from '@/lib/theme';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
 import { isAskContext, useAiEntry } from '@/store/ai-entry-store';
+import { readyThread } from '@/ai/chat-runs';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { GlassTabBar, GLASS_BAR_HEIGHT, glassBarInset } from '@/components/layout/glass-tab-bar';
@@ -102,7 +103,11 @@ export default function TabsLayout() {
               if (isAskContext(route.name)) setFrom(route.name);
             },
           })}
-          tabBar={(props) => <GlassTabBar {...props} onAi={() => router.push('/(app)/ai' as Href)} />}>
+          tabBar={(props) => <GlassTabBar {...props} onAi={() => {
+            // An answer that finished while you were away opens straight to its thread.
+            const ready = readyThread();
+            router.push((ready ? `/(app)/chat/${ready}` : '/(app)/ai') as Href);
+          }} />}>
           <Tabs.Screen name="index" options={{ title: 'Home' }} />
           <Tabs.Screen name="workouts" options={{ title: 'Workouts' }} />
           <Tabs.Screen name="progress" options={{ title: 'Progress' }} />

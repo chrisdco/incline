@@ -276,6 +276,11 @@ announcement pack (`src/lib/announcements`), not a new system:
   - **Now:** the button shows the chat icon at rest and crossfades to Tilt's
     eyes while Ask is thinking or has a note (about 150 ms, opacity and
     scale only), then back.
+    Built (2026-12-10, Android glass bar): answers keep running when you
+    leave Ask (`src/ai/chat-runs.ts`); the face shows Tilt thinking, then
+    pleased until you open that thread, and a tap goes straight to it.
+    iOS keeps its native search-tab icon (a template image can't crossfade);
+    the background answer and "opens the waiting thread" work there too.
   - **Later, as an experiment:** when a note carries more (a chart, a plan
     change to approve), it can take more space Pulso-style: the card grows
     from the button into a wide card above the bar, then shrinks back. It
