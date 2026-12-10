@@ -14,7 +14,6 @@ import { cn } from "@/lib/cn";
 import { BodyHeatMap } from "@/components/body-heat-map";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import { WhatsNew } from "@/components/whats-new";
-import { Landing } from "@/components/landing/landing";
 import { plateauSentence } from "../../../src/contracts/coaching/progression";
 import { WeekVolumeCard } from "@/components/week-volume-card";
 
@@ -34,7 +33,11 @@ function SectionSkeleton({ className }: { className?: string }) {
 export default async function HomePage() {
   // Signed out, "/" is the landing page; signed in, it's your dashboard.
   const { userId } = await auth();
-  if (!userId) return <Landing />;
+  if (!userId) {
+    // Loaded only when rendered: signed-in visits don't download the landing page (or its animations).
+    const { Landing } = await import("@/components/landing/landing");
+    return <Landing />;
+  }
   return <DashboardPage />;
 }
 

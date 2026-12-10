@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
     // call revalidatePath, which clears this cache.
     staleTimes: { dynamic: 60 },
   },
+  // Generated sprites carry a content hash in their name (scripts/gen-body-paths.mjs),
+  // so browsers keep them for good; a new figure gets a new URL.
+  async headers() {
+    return [{ source: "/sprites/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
+  },
 };
 
 export default nextConfig;

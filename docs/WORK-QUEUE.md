@@ -557,8 +557,28 @@ screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
      Progress (charts behind interaction or viewport).
    - Goal: LCP ≤ 2.5 s, TBT ≤ 300 ms, then tighten the error budgets in
      `web/lighthouserc.cjs` to match.
-   - Done already: long link lists (exercises, chips, workouts) no longer
-     prefetch every row.
+   - Done: long link lists no longer prefetch every row (#507). Body map
+     is a cached sprite: Home HTML went from 63 KB to 18 KB gzipped. The
+     landing page loads only when signed out. The training calendar is one
+     grid, so Progress HTML went from 269 KB to 154 KB and TBT from 937 to
+     683 ms.
+   - Next, in order:
+     1. **Motion.** It's 104 KB on every signed-in page. Use `LazyMotion`
+        + `m` in ui-stacks, with features loaded after hydration (domMax
+        for `layoutId`). Swap the `animate()` count-ups for a small rAF
+        tween that starts from the server-rendered final value, so no "0 kg"
+        shows before JS runs.
+     2. **Home paint.** The headline text is in the DOM at 0.18 s but paints
+        at 1.2 s, behind hydration's long tasks (4× CPU). Less startup JS
+        (item 1) is what moves it.
+     3. **Clerk in production.** Demo mode doesn't measure it: production
+        also loads clerk-js from Clerk's CDN. Check the bundle with a
+        Vercel preview + Speed Insights, and consider rendering
+        ClerkProvider only around what needs it (account menu, Ask, export).
+     4. **Ask.** Move consent to a cookie, so the server renders the right
+        state instead of a blank gate.
+     5. **Root layout.** It awaits auth() then the mascot lookup before any
+        byte. Pass the mascot as a promise.
 
 Known: the sidebar's live parts load with the layout, so they refresh on
 reload or a server action, not on every client navigation.
