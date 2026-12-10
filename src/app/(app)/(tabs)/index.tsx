@@ -26,6 +26,7 @@ import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
 import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
+import { AskNoteSource } from '@/components/ai/ask-note-source';
 import { useHomeCoachingContext } from '@/hooks/use-home-coaching-context';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -427,6 +428,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+      <AskNoteSource enabled={!session} />
       <FlatList
         {...tabBarScrollProps()}
         data={feed.items}

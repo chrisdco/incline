@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askActivityOf, useChatRuns } from '@/ai/chat-runs';
 import { AskButtonFace, askButtonLabel } from '@/components/ai/ask-button-face';
+import { AskNoteCard } from '@/components/ai/ask-note-card';
 import { ChartColumnFilled, DumbbellFilled, HomeFilled, UserFilled } from '@/components/layout/tab-icons';
 import { Icon } from '@/components/common/icon';
 import { Text } from '@/components/common/text';
@@ -139,6 +140,9 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         className="items-center justify-center border border-divider bg-surface2 shadow-lg">
         <AskButtonFace />
       </Tappable>
+
+      {/* Today's Ask note grows out of the button, on Home only. */}
+      <AskNoteCard bottom={GLASS_BAR_HEIGHT + 10} visible={state.routes[state.index]?.name === 'index'} />
     </Animated.View>
   );
 }
