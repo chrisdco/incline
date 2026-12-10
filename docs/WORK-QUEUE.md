@@ -69,6 +69,20 @@ each slice implements the rows it touches. Plus two pieces PEOPLE.md lacks:
   proposals and nudges as real push. Until then they arrive as inbox items
   and local notifications on next sync.
 
+**C2. Spaces** ([decisions/SPACES.md](./decisions/SPACES.md), proposed): `spaces-model` →
+`projects-home` → `lens` → `coach-cues` → `progress-score`. Switching is
+C + D + B, with other modes kept behind a feature key (SPACES §2).
+
+**Polish toward premium** ([design/REFERENCES.md](./design/REFERENCES.md)):
+`motion-tokens` (SYSTEM.md durations + one ease-out curve), `ask-pill`
+(a frosted floating Ask bar with Tilt's eyes and a thinking glow that grows
+into the answer card), `recovery-map` (three tints, staggered fade), then a
+per-screen detail checklist. Check on iOS through EAS or TestFlight at the
+checkpoints.
+
+**Later (owner, 2026-12-10):** make the agent / MCP layer easy to build on
+(slot-in tools, shared shapes); extract the reusable pieces (SPACES §5).
+
 **D. Social** (PRODUCT-STRATEGY §3b): `feed-mine` → `social-profiles` →
 `social-feed` → `share-copy`. Plans feed it: an opt-in "finished an arc" card.
 
