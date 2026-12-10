@@ -7,6 +7,9 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 ## Before you push
 
 - **`pnpm verify`** (or `node scripts/verify.mjs`, which also works in worktrees) runs CI's quality job locally and stops at the first failure. Every red CI run so far was a real error it would have caught (oxlint impure-render, compiler bailouts, contracts out of sync).
+- **PR or straight to main** (owner, 2026-12-10):
+  - **Straight to main:** docs-only changes (`docs/**`, `*.md`) and typo-level copy fixes. Stage only those files; main's docs check is a placeholder, so there's nothing to wait for.
+  - **PR, always:** anything that runs (app, web, edge functions, migrations, contracts, workflows). Main ships: the alpha OTA and the web production deploy both come from it, so CI, the preview and the budgets must pass first.
 - **Merge only on green.** `gh pr checks <n> --watch`, then merge. A red PR merged makes main red and every later PR inherits it.
 
 ## Data-loading rules (non-negotiable)
