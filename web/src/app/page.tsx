@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/lib/auth";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
 import { getDashboard, getMuscleSplit, getPrefs, type WindowTotals } from "@/lib/queries";

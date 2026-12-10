@@ -7,10 +7,25 @@ so a flow, its screenshots and its test line up.
 **Keeping it current**
 - Diagrams are Mermaid: GitHub renders them, and they diff like code. Edit
   them in any editor, or paste into mermaid.live to see it while editing.
-- Screenshots: `CATALOGUE=1 E2E_BASE_URL=<preview url> pnpm --dir web exec playwright test catalogue`
-  writes `docs/design/screens/web/<slug>-<desktop|phone>-<light|dark>.png`.
-  Run it before and after a UI change and put both in the PR.
 - A PR that changes a flow updates its diagram here in the same PR.
+
+## Checks (no keys, no sign-in, no manual clicking)
+
+The web app has a **demo mode** (`web/src/lib/demo`): a fake signed-in
+person and an in-memory database seeded with ~10 weeks of training (or an
+empty new account). It needs no Clerk or Supabase keys, so every check
+below runs on any machine, by anyone or any agent. Production builds refuse
+it on Vercel (`next.config.ts`).
+
+| Command (in `web/`) | What it proves |
+|---|---|
+| `pnpm demo` / `pnpm demo:empty` | Run the app locally, signed in (dev server, port 3130/3131) |
+| `node scripts/demo.mjs full 3134 --prod` | Same, as a production build (real speed) |
+| `pnpm catalogue` / `pnpm catalogue:empty` | Every page × desktop/phone × light/dark renders with the shell, no page errors, no stuck skeletons; writes shots to `docs/design/screens/web/` (gitignored, regenerated each run) and load timings to `test-results/catalogue-timing.jsonl` |
+| `pnpm perf` | Lighthouse (throttled mid-range phone) on the main pages, 3 runs each: fails if LCP > 2.5 s or CLS > 0.1; warns on FCP, TBT and script weight (`lighthouserc.cjs`) |
+
+Production speed from real visitors: Vercel Speed Insights (already on).
+Screenshots are for layout; speed is judged on the numbers.
 
 ## Shell (WEB-PASS §2)
 

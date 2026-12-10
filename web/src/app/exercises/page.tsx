@@ -29,7 +29,9 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
           className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-zinc-700 dark:bg-zinc-950"
         />
         <div className="flex flex-wrap gap-1.5">
+          {/* Filter chips and rows don't prefetch: each would be a server render of this page. */}
           <Link
+            prefetch={false}
             href={`/exercises${q ? `?q=${encodeURIComponent(q)}` : ""}`}
             aria-current={!muscle ? "page" : undefined}
             className={`rounded-full px-3 py-1 text-xs font-medium ${!muscle ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
@@ -39,6 +41,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
           {MUSCLES.map((m) => (
             <Link
               key={m}
+              prefetch={false}
               aria-current={muscle === m ? "page" : undefined}
               href={`/exercises?${new URLSearchParams({ ...(q ? { q } : {}), muscle: m }).toString()}`}
               className={`rounded-full px-3 py-1 text-xs font-medium ${muscle === m ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"}`}
@@ -54,7 +57,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
           <h2 className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">Yours ({custom.length})</h2>
           <div className="flex flex-col gap-2">
             {custom.map((ex) => (
-              <Link key={ex.id} href={`/exercises/custom-${ex.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
+              <Link key={ex.id} href={`/exercises/custom-${ex.id}`} prefetch={false} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
                 <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-semibold">{ex.name}</p>
@@ -74,7 +77,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
         ) : (
           <div className="flex flex-col gap-2">
             {catalog.map((ex) => (
-              <Link key={ex.external_id} href={`/exercises/${ex.external_id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
+              <Link key={ex.external_id} href={`/exercises/${ex.external_id}`} prefetch={false} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
                 <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">

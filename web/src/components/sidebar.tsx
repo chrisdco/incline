@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { UserButton, useUser } from "@clerk/nextjs";
+import { UserButton } from "@clerk/nextjs";
+import { useUser } from "@/lib/client-auth";
+import { DEMO, DEMO_NAME } from "@/lib/demo/flag";
 import { Bot, ChevronDown, Download, Menu, PanelLeftClose, PanelLeftOpen, Search, Upload, UserRound, X } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -90,8 +92,19 @@ function InboxCount({ shell }: { shell: Promise<ShellData> }) {
   return <Count n={use(shell).unread} />;
 }
 
+/** Demo mode has no Clerk: a plain avatar that opens Profile. */
+function DemoAccountButton() {
+  return (
+    <Link href="/profile" aria-label="Profile" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800 dark:bg-teal-900 dark:text-teal-200">
+      {DEMO_NAME[0]}
+    </Link>
+  );
+}
+
 /** Account menu: Clerk's menu plus the pages that left the sidebar. */
-function AccountButton() {
+const AccountButton = DEMO ? DemoAccountButton : ClerkAccountButton;
+
+function ClerkAccountButton() {
   return (
     <UserButton>
       <UserButton.MenuItems>

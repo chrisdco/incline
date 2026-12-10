@@ -7,7 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "demo": "node scripts/demo.mjs full",
+    "demo:empty": "node scripts/demo.mjs empty 3131",
+    "perf": "npx -y @lhci/cli autorun",
+    "catalogue": "node scripts/catalogue.mjs full",
+    "catalogue:empty": "node scripts/catalogue.mjs empty"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.7",

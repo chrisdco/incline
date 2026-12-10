@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/client-auth";
 import { createClient } from "@supabase/supabase-js";
 
 import { Card, SectionTitle } from "@/components/ui";

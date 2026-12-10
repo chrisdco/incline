@@ -1,4 +1,7 @@
 import { SignIn } from "@clerk/nextjs";
+import { redirect } from "next/navigation";
+
+import { DEMO } from "@/lib/demo/flag";
 import { ClipboardList, Dumbbell, TrendingUp } from "lucide-react";
 
 import { BrandAmbient } from "@/components/brand-ambient";
@@ -35,6 +38,8 @@ function SignInSkeleton() {
 // Calm, type-led entry (docs/design/ASK-UI.md). The brand ambient from the
 // app's Ask fades in from the top; the accent appears once, on the button.
 export default function SignInPage() {
+  // Demo mode (lib/demo/flag.ts) is always signed in.
+  if (DEMO) redirect("/");
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 py-6 md:px-8">
       <BrandAmbient scene="mark" week={weekKey()} />

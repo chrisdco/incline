@@ -29,7 +29,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
       ) : (
         <div className="flex flex-col gap-3">
           {visible.map((log) => (
-            <Link key={log.id} href={`/workouts/${log.id}`}>
+            <Link key={log.id} href={`/workouts/${log.id}`} prefetch={false}>
               <Card className="transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">

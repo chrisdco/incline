@@ -1,6 +1,6 @@
 import { test, type Page } from "@playwright/test";
 
-import { AUTH_FILE, expect, needsKeys } from "./helpers";
+import { AUTH_FILE, DEMO, expect, needsKeys } from "./helpers";
 
 needsKeys();
 
@@ -8,11 +8,11 @@ const EMAIL = process.env.E2E_TEST_EMAIL;
 const PASSWORD = process.env.E2E_TEST_PASSWORD;
 
 test.beforeEach(async ({}, testInfo) => {
-  testInfo.skip(!EMAIL || !PASSWORD, "needs E2E_TEST_EMAIL + E2E_TEST_PASSWORD (throwaway Clerk user)");
+  testInfo.skip(!DEMO && (!EMAIL || !PASSWORD), "needs E2E_TEST_EMAIL + E2E_TEST_PASSWORD (throwaway Clerk user)");
 });
 
 // Signed in once by auth.setup.ts; every test here starts with that session.
-test.use({ storageState: EMAIL && PASSWORD ? AUTH_FILE : undefined });
+test.use({ storageState: !DEMO && EMAIL && PASSWORD ? AUTH_FILE : undefined });
 
 async function signIn(page: Page) {
   await page.goto("/");

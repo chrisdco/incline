@@ -1,4 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+
+import { DEMO } from "@/lib/demo/flag";
 
 // The share image too (link previews are fetched signed out), and the
 // privacy policy (Play Console links to it).
@@ -6,7 +9,7 @@ const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "
 
 // "/" is public: signed out it's the landing page, signed in the dashboard.
 // Other signed-out visits go to our own /sign-in, not Clerk's hosted page.
-export default clerkMiddleware(
+const clerk = clerkMiddleware(
   async (auth, req) => {
     if (!isPublicRoute(req)) {
       await auth.protect();
@@ -14,6 +17,9 @@ export default clerkMiddleware(
   },
   { signInUrl: "/sign-in" },
 );
+
+// Demo mode (lib/demo/flag.ts) has no Clerk keys: everyone is the demo person.
+export default DEMO ? () => NextResponse.next() : clerk;
 
 export const config = {
   matcher: [

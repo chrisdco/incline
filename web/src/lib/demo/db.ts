@@ -1,0 +1,258 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { DEMO } from "./flag";
+import { demoTables } from "./fixtures";
+
+/**
+ * A small in-memory stand-in for the Supabase client, enough for the query
+ * shapes this app uses (eq / is / in / not / gt(e) / lt(e) / or / contains /
+ * order / limit / range / single / count, plus insert / update / upsert /
+ * delete). Demo mode only (lib/demo/flag.ts). Writes last until the dev
+ * server restarts, so edit flows can be walked end to end.
+ */
+
+type Row = Record<string, unknown>;
+type Tables = Record<string, Row[]>;
+
+const g = globalThis as unknown as { __inclineDemoDb?: Tables };
+function db(): Tables {
+  g.__inclineDemoDb ??= demoTables(DEMO === "empty");
+  return g.__inclineDemoDb;
+}
+
+type Pred = (r: Row) => boolean;
+
+function cmp(a: unknown, b: unknown): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return -1;
+  if (b == null) return 1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+}
+
+function literal(v: string): unknown {
+  if (v === "null") return null;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return v;
+}
+
+function ilike(value: unknown, pattern: string): boolean {
+  const re = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "i");
+  return re.test(String(value ?? ""));
+}
+
+/** PostgREST `or` filter: "a.eq.x,b.is.null,c.ilike.%t%". */
+function orPred(expr: string): Pred {
+  const parts = expr.split(",").map((p) => {
+    const [col, op, ...rest] = p.split(".");
+    const val = rest.join(".");
+    return (r: Row) => {
+      const v = r[col!];
+      if (op === "eq") return String(v) === val;
+      if (op === "is") return val === "null" ? v == null : v === literal(val);
+      if (op === "ilike") return ilike(v, val);
+      if (op === "neq") return String(v) !== val;
+      return false;
+    };
+  });
+  return (r) => parts.some((p) => p(r));
+}
+
+class Query implements PromiseLike<{ data: unknown; error: null | { message: string }; count: number | null }> {
+  private preds: Pred[] = [];
+  private orders: { col: string; asc: boolean }[] = [];
+  private lim: number | null = null;
+  private from = 0;
+  private one: "single" | "maybe" | null = null;
+  private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
+  private payload: Row[] = [];
+  private conflict: string[] = ["id"];
+  private wantCount = false;
+  private head = false;
+  private returning = false;
+
+  constructor(private readonly table: string) {}
+
+  select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+    if (this.op === "select") {
+      this.wantCount = !!opts?.count;
+      this.head = !!opts?.head;
+    } else this.returning = true;
+    return this;
+  }
+  insert(rows: Row | Row[]) {
+    this.op = "insert";
+    this.payload = Array.isArray(rows) ? rows : [rows];
+    return this;
+  }
+  upsert(rows: Row | Row[], opts?: { onConflict?: string }) {
+    this.op = "upsert";
+    this.payload = Array.isArray(rows) ? rows : [rows];
+    if (opts?.onConflict) this.conflict = opts.onConflict.split(",").map((s) => s.trim());
+    return this;
+  }
+  update(values: Row) {
+    this.op = "update";
+    this.payload = [values];
+    return this;
+  }
+  delete() {
+    this.op = "delete";
+    return this;
+  }
+  eq(c: string, v: unknown) {
+    this.preds.push((r) => r[c] === v || (r[c] != null && v != null && String(r[c]) === String(v)));
+    return this;
+  }
+  neq(c: string, v: unknown) {
+    this.preds.push((r) => String(r[c]) !== String(v));
+    return this;
+  }
+  is(c: string, v: unknown) {
+    this.preds.push((r) => (v === null ? r[c] == null : r[c] === v));
+    return this;
+  }
+  in(c: string, vs: readonly unknown[]) {
+    const set = new Set(vs.map(String));
+    this.preds.push((r) => r[c] != null && set.has(String(r[c])));
+    return this;
+  }
+  not(c: string, op: string, v: unknown) {
+    if (op === "is") this.preds.push((r) => (v === null ? r[c] != null : r[c] !== v));
+    else if (op === "eq") this.preds.push((r) => String(r[c]) !== String(v));
+    else if (op === "in") {
+      const set = new Set(String(v).replace(/^\(|\)$/g, "").split(",").map((s) => s.replace(/"/g, "").trim()));
+      this.preds.push((r) => !set.has(String(r[c])));
+    }
+    return this;
+  }
+  gt(c: string, v: unknown) {
+    this.preds.push((r) => r[c] != null && cmp(r[c], v) > 0);
+    return this;
+  }
+  gte(c: string, v: unknown) {
+    this.preds.push((r) => r[c] != null && cmp(r[c], v) >= 0);
+    return this;
+  }
+  lt(c: string, v: unknown) {
+    this.preds.push((r) => r[c] != null && cmp(r[c], v) < 0);
+    return this;
+  }
+  lte(c: string, v: unknown) {
+    this.preds.push((r) => r[c] != null && cmp(r[c], v) <= 0);
+    return this;
+  }
+  ilike(c: string, p: string) {
+    this.preds.push((r) => ilike(r[c], p));
+    return this;
+  }
+  or(expr: string) {
+    this.preds.push(orPred(expr));
+    return this;
+  }
+  contains(c: string, vs: unknown) {
+    this.preds.push((r) => Array.isArray(r[c]) && Array.isArray(vs) && vs.every((v) => (r[c] as unknown[]).includes(v)));
+    return this;
+  }
+  order(col: string, opts?: { ascending?: boolean }) {
+    this.orders.push({ col, asc: opts?.ascending !== false });
+    return this;
+  }
+  limit(n: number) {
+    this.lim = n;
+    return this;
+  }
+  range(a: number, b: number) {
+    this.from = a;
+    this.lim = b - a + 1;
+    return this;
+  }
+  single() {
+    this.one = "single";
+    return this;
+  }
+  maybeSingle() {
+    this.one = "maybe";
+    return this;
+  }
+  abortSignal() {
+    return this;
+  }
+
+  private run(): { data: unknown; error: null | { message: string }; count: number | null } {
+    const tables = db();
+    const all = (tables[this.table] ??= []);
+    const match = (r: Row) => this.preds.every((p) => p(r));
+
+    if (this.op === "insert" || this.op === "upsert") {
+      const out: Row[] = [];
+      for (const row of this.payload) {
+        const existing = this.op === "upsert" ? all.find((r) => this.conflict.every((k) => String(r[k]) === String(row[k]))) : undefined;
+        if (existing) {
+          Object.assign(existing, row);
+          out.push(existing);
+        } else {
+          const fresh = { id: row.id ?? crypto.randomUUID(), created_at: new Date().toISOString(), deleted_at: null, ...row };
+          all.push(fresh);
+          out.push(fresh);
+        }
+      }
+      return this.finish(out);
+    }
+    if (this.op === "update") {
+      const out = all.filter(match);
+      for (const r of out) Object.assign(r, this.payload[0]);
+      return this.finish(out);
+    }
+    if (this.op === "delete") {
+      const out = all.filter(match);
+      tables[this.table] = all.filter((r) => !match(r));
+      return this.finish(out);
+    }
+
+    let rows = all.filter(match);
+    const count = rows.length;
+    if (this.orders.length) {
+      rows = [...rows].sort((a, b) => {
+        for (const o of this.orders) {
+          const d = cmp(a[o.col], b[o.col]);
+          if (d) return o.asc ? d : -d;
+        }
+        return 0;
+      });
+    }
+    rows = rows.slice(this.from, this.lim == null ? undefined : this.from + this.lim);
+    if (this.head) return { data: null, error: null, count };
+    const copy = rows.map((r) => structuredClone(r));
+    if (this.one) {
+      if (this.one === "single" && copy.length !== 1) return { data: null, error: { message: "demo: expected one row" }, count: null };
+      return { data: copy[0] ?? null, error: null, count: this.wantCount ? count : null };
+    }
+    return { data: copy, error: null, count: this.wantCount ? count : null };
+  }
+
+  private finish(rows: Row[]) {
+    const data = this.returning ? (this.one ? (rows[0] ?? null) : rows.map((r) => structuredClone(r))) : null;
+    return { data, error: null, count: null };
+  }
+
+  then<A = { data: unknown; error: null | { message: string }; count: number | null }, B = never>(
+    ok?: ((v: { data: unknown; error: null | { message: string }; count: number | null }) => A | PromiseLike<A>) | null,
+    bad?: ((e: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
+    try {
+      return Promise.resolve(this.run()).then(ok, bad);
+    } catch (e) {
+      return Promise.reject(e).then(ok, bad);
+    }
+  }
+}
+
+export function demoClient(): SupabaseClient {
+  const client = {
+    from: (table: string) => new Query(table),
+    rpc: async () => ({ data: null, error: { message: "Not available in demo mode" } }),
+  };
+  return client as unknown as SupabaseClient;
+}
