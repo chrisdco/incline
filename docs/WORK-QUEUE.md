@@ -74,11 +74,12 @@ each slice implements the rows it touches. Plus two pieces PEOPLE.md lacks:
 C + D + B, with other modes kept behind a feature key (SPACES §2).
 
 **Polish toward premium** ([design/REFERENCES.md](./design/REFERENCES.md)):
-`motion-tokens` (SYSTEM.md durations + one ease-out curve), `ask-pill`
-(a frosted floating Ask bar with Tilt's eyes and a thinking glow that grows
-into the answer card), `recovery-map` (three tints, staggered fade), then a
+`motion-tokens` (SYSTEM.md durations + one ease-out curve), `ask-tilt`
+(keep the floating bar; the Ask button becomes Tilt's eyes, breathes while
+thinking, and proactive notes grow out of it for a moment: ASK-UI.md
+"Where Ask sits"), `recovery-map` (three tints, staggered fade), then a
 per-screen detail checklist. iOS checks run on native-sim at the checkpoints.
-First, `color-unify` (found 2026-12-10): the web hard-codes Tailwind teal
+Parked by the owner (2026-12-10, "looks very nice anyway"; come back later): `color-unify`: the web hard-codes Tailwind teal
 (about 10 shades, 200–950) and ignores the user's accent; six web screens mix
 in emerald; the app's muscle radar is sky blue (#38bdf8/#0284c7) beside a teal
 body map. Fix: one accent token on web read from the profile, the map's

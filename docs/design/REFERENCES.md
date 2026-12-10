@@ -38,10 +38,11 @@ Source: x.com/nachomargulies/status/2130653304006889830 (61 s bento video).
   its own short story.
 
 **What we take**
-1. **Ask bar:** a frosted, floating Ask pill above the tab bar with
-   Tilt's eyes, showing "Thinking…" / "Coach typing" plus a soft glow.
-   Tapping grows it into the answer card. Fits ASK-UI.md, and is an
-   iOS-native material (expo-blur) with a matching Android fallback.
+1. **Ask entry:** not the pill itself. We keep the floating bar, and Tilt's
+   eyes live on the Ask button with the thinking breath. Proactive notes
+   grow out of that button (ASK-UI.md "Where Ask sits"). Frosted surfaces
+   were rejected for legibility in 2026-11, so use solid surfaces with a
+   glow.
 2. **Body map:** recovery states as three tints with same-hue outlines,
    and a staggered fade-in per muscle group (opacity only, about
    150–250 ms, with no spring per the no-spring rule).

@@ -266,6 +266,13 @@ announcement pack (`src/lib/announcements`), not a new system:
   this.
 - **Making Ask the centre button** (a raised middle tab) reads as "create"
   in fitness apps (log a workout), and people would hit it expecting that.
+- **No permanent pill above the bar** (owner, 2026-12-10, after the Pulso
+  reference). That slot is the live session bar's (the iOS bottom accessory),
+  and a third floating layer eats thumb room mid-workout. Instead the round
+  Ask button carries Tilt's eyes and breathes while Ask thinks. A proactive
+  note (a stall, a missed session) grows out of the button as a small solid
+  card for a few seconds, then tucks back in. Tilt is the face of Ask, not a
+  second bot.
 - **Better use of the existing slot**: the button gets the dither mark and
   stays visible while you scroll. During a workout it opens the Phase 4
   sheet over the session, not a new screen.
