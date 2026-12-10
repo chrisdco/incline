@@ -5,7 +5,8 @@ import { ChartColumn, Dumbbell, House, User, type LucideIcon } from 'lucide-reac
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AiMark } from '@/components/ai/ai-mark';
+import { askActivityOf, useChatRuns } from '@/ai/chat-runs';
+import { AskButtonFace, askButtonLabel } from '@/components/ai/ask-button-face';
 import { ChartColumnFilled, DumbbellFilled, HomeFilled, UserFilled } from '@/components/layout/tab-icons';
 import { Icon } from '@/components/common/icon';
 import { Text } from '@/components/common/text';
@@ -52,6 +53,7 @@ export function glassBarInset(bottomInset: number): number {
 
 export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }: BottomTabBarProps & { onAi: () => void }) {
   const insets = useSafeAreaInsets();
+  const askActivity = useChatRuns(askActivityOf);
   const { selection } = useHaptics();
   const routes = state.routes.filter((r) => r.name in TABS);
   const focusedKey = state.routes[state.index]?.key;
@@ -132,10 +134,10 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         }}
         pressedOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel="Ask Incline"
+        accessibilityLabel={askButtonLabel(askActivity)}
         style={{ width: GLASS_BAR_HEIGHT, height: GLASS_BAR_HEIGHT, borderRadius: GLASS_BAR_HEIGHT / 2 }}
         className="items-center justify-center border border-divider bg-surface2 shadow-lg">
-        <Icon icon={AiMark} size={26} color="primary" />
+        <AskButtonFace />
       </Tappable>
     </Animated.View>
   );
