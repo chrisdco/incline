@@ -7,6 +7,12 @@
 // 3 (2026-12-11): Cloudflare Workers AI added as a third processor.
 export const AI_CONSENT_VERSION = 3;
 export const AI_CONSENT_HEADER = 'x-incline-ai-consent';
+/**
+ * The lowest version the edge accepts. Raise it to AI_CONSENT_VERSION only once
+ * the app that asks for the new version is out (OTA), and before the new
+ * processor gets traffic: Workers AI rows stay inert until its secrets are set.
+ */
+export const AI_CONSENT_ENFORCED = 2;
 
 /** Who processes "Incline AI" requests, named on every consent screen (app, web). */
 export const INCLINE_AI_PROCESSORS = ['Groq', 'Google Gemini', 'Cloudflare Workers AI'] as const;
