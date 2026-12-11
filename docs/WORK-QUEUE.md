@@ -536,6 +536,11 @@ Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
 - `section-label-inset`: `SectionLabel` adds `px-1`, so labels sit 4 px further in than the cards and stat strips
   under them. This shows on every screen, so fix it app-wide and check each screen.
 - `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
+- `ui-pass-cards` (owner, 2026-12-11; waits for the owner's general UI pass and refs): the Home feed cards
+  after #487 feel bigger and less subtle, with a weaker hierarchy than before; the workout detail feels
+  compact. Not wrong, to be revisited together. Before/after: `before-pr487/`, `after-pr487/` and
+  `docs/design/screens/before/` (Nov 4). Pulso notes: [design/REFERENCES.md](design/REFERENCES.md).
+  Hevy/Strong refs to come from the owner.
 
 ## Exercise Progress + arrangeable sections — follow-ups (2026-12-09)
 
