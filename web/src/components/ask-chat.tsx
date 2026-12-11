@@ -13,7 +13,7 @@ import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/l
 import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
 import type { ModelMessage } from "../../../src/contracts/ai/chat";
 import { ASK_IMAGE_EDGE, ASK_IMAGE_QUALITY, fitImage, PHOTO_EARLIER, userContent } from "../../../src/contracts/ai/images";
-import { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
+import { INCLINE_AI_PROCESSORS_TEXT, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
 import { buildChatSystem, HISTORY_MESSAGES, sourceLabel } from "../../../src/contracts/ai/prompt";
 import { runChatTurn } from "../../../src/contracts/ai/runtime/loop";
 import { helpScreenOf, SCREENS, type HelpScreen } from "../../../src/contracts/help/help";
@@ -305,7 +305,7 @@ export function AskChat({ context }: { context: AskContext }) {
           <li>Never your email, account details, photos or passwords.</li>
           <li>Free AI tiers may keep requests to improve their models.</li>
           <li className="text-zinc-500">
-            Processed by {INCLINE_AI_PROCESSORS.join(" and ")}, routed through {INCLINE_AI_ROUTER}.
+            Processed by {INCLINE_AI_PROCESSORS_TEXT}, routed through {INCLINE_AI_ROUTER}.
           </li>
         </ul>
         <div className="flex gap-2">

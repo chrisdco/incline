@@ -14,7 +14,7 @@ import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
 import { useToast } from '@/components/ui/toast';
 import { BrandFade, InclineMark } from '@/components/brand/incline-mark';
-import { INCLINE_AI_PROCESSORS, useAiConsent } from '@/ai/consent';
+import { INCLINE_AI_PROCESSORS_TEXT, useAiConsent } from '@/ai/consent';
 import { completeOnboarding } from '@/db/queries';
 import { useSettings } from '@/store/settings-store';
 import { GOAL_LABELS } from '@/lib/labels';
@@ -43,7 +43,7 @@ const TOTAL_STEPS = 5;
 
 /** The AI step's disclosure (App Store 5.1.2(i)): what is sent, to whom, and how to change it. */
 const AI_POINTS = [
-  { icon: Send, text: `Only what an answer needs (workouts, routines, records) goes to Incline AI, processed by ${INCLINE_AI_PROCESSORS.join(' and ')}.` },
+  { icon: Send, text: `Only what an answer needs (workouts, routines, records) goes to Incline AI, processed by ${INCLINE_AI_PROCESSORS_TEXT}.` },
   { icon: Ban, text: 'Never your email, account details, photos or passwords.' },
   { icon: Settings2, text: 'Off until you choose. Change it any time in Settings → AI.' },
 ] as const;

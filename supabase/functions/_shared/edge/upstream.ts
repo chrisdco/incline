@@ -52,6 +52,19 @@ export function upstreams(): Upstream[] {
   if (fbKey && fbUrl && fbModel) {
     out.push({ id: 'fallback', baseUrl: fbUrl.replace(/\/+$/, ''), apiKey: fbKey, model: fbModel });
   }
+  // Cloudflare Workers AI (OpenAI-compatible /ai/v1). The free 10K neurons a day are
+  // shared by every model on the account; the `cf-workers` pool keeps us under them.
+  const cfToken = env('CF_WORKERS_AI_TOKEN');
+  const cfAccount = env('CF_ACCOUNT_ID');
+  if (cfToken && cfAccount && /^[a-f0-9]{32}$/i.test(cfAccount)) {
+    out.push({
+      id: 'workers',
+      baseUrl: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
+      apiKey: cfToken,
+      model: '@cf/openai/gpt-oss-120b',
+      reasoningEffort: 'low',
+    });
+  }
   return out;
 }
 

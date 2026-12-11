@@ -5,7 +5,7 @@ import { ArrowLeft, Ban, Cloud, KeyRound, Send } from 'lucide-react-native';
 
 import { useAiSettings } from '@/ai/byok';
 import { byokPreset } from '@/ai/byok-presets';
-import { hasConsent, INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER, useAiConsent } from '@/ai/consent';
+import { hasConsent, INCLINE_AI_PROCESSORS_TEXT, INCLINE_AI_ROUTER, useAiConsent } from '@/ai/consent';
 import { Icon } from '@/components/common/icon';
 import { Caption, Heading } from '@/components/common/text';
 import { ListRow, SectionLabel } from '@/components/layout';
@@ -76,7 +76,7 @@ export default function AiConsentScreen() {
         <Card>
           <ListRow
             title="Incline AI"
-            subtitle={`Processed by ${INCLINE_AI_PROCESSORS.join(' and ')}, routed through ${INCLINE_AI_ROUTER}.`}>
+            subtitle={`Processed by ${INCLINE_AI_PROCESSORS_TEXT}, routed through ${INCLINE_AI_ROUTER}.`}>
             <Switch
               value={inclineOn}
               onValueChange={(v) => consent.set({ kind: 'incline' }, v)}

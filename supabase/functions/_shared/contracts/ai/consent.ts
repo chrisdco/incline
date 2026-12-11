@@ -5,9 +5,12 @@
  * The client sends it as `x-incline-ai-consent` so the edge can audit/enforce.
  */
 // 2 (2026-12-02): Google Gemini replaced OpenRouter as the fallback processor.
-export const AI_CONSENT_VERSION = 2;
+// 3 (2026-12-11): Cloudflare Workers AI added as a third processor.
+export const AI_CONSENT_VERSION = 3;
 export const AI_CONSENT_HEADER = 'x-incline-ai-consent';
 
 /** Who processes "Incline AI" requests, named on every consent screen (app, web). */
-export const INCLINE_AI_PROCESSORS = ['Groq', 'Google Gemini'] as const;
+export const INCLINE_AI_PROCESSORS = ['Groq', 'Google Gemini', 'Cloudflare Workers AI'] as const;
+/** "Groq, Google Gemini and Cloudflare Workers AI": the processors as one phrase. */
+export const INCLINE_AI_PROCESSORS_TEXT = `${INCLINE_AI_PROCESSORS.slice(0, -1).join(', ')} and ${INCLINE_AI_PROCESSORS[INCLINE_AI_PROCESSORS.length - 1]}`;
 export const INCLINE_AI_ROUTER = 'Cloudflare AI Gateway';
