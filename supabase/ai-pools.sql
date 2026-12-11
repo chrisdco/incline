@@ -163,3 +163,22 @@ values
 on conflict (id) do update set provider = excluded.provider, slot = excluded.slot, model = excluded.model, uses = excluded.uses,
   tools = excluded.tools, retention = excluded.retention, priority = excluded.priority, pool = excluded.pool,
   reasoning_effort = excluded.reasoning_effort, note = excluded.note, updated_at = now();
+
+-- Cloudflare Workers AI (2026-12-11). Free: 10,000 neurons a day for the whole
+-- account, reset 00:00 UTC; on the free plan calls fail past it, never bill.
+-- gpt-oss-120b costs 31,818 neurons per M input and 68,182 per M output
+-- (pricing page, 2026-12-09): ~42 neurons per 1K tokens at Ask's mix, so 200K
+-- tokens is ~8.5K neurons, leaving headroom. Same model as Groq's first
+-- choice, so it takes over when Groq's 8K tokens a minute runs out.
+-- Rows wait for the CF_WORKERS_AI_TOKEN and CF_ACCOUNT_ID secrets: a row whose
+-- slot has no key is skipped (routing.ts).
+insert into public.ai_pools (id, provider, model, rpd, tpd, note) values
+  ('cf-workers', 'Cloudflare Workers AI', '@cf/openai/gpt-oss-120b', 300, 200000, 'Workers AI free: 10K neurons/day for the account (~210K tokens on gpt-oss-120b)')
+on conflict (id) do update set provider = excluded.provider, model = excluded.model, rpd = excluded.rpd, tpd = excluded.tpd, note = excluded.note, updated_at = now();
+
+insert into public.ai_models (id, provider, slot, model, uses, tools, json_schema, context_tokens, cost_tier, retention, priority, pool, tiers, reasoning_effort, note)
+values
+  ('chat-cf-120b', 'Cloudflare Workers AI', 'workers', '@cf/openai/gpt-oss-120b', '{chat}', true, false, 131072, 1, 'Workers AI: Cloudflare does not train on prompts or answers', 15, 'cf-workers', null, 'low', 'Ask, when Groq 120B is busy (same model)')
+on conflict (id) do update set provider = excluded.provider, slot = excluded.slot, model = excluded.model, uses = excluded.uses,
+  tools = excluded.tools, retention = excluded.retention, priority = excluded.priority, pool = excluded.pool,
+  reasoning_effort = excluded.reasoning_effort, note = excluded.note, updated_at = now();

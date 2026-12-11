@@ -15,6 +15,7 @@ measure it, and how to test it without a browser**.
 | gemini-flash | gemini-flash-latest | ~20 RPD | 19 | Plan building first |
 | gemini-hydrogen | gemini-4-hydrogen | 20 RPD | 19 | Owner "Think harder" |
 | gemini-decision | gemini-decision-1 | 200 RPM, 50K TPM, 10K RPD | 9,500 | Ask tool picking |
+| cf-workers | @cf/openai/gpt-oss-120b (Workers AI) | 10K neurons/day for the account (~210K tokens on this model) | 300 / 200K | Ask, when Groq 120B is busy |
 
 - Caps are **totals across everyone**, not per person.
 - **A failed call still counts** whenever the provider answered, even with a
@@ -31,6 +32,33 @@ measure it, and how to test it without a browser**.
 - Gemini's free tier may use prompts to improve Google's products. Accepted
   for a personal app of ~10 people. Switch a model off with
   `update ai_models set enabled = false where id = '…'`.
+
+## Cloudflare Workers AI (added 2026-12-11)
+
+- **Slot `workers`:** secrets `CF_WORKERS_AI_TOKEN` (API token with Workers AI
+  Read) and `CF_ACCOUNT_ID`; base URL
+  `https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`. Without them the
+  rows are skipped.
+- **Free:** 10,000 neurons a day for the whole account, reset 00:00 UTC. On the
+  free plan calls fail past it; nothing is billed. Neurons per model differ a
+  lot, so the pool caps tokens for the model it serves.
+- **Why gpt-oss-120b first:** it's the model Groq serves first, so answers read
+  the same when Workers takes over during Groq's 8K TPM limit.
+- **Cheaper candidates** (neurons per M in / out, pricing page 2026-12-09), for
+  an Ask step of ~1.2K in / 0.4K out:
+
+  | Model | In / out | Steps a day | Notes |
+  |---|---|---|---|
+  | `@cf/openai/gpt-oss-120b` | 31,818 / 68,182 | ~150 | Live row |
+  | `@cf/openai/gpt-oss-20b` | 18,182 / 27,273 | ~300 | Same as Groq's notes model |
+  | `@cf/google/gemma-4-26b-a4b-it` | 9,091 / 27,273 | ~450 | Native tool use; try for notes |
+  | `@cf/zai-org/glm-4.7-flash` | 5,500 / 36,400 | ~470 | Cloudflare's tool-calling pick, 131K context |
+  | `@cf/qwen/qwen3-30b-a3b-fp8` | 4,625 / 30,475 | ~560 | Tool calling unconfirmed |
+  | `@cf/ibm-granite/granite-4.0-h-micro` | 1,542 / 10,158 | ~1,600 | Tiny; lookups only |
+
+  Run `node scripts/ai-check.mjs suite` with a row switched to the candidate
+  before moving it up. Models marked paid on the pricing page (Kimi K2.6, GLM
+  5.x, DeepSeek V4) need Workers Paid.
 
 ## Routing
 
