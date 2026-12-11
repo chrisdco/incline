@@ -15,7 +15,7 @@ measure it, and how to test it without a browser**.
 | gemini-flash | gemini-flash-latest | ~20 RPD | 19 | Plan building first |
 | gemini-hydrogen | gemini-4-hydrogen | 20 RPD | 19 | Owner "Think harder" |
 | gemini-decision | gemini-decision-1 | 200 RPM, 50K TPM, 10K RPD | 9,500 | Ask tool picking |
-| cf-workers | @cf/openai/gpt-oss-120b (Workers AI) | 10K neurons/day for the account (~210K tokens on this model) | 300 / 200K | Ask, when Groq 120B is busy |
+| cf-workers | @cf/google/gemma-4-26b-a4b-it (Workers AI) | 10K neurons/day for the account (~750K tokens on this model) | 800 / 700K | Ask, when Groq 120B is busy (consent v3+) |
 
 - Caps are **totals across everyone**, not per person.
 - **A failed call still counts** whenever the provider answered, even with a
@@ -42,23 +42,27 @@ measure it, and how to test it without a browser**.
 - **Free:** 10,000 neurons a day for the whole account, reset 00:00 UTC. On the
   free plan calls fail past it; nothing is billed. Neurons per model differ a
   lot, so the pool caps tokens for the model it serves.
-- **Why gpt-oss-120b first:** it's the model Groq serves first, so answers read
-  the same when Workers takes over during Groq's 8K TPM limit.
-- **Cheaper candidates** (neurons per M in / out, pricing page 2026-12-09), for
-  an Ask step of ~1.2K in / 0.4K out:
+- **Consent:** only devices on consent v3+ (which names Cloudflare) reach
+  this slot (`SLOT_CONSENT`, consent.ts).
+- **Ask suite on Workers** (2026-12-11, 14 questions, first step only: does it
+  call the right tool). Neurons per step from the measured tokens:
 
-  | Model | In / out | Steps a day | Notes |
-  |---|---|---|---|
-  | `@cf/openai/gpt-oss-120b` | 31,818 / 68,182 | ~150 | Live row |
-  | `@cf/openai/gpt-oss-20b` | 18,182 / 27,273 | ~300 | Same as Groq's notes model |
-  | `@cf/google/gemma-4-26b-a4b-it` | 9,091 / 27,273 | ~450 | Native tool use; try for notes |
-  | `@cf/zai-org/glm-4.7-flash` | 5,500 / 36,400 | ~470 | Cloudflare's tool-calling pick, 131K context |
-  | `@cf/qwen/qwen3-30b-a3b-fp8` | 4,625 / 30,475 | ~560 | Tool calling unconfirmed |
-  | `@cf/ibm-granite/granite-4.0-h-micro` | 1,542 / 10,158 | ~1,600 | Tiny; lookups only |
+  | Model | Suite | p50 | Neurons/step | Steps/day | Verdict |
+  |---|---|---|---|---|---|
+  | `@cf/google/gemma-4-26b-a4b-it` | 14/14 | 3.3 s | ~13 | ~700 | **Live** (Ask overflow) |
+  | `@cf/zai-org/glm-4.7-flash` | 14/14 | 1.8 s (one 22 s) | ~11 | ~800 | Backup; slow tail |
+  | `@cf/openai/gpt-oss-20b` | 14/14 | 0.65 s | ~20 | ~450 | Fastest; weaker answers than 120B |
+  | `@cf/ibm-granite/granite-4.0-h-micro` | 13/14 | 1.5 s | ~2.5 | ~3,600 | Missed a help question; too small for Ask |
+  | `@cf/qwen/qwen3-30b-a3b-fp8` | failed | | | | Calls failed, Ask fell through to Groq |
+  | `@cf/nvidia/nemotron-3-120b-a12b` | failed | | | | Same |
+  | `@cf/openai/gpt-oss-120b` | not run | | ~38 | ~240 | Same model as Groq; costs 3× Gemma |
 
-  Run `node scripts/ai-check.mjs suite` with a row switched to the candidate
-  before moving it up. Models marked paid on the pricing page (Kimi K2.6, GLM
-  5.x, DeepSeek V4) need Workers Paid.
+  The suite doesn't grade the final answer. Read `ai_trace` detail for
+  Gemma's answers before moving it above Groq. Notes and plans (JSON mode)
+  aren't on Workers yet: test `json_schema` per model first.
+- **Other Workers AI models worth keeping in mind:** embeddings
+  (`@cf/baai/bge-m3`) for Ask memory and exercise search by meaning, and
+  Whisper for voice logging. Both are cheap per call and outside Ask's pool.
 
 ## Routing
 
