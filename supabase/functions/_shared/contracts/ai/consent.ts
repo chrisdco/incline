@@ -15,6 +15,14 @@ export const AI_CONSENT_HEADER = 'x-incline-ai-consent';
  */
 export const AI_CONSENT_ENFORCED = 2;
 
+/** Consent version a slot's processor first appeared in (upstream.ts slot ids). */
+export const SLOT_CONSENT: Readonly<Record<string, number>> = { workers: 3 };
+
+/** Only the slots whose processor this consent version names. Unknown consent (tasks) = the oldest set. */
+export function slotsForConsent<T extends { id: string }>(slots: readonly T[], consent: number | null): T[] {
+  return slots.filter((s) => (consent ?? 0) >= (SLOT_CONSENT[s.id] ?? 0));
+}
+
 /** Who processes "Incline AI" requests, named on every consent screen (app, web). */
 export const INCLINE_AI_PROCESSORS = ['Groq', 'Google Gemini', 'Cloudflare Workers AI'] as const;
 /** "Groq, Google Gemini and Cloudflare Workers AI": the processors as one phrase. */

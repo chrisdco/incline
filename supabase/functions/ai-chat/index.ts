@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-import { AI_CONSENT_ENFORCED, AI_CONSENT_HEADER } from '../_shared/contracts/ai/consent.ts';
+import { AI_CONSENT_ENFORCED, AI_CONSENT_HEADER, slotsForConsent } from '../_shared/contracts/ai/consent.ts';
 import { aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
 import { attestedLimit, INTEGRITY_NONCE_HEADER, INTEGRITY_TOKEN_HEADER } from '../_shared/contracts/ai/integrity.ts';
 import { accessDenial } from '../_shared/contracts/access/features.ts';
@@ -151,7 +151,8 @@ Deno.serve(async (req) => {
     return json(503, { ok: false, error: 'busy' });
   }
 
-  const slots = upstreams();
+  // A processor joins only once this device's consent names it (consent.ts SLOT_CONSENT).
+  const slots = slotsForConsent(upstreams(), consent);
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
   // Old questions' tool results are cut, so long chats don't resend them in full every step.
