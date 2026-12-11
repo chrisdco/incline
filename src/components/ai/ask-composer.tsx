@@ -193,7 +193,7 @@ export function AskComposer({
           <Icon icon={Plus} size={20} color="foreground" />
         </Tappable>
         <Input
-          className="max-h-32 min-h-10 flex-1 border-0 bg-transparent px-1 py-2"
+          className="h-auto max-h-32 min-h-10 flex-1 border-0 bg-transparent px-1 py-2"
           value={value}
           onChangeText={onChangeText}
           placeholder={voice.listening ? 'Listening…' : placeholder}
