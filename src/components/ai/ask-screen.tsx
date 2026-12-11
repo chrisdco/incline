@@ -35,6 +35,7 @@ import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
 import { Tappable } from '@/components/ui/tappable';
 import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import type { Insight } from '@/ai/ask-brief';
+import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
 import { useSuggestedTemplate, useTodayProgramSlot } from '@/hooks/use-data';
 import { askBriefQuery, chatThreadsQuery } from '@/lib/query-keys';
 import { cn } from '@/lib/cn';
@@ -182,6 +183,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
   const [now] = useState(stamp);
   const target = useBlurTarget();
   const scrollY = useSharedValue(0);
+  const lift = useKeyboardLift(insets.bottom);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
@@ -228,7 +230,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
     <View className="flex-1 bg-background">
       <AskDrawer open={drawer} onOpenChange={setDrawer} onNewChat={() => openChat()}>
       <AskAmbient scene={brief?.scene ?? 'mark'} scrollY={scrollY} />
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined} onLayout={lift.onLayout}>
         <BlurTargetView ref={target} style={{ flex: 1 }}>
           <Animated.ScrollView
             className="flex-1"
@@ -346,9 +348,9 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
         </View>
 
         <EdgeBlur edge="bottom" height={insets.bottom + DOCK_H + 28} target={target} />
-        <View className="absolute left-0 right-0 px-3" style={{ bottom: insets.bottom + 8 }}>
+        <Animated.View className="absolute left-0 right-0 px-3" style={[{ bottom: insets.bottom + 8 }, lift.style]}>
           <AskComposer value={draft} onChangeText={setDraft} onSend={send} floating image={image} onImage={setImage} />
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
       </AskDrawer>
     </View>

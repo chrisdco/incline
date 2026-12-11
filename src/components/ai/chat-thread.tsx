@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
 import { FlashList } from '@shopify/flash-list';
 import { BlurTargetView } from 'expo-blur';
 import { Check, ImageIcon, Paperclip } from 'lucide-react-native';
@@ -337,6 +340,8 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
   // Chosen before the first message; after that the saved thread decides.
   const [tempChoice, setTempChoice] = useState(false);
   const memoryOff = thread ? thread.memoryOff : tempChoice;
+  // The screen's SafeAreaView already keeps us above the bottom inset.
+  const lift = useKeyboardLift(useSafeAreaInsets().bottom);
   const run = useChatRun({ threadUuid, messages, getToken, userId, memoryOff });
   const [draft, setDraft] = useState('');
   const asked = useRef(false);
@@ -373,7 +378,11 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0} className="flex-1">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}
+      onLayout={lift.onLayout}
+      className="flex-1">
       <BlurTargetView ref={target} style={{ flex: 1 }}>
       {empty ? (
         <View className="flex-1 justify-end gap-3 px-4" style={{ paddingBottom: DOCK_H + 16 }}>
@@ -412,7 +421,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
       )}
       </BlurTargetView>
       <EdgeBlur edge="bottom" height={DOCK_H + 28} target={target} />
-      <View className="absolute bottom-2 left-0 right-0 px-3">
+      <Animated.View className="absolute bottom-2 left-0 right-0 px-3" style={lift.style}>
         <AskComposer
           floating
           value={draft}
@@ -424,7 +433,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           image={image}
           onImage={setImage}
         />
-      </View>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }

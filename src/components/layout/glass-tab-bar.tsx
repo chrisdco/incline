@@ -80,6 +80,7 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
   }));
 
   return (
+    <>
     <Animated.View
       pointerEvents="box-none"
       style={[{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + GLASS_BAR_GAP }, slide]}
@@ -140,9 +141,15 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         className="items-center justify-center border border-divider bg-surface2 shadow-lg">
         <AskButtonFace />
       </Tappable>
-
-      {/* Today's Ask note grows out of the button, on Home only. */}
-      <AskNoteCard bottom={GLASS_BAR_HEIGHT + 10} visible={state.routes[state.index]?.name === 'index'} />
     </Animated.View>
+
+    {/* Today's Ask note grows out of the button, on Home only. Outside the
+        sliding bar so it can take the bar's slot when the bar tucks away. */}
+    <AskNoteCard
+      docked={insets.bottom + GLASS_BAR_GAP + GLASS_BAR_HEIGHT + 10}
+      floor={insets.bottom + GLASS_BAR_GAP}
+      visible={state.routes[state.index]?.name === 'index'}
+    />
+    </>
   );
 }
