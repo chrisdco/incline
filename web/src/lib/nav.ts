@@ -53,7 +53,7 @@ export const NAV: NavItem[] = [
   { href: "/measurements", label: "Body", key: "m", icon: Ruler, section: "insights" },
   { href: "/reports", label: "Reports", key: "t", icon: FileText, section: "insights" },
   { href: "/inbox", label: "Inbox", key: "n", icon: Inbox, section: "footer" },
-  { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer", also: ["/import", "/export", "/connected-ai", "/memory", "/ai-limits", "/privacy"] },
+  { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer", also: ["/import", "/export", "/connected-ai", "/memory", "/ai-limits", "/privacy", "/feedback"] },
   { href: "/profile", label: "Profile", key: "u", icon: UserRound, section: null },
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },

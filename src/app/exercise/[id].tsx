@@ -1,4 +1,5 @@
 import { useState, useMemo, useLayoutEffect, type ReactNode } from 'react';
+import { track } from '@/lib/telemetry/track';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { ChevronRight, Lightbulb, Minus, Plus, Play } from 'lucide-react-native';
@@ -106,6 +107,7 @@ export default function ExerciseDetailScreen() {
       return;
     }
     impact();
+    track('exercise_merged', { from: sameLift.name, into: exercise.name });
     toast({
       title: `Merged ${sameLift.name} into ${exercise.name}`,
       variant: 'success',

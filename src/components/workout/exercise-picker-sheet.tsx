@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo, type Dispatch, type SetStateAction } from 'react';
+import { track } from '@/lib/telemetry/track';
 import { Pressable, View } from 'react-native';
 import { PrimaryActivityIndicator } from '@/components/common/primary-activity-indicator';
 import { FlashList } from '@shopify/flash-list';
@@ -316,6 +317,17 @@ export function ExercisePickerSheet({
     const seen = new Set(pinnedItems.map((p) => p.external_id));
     return [...pinnedItems, ...items.filter((i) => !seen.has(i.external_id))];
   }, [items, pinned, query]);
+
+  // Closed with a query typed and nothing picked: the search missed. Counted
+  // (contracts/telemetry) so we learn which exercises people can't find.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open && query.trim()) {
+      track('search_no_pick', { query, results: displayItems.length, surface: 'picker' });
+      setQuery('');
+    }
+    wasOpen.current = open;
+  }, [open, query, displayItems.length]);
 
   // Stable by-id callbacks so memoized rows skip re-renders on keystrokes.
   // Refs sync in an effect: row presses only fire post-render.

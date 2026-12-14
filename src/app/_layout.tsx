@@ -1,11 +1,13 @@
 import '@/global.css';
 
+import { track } from '@/lib/telemetry/track';
+import { setTelemetryScreen } from '@/lib/telemetry/events';
 import { useEffect } from 'react';
-import { Platform, Text as RNText, View } from 'react-native';
+import { AppState, Platform, Text as RNText, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -106,6 +108,22 @@ const RUNTIME_FONTS = {
   GeistSerif: require('../../assets/fonts/GeistSerif-Regular.ttf'),
 };
 
+/** App opens (cold and from background) and the current route, for events. */
+function useAppEvents(dbReady: boolean) {
+  const pathname = usePathname();
+  useEffect(() => setTelemetryScreen(pathname), [pathname]);
+  useEffect(() => {
+    if (!dbReady) return;
+    track('app_open', { kind: 'cold' });
+    let last = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (last !== 'active' && next === 'active') track('app_open', { kind: 'resume' });
+      last = next;
+    });
+    return () => sub.remove();
+  }, [dbReady]);
+}
+
 function AppShell() {
   // Android embeds these at build time (expo-font plugin in app.json, same
   // family names), so the first frame needs no font load. iOS keeps runtime
@@ -127,6 +145,7 @@ function AppShell() {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(navBackground).catch(() => {});
   }, [navBackground]);
+  useAppEvents(dbReady);
 
   const dbFailed = db.status === 'error';
   // The first real screen releases the splash (src/lib/splash.ts); a DB

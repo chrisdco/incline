@@ -302,6 +302,8 @@ export interface Settings {
   streakNudgeEnabled: boolean;
   /** Plan-day reminders, phase starts and the Sunday check-in (plans-nudges). */
   planRemindersEnabled: boolean;
+  /** Product events for improving the app (contracts/telemetry/events.ts); on unless turned off. */
+  usageEventsEnabled: boolean;
   /** Opt-in congrats ping for newly unlocked milestones. Default off. */
   milestoneNudgeEnabled: boolean;
   /** Which body metrics appear on the Measurements screen (bodyweight always available). */

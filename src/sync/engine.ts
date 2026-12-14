@@ -845,6 +845,10 @@ export async function runSync(opts: {
     await pullAll(client, opts.userId);
 
     void drainPhotoBlobs(opts).catch((err) => captureError(err, { where: 'photos.drain' }));
+    // Lazy: the recorder pulls in React Native, which the data-layer tests can't load.
+    void import('@/lib/telemetry/events')
+      .then((m) => m.uploadAppEvents(client, opts.userId))
+      .catch((err) => captureError(err, { where: 'events.drain' }));
 
     // A table whose push call failed outright is retried next run; the
     // others already went out. Surface it rather than reporting idle.

@@ -11,6 +11,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { useProfile } from '@/hooks/use-data';
+import { useSettings } from '@/store/settings-store';
 import { saveProfile } from '@/db/queries';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { cn } from '@/lib/cn';
@@ -34,6 +35,8 @@ export default function PrivacyScreen() {
   const { toast } = useToast();
   const { data: profile } = useProfile();
   const [editing, setEditing] = useState<SectionKey | null>(null);
+  const usageEvents = useSettings((s) => s.usageEventsEnabled);
+  const setUsageEvents = useSettings((s) => s.setUsageEventsEnabled);
 
   if (!profile) return <SafeAreaView className="flex-1 bg-background" />;
   const account = profile.accountVisibility;
@@ -67,6 +70,16 @@ export default function PrivacyScreen() {
                 onValueChange={(v) => void save({ accountVisibility: v ? 'private' : 'public' })}
                 accessibilityLabel="Private account"
               />
+            </ListRow>
+          </ListGroup>
+        </Section>
+
+        <Section title="Improving Incline">
+          <ListGroup>
+            <ListRow
+              title="Share usage events"
+              subtitle="A few events tied to your account (searches that found nothing, discarded workouts, app opens) so we can fix what you run into. Never notes, chats or health values. Kept 180 days.">
+              <Switch value={usageEvents} onValueChange={setUsageEvents} accessibilityLabel="Share usage events" />
             </ListRow>
           </ListGroup>
         </Section>

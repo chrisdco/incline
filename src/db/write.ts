@@ -7,6 +7,7 @@ import { openWriterDatabase } from './client';
 export type DbTable =
   | 'ai_activity'
   | 'ai_feedback'
+  | 'app_events'
   | 'body_measurements'
   | 'chat_messages'
   | 'chat_threads'
