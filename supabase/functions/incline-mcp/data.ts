@@ -58,6 +58,7 @@ import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyL
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
 import { planProgress } from '../_shared/contracts/plans/plan-progress.ts';
 import { planReport, shapePlanReport } from '../_shared/contracts/plans/plan-report.ts';
+import { planSuggestions, shapeSuggestions, stallContext } from '../_shared/contracts/plans/plan-adapt.ts';
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from '../_shared/contracts/plans/plan-shift.ts';
 import {
   diffProgramSlots,
@@ -582,11 +583,12 @@ async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
   const now = Date.now();
   const plan = await activePlanInputs(ctx).catch(() => null);
   if (!plan) return { ok: true, data: { active: false, report: null, note: 'No active plan. Start one in Incline → Plans to get a report.' } };
-  const [overview, progRes, recent, prof] = await Promise.all([
+  const [overview, progRes, recent, prof, decided] = await Promise.all([
     activePlanOverview(ctx, plan, now),
     ctx.db.from('user_programs').select('key_lifts').eq('user_id', ctx.userId).eq('id', plan.programId).maybeSingle(),
     recentSets(ctx),
     profile(ctx),
+    decisions(ctx),
   ]);
   const start = overview.progress.startsOn;
   const [lifts, bw] = await Promise.all([
@@ -623,7 +625,20 @@ async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
     })),
     now,
   });
-  return { ok: true, data: { active: true, report: shapePlanReport(report) } };
+  // Suggestions (plan-adapt): stalls from the same review get_progression_review gives; no check-in here.
+  const stalls = progressionFindings(normSets(recent.sets, recent.meta), { unit: prof.unit, experience: experienceOf(prof.row), decisions: decided, now })
+    .filter((f) => f.status === 'open')
+    .map((f) => ({ name: f.name, cause: f.cause }));
+  const suggestions = planSuggestions({ overview, adjust: plan.adjustments, stalls, readiness: null });
+  return {
+    ok: true,
+    data: {
+      active: true,
+      report: shapePlanReport(report),
+      suggestions: shapeSuggestions(suggestions),
+      stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
+    },
+  };
 }
 
 /** Weigh-in trend since the plan started (contracts/plans/arcs); UTC days. */

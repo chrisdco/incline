@@ -15,6 +15,7 @@ Sentry already covers crashes and caught errors. This covers *friction*: things 
 | `workout_finished` / `workout_discarded` | Discard rate per version spots a broken session flow | session UX |
 | `suggestion_override` | Suggested weight vs used, per lift | progression thresholds (future) |
 | `plan_adjust` (op) | Which shift operations people need | plans-adapt suggestions |
+| `plan_suggestion` (kind, shown/applied/dismissed, rules version) | Whether a suggestion rule helps or gets ignored | `ADAPT_RULES` (contracts/plans/plan-adapt.ts) |
 | `feedback_sent` | Count only; the text goes to `feedback` | — |
 
 Rules:

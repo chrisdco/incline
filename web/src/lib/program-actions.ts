@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { supabaseForUser } from "./supabase";
 import { diffProgramSlots, parseProgramForm, type StoredProgramSlot } from "../../../src/contracts/plans/program-form";
-import { dayOf, NO_ADJUSTMENTS, sanitizeAdjustments, withKeepDates, withPickUp, withPostpone, withRestore, withSkip } from "../../../src/contracts/plans/plan-shift";
+import { dayOf, NO_ADJUSTMENTS, sanitizeAdjustments, withDismissed, withKeepDates, withLight, withPickUp, withPostpone, withRestore, withSkip, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
 import { localToday } from "./viewer-day";
 
 export type SaveProgramResult = { ok: true; id: string } | { ok: false; error: string };
@@ -194,6 +194,33 @@ export async function adjustPlanAction(op: string, key?: string, awaySince?: str
   const { error } = await supabase
     .from("user_active_program")
     .update({ adjustments: next, updated_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .is("deleted_at", null);
+  if (error) return { ok: false, error: "Couldn't change the plan. Try again." };
+  refresh(row.custom_program_id);
+  return { ok: true, id: row.custom_program_id };
+}
+
+/**
+ * Plan suggestions on the web (contracts/plans/plan-adapt): run sessions
+ * lighter, back to normal, or hide a suggestion. Same adjustments the app
+ * writes; the phone applies "lighter" when it starts the session.
+ */
+export async function planSuggestionAction(op: "light_on" | "light_off" | "dismiss", keysOrId: string[]): Promise<SaveProgramResult> {
+  if (op === "dismiss" ? !(keysOrId.length === 1 && keysOrId[0]!.length <= 60) : !keysOrId.length || keysOrId.length > 14 || !keysOrId.every((k) => SessionKey.safeParse(k).success)) {
+    return { ok: false, error: "That suggestion has changed. Reload the page." };
+  }
+  return updateAdjustments((a) => (op === "dismiss" ? withDismissed(a, keysOrId[0]!) : withLight(a, keysOrId, op === "light_on")));
+}
+
+async function updateAdjustments(change: (a: PlanAdjustments) => PlanAdjustments): Promise<SaveProgramResult> {
+  const { supabase, userId } = await supabaseForUser();
+  const { data } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const row = data as { custom_program_id: string | null; adjustments: unknown } | null;
+  if (!row?.custom_program_id) return { ok: false, error: "No active plan." };
+  const { error } = await supabase
+    .from("user_active_program")
+    .update({ adjustments: change(sanitizeAdjustments(row.adjustments)), updated_at: new Date().toISOString() })
     .eq("user_id", userId)
     .is("deleted_at", null);
   if (error) return { ok: false, error: "Couldn't change the plan. Try again." };

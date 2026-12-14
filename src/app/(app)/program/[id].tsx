@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PlanSuggestions } from '@/components/program/plan-suggestions';
 import { PlanReportSection } from '@/components/program/plan-report';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
@@ -264,11 +265,14 @@ export default function ProgramDetailScreen() {
         {live ? (
           <PlanOverviewView
             overview={live}
+            light={live.adjustments.light}
             starting={starting}
             onRestart={restart}
             onStartToday={todaySlot?.templateId ? () => handleStart(todaySlot.templateId, todaySlot.templateName ?? program.name) : undefined}
           />
         ) : null}
+
+        {live ? <PlanSuggestions overview={live} /> : null}
 
         {live ? <KeyLiftsSection lifts={live.keyLifts} endsOn={live.endsOn} /> : null}
 

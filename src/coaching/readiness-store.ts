@@ -1,4 +1,5 @@
 import { kvStorage } from '@/db/kv';
+import { mutate } from '@/db/write';
 import { startOfDay } from '@/db/calc';
 import type { ReadinessLevel } from './types';
 
@@ -29,7 +30,10 @@ export async function getTodayReadiness(now = Date.now()): Promise<ReadinessLeve
 
 export async function setTodayReadiness(level: ReadinessLevel, now = Date.now()): Promise<void> {
   const payload: StoredReadiness = { day: dayKey(now), level };
-  await kvStorage.setItem(READINESS_KEY, JSON.stringify(payload));
+  // Through mutate so screens reading today's check-in (plan suggestions) refresh.
+  await mutate(['kv'], (tx) =>
+    tx.runAsync('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', READINESS_KEY, JSON.stringify(payload)),
+  );
 }
 
 export async function clearTodayReadiness(): Promise<void> {

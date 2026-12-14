@@ -49,6 +49,7 @@ export function PlanOverviewView({
   onStartToday,
   starting,
   onRestart,
+  light,
 }: {
   overview: PlanOverview;
   /** Present when today has a session that can start. */
@@ -56,8 +57,11 @@ export function PlanOverviewView({
   starting?: boolean;
   /** Restart from the beginning (the away offer). */
   onRestart?: () => void;
+  /** Sessions marked lighter (plan-adapt): half the working sets. */
+  light?: readonly string[];
 }) {
   const o = overview;
+  const lightSet = new Set(light ?? []);
   const a = o.adherence;
   const act = usePlanShiftActions();
   const away = awayOffer(o);
@@ -83,7 +87,7 @@ export function PlanOverviewView({
 
       <Section title="Today">
         <Card>
-          <TodayRow overview={o} onStart={onStartToday} starting={starting} />
+          <TodayRow overview={o} onStart={onStartToday} starting={starting} light={!!o.today.key && lightSet.has(o.today.key)} />
           {o.today.status === 'session' && o.today.key ? (
             <View className="mt-3 flex-row gap-2">
               <Button size="sm" variant="tonal" className="flex-1" onPress={() => act.notToday(o.today.key!, o.today.planned)}>
@@ -108,7 +112,12 @@ export function PlanOverviewView({
           }>
           <FlushGroup>
             {o.thisWeek.map((d) => (
-              <WeekDayRow key={d.key} day={d} onRestore={d.status === 'skipped' ? () => act.restore(d.key, d.planned) : undefined} />
+              <WeekDayRow
+                key={d.key}
+                day={d}
+                onRestore={d.status === 'skipped' ? () => act.restore(d.key, d.planned) : undefined}
+                onNormal={lightSet.has(d.key) && d.status !== 'done' ? () => act.light([d.key], false, `${d.planned ?? 'Session'} back to normal`) : undefined}
+              />
             ))}
           </FlushGroup>
           {o.wontFit.length ? (
@@ -160,7 +169,7 @@ export function PlanOverviewView({
   );
 }
 
-function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; onStart?: () => void; starting?: boolean }) {
+function TodayRow({ overview: o, onStart, starting, light }: { overview: PlanOverview; onStart?: () => void; starting?: boolean; light?: boolean }) {
   if (!o.started) {
     return (
       <View className="py-1">
@@ -204,7 +213,7 @@ function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; 
     <View className="flex-row items-center gap-3 py-1">
       <View className="flex-1">
         <Body className="font-medium text-foreground">{o.today.planned}</Body>
-        <Caption className="mt-0.5">{o.today.movedFrom !== null ? `Moved from ${short(o.today.movedFrom)}` : 'Scheduled for today'}</Caption>
+        <Caption className="mt-0.5">{todayNote(o, !!light)}</Caption>
       </View>
       {onStart ? (
         <Pressable
@@ -221,17 +230,28 @@ function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; 
   );
 }
 
+function todayNote(o: PlanOverview, light: boolean): string {
+  const where = o.today.movedFrom !== null ? `Moved from ${short(o.today.movedFrom)}` : 'Scheduled for today';
+  return light ? `${where} · lighter: half the sets` : where;
+}
+
 function nextLine(o: PlanOverview): string {
   if (!o.next) return 'Nothing else scheduled in this plan.';
   return `Next: ${o.next.planned ?? 'Workout'} · ${dayLabel(o.next.date)}${o.next.movedFrom !== null ? ` (moved from ${short(o.next.movedFrom)})` : ''}`;
 }
 
-function WeekDayRow({ day: d, onRestore }: { day: PlanWeekDay; onRestore?: () => void }) {
-  const swapped = d.status === 'done' && d.did && d.planned && d.did !== d.planned;
+function weekDayNote(d: PlanWeekDay, light: boolean): string | null {
+  if (d.status === 'done' && d.did && d.planned && d.did !== d.planned) return `Did ${d.did}`;
+  const moved = d.movedFrom !== null ? `Moved from ${short(d.movedFrom)}` : null;
+  if (light) return moved ? `${moved} · lighter` : 'Lighter: half the sets';
+  return moved;
+}
+
+function WeekDayRow({ day: d, onRestore, onNormal }: { day: PlanWeekDay; onRestore?: () => void; onNormal?: () => void }) {
   const muted = d.status === 'missed' || d.status === 'skipped' || d.status === 'wont_fit';
-  const note = swapped ? `Did ${d.did}` : d.movedFrom !== null ? `Moved from ${short(d.movedFrom)}` : null;
+  const note = weekDayNote(d, !!onNormal);
   return (
-    <View className="flex-row items-center gap-3 py-3" accessible={!onRestore} accessibilityLabel={`${dayLabel(d.date)}: ${d.planned ?? 'Workout'}, ${STATUS[d.status]}${note ? `, ${note}` : ''}`}>
+    <View className="flex-row items-center gap-3 py-3" accessible={!onRestore && !onNormal} accessibilityLabel={`${dayLabel(d.date)}: ${d.planned ?? 'Workout'}, ${STATUS[d.status]}${note ? `, ${note}` : ''}`}>
       <Text className={cn('w-10 text-sm tabular-nums', d.status === 'today' ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>
         {d.status === 'skipped' || d.status === 'wont_fit' ? '–' : WEEKDAY[d.day - 1]}
       </Text>
@@ -249,6 +269,10 @@ function WeekDayRow({ day: d, onRestore }: { day: PlanWeekDay; onRestore?: () =>
       ) : onRestore ? (
         <Pressable onPress={onRestore} accessibilityRole="button" accessibilityLabel={`Put ${d.planned ?? 'session'} back`} hitSlop={8} className="active:opacity-60">
           <Caption className="font-medium text-primary-text">Put back</Caption>
+        </Pressable>
+      ) : onNormal ? (
+        <Pressable onPress={onNormal} accessibilityRole="button" accessibilityLabel={`${d.planned ?? 'Session'} back to normal sets`} hitSlop={8} className="active:opacity-60">
+          <Caption className="font-medium text-primary-text">Normal</Caption>
         </Pressable>
       ) : (
         <Caption className={cn(d.status === 'today' && 'font-medium text-foreground')}>{STATUS[d.status]}</Caption>

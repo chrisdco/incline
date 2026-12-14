@@ -92,6 +92,8 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
         }, ['final', 'ready', 'summary']),
       ],
     },
+    suggestions: arr(obj({ id: str, kind: str, title: str, body: str, light_sessions: int }, ['kind', 'title', 'body'])),
+    stall_context: nullable('string'),
     note: str,
   }, ['active']),
   list_programs: obj({

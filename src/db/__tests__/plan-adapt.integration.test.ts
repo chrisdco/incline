@@ -1,0 +1,132 @@
+/**
+ * plans-adapt over the real schema: a session marked lighter starts with half
+ * the working sets; any other start (another routine, not marked) is normal.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createTestDatabase, type TestDbHandle } from './sqlite-adapter';
+
+vi.mock('expo-crypto', () => {
+  let n = 0;
+  return {
+    randomUUID: () => `test-uuid-${++n}`,
+    CryptoDigestAlgorithm: { SHA256: 'SHA256' },
+    digestStringAsync: async () => 'deadbeef',
+  };
+});
+vi.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///tmp/',
+  makeDirectoryAsync: async () => {},
+  copyAsync: async () => {},
+  deleteAsync: async () => {},
+  getInfoAsync: async () => ({ exists: false }),
+}));
+
+vi.mock('@/sync/photo-blobs', () => ({
+  checksumFile: async () => 'checksum',
+  compressPhotoToJpeg: async () => 'file:///tmp/compressed.jpg',
+  enqueuePhotoBlob: async () => {},
+  localPhotoPath: () => 'file:///tmp/photo.jpg',
+}));
+
+let currentDb: TestDbHandle | null = null;
+vi.mock('../client', () => ({
+  openDatabase: async () => {
+    if (!currentDb) throw new Error('test db not mounted');
+    return currentDb;
+  },
+  openWriterDatabase: async () => {
+    if (!currentDb) throw new Error('test db not mounted');
+    return currentDb;
+  },
+  isDatabaseReady: () => currentDb != null,
+  __resetDatabaseCacheForTests: () => {},
+}));
+
+import { ACTIVE_PROGRAM_KEY, createProgram, getActivePlanOverview, setProgramDay, updatePlanAdjustments } from '../queries/programs';
+import { startWorkout } from '../queries/sessions';
+import { addDays } from '@/contracts/plans/plan-progress';
+import { withLight } from '@/contracts/plans/plan-shift';
+
+let closeDb = () => {};
+beforeEach(() => {
+  closeDb();
+  const t = createTestDatabase({ failOn: null });
+  currentDb = t.db;
+  closeDb = t.close;
+});
+afterEach(() => {
+  closeDb();
+  currentDb = null;
+});
+const db = () => currentDb!;
+
+// Monday 2026-11-02, local time; the plan starts that day.
+const MON = new Date(2026, 10, 2).getTime();
+const at = (days: number, hour = 18) => addDays(MON, days) + hour * 3_600_000;
+
+async function exercise(id: number, name: string, primary: string, secondary: string[] = []) {
+  await db().runAsync(
+    `INSERT INTO exercises (id, name, primary_muscle, equipment, category, created_at, updated_at) VALUES (?, ?, ?, 'barbell', 'strength', 1, 1)`,
+    id,
+    name,
+    primary,
+  );
+  for (const m of secondary) await db().runAsync('INSERT INTO exercise_secondary_muscles (exercise_id, muscle) VALUES (?, ?)', id, m);
+}
+
+async function routine(name: string, rows: [exerciseId: number, sets: number][]): Promise<number> {
+  const res = await db().runAsync(
+    `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+     VALUES (?, '', 'strength', 'intermediate', 45, 1, ?, 1, 1)`,
+    name,
+    `tpl-${name}`,
+  );
+  for (const [i, [exerciseId, sets]] of rows.entries()) {
+    await db().runAsync(
+      `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max) VALUES (?, ?, ?, ?, 8, 12)`,
+      res.lastInsertRowId,
+      exerciseId,
+      i,
+      sets,
+    );
+  }
+  return res.lastInsertRowId;
+}
+
+async function activate(programId: number) {
+  await db().runAsync('INSERT INTO kv (key, value) VALUES (?, ?)', ACTIVE_PROGRAM_KEY, JSON.stringify({ programId, startedAt: MON, updatedAt: MON }));
+}
+
+const workingSets = async (logId: number) =>
+  (await db().getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM set_entries WHERE workout_log_id = ? AND (set_type IS NULL OR set_type = 'working')", logId))!.n;
+
+describe('lighter plan sessions (plans-adapt)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('starts today\'s lighter session with half the sets, others unchanged', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(0, 9)); // Monday, week 1
+    await exercise(1, 'Bench Press', 'chest');
+    await exercise(2, 'Barbell Row', 'back');
+    const upper = await routine('Upper', [[1, 4], [2, 3]]);
+    const other = await routine('Other', [[1, 4]]);
+    const programId = await createProgram('UL', '', 4);
+    await setProgramDay(programId, 1, 1, upper);
+    await activate(programId);
+
+    const o = await getActivePlanOverview();
+    const key = o!.today.key!;
+    expect(o!.today.status).toBe('session');
+
+    // Not marked: normal sets.
+    expect(await workingSets(await startWorkout(upper, 'Upper'))).toBe(7);
+
+    await updatePlanAdjustments((a) => withLight(a, [key], true));
+    expect((await getActivePlanOverview())!.adjustments.light).toEqual([key]);
+    // Marked: ceil(4/2) + ceil(3/2).
+    expect(await workingSets(await startWorkout(upper, 'Upper again'))).toBe(4);
+    // A different routine today is not the plan session.
+    expect(await workingSets(await startWorkout(other, 'Other'))).toBe(4);
+  });
+});
