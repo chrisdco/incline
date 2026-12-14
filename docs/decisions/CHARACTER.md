@@ -109,6 +109,11 @@ keep them when changing the design.
     px, beside a short line, never between rows of real content.
   - Not in the gym loop, not on dense screens, never as decoration in a card.
   - Check: render the preview at 64 and 96 px as well as 24 before shipping.
+  - Rendered 2026-12-14 ([tilt-bigger.png](../design/img/tilt-bigger.png),
+    source `docs/design/tilt-bigger.html`): the eyes fill under half of the
+    24-unit box, so 64 px reads like a ~28 px face and 44–52 px beside text
+    reads like a glyph. Proposed sizes: empty states 88 px, end of list 60
+    px, sparse Home 64 px, splash 140 px with the eyes in the accent.
 
 ## Evaluation (keep doing this)
 
