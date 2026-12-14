@@ -1,3 +1,4 @@
+import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import {
   insertPlan,
@@ -94,6 +95,7 @@ export function parsePlanInsertPayload(raw: unknown): ParseResult<PlanInsertInpu
       difficulty: p.difficulty as PlanInsertInput['difficulty'],
       goal: isPlanGoal(p.goal) ? p.goal : null,
       bodyGoal: isBodyGoal(p.bodyGoal) ? p.bodyGoal : null,
+      stepsGoal: sanitizeStepsGoal(p.stepsGoal),
       keyLifts: sanitizeKeyLifts(p.keyLifts),
       keyLiftExerciseIds: Array.isArray(p.keyLiftExerciseIds)
         ? (p.keyLiftExerciseIds as unknown[]).filter((n): n is number => int(n, 1, Number.MAX_SAFE_INTEGER)).slice(0, 3)

@@ -24,6 +24,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { BEGINNER_MAX_DAYS, MAX_PLAN_INTENT, type PlanBuildInput, type PlanEquipment } from '@/contracts/plans/plan-build';
+import { ARC_PRESETS, arcPreset, type ArcId, type ArcPreset } from '@/contracts/plans/arcs';
 import { MAJOR_MUSCLES, PLAN_PRESETS, type PlanExperience, type PlanGoal } from '@/contracts/plans/rules';
 import { setActiveProgram } from '@/db/queries/programs';
 import type { Goal } from '@/db/types';
@@ -43,6 +44,8 @@ const TASK = 'plan_build';
 const STARTERS = ['Winter Arc: 8 weeks to get bigger', 'Bigger arms and shoulders', 'Bad knees, go easy on squats'] as const;
 const THINKING = ['Laying out the weeks', 'Picking exercises', 'Checking weekly volume'] as const;
 const DAYS = [2, 3, 4, 5, 6] as const;
+const ARC_OPTIONS: { value: ArcId | 'none'; label: string }[] = [{ value: 'none', label: 'None' }, ...ARC_PRESETS.map((a) => ({ value: a.id, label: a.label }))];
+const ARC_GOAL: Record<'muscle' | 'strength' | 'general', PlanGoal> = { muscle: 'hypertrophy', strength: 'strength', general: 'general' };
 const MINUTES = [30, 45, 60, 75, 90] as const;
 const GOALS: { value: PlanGoal; label: string }[] = [
   { value: 'hypertrophy', label: 'Build muscle' },
@@ -140,14 +143,15 @@ function PlanPreview({ proposal }: { proposal: PlanProposal }) {
 }
 
 /** Module-level so the component stays free of try blocks (React Compiler). */
-async function savePlan(proposal: PlanProposal): Promise<{ activityId: number; programId: number } | null> {
+async function savePlan(proposal: PlanProposal, arc: ArcPreset | null): Promise<{ activityId: number; programId: number } | null> {
   if (!proposal.payload) return null;
   try {
     registerPlanActions();
     const res = await applyAiAction({
       proposalId: proposal.proposalId,
       task: TASK,
-      action: { type: PROGRAM_CREATE_PLAN, payload: proposal.payload },
+      // An arc adds its body goal and steps habit (PLANS.md §12); the AI never picks them.
+      action: { type: PROGRAM_CREATE_PLAN, payload: arc ? { ...proposal.payload, bodyGoal: arc.bodyGoal, stepsGoal: arc.stepsGoal } : proposal.payload },
     });
     if (res.status !== 'applied') return null;
     return { activityId: res.activityId, programId: (res.after as PlanCreateResult).programId };
@@ -227,6 +231,7 @@ export default function PlanBuilderScreen() {
   const { userId, getToken } = useAppAuth();
   const profile = useProfile();
   const [intent, setIntent] = useState('');
+  const [arcId, setArcId] = useState<ArcId | 'none'>('none');
   const [weeks, setWeeks] = useState(4);
   const [days, setDays] = useState(4);
   const [goalPick, setGoal] = useState<PlanGoal | null>(null);
@@ -240,6 +245,14 @@ export default function PlanBuilderScreen() {
   const toggle = (row: string) => setOpenRow((o) => (o === row ? null : row));
   const abort = useRef<AbortController | null>(null);
 
+  // An arc sets length and goal (PLANS.md §12); both stay editable after.
+  const pickArc = (id: ArcId | 'none') => {
+    setArcId(id);
+    const a = arcPreset(id);
+    if (!a) return;
+    setWeeks(PLAN_PRESETS.reduce((best, p) => (Math.abs(p.weeks - a.weeks) < Math.abs(best - a.weeks) ? p.weeks : best), 4));
+    setGoal(ARC_GOAL[a.goal]);
+  };
   const goal = goalPick ?? goalFromProfile(profile.data?.goal);
   const level = levelPick ?? profile.data?.experienceLevel ?? 'intermediate';
   const dayCount = level === 'beginner' ? Math.min(days, BEGINNER_MAX_DAYS) : days;
@@ -251,8 +264,9 @@ export default function PlanBuilderScreen() {
     abort.current = controller;
     setState({ kind: 'thinking' });
     const equipment = KITS[kit]?.equipment;
+    const arc = arcPreset(arcId);
     const plan: Omit<PlanBuildInput, 'catalog'> = {
-      intent: text.trim(),
+      intent: text.trim() || (arc ? `${arc.label}: ${arc.blurb}` : ''),
       weeks,
       daysPerWeek: dayCount,
       goal,
@@ -283,7 +297,7 @@ export default function PlanBuilderScreen() {
 
   const save = async (proposal: PlanProposal) => {
     setSaving(true);
-    const saved = await savePlan(proposal);
+    const saved = await savePlan(proposal, arcPreset(arcId));
     setSaving(false);
     if (!saved) {
       toast({ title: 'Could not save the plan', variant: 'destructive' });
@@ -388,7 +402,8 @@ export default function PlanBuilderScreen() {
             <View className="gap-2">
               <SectionLabel>Your setup</SectionLabel>
               <Card className="p-0">
-                <SetupRow first label="Length" options={PLAN_PRESETS.map((p) => ({ value: p.weeks, label: p.label }))} value={weeks} onChange={setWeeks} open={openRow === 'weeks'} onToggle={() => toggle('weeks')} />
+                <SetupRow first label="Arc" options={ARC_OPTIONS} value={arcId} onChange={pickArc} open={openRow === 'arc'} onToggle={() => toggle('arc')} />
+                <SetupRow label="Length" options={PLAN_PRESETS.map((p) => ({ value: p.weeks, label: p.label }))} value={weeks} onChange={setWeeks} open={openRow === 'weeks'} onToggle={() => toggle('weeks')} />
                 <SetupRow label="Days a week" options={dayOptions.map((d) => ({ value: d, label: `${d} days` }))} value={dayCount} onChange={setDays} open={openRow === 'days'} onToggle={() => toggle('days')} />
                 <SetupRow label="Goal" options={GOALS} value={goal} onChange={setGoal} open={openRow === 'goal'} onToggle={() => toggle('goal')} />
                 <SetupRow label="Level" options={LEVELS} value={level} onChange={setLevel} open={openRow === 'level'} onToggle={() => toggle('level')} />

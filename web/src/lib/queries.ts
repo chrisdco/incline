@@ -962,9 +962,10 @@ export async function getKeyLiftProgress(weeks: number, rawLifts: unknown): Prom
     return e.startsWith("seed:") ? [e, e.replace("seed:", "seed_")] : [e];
   });
   const custom = lifts.filter((l) => l.key.startsWith("custom:")).map((l) => l.key.slice(7));
-  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at";
+  // Inner join on the workout so sets from a deleted workout don't count (the app's query does the same).
+  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at)";
   const base = () =>
-    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0).limit(5000);
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0).limit(5000);
   const [catRes, cusRes] = await Promise.all([
     ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
     custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
