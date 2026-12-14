@@ -150,9 +150,11 @@ describe('getActivePlanOverview (plan screen)', () => {
     expect(o!.week).toBe(2);
     expect(o!.phase).toBe('build');
     expect(o!.phases.map((p) => p.phase)).toEqual(['base', 'build', 'peak', 'deload']);
-    expect(o!.today).toMatchObject({ status: 'session', planned: 'Upper' });
-    expect(o!.thisWeek.map((d) => d.status)).toEqual(['done', 'missed', 'today']);
-    expect(o!.adherence).toMatchObject({ weekDone: 1, weekDue: 3, done: 4, due: 6, scheduled: 10 });
+    // Wednesday's missed Lower moves to today; Friday's Upper slides to Saturday (plan-shift).
+    expect(o!.today).toMatchObject({ status: 'session', planned: 'Lower', movedFrom: addDays(MON, 9) });
+    expect(o!.thisWeek.map((d) => [d.status, d.planned])).toEqual([['done', 'Upper'], ['today', 'Lower'], ['upcoming', 'Upper']]);
+    expect(o!.thisWeek[2]!.date).toBe(addDays(MON, 12));
+    expect(o!.adherence).toMatchObject({ weekDone: 1, weekDue: 2, done: 4, due: 5, scheduled: 10 });
 
     const by = Object.fromEntries(o!.muscles!.map((m) => [m.muscle, m]));
     // Done this week: 3 working bench (warm-up excluded) → chest 3, shoulders 1.5; 2 rows → back 2.
@@ -162,6 +164,33 @@ describe('getActivePlanOverview (plan screen)', () => {
     // Planned: Upper twice (bench 4 + row 4 each) and Lower once (squat 4).
     expect(by.quads).toMatchObject({ done: 0, planned: 4 });
     expect(by.glutes).toMatchObject({ planned: 2 });
+  });
+
+  it('shifts, skips and pauses through the stored adjustments', async () => {
+    await exercise(1, 'Bench Press', 'chest');
+    await exercise(3, 'Squat', 'quads');
+    const upper = await routine('Upper', [[1, 4]]);
+    const lower = await routine('Lower', [[3, 4]]);
+    const programId = await createProgram('UL', '', 3);
+    for (const week of [1, 2, 3]) {
+      await setProgramDay(programId, week, 1, upper);
+      await setProgramDay(programId, week, 3, lower);
+    }
+    // Week 1 done; nothing in week 2; it's Monday of week 3: the plan paused on week 2.
+    await db().runAsync('INSERT INTO kv (key, value) VALUES (?, ?)', ACTIVE_PROGRAM_KEY, JSON.stringify({ programId, startedAt: MON, updatedAt: MON }));
+    await logWorkout('Upper', at(0), [[1, 8]]);
+    await logWorkout('Lower', at(2), [[3, 5]]);
+    const paused = await getActivePlanOverview(at(14, 9));
+    expect(paused!.week).toBe(2);
+    expect(paused!.progress.pauses).toEqual([addDays(MON, 7)]);
+    expect(paused!.endsOn).toBe(addDays(MON, 27));
+    expect(paused!.today).toMatchObject({ status: 'session', planned: 'Upper', key: '2026-11-16#0' });
+
+    // Skip today's Upper: nothing today, Lower stays Wednesday.
+    await db().runAsync('UPDATE kv SET value = ? WHERE key = ?', JSON.stringify({ programId, startedAt: MON, updatedAt: MON, adjustments: { v: 1, skips: ['2026-11-16#0'], postpones: [] } }), ACTIVE_PROGRAM_KEY);
+    const skipped = await getActivePlanOverview(at(14, 9));
+    expect(skipped!.today.status).toBe('rest');
+    expect(skipped!.thisWeek.map((d) => d.status)).toEqual(['skipped', 'upcoming']);
   });
 
   it('uses the profile experience for the band', async () => {

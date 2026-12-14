@@ -80,26 +80,40 @@ Content is full-bleed (`Bleed` / `FlushGroup`), no card per day (SYSTEM.md).
 
 ## 4. Adapting
 
-### 4a. Missed sessions shift instead of piling up
+### 4a. Missed sessions shift instead of piling up (shipped: plans-shift)
 
-Today a missed day stays missed and the week keeps cycling. Rule:
+The plan is the person's (or coach's) week; the calendar bends around life.
+All of it is derived in `contracts/plans/plan-shift.ts` from the slots, the
+finished workouts and a small `adjustments` record, so app, web, MCP and Ask
+say the same thing. Days are day numbers (no timezone maths inside).
 
-- **A missed session moves to your next open day this week** if the week
-  has one, keeping order (Push before Pull). That's the current Adjust
-  "catch up" made the default, with a toast and Undo instead of a card.
-- **Never stack**: at most one session a day from the plan, and never two
-  hard days for the same muscle back to back (≥48 h, PROGRAMMING §2 split
-  logic). If it doesn't fit, it drops with a quiet note ("Legs skipped this
-  week: the week moves on"). Making up every session produced the
-  pile-up the user dislikes.
-- **A whole missed week** (0 of N done) **pauses** the plan instead: the
-  plan's anchor moves forward a week so you resume where you left off. Two
-  or more missed weeks: offer "Pick up where you left off" vs "Restart from
-  Base" (§7, returning after a break). Strength is largely kept for about
-  4 weeks off (Bosquet 2013, **A**), so a short gap needs no easing in.
-- Shifts are stored as an offset on the active plan (`shift_days`, synced
-  with `user_active_program`), never as rewritten slots, so the plan itself
-  stays the person's (or the coach's) version.
+- **Start day.** Weeks anchor on the day the plan starts: today, or a day
+  the person picks in the next week ("Weeks run Wed to Tue"). Stored as
+  `starts_on` (date) beside `started_at`, so servers in UTC never read the
+  start a day early. Before it starts, Home and the plan say "Starts Wed".
+- **Matching.** A finished workout counts for a session by routine first,
+  then by being on the session's planned day; anything else is extra.
+- **Shift.** Undone sessions this week keep their order and are placed from
+  today, at most one a day, pushing later ones ("Moved from Mon").
+- **Never stack, 48 h.** A moved session never lands the day after one
+  that works the same primary muscles (PROGRAMMING §2). What can't fit
+  before the week ends is `wont_fit` with a quiet note ("Legs won't fit:
+  the week moves on"); it is never doubled up.
+- **Person-driven.** On today's session: *Not today* (moves to tomorrow,
+  the rest shift behind) and *Skip this week* (with *Put back*). Each is a
+  toast with Undo. A suggestion engine (plans-adapt) can later propose the
+  same operations; the person always applies them.
+- **A whole missed week** (0 done in a completed week) **pauses** the plan:
+  the plan week repeats and the end date moves. *Keep dates fixed* turns
+  this off for people training to a date.
+- **Two or more weeks away**: "Welcome back" with *Pick up at week N* or
+  *Restart*; from four weeks it suggests a lighter first week (strength is
+  largely kept for about 4 weeks off, Bosquet 2013, **A**). Picking up
+  dismisses the offer for that run.
+- **Storage**: `adjustments` JSON on the active plan (`{v:1, skips,
+  postpones, keepDates?, pickedUp?}`, session key = week-start date + index,
+  pruned after 28 days), synced with `user_active_program`. Pauses are
+  derived, not stored; slots are never rewritten. The catch-up card is gone.
 
 ### 4b. Plateaus, readiness and deloads
 
@@ -223,7 +237,8 @@ Design so the coach view falls out of the same data:
 | `plan-overview.ts`: phases, this week, adherence, sets vs band, the tool shape | App plan screen, web plan page, MCP `list_programs` (active plan), Ask's `list_programs` |
 | `rules.ts`: `TARGET_SETS` band beside `WEEKLY_SETS` floor/cap, `weekPlan` ramp | Builder, validator, overview |
 | `program-list.ts`: schedule lines | MCP, Ask |
-| later: `plan-report.ts`, `plan-shift.ts`, key-lift targets | all surfaces |
+| `plan-shift.ts`: the shifted calendar, adjustments, start day, pauses, away offer | everything above, plus Home's next workout and web/MCP `next_workout` |
+| later: `plan-report.ts` | all surfaces |
 
 ## 11. Build order (each an OTA-able PR unless marked)
 
@@ -242,8 +257,10 @@ Design so the coach view falls out of the same data:
    screen, optional steps habit from Health Connect (§12).
 2c. **`plans-nudges`**: plan-day local notification, weekly check-in and
    phase-change inbox items, all opt-in and capped (§12).
-3. **`plans-shift`**: missed sessions shift (§4a) with `shift_days` on the
-   active plan; pause on a missed week; replaces the catch-up card.
+3. **`plans-shift`** (shipped): missed sessions shift (§4a) from an
+   `adjustments` record plus a chosen start day (`starts_on`); pause on a
+   missed week, keep-dates option, welcome-back offer; replaces the
+   catch-up card. App, web, MCP and Ask.
 4. **`plans-report`**: end-of-plan report + phase completion moments (Tilt),
    app + web + MCP `get_plan_report`.
 5. **`plans-adapt`**: plateau-in-phase context, deload pulled forward,

@@ -14,6 +14,8 @@ const STATUS_LABEL: Record<PlanDay['status'], string> = {
   missed: 'missed',
   today: 'today',
   upcoming: 'coming up',
+  skipped: 'skipped',
+  wont_fit: 'won’t fit this week',
 };
 
 /**
@@ -49,7 +51,7 @@ export function PlanProgressCard({ progress }: { progress: PlanProgress }) {
               <View className="flex-1 flex-row flex-wrap gap-2">
                 {days.map((d) => (
                   <View
-                    key={d.date}
+                    key={d.key}
                     accessible
                     accessibilityLabel={`Week ${week} ${new Date(d.date).toLocaleDateString(undefined, { weekday: 'long' })}: ${STATUS_LABEL[d.status]}`}
                     className={cn(
@@ -57,10 +59,12 @@ export function PlanProgressCard({ progress }: { progress: PlanProgress }) {
                       d.status === 'done' && 'bg-primary',
                       d.status === 'missed' && 'bg-muted',
                       d.status === 'today' && 'border-2 border-primary',
-                      d.status === 'upcoming' && 'bg-muted/40',
+                      (d.status === 'upcoming' || d.status === 'skipped' || d.status === 'wont_fit') && 'bg-muted/40',
                     )}>
                     {d.status === 'done' ? (
                       <Icon icon={Check} size={14} color="primary-foreground" />
+                    ) : d.status === 'skipped' || d.status === 'wont_fit' ? (
+                      <Text className="text-2xs font-semibold text-muted-foreground/60">–</Text>
                     ) : (
                       <Text className={cn('text-2xs font-semibold', d.status === 'missed' ? 'text-muted-foreground/60' : 'text-muted-foreground')}>
                         {DAY_LETTER[new Date(d.date).getDay() === 0 ? 6 : new Date(d.date).getDay() - 1]}
@@ -73,6 +77,11 @@ export function PlanProgressCard({ progress }: { progress: PlanProgress }) {
           );
         })}
       </View>
+      {progress.pauses.length ? (
+        <Caption>
+          Paused {progress.pauses.length} week{progress.pauses.length === 1 ? '' : 's'} with nothing done; the plan picked up where it left off.
+        </Caption>
+      ) : null}
       {progress.extra > 0 ? (
         <Caption>
           +{progress.extra} extra workout{progress.extra === 1 ? '' : 's'} on rest days

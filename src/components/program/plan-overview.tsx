@@ -4,7 +4,12 @@ import { Check, Play } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
 import { FlushGroup, Section } from '@/components/layout';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { awayOffer } from '@/contracts/plans/plan-shift';
+
+import { usePlanShiftActions } from './plan-shift-actions';
 import { PHASE_COPY, type MuscleBandRow, type PlanOverview, type PlanWeekDay } from '@/contracts/plans/plan-overview';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { cn } from '@/lib/cn';
@@ -16,7 +21,10 @@ const STATUS: Record<PlanWeekDay['status'], string> = {
   missed: 'Missed',
   today: 'Today',
   upcoming: 'Coming up',
+  skipped: 'Skipped',
+  wont_fit: 'Won’t fit',
 };
+const short = (ms: number) => WEEKDAY[(new Date(ms).getDay() + 6) % 7];
 
 export function dayLabel(date: number): string {
   return new Date(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -24,6 +32,7 @@ export function dayLabel(date: number): string {
 
 /** "Build · week 2 of 6 · ends 20 Jan": the plan screen's subtitle when active. */
 export function phaseLine(o: PlanOverview): string {
+  if (!o.started) return `Starts ${dayLabel(o.startsOn)} · ${o.totalWeeks} week${o.totalWeeks === 1 ? '' : 's'}`;
   if (o.finished) return `Plan complete · ${o.totalWeeks} week${o.totalWeeks === 1 ? '' : 's'}`;
   const ends = new Date(o.endsOn).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   return `${PHASE_COPY[o.phase].label} · week ${o.week} of ${o.totalWeeks} · ends ${ends}`;
@@ -39,21 +48,54 @@ export function PlanOverviewView({
   overview,
   onStartToday,
   starting,
+  onRestart,
 }: {
   overview: PlanOverview;
   /** Present when today has a session that can start. */
   onStartToday?: () => void;
   starting?: boolean;
+  /** Restart from the beginning (the away offer). */
+  onRestart?: () => void;
 }) {
   const o = overview;
   const a = o.adherence;
+  const act = usePlanShiftActions();
+  const away = awayOffer(o);
   return (
     <>
+      {away ? (
+        <Section title="Welcome back">
+          <Card>
+            <Body className="text-foreground">{away.text}</Body>
+            <View className="mt-3 flex-row gap-2">
+              <Button size="sm" variant="tonal" className="flex-1" onPress={() => o.progress.awaySince !== null && act.pickUp(o.progress.awaySince)}>
+                {`Pick up at week ${o.week}`}
+              </Button>
+              {onRestart ? (
+                <Button size="sm" variant="outline" className="flex-1" onPress={onRestart}>
+                  Restart
+                </Button>
+              ) : null}
+            </View>
+          </Card>
+        </Section>
+      ) : null}
+
       <Section title="Today">
         <Card>
           <TodayRow overview={o} onStart={onStartToday} starting={starting} />
+          {o.today.status === 'session' && o.today.key ? (
+            <View className="mt-3 flex-row gap-2">
+              <Button size="sm" variant="tonal" className="flex-1" onPress={() => act.notToday(o.today.key!, o.today.planned)}>
+                Not today
+              </Button>
+              <Button size="sm" variant="outline" className="flex-1" onPress={() => act.skip(o.today.key!, o.today.planned)}>
+                Skip this week
+              </Button>
+            </View>
+          ) : null}
         </Card>
-        <Caption className="mt-2 px-1">{PHASE_COPY[o.phase].hint}</Caption>
+        <Caption className="mt-2 px-1">{o.started ? PHASE_COPY[o.phase].hint : 'Until the start day, Home suggests from your recent training.'}</Caption>
       </Section>
 
       {o.thisWeek.length ? (
@@ -66,14 +108,31 @@ export function PlanOverviewView({
           }>
           <FlushGroup>
             {o.thisWeek.map((d) => (
-              <WeekDayRow key={d.date} day={d} />
+              <WeekDayRow key={d.key} day={d} onRestore={d.status === 'skipped' ? () => act.restore(d.key, d.planned) : undefined} />
             ))}
           </FlushGroup>
+          {o.wontFit.length ? (
+            <Caption className="mt-2 px-1">
+              {`${o.wontFit.join(' and ')} won’t fit before the week ends, so the week moves on. Skip another session to make room.`}
+            </Caption>
+          ) : null}
           <Caption className="mt-2 px-1 tabular-nums">
             {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}
             {o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
             {o.progress.extra > 0 ? ` · +${o.progress.extra} extra` : ''}
+            {o.progress.pauses.length ? ` · paused ${o.progress.pauses.length} wk` : ''}
           </Caption>
+          <View className="mt-3 flex-row items-center gap-3 px-1">
+            <View className="flex-1">
+              <Body className="text-foreground">Keep dates fixed</Body>
+              <Caption className="mt-0.5">
+                {o.progress.keepDates
+                  ? 'A missed week stays missed; the plan ends on its date.'
+                  : 'Off: a week with nothing done pauses the plan and moves the end.'}
+              </Caption>
+            </View>
+            <Switch value={o.progress.keepDates} onValueChange={act.keepDates} accessibilityLabel="Keep dates fixed" />
+          </View>
         </Section>
       ) : null}
 
@@ -102,6 +161,14 @@ export function PlanOverviewView({
 }
 
 function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; onStart?: () => void; starting?: boolean }) {
+  if (!o.started) {
+    return (
+      <View className="py-1">
+        <Body className="font-medium text-foreground">Starts {dayLabel(o.startsOn)}</Body>
+        <Caption className="mt-0.5">{nextLine(o)}</Caption>
+      </View>
+    );
+  }
   if (o.finished) {
     return (
       <View className="py-1">
@@ -137,7 +204,7 @@ function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; 
     <View className="flex-row items-center gap-3 py-1">
       <View className="flex-1">
         <Body className="font-medium text-foreground">{o.today.planned}</Body>
-        <Caption className="mt-0.5">Scheduled for today</Caption>
+        <Caption className="mt-0.5">{o.today.movedFrom !== null ? `Moved from ${short(o.today.movedFrom)}` : 'Scheduled for today'}</Caption>
       </View>
       {onStart ? (
         <Pressable
@@ -156,27 +223,33 @@ function TodayRow({ overview: o, onStart, starting }: { overview: PlanOverview; 
 
 function nextLine(o: PlanOverview): string {
   if (!o.next) return 'Nothing else scheduled in this plan.';
-  return `Next: ${o.next.planned ?? 'Workout'} · ${dayLabel(o.next.date)}`;
+  return `Next: ${o.next.planned ?? 'Workout'} · ${dayLabel(o.next.date)}${o.next.movedFrom !== null ? ` (moved from ${short(o.next.movedFrom)})` : ''}`;
 }
 
-function WeekDayRow({ day: d }: { day: PlanWeekDay }) {
+function WeekDayRow({ day: d, onRestore }: { day: PlanWeekDay; onRestore?: () => void }) {
   const swapped = d.status === 'done' && d.did && d.planned && d.did !== d.planned;
+  const muted = d.status === 'missed' || d.status === 'skipped' || d.status === 'wont_fit';
+  const note = swapped ? `Did ${d.did}` : d.movedFrom !== null ? `Moved from ${short(d.movedFrom)}` : null;
   return (
-    <View className="flex-row items-center gap-3 py-3" accessible accessibilityLabel={`${dayLabel(d.date)}: ${d.planned ?? 'Workout'}, ${STATUS[d.status]}`}>
+    <View className="flex-row items-center gap-3 py-3" accessible={!onRestore} accessibilityLabel={`${dayLabel(d.date)}: ${d.planned ?? 'Workout'}, ${STATUS[d.status]}${note ? `, ${note}` : ''}`}>
       <Text className={cn('w-10 text-sm tabular-nums', d.status === 'today' ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>
-        {WEEKDAY[d.day - 1]}
+        {d.status === 'skipped' || d.status === 'wont_fit' ? '–' : WEEKDAY[d.day - 1]}
       </Text>
       <View className="min-w-0 flex-1">
-        <Body className={cn('text-foreground', d.status === 'missed' && 'text-muted-foreground')} numberOfLines={1}>
+        <Body className={cn('text-foreground', muted && 'text-muted-foreground')} numberOfLines={1}>
           {d.planned ?? 'Workout'}
         </Body>
-        {swapped ? <Caption className="mt-0.5" numberOfLines={1}>Did {d.did}</Caption> : null}
+        {note ? <Caption className="mt-0.5" numberOfLines={1}>{note}</Caption> : null}
       </View>
       {d.status === 'done' ? (
         <View className="flex-row items-center gap-1">
           <Icon icon={Check} size={14} color="primary" />
           <Caption className="text-primary-text">Done</Caption>
         </View>
+      ) : onRestore ? (
+        <Pressable onPress={onRestore} accessibilityRole="button" accessibilityLabel={`Put ${d.planned ?? 'session'} back`} hitSlop={8} className="active:opacity-60">
+          <Caption className="font-medium text-primary-text">Put back</Caption>
+        </Pressable>
       ) : (
         <Caption className={cn(d.status === 'today' && 'font-medium text-foreground')}>{STATUS[d.status]}</Caption>
       )}

@@ -60,7 +60,14 @@ export const getShellData = cache(async (): Promise<ShellData> => {
     unreadCount().catch(() => 0),
   ]);
   const planHref = plan ? `/programs/${plan.id}` : "/programs";
-  const weekLine = next?.program && plan ? `${plan.name}, week ${next.program.week} of ${plan.weeks}` : (next?.program?.name ?? null);
+  const startsOn = next?.program?.startsOn
+    ? new Date(`${next.program.startsOn}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    : null;
+  const weekLine = startsOn && plan
+    ? `${plan.name} starts ${startsOn}`
+    : next?.program && plan
+      ? `${plan.name}, week ${next.program.week} of ${plan.weeks}`
+      : (next?.program?.name ?? null);
 
   let today: ShellData["today"];
   if (next?.program?.finished) today = { title: "Plan complete", sub: next.program.name, href: planHref, state: "finished" };

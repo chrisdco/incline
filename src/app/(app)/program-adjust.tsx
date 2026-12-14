@@ -30,10 +30,6 @@ const KIND_COPY: Record<
   ProgramPlanKind,
   { screenTitle: string; emptyBody: string }
 > = {
-  catch_up: {
-    screenTitle: 'Catch up',
-    emptyBody: 'No catch-up needed right now.',
-  },
   deload_insert: {
     screenTitle: 'Add lighter day',
     emptyBody: 'No lighter-day slot right now.',
@@ -42,7 +38,8 @@ const KIND_COPY: Record<
 
 function parsePlanKind(raw: string | string[] | undefined): ProgramPlanKind | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value === 'catch_up' || value === 'deload_insert') return value;
+  // Old catch_up links (before plans shifted on their own) land on the empty state.
+  if (value === 'deload_insert') return value;
   return null;
 }
 
@@ -68,22 +65,11 @@ export default function ProgramAdjustScreen() {
   const onConfirm = async () => {
     if (!diff || busy) return;
     setBusy(true);
-    // Computed outside the try: the compiler can't lower conditionals inside one.
-    const clearSlot =
-      diff.kind === 'catch_up' && diff.clearWeek != null && diff.clearDay != null
-        ? { week: diff.clearWeek, day: diff.clearDay }
-        : null;
-    const title = diff.kind === 'catch_up' ? 'Catch-up scheduled' : 'Lighter day added';
+    const title = 'Lighter day added';
     const description = `${diff.templateName} → week ${diff.targetWeek} ${DAY_LABEL[diff.targetDay] ?? ''}`.trim();
     try {
-      let templateId = diff.templateId;
-      if (diff.kind === 'deload_insert') {
-        templateId = await createDeloadTemplate(diff.templateId);
-      }
+      const templateId = await createDeloadTemplate(diff.templateId);
       await setProgramDay(diff.programId, diff.targetWeek, diff.targetDay, templateId);
-      if (clearSlot) {
-        await clearProgramDay(diff.programId, clearSlot.week, clearSlot.day);
-      }
       await kvStorage.setItem(PLAN_APPLIED_KEY, String(Date.now()));
       toast({ title, description, variant: 'success' });
       router.replace(`/program/${diff.programId}` as Href);

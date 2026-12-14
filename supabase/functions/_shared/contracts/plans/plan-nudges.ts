@@ -21,6 +21,11 @@ export interface PlanNudgeInput {
   now: number;
   /** How many days ahead to schedule (the app re-syncs on open). */
   horizonDays?: number;
+  /**
+   * The shifted calendar (plan-progress `days`): when given, reminders follow
+   * it, so moved, skipped and paused sessions remind on the day they now run.
+   */
+  days?: readonly { date: number; week: number; status: string; planned: string | null; movedFrom: number | null }[];
 }
 
 export type PlanNudgeKind = 'session' | 'phase' | 'checkin';
@@ -49,7 +54,68 @@ function ymd(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function shortWeekday(ms: number): string {
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(ms).getDay()]!;
+}
+
+/** Reminders from the shifted calendar: one a day, on the day each session now runs. */
+function nudgesFromDays(input: PlanNudgeInput & { days: NonNullable<PlanNudgeInput['days']> }): PlanNudge[] {
+  const weeks = Math.max(1, input.weeks);
+  const phases = new Map(planPhases(weeks, input.slots).map((p) => [p.week, p.phase] as const));
+  const horizon = input.horizonDays ?? 8;
+  const today = new Date(input.now);
+  today.setHours(0, 0, 0, 0);
+  const dated = input.days.filter((d) => d.date !== null).toSorted((a, b) => a.date - b.date);
+  const out: PlanNudge[] = [];
+  for (let i = 0; i <= horizon; i++) {
+    const midnight = dayAt(today.getTime(), i, 0, 0);
+    const date = ymd(dayAt(today.getTime(), i, 12, 0));
+    const sessions = dated.filter((d) => d.date === midnight && (d.status === 'today' || d.status === 'upcoming'));
+    if (sessions.length) {
+      const at = dayAt(today.getTime(), i, input.hour, input.minute);
+      if (at <= input.now) continue;
+      const week = sessions[0]!.week;
+      const phase = phases.get(week) ?? 'build';
+      const before = dated.filter((d) => d.date < midnight && d.status !== 'skipped' && d.status !== 'wont_fit').at(-1);
+      const phaseStarts = before !== undefined && (phases.get(before.week) ?? 'build') !== phase;
+      const names = sessions.map((s) => s.planned ?? 'Workout').join(' + ');
+      const moved = sessions[0]!.movedFrom;
+      const first = before === undefined && dated[0]?.date === midnight;
+      out.push(
+        phaseStarts
+          ? { id: `plan-${date}`, kind: 'phase', at, title: `${PHASE_COPY[phase].label} week starts`, body: `${names} today. ${PHASE_COPY[phase].hint}` }
+          : {
+              id: `plan-${date}`,
+              kind: 'session',
+              at,
+              title: names,
+              body: first
+                ? `${input.planName} starts today · ${PHASE_COPY[phase].label} week 1 of ${weeks}`
+                : `${input.planName} · ${PHASE_COPY[phase].label} week ${week} of ${weeks}${moved !== null ? ` · moved from ${shortWeekday(moved)}` : ''}`,
+            },
+      );
+      continue;
+    }
+    // Sunday with nothing planned: the weekly check-in, while sessions remain after it.
+    const later = dated.find((d) => d.date > midnight);
+    const current = dated.filter((d) => d.date <= midnight).at(-1);
+    if (new Date(midnight).getDay() === 0 && current && later && later.week > current.week) {
+      const at = dayAt(today.getTime(), i, CHECKIN_HOUR, 0);
+      if (at <= input.now) continue;
+      out.push({
+        id: `plan-${date}`,
+        kind: 'checkin',
+        at,
+        title: `${input.planName}: week ${current.week} check-in`,
+        body: `See how this week went. Next up: ${PHASE_COPY[phases.get(later.week) ?? 'build'].label} week.`,
+      });
+    }
+  }
+  return out;
+}
+
 export function planNudges(input: PlanNudgeInput): PlanNudge[] {
+  if (input.days) return nudgesFromDays({ ...input, days: input.days });
   const weeks = Math.max(1, input.weeks);
   const total = weeks * 7;
   const phases = new Map(planPhases(weeks, input.slots).map((p) => [p.week, p.phase] as const));

@@ -45,4 +45,29 @@ describe('planNudges', () => {
   it('schedules nothing after the plan ends', () => {
     expect(planNudges({ ...base, now: at(28) })).toEqual([]);
   });
+
+  it('follows the shifted calendar: moved sessions, skips and a future start', () => {
+    const day = (n: number) => at(n, 0);
+    const days = [
+      { date: day(0), week: 1, status: 'done', planned: 'Day 1', movedFrom: null },
+      // Wednesday's session was missed and now runs Thursday; Friday's slid to Saturday.
+      { date: day(3), week: 1, status: 'upcoming', planned: 'Day 3', movedFrom: day(2) },
+      { date: day(5), week: 1, status: 'upcoming', planned: 'Day 5', movedFrom: day(4) },
+      { date: day(7), week: 2, status: 'skipped', planned: 'Day 1', movedFrom: null },
+      { date: day(9), week: 2, status: 'upcoming', planned: 'Day 3', movedFrom: null },
+    ];
+    const out = planNudges({ ...base, now: at(2, 20), days });
+    expect(out.filter((n) => n.kind !== 'checkin').map((n) => [new Date(n.at).getDay(), n.title])).toEqual([
+      [4, 'Day 3'],
+      [6, 'Day 5'],
+      [3, 'Build week starts'],
+    ]);
+    expect(out[0]!.body).toContain('moved from Wed');
+    // The skipped Monday gets nothing; Sunday still gets the check-in.
+    expect(out.find((n) => new Date(n.at).getDay() === 1)).toBeUndefined();
+    expect(out.find((n) => n.kind === 'checkin')).toBeDefined();
+
+    const later = planNudges({ ...base, now: at(-3), days: [{ date: day(2), week: 1, status: 'upcoming', planned: 'Day 3', movedFrom: null }] });
+    expect(later[0]!.body).toBe('Block starts today · Base week 1 of 4');
+  });
 });

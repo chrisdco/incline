@@ -79,7 +79,8 @@ describe('plan end and shapes', () => {
 
   it('suggests instead of scheduling once the plan is over', () => {
     const pick = pickNextWorkout<number>({
-      program: { name: 'Block', weeks: 1, startedDay: 0, slots: [{ week: 1, day: 1, routineId: 7 }] },
+      // Week 1 was trained (a week with nothing done would pause the plan instead).
+      program: { name: 'Block', weeks: 1, startedDay: 0, slots: [{ week: 1, day: 1, routineId: 7 }], workouts: [{ day: 4, routineId: 7 }] },
       today: { day: 14, weekdayMon1: 1 },
       recent: [],
       fallbackRoutineId: 3,

@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { cache } from "react";
 
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
@@ -8,6 +9,9 @@ import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/to
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
 import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
 import { bodyTrend, type BodyTrend } from "../../../src/contracts/plans/arcs";
+import { planProgress } from "../../../src/contracts/plans/plan-progress";
+import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
+import { localToday, zoneOffsetMs } from "./viewer-day";
 import type { BodyGoal } from "../../../src/contracts/plans/plan-goal";
 
 const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
@@ -849,42 +853,137 @@ function parsePinned(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 3) : [];
 }
 
+const DAY_MS = 86_400_000;
+
+export interface ActivePlanInputs {
+  programId: string;
+  name: string;
+  weeks: number;
+  /** First day (day number in the viewer's calendar). */
+  startDay: number;
+  adjustments: PlanAdjustments;
+  slots: { week: number; day: number; routineId: string | null; name: string | null }[];
+  /** Finished workouts since the start; startedAt is shifted into the viewer's day (see zoneOffsetMs). */
+  workouts: { startedAt: number; routineId: string | null; name: string | null }[];
+  /** Primary muscles per plan routine, for the 48 h rule when shifting. */
+  muscles: Map<string, string[]>;
+  /** "Now", shifted like the workouts. */
+  now: number;
+  offset: number;
+}
+
 /**
- * The active plan's overview by the shared contract (docs/decisions/PLANS.md):
- * phases, this week, adherence and sets per muscle vs the target band, the
- * same read the app and MCP give. Null unless this plan is the active one.
- * Server-rendered, so days are UTC dates (as MCP); a fixed number of queries.
+ * Everything the plan calendar needs (contracts/plans/plan-shift), cached per
+ * request so the dashboard, sidebar and plan page share one read: the active
+ * row, its plan, slots, routines' muscles and the workouts since the start.
+ * Days are the viewer's (Vercel's IP timezone), like the dashboard.
  */
-export async function getPlanOverview(
-  programId: string,
-  weeks: number,
-  slots: ProgramSlotRow[],
-  routineNames: Map<string, string>,
-): Promise<PlanOverview | null> {
+export const getActivePlanInputs = cache(async function getActivePlanInputs(): Promise<ActivePlanInputs | null> {
   const { supabase, userId } = await authed();
-  const { data: active } = await supabase
-    .from("user_active_program")
-    .select("custom_program_id, started_at")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
-  const a = active as { custom_program_id: string | null; started_at: string | null } | null;
-  if (!a?.started_at || a.custom_program_id !== programId) return null;
-  const now = Date.now();
-  const start = Date.parse(`${a.started_at.slice(0, 10)}T00:00:00Z`);
-  const end = start + Math.max(1, weeks) * 7 * 86_400_000;
-  const win = planWeekWindow(start, weeks, now);
-  const weekTemplates = slots.filter((s) => s.week === win.week && s.user_template_id).map((s) => s.user_template_id as string);
-  const [logsRes, profileRes, plannedRes] = await Promise.all([
+  const [{ data: activeRow }, today] = await Promise.all([
+    supabase.from("user_active_program").select("custom_program_id, started_at, starts_on, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    localToday(),
+  ]);
+  const a = activeRow as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
+  if (!a?.custom_program_id || !a.started_at) return null;
+  const offset = zoneOffsetMs(today.tz);
+  // starts_on is the phone's chosen date; an older row only has the timestamp, read in the viewer's zone.
+  const startDay = startDayOfRow({ started_at: new Date(Date.parse(a.started_at) + offset).toISOString(), starts_on: a.starts_on });
+  if (startDay === null) return null;
+  const since = new Date(startDay * DAY_MS - offset).toISOString();
+  const [progRes, slotsRes, logsRes] = await Promise.all([
+    supabase.from("user_programs").select("name, weeks").eq("id", a.custom_program_id).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    supabase.from("user_program_workouts").select("week, day, ref_type, user_template_id").eq("program_id", a.custom_program_id).eq("user_id", userId).is("deleted_at", null),
     supabase
       .from("workout_logs")
-      .select("id, started_at, name")
+      .select("started_at, name, template_id")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .not("ended_at", "is", null)
-      .gte("started_at", new Date(start).toISOString())
-      .lt("started_at", new Date(end).toISOString())
-      .limit(200),
+      .gte("started_at", since)
+      .order("started_at")
+      .limit(1000),
+  ]);
+  const prog = progRes.data as { name: string; weeks: number } | null;
+  if (!prog) return null;
+  const slotRows = (slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
+  const routineIds = [...new Set(slotRows.map((r) => (r.ref_type === "custom" ? r.user_template_id : null)).filter((x): x is string => !!x))];
+  const [namesRes, rowsRes] = routineIds.length
+    ? await Promise.all([
+        supabase.from("user_templates").select("id, name").eq("user_id", userId).in("id", routineIds),
+        supabase.from("user_template_exercises").select("template_id, ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("template_id", routineIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const names = new Map(((namesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const exRows = (rowsRes.data ?? []) as { template_id: string; ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null }[];
+  const resolved = exRows.length ? await resolveExercises(exRows) : new Map<string, ResolvedExercise>();
+  const muscles = new Map<string, string[]>();
+  for (const r of exRows) {
+    const ex = resolved.get(`${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`);
+    if (!ex?.muscle) continue;
+    const m = catalogMuscle(ex.muscle);
+    const list = muscles.get(r.template_id) ?? [];
+    if (!list.includes(m)) list.push(m);
+    muscles.set(r.template_id, list);
+  }
+  return {
+    programId: a.custom_program_id,
+    name: prog.name,
+    weeks: prog.weeks,
+    startDay,
+    adjustments: sanitizeAdjustments(a.adjustments),
+    slots: slotRows.map((r) => {
+      const id = r.ref_type === "custom" ? r.user_template_id : null;
+      return { week: r.week, day: r.day, routineId: id, name: id ? names.get(id) ?? null : null };
+    }),
+    workouts: ((logsRes.data ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
+      startedAt: Date.parse(l.started_at) + offset,
+      routineId: l.template_id,
+      name: l.name,
+    })),
+    muscles,
+    now: Date.now() + offset,
+    offset,
+  };
+});
+
+/** Progress on the shared calendar for the active plan's inputs. */
+export function activePlanProgress(p: ActivePlanInputs) {
+  return planProgress<string>({
+    startedAt: p.startDay * DAY_MS,
+    weeks: p.weeks,
+    schedule: p.slots,
+    workouts: p.workouts,
+    now: p.now,
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(id),
+  });
+}
+
+/**
+ * The active plan's overview by the shared contract (PLANS.md): the same
+ * phases, week, shifted sessions, adherence and sets-vs-band the app shows.
+ * Null unless this plan is the active one. A fixed number of queries.
+ */
+export async function getPlanOverview(programId: string): Promise<PlanOverview | null> {
+  const p = await getActivePlanInputs();
+  if (!p || p.programId !== programId) return null;
+  const { supabase, userId } = await authed();
+  // Pauses move the weeks, so this week's window comes from the calendar (shifted ms → real UTC).
+  const win = planWeekWindow(activePlanProgress(p));
+  const weekTemplates = p.slots.filter((s) => s.week === win.week && s.routineId).map((s) => s.routineId as string);
+  const realFrom = win.from - p.offset;
+  const realTo = win.to - p.offset;
+  const [logsRes, profileRes, plannedRes] = await Promise.all([
+    supabase
+      .from("workout_logs")
+      .select("id")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .gte("started_at", new Date(realFrom).toISOString())
+      .lt("started_at", new Date(realTo).toISOString())
+      .limit(100),
     supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
     weekTemplates.length
       ? supabase
@@ -895,11 +994,7 @@ export async function getPlanOverview(
           .in("template_id", [...new Set(weekTemplates)])
       : Promise.resolve({ data: [] }),
   ]);
-  const logs = (logsRes.data ?? []) as { id: string; started_at: string; name: string | null }[];
-  const weekLogIds = logs.filter((l) => {
-    const t = Date.parse(l.started_at);
-    return t >= win.from && t < win.to;
-  }).map((l) => l.id);
+  const weekLogIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
   const { data: setRows } = weekLogIds.length
     ? await supabase
         .from("set_entries")
@@ -925,12 +1020,14 @@ export async function getPlanOverview(
   for (const t of weekTemplates) times.set(t, (times.get(t) ?? 0) + 1);
   const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
   return planOverview({
-    weeks,
-    startedAt: start,
-    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.user_template_id ? routineNames.get(s.user_template_id) ?? null : null })),
-    workouts: logs.map((l) => ({ startedAt: Date.parse(l.started_at), name: l.name })),
-    now,
+    weeks: p.weeks,
+    startedAt: p.startDay * DAY_MS,
+    slots: p.slots,
+    workouts: p.workouts,
+    now: p.now,
     experience: level === "beginner" || level === "advanced" ? level : "intermediate",
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(String(id)),
     doneSets: fractionalSets(sets.map((s) => ({ sets: 1, ...muscles(s) }))),
     plannedSets: weekTemplates.length
       ? fractionalSets(planned.map((r) => ({ sets: (r.target_sets ?? 0) * (times.get(r.template_id) ?? 1), ...muscles(r) })))
@@ -941,22 +1038,17 @@ export async function getPlanOverview(
 /**
  * Key-lift progress for the active plan (contracts/plans/plan-goal): the same
  * status the app and MCP give. Two set queries (catalog and custom refs), no
- * per-lift round trips. Days are UTC like getPlanOverview.
+ * per-lift round trips. The line runs to the plan's end, pauses included.
  */
-export async function getKeyLiftProgress(weeks: number, rawLifts: unknown): Promise<KeyLiftProgress[]> {
+export async function getKeyLiftProgress(rawLifts: unknown): Promise<KeyLiftProgress[]> {
   const lifts = sanitizeKeyLifts(rawLifts);
   if (!lifts.length) return [];
+  const p = await getActivePlanInputs();
+  if (!p) return [];
   const { supabase, userId } = await authed();
-  const { data: active } = await supabase
-    .from("user_active_program")
-    .select("started_at")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
-  const startedAt = (active as { started_at: string | null } | null)?.started_at;
-  if (!startedAt) return [];
-  const start = Date.parse(`${startedAt.slice(0, 10)}T00:00:00Z`);
-  const end = start + (Math.max(1, weeks) * 7 - 1) * 86_400_000;
+  const progress = activePlanProgress(p);
+  const start = p.startDay * DAY_MS - p.offset;
+  const end = progress.endsOn - p.offset;
   const ext = lifts.filter((l) => l.key.startsWith("catalog:")).flatMap((l) => {
     const e = l.key.slice(8);
     return e.startsWith("seed:") ? [e, e.replace("seed:", "seed_")] : [e];
@@ -984,16 +1076,10 @@ export async function getKeyLiftProgress(weeks: number, rawLifts: unknown): Prom
 
 /** Weigh-in trend for the active plan's body goal (contracts/plans/arcs); UTC days. */
 export async function getPlanBodyTrend(bodyGoal: BodyGoal): Promise<BodyTrend | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
   const { supabase, userId } = await authed();
-  const { data: active } = await supabase
-    .from("user_active_program")
-    .select("started_at")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
-  const startedAt = (active as { started_at: string | null } | null)?.started_at;
-  if (!startedAt) return null;
-  const start = Date.parse(`${startedAt.slice(0, 10)}T00:00:00Z`);
+  const start = p.startDay * DAY_MS - p.offset;
   const { data } = await supabase
     .from("bodyweight_entries")
     .select("weight, unit, recorded_at")

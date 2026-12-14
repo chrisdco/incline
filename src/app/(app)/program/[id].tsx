@@ -16,6 +16,7 @@ import { ListSkeleton } from '@/components/common/skeleton';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { PlanProgressCard } from '@/components/program/plan-progress-card';
 import { PlanOverviewView, phaseLine } from '@/components/program/plan-overview';
+import { PlanStartSheet } from '@/components/program/plan-start-sheet';
 import { PlanAsk } from '@/components/ai/plan-ask';
 import { useActivePlanOverview, useActivePlanProgress } from '@/hooks/use-data';
 import { PHASE_COPY, planPhases } from '@/contracts/plans/plan-overview';
@@ -27,6 +28,7 @@ import {
   getProgram,
   getActiveProgramState,
   setActiveProgram,
+  restoreActiveProgram,
   clearActiveProgram,
   startWorkout,
   discardWorkout,
@@ -139,32 +141,53 @@ export default function ProgramDetailScreen() {
     setPendingStart(null);
   };
 
-  const toggleActive = async () => {
-    try {
-      if (isActive) {
-        await clearActiveProgram();
-        setIsActive(false);
-        toast({ title: 'Plan stopped', variant: 'info' });
-      } else {
-        await setActiveProgram(programId);
-        setIsActive(true);
-        toast({ title: 'Plan started from today', variant: 'success' });
-      }
-      impact();
-    } catch {
+  // Starting (or restarting) asks which day: weeks run from it (PLANS.md §4a).
+  const [startOpen, setStartOpen] = useState(false);
+
+  const stop = async () => {
+    const previous = await getActiveProgramState();
+    const ok = await clearActiveProgram().then(() => true, () => false);
+    if (!ok) {
       toast({ title: 'Could not update the plan', variant: 'destructive' });
+      return;
     }
+    setIsActive(false);
+    impact();
+    toast({
+      title: 'Plan stopped',
+      variant: 'info',
+      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => setIsActive(true)) },
+    });
   };
 
-  const restart = async () => {
-    try {
-      await setActiveProgram(programId);
-      impact();
-      toast({ title: 'Plan restarted from today', variant: 'success' });
-    } catch {
-      toast({ title: 'Could not restart the plan', variant: 'destructive' });
+  const startOn = async (startsOn: number) => {
+    setStartOpen(false);
+    // Copy computed outside the try: the compiler can't lower conditionals inside one.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const title = startsOn <= today.getTime()
+      ? 'Plan started from today'
+      : `Plan starts ${new Date(startsOn).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
+    const previous = await setActiveProgram(programId, startsOn).catch(() => undefined);
+    if (previous === undefined) {
+      toast({ title: 'Could not start the plan', variant: 'destructive' });
+      return;
     }
+    setIsActive(true);
+    impact();
+    toast({
+      title,
+      variant: 'success',
+      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => void load()) },
+    });
   };
+
+  const toggleActive = () => {
+    if (isActive) void stop();
+    else setStartOpen(true);
+  };
+
+  const restart = () => setStartOpen(true);
 
   if (loading) return <ListSkeleton count={3} />;
   if (error || !program)
@@ -216,18 +239,18 @@ export default function ProgramDetailScreen() {
         <View className="mt-5 gap-2">
           {live?.finished ? (
             <>
-              <Button leftIcon={<Icon icon={RotateCcw} size={16} color="primary-foreground" />} onPress={() => void restart()}>
+              <Button leftIcon={<Icon icon={RotateCcw} size={16} color="primary-foreground" />} onPress={restart}>
                 Run it again
               </Button>
               <Caption className="text-center text-muted-foreground">
-                Plan complete. Run it again from today, or pick another plan.
+                Plan complete. Run it again, or pick another plan.
               </Caption>
             </>
           ) : null}
           {live?.finished ? null : <Button
             variant={isActive ? 'tonal' : 'default'}
             leftIcon={isActive ? <Icon icon={Check} size={16} color="primary" /> : undefined}
-            onPress={() => void toggleActive()}>
+            onPress={toggleActive}>
             {isActive ? 'Active plan' : 'Start this plan'}
           </Button>}
           {isActive && !live?.finished ? (
@@ -241,6 +264,7 @@ export default function ProgramDetailScreen() {
           <PlanOverviewView
             overview={live}
             starting={starting}
+            onRestart={restart}
             onStartToday={todaySlot?.templateId ? () => handleStart(todaySlot.templateId, todaySlot.templateName ?? program.name) : undefined}
           />
         ) : null}
@@ -318,6 +342,8 @@ export default function ProgramDetailScreen() {
           </View>
         </Section>
       </ScrollView>
+
+      <PlanStartSheet open={startOpen} onOpenChange={setStartOpen} name={program.name} onStart={(d) => void startOn(d)} />
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
