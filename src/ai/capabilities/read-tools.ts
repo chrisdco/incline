@@ -1,6 +1,7 @@
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import { shapePlanReport } from '@/contracts/plans/plan-report';
 import { planSuggestions, shapeSuggestions, stallContext } from '@/contracts/plans/plan-adapt';
+import { nextPlanOffer, shapeNextPlanOffer } from '@/contracts/plans/crowds';
 import { isDumbbellExercise, resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { Json, ToolSpec } from '@/contracts/ai/chat';
 import { CHAT_READ_TOOLS } from '@/contracts/ai/chat-tools';
@@ -321,6 +322,7 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
     return {
       active: true,
       report: shapePlanReport(report),
+      next_plan: shapeNextPlanOffer(nextPlanOffer(report)),
       suggestions: shapeSuggestions(suggestions),
       stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
     };

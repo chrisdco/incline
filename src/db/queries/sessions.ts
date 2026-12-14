@@ -1,4 +1,5 @@
 import { asRepQuality, type RepQuality } from '@/contracts/coaching/rep-quality';
+import { comebackLoad } from '@/contracts/plans/crowds';
 import { lightSets } from '@/contracts/plans/plan-adapt';
 import { track } from '@/lib/telemetry/track';
 import { clampWarmups, warmupSeedWeight } from '@/contracts/templates/warmups';
@@ -288,6 +289,9 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
     const setIds: number[] = [];
     for (const te of teRows) {
       const last = lastByExercise[te.exercise_id] ?? [];
+      // Back after 4+ weeks off this lift (PLANS §7, crowds): start ~10% under last time.
+      const lastAt = last[0]?.createdAt ?? null;
+      const load = (kg: number) => comebackLoad(kg, lastAt, now).weightKg;
       // Routine warm-ups first (WORK-QUEUE 7): last time's warm-ups, else a
       // ramp to the first working weight. Working sets follow, seeded as before.
       const warmups = clampWarmups(te.warmup_sets);
@@ -296,7 +300,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?)`,
           logId, te.exercise_id, w,
-          lastW[w]?.weight ?? warmupSeedWeight(last[0]?.weight ?? 0, w, warmups),
+          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(load(last[0]?.weight ?? 0), w, warmups),
           lastW[w]?.reps ?? 10,
           te.superset_group ?? null, newUuid(), now, now,
         );
@@ -306,7 +310,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       for (let s = 0; s < working; s++) {
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-          logId, te.exercise_id, warmups + s, last[s]?.weight ?? 0, last[s]?.reps ?? te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
+          logId, te.exercise_id, warmups + s, load(last[s]?.weight ?? 0), last[s]?.reps ?? te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
         );
         setIds.push(setRes.lastInsertRowId);
       }
@@ -322,10 +326,10 @@ export async function addExerciseToWorkout(
   exerciseId: number,
   options?: { sortOrder?: number },
 ): Promise<number> {
-  const last = await getLastSetsForExercise(exerciseId);
-  return mutate(['set_entries'], (tx) =>
-    insertExerciseSet(tx, logId, exerciseId, last[0], options?.sortOrder),
-  );
+  const last = (await getLastSetsForExercise(exerciseId))[0];
+  // Same comeback rule as a routine start: 4+ weeks off this lift starts ~10% lighter.
+  const seed = last ? { weight: comebackLoad(last.weight, last.createdAt ?? null, Date.now()).weightKg, reps: last.reps } : undefined;
+  return mutate(['set_entries'], (tx) => insertExerciseSet(tx, logId, exerciseId, seed, options?.sortOrder));
 }
 
 /** Body of addExerciseToWorkout, composable into a larger mutate(). */

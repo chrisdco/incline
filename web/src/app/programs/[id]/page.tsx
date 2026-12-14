@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { KeepDatesToggle, NormalSetsButton, PickUpButton, PutBackButton, SuggestionCard, TodayShiftButtons } from "@/components/plan-shift-controls";
+import { KeepDatesToggle, NormalSetsButton, PickUpButton, PutBackButton, RunAgainButton, SuggestionCard, TodayShiftButtons } from "@/components/plan-shift-controls";
 import { localToday } from "@/lib/viewer-day";
 import { awayOffer } from "../../../../../src/contracts/plans/plan-shift";
 import { notFound } from "next/navigation";
@@ -11,6 +11,7 @@ import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPla
 import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
 import type { PlanReport } from "../../../../../src/contracts/plans/plan-report";
 import type { PlanSuggestion } from "../../../../../src/contracts/plans/plan-adapt";
+import { nextPlanOffer } from "../../../../../src/contracts/plans/crowds";
 import { ActiveProgramButton } from "@/components/active-program-button";
 import { Card, SectionTitle } from "@/components/ui";
 
@@ -74,6 +75,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       {lifts.length ? <KeyLiftsBlock lifts={lifts} endsOn={overview?.endsOn ?? null} unit={unit} /> : null}
       {bodyGoal || stepsGoal ? <BodyBlock bodyGoal={bodyGoal} trend={trend} stepsGoal={stepsGoal} unit={unit} /> : null}
       {report?.ready ? <ReportBlock r={report} unit={unit} /> : null}
+      {report ? <WhatNext r={report} programId={id} /> : null}
       {weeks.length === 0 ? <p className="text-sm text-zinc-500">No workouts yet. Edit the plan to add routines to days.</p> : null}
       {weeks.map((week) => (
         <div key={week}>
@@ -186,6 +188,27 @@ function KeyLiftsBlock({ lifts, endsOn, unit }: { lifts: (KeyLift | KeyLiftProgr
 const PHASE_LABEL: Record<string, string> = { base: "Base", build: "Build", peak: "Peak", deload: "Deload" };
 
 /** The plan report (PLANS.md §8): same contract and sentence as the app, MCP and Ask. */
+/** When the plan ends (PLANS.md §7): run it again, or a new plan (a shorter one if few sessions got done). */
+function WhatNext({ r, programId }: { r: PlanReport; programId: string }) {
+  const offer = nextPlanOffer(r);
+  if (!offer) return null;
+  return (
+    <div>
+      <SectionTitle>What next</SectionTitle>
+      <div className="border-y border-hairline py-3">
+        <p>{offer.text}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <RunAgainButton programId={programId} primary={!offer.crowd} />
+          <Link href="/programs/new" prefetch={false} className="rounded-lg border border-hairline px-3 py-1.5 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            New plan
+          </Link>
+        </div>
+        {offer.crowd ? <p className="mt-2 text-sm text-zinc-500">The plan builder on the phone has a “Short on time” preset: 2 days, 30 minutes each.</p> : null}
+      </div>
+    </div>
+  );
+}
+
 function ReportBlock({ r, unit }: { r: PlanReport; unit: string }) {
   const w = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);
   const signed = (kg: number) => `${kg > 0 ? "+" : kg < 0 ? "−" : ""}${w(Math.abs(kg))}`;

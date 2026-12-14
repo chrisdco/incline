@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 
-import { adjustPlanAction, planSuggestionAction } from "@/lib/program-actions";
+import { adjustPlanAction, planSuggestionAction, setActiveProgramAction } from "@/lib/program-actions";
 import type { PlanSuggestion } from "../../../src/contracts/plans/plan-adapt";
 
 const quiet =
@@ -125,5 +125,29 @@ export function NormalSetsButton({ sessionKey }: { sessionKey: string }) {
       className="text-sm font-medium text-teal-700 hover:underline disabled:opacity-50 dark:text-teal-300">
       Normal sets
     </button>
+  );
+}
+
+/** The plan ended: start the same plan again from today (the app's "Run it again"). */
+export function RunAgainButton({ programId, primary }: { programId: string; primary: boolean }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const res = await setActiveProgramAction(programId).catch(() => ({ ok: false as const, error: "Couldn't reach Incline. Try again." }));
+            if (!res.ok) setError(res.error);
+          })
+        }
+        className={primary ? "rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:opacity-50" : quiet}>
+        Run it again
+      </button>
+      <Err error={error} />
+    </>
   );
 }

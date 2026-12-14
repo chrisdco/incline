@@ -36,6 +36,8 @@ export interface EventProps {
   plan_adjust: { op: string };
   /** A plan suggestion (contracts/plans/plan-adapt) was shown, applied or dismissed. */
   plan_suggestion: { kind: string; action: 'shown' | 'applied' | 'dismissed'; rules: number };
+  /** A plan saved from the builder: which preset (crowd, arc) people actually start from. */
+  plan_built: { crowd: string; arc: string; weeks: number; days: number; minutes: number };
   /** The user sent feedback (the text itself goes to the feedback table). */
   feedback_sent: { kind: FeedbackKind };
 }
@@ -52,6 +54,7 @@ export const EVENT_NAMES: readonly EventName[] = [
   'suggestion_override',
   'plan_adjust',
   'plan_suggestion',
+  'plan_built',
   'feedback_sent',
 ];
 

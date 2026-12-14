@@ -278,7 +278,7 @@ export default function ProgramDetailScreen() {
 
         {live ? <PlanBodySection bodyGoal={live.bodyGoal} trend={live.bodyTrend} stepsGoal={live.stepsGoal} /> : null}
 
-        {live ? <PlanReportSection /> : null}
+        {live ? <PlanReportSection onRunAgain={restart} /> : null}
 
         {isActive && planProgress?.programId === programId ? (
           <Section title="Check-ins">

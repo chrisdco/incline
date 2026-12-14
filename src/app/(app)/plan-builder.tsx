@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react-native';
 
@@ -25,6 +25,8 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { BEGINNER_MAX_DAYS, MAX_PLAN_INTENT, type PlanBuildInput, type PlanEquipment } from '@/contracts/plans/plan-build';
 import { ARC_PRESETS, arcPreset, type ArcId, type ArcPreset } from '@/contracts/plans/arcs';
+import { track } from '@/lib/telemetry/track';
+import { CROWD_PRESETS, crowdPreset, type CrowdId } from '@/contracts/plans/crowds';
 import { MAJOR_MUSCLES, PLAN_PRESETS, type PlanExperience, type PlanGoal } from '@/contracts/plans/rules';
 import { setActiveProgram } from '@/db/queries/programs';
 import type { Goal } from '@/db/types';
@@ -45,6 +47,7 @@ const STARTERS = ['Winter Arc: 8 weeks to get bigger', 'Bigger arms and shoulder
 const THINKING = ['Laying out the weeks', 'Picking exercises', 'Checking weekly volume'] as const;
 const DAYS = [2, 3, 4, 5, 6] as const;
 const ARC_OPTIONS: { value: ArcId | 'none'; label: string }[] = [{ value: 'none', label: 'None' }, ...ARC_PRESETS.map((a) => ({ value: a.id, label: a.label }))];
+const CROWD_OPTIONS: { value: CrowdId | 'none'; label: string }[] = [{ value: 'none', label: 'Anyone' }, ...CROWD_PRESETS.map((c) => ({ value: c.id, label: c.label }))];
 const ARC_GOAL: Record<'muscle' | 'strength' | 'general', PlanGoal> = { muscle: 'hypertrophy', strength: 'strength', general: 'general' };
 const MINUTES = [30, 45, 60, 75, 90] as const;
 const GOALS: { value: PlanGoal; label: string }[] = [
@@ -174,6 +177,14 @@ type State =
  * that row's choices in place (one row at a time), so the form stays a short
  * summary until the user wants to change something.
  */
+/** The builder intent when the person typed none: the arc and the crowd preset, joined. */
+function presetIntent(arc: ArcPreset | null, crowd: { intent: string } | null): string {
+  const parts: string[] = [];
+  if (arc) parts.push(`${arc.label}: ${arc.blurb}`);
+  if (crowd) parts.push(crowd.intent);
+  return parts.join('. ').slice(0, MAX_PLAN_INTENT);
+}
+
 function SetupRow<T extends string | number>({
   label,
   options,
@@ -230,13 +241,17 @@ export default function PlanBuilderScreen() {
   const { toast } = useToast();
   const { userId, getToken } = useAppAuth();
   const profile = useProfile();
+  // ?crowd= from the plan report's "next plan" offer (PLANS.md §7).
+  const params = useLocalSearchParams<{ crowd?: string }>();
+  const initialCrowd = crowdPreset(params.crowd);
   const [intent, setIntent] = useState('');
+  const [crowdId, setCrowdId] = useState<CrowdId | 'none'>(initialCrowd?.id ?? 'none');
   const [arcId, setArcId] = useState<ArcId | 'none'>('none');
-  const [weeks, setWeeks] = useState(4);
-  const [days, setDays] = useState(4);
+  const [weeks, setWeeks] = useState(initialCrowd?.weeks ?? 4);
+  const [days, setDays] = useState(initialCrowd?.days ?? 4);
   const [goalPick, setGoal] = useState<PlanGoal | null>(null);
-  const [levelPick, setLevel] = useState<PlanExperience | null>(null);
-  const [minutes, setMinutes] = useState(60);
+  const [levelPick, setLevel] = useState<PlanExperience | null>(initialCrowd?.experience ?? null);
+  const [minutes, setMinutes] = useState(initialCrowd?.minutes ?? 60);
   const [kit, setKit] = useState(0);
   const [variant, setVariant] = useState(0);
   const [state, setState] = useState<State>({ kind: 'form' });
@@ -253,6 +268,16 @@ export default function PlanBuilderScreen() {
     setWeeks(PLAN_PRESETS.reduce((best, p) => (Math.abs(p.weeks - a.weeks) < Math.abs(best - a.weeks) ? p.weeks : best), 4));
     setGoal(ARC_GOAL[a.goal]);
   };
+  // A crowd preset sets length, days, session time and (for beginners) level; all stay editable.
+  const pickCrowd = (id: CrowdId | 'none') => {
+    setCrowdId(id);
+    const c = crowdPreset(id);
+    if (!c) return;
+    setWeeks(c.weeks);
+    setDays(c.days);
+    setMinutes(c.minutes);
+    if (c.experience) setLevel(c.experience);
+  };
   const goal = goalPick ?? goalFromProfile(profile.data?.goal);
   const level = levelPick ?? profile.data?.experienceLevel ?? 'intermediate';
   const dayCount = level === 'beginner' ? Math.min(days, BEGINNER_MAX_DAYS) : days;
@@ -266,7 +291,7 @@ export default function PlanBuilderScreen() {
     const equipment = KITS[kit]?.equipment;
     const arc = arcPreset(arcId);
     const plan: Omit<PlanBuildInput, 'catalog'> = {
-      intent: text.trim() || (arc ? `${arc.label}: ${arc.blurb}` : ''),
+      intent: text.trim() || presetIntent(arc, crowdPreset(crowdId)),
       weeks,
       daysPerWeek: dayCount,
       goal,
@@ -303,6 +328,7 @@ export default function PlanBuilderScreen() {
       toast({ title: 'Could not save the plan', variant: 'destructive' });
       return;
     }
+    track('plan_built', { crowd: crowdId, arc: arcId, weeks, days: dayCount, minutes });
     setState({ kind: 'saved', programId: saved.programId, name: proposal.name, started: false });
     toast({
       title: 'Plan saved',
@@ -402,7 +428,8 @@ export default function PlanBuilderScreen() {
             <View className="gap-2">
               <SectionLabel>Your setup</SectionLabel>
               <Card className="p-0">
-                <SetupRow first label="Arc" options={ARC_OPTIONS} value={arcId} onChange={pickArc} open={openRow === 'arc'} onToggle={() => toggle('arc')} />
+                <SetupRow first label="Made for" options={CROWD_OPTIONS} value={crowdId} onChange={pickCrowd} open={openRow === 'crowd'} onToggle={() => toggle('crowd')} />
+                <SetupRow label="Arc" options={ARC_OPTIONS} value={arcId} onChange={pickArc} open={openRow === 'arc'} onToggle={() => toggle('arc')} />
                 <SetupRow label="Length" options={PLAN_PRESETS.map((p) => ({ value: p.weeks, label: p.label }))} value={weeks} onChange={setWeeks} open={openRow === 'weeks'} onToggle={() => toggle('weeks')} />
                 <SetupRow label="Days a week" options={dayOptions.map((d) => ({ value: d, label: `${d} days` }))} value={dayCount} onChange={setDays} open={openRow === 'days'} onToggle={() => toggle('days')} />
                 <SetupRow label="Goal" options={GOALS} value={goal} onChange={setGoal} open={openRow === 'goal'} onToggle={() => toggle('goal')} />
