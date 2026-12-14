@@ -45,7 +45,11 @@ PR unless marked.
    runs (contracts/plans/plan-nudges.ts). App-only by nature. Follow-up:
    server-written inbox items for check-ins (needs a scheduled job), and
    the web key-lift query should skip sets from deleted workouts.
-4. `plans-shift`, `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
+4. ✅ `plans-shift` (#523): sessions shift (in order, one a day, 48 h rule,
+   never stacked), Not today / Skip / Put back, pause on an empty week, Keep
+   dates fixed, Welcome back after 2+ weeks, chosen start day (`starts_on`),
+   reminders follow the shifted calendar. App, web, MCP 1.8.0, Ask.
+5. `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
 
 **B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))
 - `tilt-big-empty`: 64 px on empty states, 40–56 px end-of-list and sparse
