@@ -35,6 +35,7 @@ const READS: Record<string, (args: Json) => Json> = {
     return r;
   },
   list_programs: () => W.PROGRAMS,
+  get_plan_report: () => W.PLAN_REPORT,
   list_workouts: () => W.WORKOUTS,
   get_workout: (a) => {
     const id = need(a, 'workout_id');

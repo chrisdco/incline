@@ -4,11 +4,12 @@ import { localToday } from "@/lib/viewer-day";
 import { awayOffer } from "../../../../../src/contracts/plans/plan-shift";
 import { notFound } from "next/navigation";
 
-import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getProfile, getProgram } from "@/lib/queries";
+import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getPlanReport, getProfile, getProgram } from "@/lib/queries";
 import { BODY_TREND_COPY, bandLine, sanitizeStepsGoal, type BodyTrend } from "../../../../../src/contracts/plans/arcs";
 import { formatWeight, kgToDisplay } from "@/lib/format";
 import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
 import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
+import type { PlanReport } from "../../../../../src/contracts/plans/plan-report";
 import { ActiveProgramButton } from "@/components/active-program-button";
 import { Card, SectionTitle } from "@/components/ui";
 
@@ -33,7 +34,10 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const goal = isPlanGoal(program.program.goal) ? program.program.goal : null;
   const bodyGoal = isBodyGoal(program.program.body_goal) ? program.program.body_goal : null;
   const lifts: (KeyLift | KeyLiftProgress)[] = liftProgress ?? sanitizeKeyLifts(program.program.key_lifts);
-  const trend = activeId === id && bodyGoal ? await getPlanBodyTrend(bodyGoal) : null;
+  const [trend, report] = await Promise.all([
+    activeId === id && bodyGoal ? getPlanBodyTrend(bodyGoal) : null,
+    overview && liftProgress ? getPlanReport(overview, liftProgress) : null,
+  ]);
   const stepsGoal = sanitizeStepsGoal(program.program.steps_goal);
   const phases =
     overview?.phases ??
@@ -67,6 +71,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       {overview ? <OverviewBlock o={overview} /> : null}
       {lifts.length ? <KeyLiftsBlock lifts={lifts} endsOn={overview?.endsOn ?? null} unit={unit} /> : null}
       {bodyGoal || stepsGoal ? <BodyBlock bodyGoal={bodyGoal} trend={trend} stepsGoal={stepsGoal} unit={unit} /> : null}
+      {report?.ready ? <ReportBlock r={report} unit={unit} /> : null}
       {weeks.length === 0 ? <p className="text-sm text-zinc-500">No workouts yet. Edit the plan to add routines to days.</p> : null}
       {weeks.map((week) => (
         <div key={week}>
@@ -172,6 +177,57 @@ function KeyLiftsBlock({ lifts, endsOn, unit }: { lifts: (KeyLift | KeyLiftProgr
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+const PHASE_LABEL: Record<string, string> = { base: "Base", build: "Build", peak: "Peak", deload: "Deload" };
+
+/** The plan report (PLANS.md §8): same contract and sentence as the app, MCP and Ask. */
+function ReportBlock({ r, unit }: { r: PlanReport; unit: string }) {
+  const w = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);
+  const signed = (kg: number) => `${kg > 0 ? "+" : kg < 0 ? "−" : ""}${w(Math.abs(kg))}`;
+  const low = (r.muscles ?? [])
+    .map((p) => ({ p, low: p.muscles.filter((m) => m.status === "below").map((m) => m.muscle) }))
+    .filter((x) => x.low.length);
+  const rows: { k: string; title: string; value: string; detail: string | null }[] = [
+    ...r.adherence.byPhase.map((p) => ({
+      k: `${p.phase}-${p.from}`,
+      title: `${PHASE_LABEL[p.phase]} · week${p.from === p.to ? ` ${p.from}` : `s ${p.from}–${p.to}`}`,
+      value: p.due ? `${p.done} of ${p.due}` : "—",
+      detail: [p.moved ? `${p.moved} moved` : null, p.skipped ? `${p.skipped} skipped` : null, p.missed ? `${p.missed} missed` : null].filter(Boolean).join(" · ") || null,
+    })),
+    ...r.lifts
+      .filter((l) => l.changeKg != null)
+      .map((l) => ({
+        k: l.key,
+        title: l.name,
+        value: signed(l.changeKg!),
+        detail: `Est. 1RM ${w(l.startE1rm!)} → ${w(l.bestE1rm!)} (${l.changePct! > 0 ? "+" : ""}${l.changePct}%)`,
+      })),
+    ...(r.records.count ? [{ k: "records", title: "Records", value: String(r.records.count), detail: r.records.latest.map((x) => x.name).join(", ") }] : []),
+    ...(r.bodyweight ? [{ k: "bw", title: "Bodyweight", value: signed(r.bodyweight.changeKg), detail: `${w(r.bodyweight.startKg)} → ${w(r.bodyweight.endKg)}` }] : []),
+  ];
+  return (
+    <div>
+      <SectionTitle>{r.final ? "Plan report" : "So far"}</SectionTitle>
+      <p className="mb-2 text-sm">{r.summary}</p>
+      <ul className="divide-y divide-hairline border-y border-hairline">
+        {rows.map((x) => (
+          <li key={x.k} className="py-2.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span>{x.title}</span>
+              <span className="font-medium tabular-nums">{x.value}</span>
+            </div>
+            {x.detail ? <p className="text-sm text-zinc-500 tabular-nums">{x.detail}</p> : null}
+          </li>
+        ))}
+      </ul>
+      {low.length ? (
+        <p className="mt-2 text-sm text-zinc-500">
+          Under {r.band[0]}–{r.band[1]} sets a week: {low.map((x) => `${PHASE_LABEL[x.p.phase].toLowerCase()} ${x.low.join(", ")}`).join("; ")}.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -15,6 +15,7 @@ const CATEGORIES: Record<string, readonly AiDataCategory[]> = {
   get_profile: ['profile'],
   list_routines: ['routines'],
   list_programs: ['routines'],
+  get_plan_report: ['routines', 'workouts', 'records', 'summaries'],
   get_routine: ['routines', 'exercises'],
   list_workouts: ['workouts'],
   get_workout: ['workouts', 'exercises'],

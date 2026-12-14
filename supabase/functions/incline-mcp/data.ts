@@ -57,6 +57,7 @@ import type { BodyGoal } from '../_shared/contracts/plans/plan-goal.ts';
 import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress, type LiftPoint } from '../_shared/contracts/plans/plan-goal.ts';
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
 import { planProgress } from '../_shared/contracts/plans/plan-progress.ts';
+import { planReport, shapePlanReport } from '../_shared/contracts/plans/plan-report.ts';
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from '../_shared/contracts/plans/plan-shift.ts';
 import {
   diffProgramSlots,
@@ -570,6 +571,59 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
       dayNumberOf(new Date(now).toISOString().slice(0, 10)),
     ),
   };
+}
+
+/**
+ * get_plan_report: the active plan's report (contracts/plans/plan-report),
+ * from the same overview, key lifts and recent-sets window as list_programs.
+ * Days are UTC like the overview.
+ */
+async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
+  const now = Date.now();
+  const plan = await activePlanInputs(ctx).catch(() => null);
+  if (!plan) return { ok: true, data: { active: false, report: null, note: 'No active plan. Start one in Incline → Plans to get a report.' } };
+  const [overview, progRes, recent, prof] = await Promise.all([
+    activePlanOverview(ctx, plan, now),
+    ctx.db.from('user_programs').select('key_lifts').eq('user_id', ctx.userId).eq('id', plan.programId).maybeSingle(),
+    recentSets(ctx),
+    profile(ctx),
+  ]);
+  const start = overview.progress.startsOn;
+  const [lifts, bw] = await Promise.all([
+    keyLiftsProgress(ctx, sanitizeKeyLifts((progRes.data as { key_lifts?: unknown } | null)?.key_lifts), start, overview.endsOn, now),
+    ctx.db
+      .from('bodyweight_entries')
+      .select('weight, unit, recorded_at')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .gte('recorded_at', new Date(start).toISOString())
+      .order('recorded_at')
+      .limit(400),
+  ]);
+  const level = prof.row?.experience_level;
+  const report = planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    lifts,
+    sets: normSets(recent.sets, recent.meta)
+      .filter(isWorkingSet)
+      .map((s) => ({
+        key: s.exerciseKey,
+        name: s.exercise,
+        at: Date.parse(s.startedAt),
+        weightKg: s.weightKg,
+        reps: s.reps,
+        primary: s.primaryMuscle,
+        secondary: s.secondaryMuscles,
+      })),
+    bodyweight: ((bw.data ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
+      at: Date.parse(r.recorded_at),
+      kg: r.unit === 'lb' ? r.weight * 0.45359237 : r.weight,
+    })),
+    now,
+  });
+  return { ok: true, data: { active: true, report: shapePlanReport(report) } };
 }
 
 /** Weigh-in trend since the plan started (contracts/plans/arcs); UTC days. */
@@ -1302,6 +1356,7 @@ export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResu
   search_exercises: searchExercises,
   create_routine: createRoutine,
   list_programs: listPrograms,
+  get_plan_report: getPlanReport,
   edit_routine: editRoutine,
   edit_program: editProgram,
 };

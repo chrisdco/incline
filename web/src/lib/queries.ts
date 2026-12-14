@@ -10,6 +10,7 @@ import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/to
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
 import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
 import { bodyTrend, type BodyTrend } from "../../../src/contracts/plans/arcs";
+import { planReport, type PlanReport } from "../../../src/contracts/plans/plan-report";
 import { planProgress } from "../../../src/contracts/plans/plan-progress";
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
 import { localToday, zoneOffsetMs } from "./viewer-day";
@@ -1088,6 +1089,67 @@ export async function getKeyLiftProgress(rawLifts: unknown): Promise<KeyLiftProg
     byKey.set(k, list);
   }
   return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, Date.now()));
+}
+
+/**
+ * The active plan's report (contracts/plans/plan-report): same contract and
+ * sentence as the app, MCP and Ask. Sets are moved into the overview's
+ * viewer-day frame (+offset) so they land in the right plan week. A fixed
+ * number of queries: plan logs, their exercises' sets, names, bodyweight.
+ */
+export async function getPlanReport(overview: PlanOverview, lifts: readonly KeyLiftProgress[]): Promise<PlanReport | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
+  const { supabase, userId } = await authed();
+  const realStart = overview.progress.startsOn - p.offset;
+  const [logsRes, profileRes, bwRes] = await Promise.all([
+    supabase.from("workout_logs").select("id").eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null).gte("started_at", new Date(realStart).toISOString()).limit(300),
+    supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    supabase.from("bodyweight_entries").select("weight, unit, recorded_at").eq("user_id", userId).is("deleted_at", null).gte("recorded_at", new Date(realStart).toISOString()).limit(400),
+  ]);
+  type Ref = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null };
+  const logIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
+  const { data: planRefs } = logIds.length
+    ? await supabase.from("set_entries").select("ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("workout_log_id", logIds).limit(5000)
+    : { data: [] };
+  const refs = (planRefs ?? []) as Ref[];
+  const ext = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  const custom = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
+  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at, ended_at)";
+  const base = () =>
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).not("workout_logs.ended_at", "is", null).eq("completed", true).gt("reps", 0).limit(5000);
+  const [catRes, cusRes] = await Promise.all([
+    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
+    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
+  ]);
+  type Row = Ref & { weight: number; reps: number; set_type: string | null; created_at: string };
+  const rows = [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])].filter((r) => (r.set_type ?? "working") === "working");
+  const names = await resolveExercises(rows);
+  const keyOf = (r: Ref) => `${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`;
+  const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
+  return planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === "beginner" || level === "advanced" ? level : "intermediate",
+    lifts,
+    sets: rows.map((r) => {
+      const ex = names.get(keyOf(r));
+      return {
+        key: keyOf(r),
+        name: ex?.name ?? "Exercise",
+        at: Date.parse(r.created_at) + p.offset,
+        weightKg: r.weight,
+        reps: r.reps,
+        primary: ex?.muscle ? catalogMuscle(ex.muscle) : null,
+        secondary: (ex?.secondary ?? []).map(catalogMuscle),
+      };
+    }),
+    bodyweight: ((bwRes.data ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
+      at: Date.parse(r.recorded_at) + p.offset,
+      kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight,
+    })),
+    now: p.now,
+  });
 }
 
 /** Weigh-in trend for the active plan's body goal (contracts/plans/arcs); UTC days. */

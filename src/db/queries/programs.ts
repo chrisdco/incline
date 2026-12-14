@@ -1,4 +1,5 @@
 import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '@/contracts/plans/arcs';
+import { planReport, type PlanReport } from '@/contracts/plans/plan-report';
 import { labelledToCanonical } from '@/lib/units';
 import { openDatabase } from '../client';
 import { exerciseRefFromRow, exerciseRefKey } from '@/sync/exercise-ref';
@@ -771,6 +772,69 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
     bodyTrend: bodyTrendNow,
     stepsGoal: program.stepsGoal,
   };
+}
+
+/**
+ * The active plan's report (PLANS.md §8, contracts/plans/plan-report): the
+ * overview plus every working set of the exercises trained in the plan (any
+ * date, for the record baseline) and the bodyweight in the window. Three
+ * batched queries on top of the overview.
+ */
+export async function getActivePlanReport(now = Date.now()): Promise<PlanReport | null> {
+  const overview = await getActivePlanOverview(now);
+  if (!overview) return null;
+  const db = await openDatabase();
+  const start = overview.progress.startsOn;
+  const [rows, weighIns, profile] = await Promise.all([
+    db.getAllAsync<{ exercise_id: number; name: string; primary_muscle: string | null; at: number; weight: number; reps: number }>(
+      `SELECT s.exercise_id, e.name, e.primary_muscle, s.created_at AS at, s.weight, s.reps
+       FROM set_entries s
+       JOIN workout_logs w ON w.id = s.workout_log_id
+       JOIN exercises e ON e.id = s.exercise_id
+       WHERE s.completed = 1 AND s.deleted_at IS NULL AND s.reps > 0
+         AND (s.set_type IS NULL OR s.set_type = 'working')
+         AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+         AND s.exercise_id IN (
+           SELECT DISTINCT s2.exercise_id FROM set_entries s2
+           JOIN workout_logs w2 ON w2.id = s2.workout_log_id
+           WHERE w2.started_at >= ? AND w2.deleted_at IS NULL AND s2.deleted_at IS NULL
+         )`,
+      start,
+    ),
+    db.getAllAsync<{ weight: number; unit: string; recorded_at: number }>(
+      'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL AND recorded_at >= ? AND recorded_at <= ?',
+      start,
+      now,
+    ),
+    db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
+  ]);
+  const ids = [...new Set(rows.map((r) => r.exercise_id))];
+  const secondary = new Map<number, string[]>();
+  if (ids.length) {
+    const sec = await db.getAllAsync<{ exercise_id: number; muscle: string }>(
+      `SELECT exercise_id, muscle FROM exercise_secondary_muscles WHERE exercise_id IN (${inList(ids.length)})`,
+      ...ids,
+    );
+    for (const r of sec) secondary.set(r.exercise_id, [...(secondary.get(r.exercise_id) ?? []), r.muscle]);
+  }
+  const level = profile?.experience_level;
+  return planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    lifts: overview.keyLifts,
+    sets: rows.map((r) => ({
+      key: String(r.exercise_id),
+      name: r.name,
+      at: r.at,
+      weightKg: r.weight,
+      reps: r.reps,
+      primary: r.primary_muscle,
+      secondary: secondary.get(r.exercise_id) ?? [],
+    })),
+    bodyweight: weighIns.map((w) => ({ at: w.recorded_at, kg: labelledToCanonical(w.weight, w.unit) })),
+    now,
+  });
 }
 
 /** One routine of an AI-built plan; rows are already resolved to catalog ids. */

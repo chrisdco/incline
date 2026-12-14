@@ -73,6 +73,28 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   search_exercises: obj({ exercises: arr(obj({ name: str, primary_muscle: nullable('string'), equipment: nullable('string'), source: { type: 'string', enum: ['custom', 'bundled', 'catalog'] } }, ['name'])) }, ['exercises']),
   create_routine: obj({ routine_id: str, name: str, estimated_minutes: num, exercises: arr(obj({ requested: str, saved_as: str, sets: int, reps: str })), note: str }, ['routine_id', 'name']),
   propose_progression_change: obj({ queued: bool, exercise: str, verdict: str, change: str, note: str }, ['queued', 'exercise', 'verdict']),
+  get_plan_report: obj({
+    active: bool,
+    report: {
+      anyOf: [
+        { type: 'null' },
+        obj({
+          final: bool,
+          ready: bool,
+          weeks_covered: int,
+          weeks_total: int,
+          summary: str,
+          adherence: obj({ done: int, due: int, skipped: int, moved: int, missed: int, by_phase: arr(obj({ phase: str, weeks: str, done: int, due: int, skipped: int })) }),
+          key_lifts: arr(obj({ name: str, start_e1rm_kg: nullable('number'), best_e1rm_kg: nullable('number'), change_kg: nullable('number'), change_pct: nullable('number') }, ['name'])),
+          sets_per_muscle_by_phase: { anyOf: [{ type: 'null' }, arr(obj({ phase: str, weeks: str, band: arr(num), muscles: arr(obj({ muscle: str, avg_sets: num, status: nullable('string') })) }))] },
+          records: obj({ count: int, latest: arr(obj({ name: str, date: str })) }),
+          bodyweight: { anyOf: [{ type: 'null' }, obj({ start_kg: num, end_kg: num, change_kg: num })] },
+          rules_version: int,
+        }, ['final', 'ready', 'summary']),
+      ],
+    },
+    note: str,
+  }, ['active']),
   list_programs: obj({
     programs: arr(obj({
       id: str,

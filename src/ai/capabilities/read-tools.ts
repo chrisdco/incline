@@ -1,4 +1,5 @@
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
+import { shapePlanReport } from '@/contracts/plans/plan-report';
 import { isDumbbellExercise, resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { Json, ToolSpec } from '@/contracts/ai/chat';
 import { CHAT_READ_TOOLS } from '@/contracts/ai/chat-tools';
@@ -294,6 +295,15 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       })),
       localDay(Date.now()),
     );
+  },
+
+  async get_plan_report() {
+    // Same query and contract as the plan screen (loaded lazily, like list_programs).
+    const { getActivePlanReport } = await import('@/db/queries/programs');
+    const report = await getActivePlanReport();
+    return report
+      ? { active: true, report: shapePlanReport(report) }
+      : { active: false, report: null, note: 'No active plan. Start one from Plans to get a report.' };
   },
 
   async list_routines(db, args) {

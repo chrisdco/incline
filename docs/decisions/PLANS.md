@@ -212,6 +212,13 @@ an MCP/Ask tool output:
 - One sentence summary from the contract (Ask may reword it, never the
   numbers; AI-ARCHITECTURE).
 
+Shipped (plans-report): `contracts/plans/plan-report.ts` on the app plan
+screen, the web plan page, MCP `get_plan_report` and Ask. Records count a
+lift whose in-plan best e1RM beat its pre-plan best; deload phases aren't
+judged against the band. Thresholds live in `REPORT_RULES` (versioned, the
+report carries `rules_version`). Still to do: phase-completion moments with
+Tilt, and "Run it again" / "Next plan" at the end (with plans-crowds).
+
 ## 9. Coaching others (PEOPLE.md)
 
 Design so the coach view falls out of the same data:

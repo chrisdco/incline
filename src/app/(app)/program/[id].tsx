@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PlanReportSection } from '@/components/program/plan-report';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -272,6 +273,8 @@ export default function ProgramDetailScreen() {
         {live ? <KeyLiftsSection lifts={live.keyLifts} endsOn={live.endsOn} /> : null}
 
         {live ? <PlanBodySection bodyGoal={live.bodyGoal} trend={live.bodyTrend} stepsGoal={live.stepsGoal} /> : null}
+
+        {live ? <PlanReportSection /> : null}
 
         {isActive && planProgress?.programId === programId ? (
           <Section title="Check-ins">

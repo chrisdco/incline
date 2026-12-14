@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import type { PlanReport } from '@/contracts/plans/plan-report';
 import { useIsFocused } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
@@ -24,6 +25,7 @@ import {
   getTodayProgramSlot,
   getActivePlanProgress,
   getActivePlanOverview,
+  getActivePlanReport,
   getWeeklyRecap,
   getMonthlyRecap,
   listPrograms,
@@ -189,6 +191,11 @@ export function useActivePlanProgress() {
 /** The active plan: phases, this week, adherence, sets per muscle vs band (PLANS.md). */
 export function useActivePlanOverview() {
   return useDbQuery<ActivePlanOverview | null>(TABLES.planOverview, ['activePlanOverview'], () => getActivePlanOverview());
+}
+
+/** The active plan's report, "So far" from week 2 (contracts/plans/plan-report). */
+export function useActivePlanReport() {
+  return useDbQuery<PlanReport | null>(TABLES.planOverview, ['activePlanReport'], () => getActivePlanReport());
 }
 
 /* ---- progress & profile ---- */
