@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { FinishCelebration } from '@/components/workout/finish-celebration';
 import { AfterSessionPlateaus } from '@/components/progression/after-session';
+import { PlanAfterSession } from '@/components/program/plan-after-session';
 import { AddWorkoutPhotoRow, WorkoutPhotoHero } from '@/components/workout/workout-photos';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { WorkoutLogActionsSheet } from '@/components/workout/workout-log-actions-sheet';
@@ -149,6 +150,8 @@ export default function SummaryScreen() {
     }
     return [...map.values()].map((b) => ({ ...b, numbers: setNumbers(b.sets) }));
   }, [log]);
+
+  const breakdownIds = useMemo(() => breakdown.map((b) => b.exerciseId), [breakdown]);
 
   const distribution: MuscleDistribution[] = useMemo(
     () => muscleSplit.map((s) => ({ muscle: s.muscle, sets: s.sets, volume: 0 })),
@@ -462,6 +465,8 @@ export default function SummaryScreen() {
             </FlushGroup>
           </Section>
         ) : null}
+
+        <PlanAfterSession startedAt={log.startedAt} exerciseIds={breakdownIds} />
 
         <AfterSessionPlateaus logId={logId} startedAt={log.startedAt} />
 
