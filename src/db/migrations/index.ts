@@ -31,6 +31,7 @@ import { migration029 } from './029_seed_exercise_identity';
 import { migration030 } from './030_profile_identity';
 import { migration031 } from './031_plan_goal';
 import { migration032 } from './032_plan_steps';
+import { migration033 } from './033_app_events';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -69,6 +70,7 @@ export const MIGRATIONS: Migration[] = [
   migration030,
   migration031,
   migration032,
+  migration033,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 1;

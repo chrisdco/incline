@@ -1,4 +1,5 @@
 import { asRepQuality, type RepQuality } from '@/contracts/coaching/rep-quality';
+import { track } from '@/lib/telemetry/track';
 import { clampWarmups, warmupSeedWeight } from '@/contracts/templates/warmups';
 import { openDatabase } from '../client';
 import { PAGINATION } from '@/constants/config';
@@ -669,6 +670,11 @@ export async function finishWorkout(
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
     await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
     await enqueueLogUpsert(tx, logId);
+    const kept = await tx.getFirstAsync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
+      logId,
+    );
+    track('workout_finished', { sets: kept?.n ?? 0, minutes: Math.round(duration / 60) });
   });
 }
 
@@ -708,6 +714,14 @@ export async function discardWorkout(logId: number): Promise<void> {
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
     await enqueueSetUpserts(tx, sets.map((s) => s.id));
     await enqueueLogUpsert(tx, logId);
+    const log = await tx.getFirstAsync<{ started_at: number; ended_at: number | null }>(
+      'SELECT started_at, ended_at FROM workout_logs WHERE id = ?',
+      logId,
+    );
+    // Only an open session being thrown away; deleting old history is not friction.
+    if (log && log.ended_at == null) {
+      track('workout_discarded', { sets: sets.length, minutes: Math.round((now - log.started_at) / 60000) });
+    }
   });
   await deletePhotosForWorkout(logId);
 }

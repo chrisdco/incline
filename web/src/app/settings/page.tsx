@@ -157,6 +157,14 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
+        <SectionTitle>Feedback</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Report a problem, share an idea or ask a question, and see replies.</p>
+        <Link href="/feedback" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          Send feedback
+        </Link>
+      </Card>
+
+      <Card>
         <SectionTitle>Connected AI</SectionTitle>
         <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
         <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">

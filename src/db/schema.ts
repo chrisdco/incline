@@ -9,13 +9,14 @@
  * migration version.
  */
 import { AI_ACTIVITY_DDL } from './migrations/020_ai_activity';
+import { APP_EVENTS_DDL } from './migrations/033_app_events';
 import { GYMS_DDL } from './migrations/022_gyms';
 import { PROGRESSION_DDL } from './migrations/024_progression';
 import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -280,6 +281,7 @@ export const SCHEMA_STATEMENTS: string[] = [
 
   // ---- AI activity log + feedback (local-only, migrations 020–021) ----
   ...AI_ACTIVITY_DDL,
+  ...APP_EVENTS_DDL,
 
   // ---- gym profiles (synced, migration 022) ----
   ...GYMS_DDL,

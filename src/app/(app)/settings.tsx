@@ -5,8 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
-  Dumbbell,
-} from 'lucide-react-native';
+  Dumbbell, Bug } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
@@ -105,6 +104,15 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
                 Check
               </Button>
             )}
+          </ListRow>
+        ) : null}
+        {show('feedback') ? (
+          <ListRow
+            icon={<Icon icon={Bug} size={18} color="muted-foreground" />}
+            title="Send feedback"
+            subtitle="Report a problem, share an idea or ask"
+            onPress={() => router.push('/(app)/feedback' as Href)}>
+            <Icon icon={ChevronRight} size={18} color="muted-foreground" />
           </ListRow>
         ) : null}
         {show('privacy') ? (
@@ -601,7 +609,7 @@ export default function SettingsScreen() {
 
         <AccountSection show={show} />
 
-        {show('version') || show('changelog') || show('updates') || show('privacy') ? <AboutSection show={show} /> : null}
+        {show('version') || show('changelog') || show('updates') || show('feedback') || show('privacy') ? <AboutSection show={show} /> : null}
 
         {__DEV__ ? (
           <Section title="Dev tools">
