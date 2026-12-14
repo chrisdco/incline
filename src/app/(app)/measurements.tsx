@@ -1,14 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from 'expo-router';
+import { useNavigation, useRouter, type Href } from 'expo-router';
 import { Plus, ChevronDown, BarChart3, Settings2, Trash2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Tappable } from '@/components/ui/tappable';
-import { Input } from '@/components/ui/input';
 import { Dialog } from '@/components/ui/dialog';
 import { Chip } from '@/components/common/chip';
 import { EmptyState, ErrorState } from '@/components/common/states';
@@ -18,10 +17,8 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { SeriesAreaChart } from '@/components/progress/series-area-chart';
 import {
-  addBodyweightEntry,
   getBodyweightEntries,
   deleteBodyweightEntry,
-  addBodyMeasurement,
   getBodyMeasurements,
   deleteBodyMeasurement,
   restoreBodyweightEntry,
@@ -42,7 +39,6 @@ import { motionControl } from '@/styles/motion';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { cn } from '@/lib/cn';
 import { BODY_METRICS, type BodyMetric } from '@/db/types';
-import { cleanDecimalInput } from '@/lib/decimal-input';
 
 interface HistoryRow {
   id: number;
@@ -176,9 +172,10 @@ export default function MeasurementsScreen() {
 
   const [metric, setMetric] = useState<BodyMetric>('bodyweight');
   const [timeRange, setTimeRange] = useState<TimeRange>('3m');
-  const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
-  const [valueInput, setValueInput] = useState('');
+  const router = useRouter();
+  // A page, not a dialog: the keyboard can't cover Save (log-measurement.tsx).
+  const openLog = useCallback(() => router.push(`/log-measurement?metric=${metric}` as Href), [router, metric]);
 
   useEffect(() => {
     if (!visibleMetrics.includes(metric)) {
@@ -201,11 +198,11 @@ export default function MeasurementsScreen() {
       headerRight: () => (
         <View className="flex-row items-center">
           <IconButton icon={Settings2} size={20} accessibilityLabel="Manage metrics" onPress={() => setManageOpen(true)} />
-          <IconButton icon={Plus} size={22} accessibilityLabel="Add measurement" onPress={() => setAddOpen(true)} />
+          <IconButton icon={Plus} size={22} accessibilityLabel="Add measurement" onPress={() => openLog()} />
         </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, openLog]);
 
   const [now] = useState(() => Date.now());
   const filteredEntries = useMemo(() => {
@@ -217,22 +214,6 @@ export default function MeasurementsScreen() {
 
   const unitLabel = bodyMetricUnit(metric, unit);
 
-  const addEntry = async () => {
-    const v = parseFloat(valueInput.replace(',', '.'));
-    if (!Number.isFinite(v) || v <= 0) {
-      toast({ title: 'Enter a valid value', variant: 'warning' });
-      return;
-    }
-    if (metric === 'bodyweight') {
-      await addBodyweightEntry(v, unitLabel);
-    } else {
-      await addBodyMeasurement(metric, v, unitLabel);
-    }
-    impact();
-    setAddOpen(false);
-    setValueInput('');
-    toast({ title: `${BODY_METRIC_LABELS[metric]} logged`, variant: 'success' });
-  };
 
   // Delete at once, Undo in the toast (no confirm dialog; nothing is lost silently).
   const removeEntry = async (e: HistoryRow) => {
@@ -282,7 +263,7 @@ export default function MeasurementsScreen() {
             title={`No ${BODY_METRIC_LABELS[metric].toLowerCase()} yet`}
             description="Log it now and again every week or two. Two entries draw a trend."
             actionLabel={`Log ${BODY_METRIC_LABELS[metric].toLowerCase()}`}
-            onAction={() => setAddOpen(true)}
+            onAction={() => openLog()}
           />
         ) : (
           <>
@@ -293,7 +274,7 @@ export default function MeasurementsScreen() {
             <MiniChart title={BODY_METRIC_LABELS[metric]} data={filteredEntries} unitLabel={unitLabel} />
 
             <Section title="History" action={
-              <Tappable onPress={() => setAddOpen(true)} pressedOpacity={0.55} hitSlop={8} accessibilityRole="button" accessibilityLabel="Log an entry">
+              <Tappable onPress={() => openLog()} pressedOpacity={0.55} hitSlop={8} accessibilityRole="button" accessibilityLabel="Log an entry">
                 <Caption className="font-medium text-primary-text">Log</Caption>
               </Tappable>
             }>
@@ -334,40 +315,6 @@ export default function MeasurementsScreen() {
         )}
       </ScrollView>
 
-      <Dialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        title={`Log ${BODY_METRIC_LABELS[metric].toLowerCase()}`}
-        footer={
-          <>
-            <Button variant="outline" onPress={() => setAddOpen(false)}>
-              Cancel
-            </Button>
-            <Button onPress={() => void addEntry()}>Save</Button>
-          </>
-        }>
-        <View className="gap-3 py-2">
-          <View className="flex-row flex-wrap gap-1.5">
-            {visibleMetrics.map((m) => (
-              <Chip
-                key={`add-${m}`}
-                size="sm"
-                label={BODY_METRIC_LABELS[m]}
-                selected={metric === m}
-                onPress={() => setMetric(m)}
-              />
-            ))}
-          </View>
-          <Input
-            value={valueInput}
-            onChangeText={(t) => setValueInput(cleanDecimalInput(t))}
-            placeholder={metric === 'bodyweight' ? (unit === 'metric' ? 'e.g. 75.5' : 'e.g. 166.4') : 'e.g. 84'}
-            keyboardType="decimal-pad"
-            autoFocus
-          />
-          <Caption>{unitLabel === 'kg' ? 'Kilograms' : unitLabel === 'lb' ? 'Pounds' : unitLabel === 'cm' ? 'Centimeters' : 'Inches'}</Caption>
-        </View>
-      </Dialog>
 
       <Dialog
         open={manageOpen}
