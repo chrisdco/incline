@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { KeepDatesToggle, PickUpButton, PutBackButton, TodayShiftButtons } from "@/components/plan-shift-controls";
+import { localToday } from "@/lib/viewer-day";
+import { awayOffer } from "../../../../../src/contracts/plans/plan-shift";
 import { notFound } from "next/navigation";
 
 import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getProfile, getProgram } from "@/lib/queries";
@@ -15,15 +18,16 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [program, activeId, profile] = await Promise.all([getProgram(id), getActiveProgramId(), getProfile()]);
+  const [program, activeId, profile, viewer] = await Promise.all([getProgram(id), getActiveProgramId(), getProfile(), localToday()]);
+  const todayYmd = viewer.ymd;
   const unit = profile?.unit ?? "metric";
   if (!program) notFound();
 
   const weeks = [...new Set(program.slots.map((s) => s.week))].sort((a, b) => a - b);
   const [overview, liftProgress] = activeId === id
     ? await Promise.all([
-        getPlanOverview(id, program.program.weeks, program.slots, program.routineNames),
-        getKeyLiftProgress(program.program.weeks, program.program.key_lifts),
+        getPlanOverview(id),
+        getKeyLiftProgress(program.program.key_lifts),
       ])
     : [null, null];
   const goal = isPlanGoal(program.program.goal) ? program.program.goal : null;
@@ -54,7 +58,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           {[goal ? PLAN_GOAL_COPY[goal].label : null, bodyGoal ? BODY_GOAL_COPY[bodyGoal] : null, `${program.program.weeks} weeks`].filter(Boolean).join(" · ")}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <ActiveProgramButton programId={id} active={activeId === id} />
+          <ActiveProgramButton programId={id} active={activeId === id} todayYmd={todayYmd} />
           <Link href={`/programs/${id}/edit`} className="rounded-xl border border-hairline px-4 py-2 text-sm font-semibold hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
             Edit
           </Link>
@@ -97,11 +101,13 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   );
 }
 
-const STATUS: Record<string, string> = { done: "Done", missed: "Missed", today: "Today", upcoming: "Coming up" };
+const STATUS: Record<string, string> = { done: "Done", missed: "Missed", today: "Today", upcoming: "Coming up", skipped: "Skipped", wont_fit: "Won’t fit" };
+const shortDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
 const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const muscleName = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
 
 function phaseLine(o: PlanOverview): string {
+  if (!o.started) return `Starts ${fmtDay(o.startsOn)} · ${o.totalWeeks} weeks`;
   if (o.finished) return `Plan complete · ${o.totalWeeks} weeks`;
   const ends = new Date(o.endsOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   return `${PHASE_COPY[o.phase].label} · week ${o.week} of ${o.totalWeeks} · ends ${ends}`;
@@ -172,21 +178,37 @@ function KeyLiftsBlock({ lifts, endsOn, unit }: { lifts: (KeyLift | KeyLiftProgr
 
 function OverviewBlock({ o }: { o: PlanOverview }) {
   const a = o.adherence;
-  const today = o.finished
-    ? `Plan complete: ${a.done} of ${a.scheduled} sessions done.`
-    : o.today.status === "done"
-      ? `Done today: ${o.today.did}`
-      : o.today.status === "session"
-        ? `Today: ${o.today.planned}`
-        : "Rest day";
-  const next = o.next ? `Next: ${o.next.planned ?? "Workout"} · ${fmtDay(o.next.date)}` : null;
+  const away = awayOffer(o);
+  const today = !o.started
+    ? `Starts ${fmtDay(o.startsOn)}. Until then, train as usual.`
+    : o.finished
+      ? `Plan complete: ${a.done} of ${a.scheduled} sessions done.`
+      : o.today.status === "done"
+        ? `Done today: ${o.today.did}`
+        : o.today.status === "session"
+          ? `Today: ${o.today.planned}${o.today.movedFrom !== null ? ` (moved from ${shortDay(o.today.movedFrom)})` : ""}`
+          : "Rest day";
+  const next = o.next ? `Next: ${o.next.planned ?? "Workout"} · ${fmtDay(o.next.date)}${o.next.movedFrom !== null ? ` (moved from ${shortDay(o.next.movedFrom)})` : ""}` : null;
   return (
     <div className="flex flex-col gap-6">
+      {away && o.progress.awaySince !== null ? (
+        <div>
+          <SectionTitle>Welcome back</SectionTitle>
+          <div className="border-y border-hairline py-3">
+            <p>{away.text}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <PickUpButton awaySince={new Date(o.progress.awaySince).toISOString().slice(0, 10)} week={o.week} />
+              <span className="text-sm text-zinc-500">Or restart: stop the plan and start it again.</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div>
         <SectionTitle>Today</SectionTitle>
         <div className="border-y border-hairline py-3">
           <p className="font-medium">{today}</p>
           {next && o.today.status !== "session" ? <p className="text-sm text-zinc-500">{next}</p> : null}
+          {o.today.status === "session" && o.today.key ? <TodayShiftButtons sessionKey={o.today.key} /> : null}
         </div>
         <p className="mt-2 text-sm text-zinc-500">{PHASE_COPY[o.phase].hint}</p>
       </div>
@@ -195,19 +217,29 @@ function OverviewBlock({ o }: { o: PlanOverview }) {
           <SectionTitle action={<span className="text-sm text-zinc-500 tabular-nums">{a.weekDone} of {a.weekScheduled} done</span>}>This week</SectionTitle>
           <ul className="divide-y divide-hairline border-y border-hairline">
             {o.thisWeek.map((d) => (
-              <li key={d.date} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="w-28 text-zinc-500 tabular-nums">{fmtDay(d.date)}</span>
-                <span className={`flex-1 ${d.status === "missed" ? "text-zinc-500" : "font-medium"}`}>
+              <li key={d.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="w-28 text-zinc-500 tabular-nums">{d.status === "skipped" || d.status === "wont_fit" ? "–" : fmtDay(d.date)}</span>
+                <span className={`flex-1 ${d.status === "missed" || d.status === "skipped" || d.status === "wont_fit" ? "text-zinc-500" : "font-medium"}`}>
                   {d.planned ?? "Workout"}
                   {d.status === "done" && d.did && d.did !== d.planned ? <span className="ml-2 text-zinc-500">did {d.did}</span> : null}
+                  {d.movedFrom !== null && !(d.status === "done" && d.did && d.did !== d.planned) ? <span className="ml-2 text-zinc-500">moved from {shortDay(d.movedFrom)}</span> : null}
                 </span>
-                <span className={d.status === "done" ? "text-teal-700 dark:text-teal-300" : "text-zinc-500"}>{STATUS[d.status]}</span>
+                {d.status === "skipped" ? (
+                  <PutBackButton sessionKey={d.key} />
+                ) : (
+                  <span className={d.status === "done" ? "text-teal-700 dark:text-teal-300" : "text-zinc-500"}>{STATUS[d.status]}</span>
+                )}
               </li>
             ))}
           </ul>
+          {o.wontFit.length ? (
+            <p className="mt-2 text-sm text-zinc-500">{`${o.wontFit.join(" and ")} won’t fit before the week ends, so the week moves on. Skip another session to make room.`}</p>
+          ) : null}
           <p className="mt-2 text-sm text-zinc-500 tabular-nums">
             {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}{o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ""}
+            {o.progress.pauses.length ? ` · paused ${o.progress.pauses.length} wk` : ""}
           </p>
+          <KeepDatesToggle on={o.progress.keepDates} />
         </div>
       ) : null}
       {o.muscles ? (

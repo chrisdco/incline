@@ -1,0 +1,41 @@
+import { useToast } from '@/components/ui/toast';
+import { localDay, withKeepDates, withPickUp, withPostpone, withRestore, withSkip, type PlanAdjustments } from '@/contracts/plans/plan-shift';
+import { updatePlanAdjustments } from '@/db/queries/programs';
+import { useHaptics } from '@/hooks/use-haptics';
+import { captureError } from '@/lib/error-sink';
+
+/**
+ * What a person can decide about this week's sessions (PLANS.md §4a). Each is
+ * one write with its sync row, and a toast with Undo that puts the previous
+ * value back exactly, so nothing changes without a way back.
+ */
+export function usePlanShiftActions() {
+  const { toast } = useToast();
+  const { impact } = useHaptics();
+
+  const run = (change: (a: PlanAdjustments, today: number) => PlanAdjustments, title: string) => {
+    impact();
+    void updatePlanAdjustments((a) => change(a, localDay(Date.now())))
+      .then((previous) => {
+        if (!previous) return;
+        toast({
+          title,
+          variant: 'success',
+          action: { label: 'Undo', onPress: () => void updatePlanAdjustments(() => previous).catch((e: unknown) => captureError(e, { where: 'plan-shift.undo' })) },
+        });
+      })
+      .catch((e: unknown) => {
+        captureError(e, { where: 'plan-shift' });
+        toast({ title: 'Could not change the plan', variant: 'destructive' });
+      });
+  };
+
+  return {
+    /** Today's session moves to tomorrow; the rest of the week shifts behind it. */
+    notToday: (key: string, name: string | null) => run((a, t) => withPostpone(a, key, t), `${name ?? 'Session'} moved to tomorrow`),
+    skip: (key: string, name: string | null) => run((a, t) => withSkip(a, key, t), `${name ?? 'Session'} skipped this week`),
+    restore: (key: string, name: string | null) => run((a, t) => withRestore(a, key, t), `${name ?? 'Session'} is back on`),
+    pickUp: (awaySince: number) => run((a) => withPickUp(a, localDay(awaySince)), 'Picked up where you left off'),
+    keepDates: (on: boolean) => run((a) => withKeepDates(a, on), on ? 'Dates stay fixed' : 'A missed week pauses the plan'),
+  };
+}

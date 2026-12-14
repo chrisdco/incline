@@ -7,7 +7,7 @@ export const PLAN_APPLIED_KEY = 'coaching.programPlan.lastAppliedAt';
 const SNOOZE_MS = 3 * 86_400_000;
 const LOOKBACK_DAYS = 3;
 
-export type ProgramPlanKind = 'catch_up' | 'deload_insert';
+export type ProgramPlanKind = 'deload_insert';
 
 export interface ProgramPlanDiff {
   kind: ProgramPlanKind;
@@ -20,9 +20,6 @@ export interface ProgramPlanDiff {
   targetDay: number;
   templateId: number;
   templateName: string;
-  /** Optional: clear the missed slot after catching up. */
-  clearWeek?: number;
-  clearDay?: number;
 }
 
 export interface ProgramDaySlot {
@@ -65,8 +62,8 @@ function hasTraining(trained: Set<number>, dayStart: number): boolean {
 }
 
 /**
- * Propose one user-confirmed plan change at a time.
- * Catch-up wins over deload insert when both apply.
+ * Propose one user-confirmed plan change: a lighter (deload) day on the
+ * next open day. Missed sessions are no longer a card; they shift.
  */
 export function detectProgramPlanDiff(input: ProgramPlanInput): ProgramPlanDiff | null {
   const now = input.now ?? Date.now();
@@ -77,49 +74,8 @@ export function detectProgramPlanDiff(input: ProgramPlanInput): ProgramPlanDiff 
   const trained = new Set(input.trainedDayStarts.map((d) => startOfDay(d)));
   const today = startOfDay(now);
 
-  // --- Catch-up: missed a programmed day in the last few days ---
-  for (let back = 1; back <= LOOKBACK_DAYS; back++) {
-    const dayStart = today - back * 86_400_000;
-    const { week, day } = programWeekDay(input.startedAt, dayStart, input.weeks);
-    const slot = input.slots.find((s) => s.week === week && s.day === day);
-    if (!slot) continue;
-    if (hasTraining(trained, dayStart)) continue;
-
-    // Prefer today if rest; else next rest day later this calendar week (Mon-Sun).
-    const candidates: number[] = [];
-    for (let i = 0; i < 7; i++) {
-      const t = today + i * 86_400_000;
-      candidates.push(t);
-    }
-    let target: { week: number; day: number; dayStart: number } | null = null;
-    for (const dayStartCand of candidates) {
-      const pos = programWeekDay(input.startedAt, dayStartCand, input.weeks);
-      const occupied = input.slots.some((s) => s.week === pos.week && s.day === pos.day);
-      const alreadyTrained = hasTraining(trained, dayStartCand);
-      if (!occupied && !alreadyTrained) {
-        target = { ...pos, dayStart: dayStartCand };
-        break;
-      }
-      // Today already has a different slot — still allow overwrite only on a rest day.
-    }
-
-    if (!target) continue;
-
-    return {
-      kind: 'catch_up',
-      title: 'Catch up a missed day?',
-      body: `You missed ${slot.templateName}. Place it on the next open day — nothing changes until you confirm.`,
-      programId: input.programId,
-      programName: input.programName,
-      targetWeek: target.week,
-      targetDay: target.day,
-      templateId: slot.templateId,
-      templateName: slot.templateName,
-      clearWeek: week,
-      clearDay: day,
-    };
-  }
-
+  // Missed sessions shift on their own now (contracts/plans/plan-shift);
+  // this card only offers a lighter day.
   // --- Deload insert: lighter day on next open slot ---
   if (
     input.suggestDeload &&

@@ -1,4 +1,5 @@
 import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
+import { dayOf, localMidnight, sanitizeAdjustments } from '@/contracts/plans/plan-shift';
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
 import { parsePinnedLifts } from '@/db/queries/helpers';
@@ -112,7 +113,12 @@ export async function applyRemoteRow(
       await kvStorage.removeItem(ACTIVE_PROGRAM_KEY);
       return 'ok';
     }
-    const startedAt = isoToMs(asStr(remote.started_at)) ?? updatedAt;
+    // starts_on is the calendar date the phone chose; trust it within a day of
+    // started_at (an older app re-activating leaves a stale one behind).
+    const startedIso = isoToMs(asStr(remote.started_at)) ?? updatedAt;
+    const startsOn = typeof remote.starts_on === 'string' && /^\d{4}-\d{2}-\d{2}/.test(remote.starts_on) ? localMidnight(dayOf(remote.starts_on.slice(0, 10))) : null;
+    const startedAt = startsOn !== null && Math.abs(startsOn - startedIso) <= 36 * 3_600_000 ? startsOn : startedIso;
+    const adjustments = sanitizeAdjustments(remote.adjustments);
     const customUuid = remote.custom_program_id ? asStr(remote.custom_program_id) : '';
     const seedId = asNumOrNull(remote.seed_program_id);
     let programId: number | null = null;
@@ -136,7 +142,7 @@ export async function applyRemoteRow(
     }
     await kvStorage.setItem(
       ACTIVE_PROGRAM_KEY,
-      JSON.stringify({ programId, startedAt, updatedAt }),
+      JSON.stringify({ programId, startedAt, adjustments, updatedAt }),
     );
     return 'ok';
   }

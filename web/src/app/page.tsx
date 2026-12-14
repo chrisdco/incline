@@ -117,7 +117,14 @@ async function DashboardPage() {
 }
 
 function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: MascotPref; className?: string }) {
-  const eyebrow = next.program?.finished ? `${next.program.name} is complete · next up from your recent sessions` : next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
+  const shortDay = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const eyebrow = next.program?.finished
+    ? `${next.program.name} is complete · next up from your recent sessions`
+    : next.program?.startsOn
+      ? `${next.program.name} starts ${shortDay(next.program.startsOn)} · next up from your recent sessions`
+      : next.program
+        ? `Next up · ${next.program.name}, week ${next.program.week}${next.program.movedFrom ? ` · moved from ${shortDay(next.program.movedFrom).split(" ")[0]}` : ""}`
+        : "Next up · from your recent sessions";
   if (next.restDay) {
     return (
       <Card className={className}>

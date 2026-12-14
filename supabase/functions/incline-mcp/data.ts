@@ -55,6 +55,8 @@ import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '../_shared/contrac
 import type { BodyGoal } from '../_shared/contracts/plans/plan-goal.ts';
 import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress, type LiftPoint } from '../_shared/contracts/plans/plan-goal.ts';
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
+import { planProgress } from '../_shared/contracts/plans/plan-progress.ts';
+import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from '../_shared/contracts/plans/plan-shift.ts';
 import {
   diffProgramSlots,
   parseProgramForm,
@@ -511,9 +513,8 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
 // ---------- programs ----------
 
 async function listPrograms(ctx: Ctx): Promise<ToolResult> {
-  const [progRes, activeRes] = await Promise.all([
+  const [progRes] = await Promise.all([
     ctx.db.from('user_programs').select('id, name, description, weeks, goal, body_goal, key_lifts, steps_goal').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
-    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
   ]);
   const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number; goal: string | null; body_goal: string | null; key_lifts: unknown; steps_goal: number | null }[];
   const ids = programs.map((p) => p.id);
@@ -533,24 +534,18 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
     const { data } = await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', routineIds);
     for (const r of (data ?? []) as { id: string; name: string }[]) names.set(r.id, r.name);
   }
-  const active = activeRes.data as { custom_program_id: string | null; started_at: string | null } | null;
   const now = Date.now();
-  const activeProgram = programs.find((p) => active?.custom_program_id === p.id && active.started_at);
-  const overview = activeProgram && active?.started_at
-    ? await activePlanOverview(
-        ctx,
-        activeProgram.weeks,
-        active.started_at,
-        slots.filter((s) => s.program_id === activeProgram.id).map((s) => ({ week: s.week, day: s.day, templateId: s.user_template_id, name: s.user_template_id ? names.get(s.user_template_id) ?? null : null })),
-        now,
-      ).catch(() => null)
-    : null;
-  const activeLifts = activeProgram && active?.started_at
-    ? await keyLiftsProgress(ctx, sanitizeKeyLifts(activeProgram.key_lifts), activeProgram.weeks, active.started_at, now).catch(() => null)
+  const plan = await activePlanInputs(ctx).catch(() => null);
+  const activeProgram = plan ? programs.find((p) => p.id === plan.programId) : undefined;
+  const overview = activeProgram && plan ? await activePlanOverview(ctx, plan, now).catch(() => null) : null;
+  const start = plan ? plan.startDay * DAY_MS : 0;
+  const end = overview ? overview.endsOn : plan ? start + (plan.weeks * 7 - 1) * DAY_MS : 0;
+  const activeLifts = activeProgram && plan
+    ? await keyLiftsProgress(ctx, sanitizeKeyLifts(activeProgram.key_lifts), start, end, now).catch(() => null)
     : null;
   const activeBodyGoal = activeProgram && isBodyGoal(activeProgram.body_goal) ? activeProgram.body_goal : null;
-  const activeTrend = activeProgram && activeBodyGoal && active?.started_at
-    ? await bodyTrendFor(ctx, activeBodyGoal, active.started_at, now).catch(() => null)
+  const activeTrend = activeProgram && activeBodyGoal && plan
+    ? await bodyTrendFor(ctx, activeBodyGoal, start, now).catch(() => null)
     : null;
   return {
     ok: true,
@@ -560,7 +555,7 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
         name: p.name,
         description: p.description,
         weeks: p.weeks,
-        activeSinceDay: active?.custom_program_id === p.id && active.started_at ? dayNumberOf(active.started_at.slice(0, 10)) : null,
+        activeSinceDay: plan?.programId === p.id ? plan.startDay : null,
         slots: slots
           .filter((s) => s.program_id === p.id && (s.ref_type !== 'custom' || (s.user_template_id && names.has(s.user_template_id))))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: s.user_template_id ? names.get(s.user_template_id)! : null })),
@@ -577,8 +572,7 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
 }
 
 /** Weigh-in trend since the plan started (contracts/plans/arcs); UTC days. */
-async function bodyTrendFor(ctx: Ctx, goal: BodyGoal, startedIso: string, now: number): Promise<BodyTrend> {
-  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
+async function bodyTrendFor(ctx: Ctx, goal: BodyGoal, start: number, now: number): Promise<BodyTrend> {
   const { data } = await ctx.db
     .from('bodyweight_entries')
     .select('weight, unit, recorded_at')
@@ -596,10 +590,8 @@ async function bodyTrendFor(ctx: Ctx, goal: BodyGoal, startedIso: string, now: n
  * recent-sets window (last 150 workouts), the same one get_exercise_history
  * reads; days are UTC like the overview.
  */
-async function keyLiftsProgress(ctx: Ctx, lifts: KeyLift[], weeks: number, startedIso: string, now: number): Promise<KeyLiftProgress[]> {
+async function keyLiftsProgress(ctx: Ctx, lifts: KeyLift[], start: number, end: number, now: number): Promise<KeyLiftProgress[]> {
   if (!lifts.length) return [];
-  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
-  const end = start + (Math.max(1, weeks) * 7 - 1) * 86_400_000;
   const { sets, meta } = await recentSets(ctx);
   const byKey = new Map<string, LiftPoint[]>();
   for (const s of normSets(sets, meta)) {
@@ -612,33 +604,116 @@ async function keyLiftsProgress(ctx: Ctx, lifts: KeyLift[], weeks: number, start
   return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, now));
 }
 
+const DAY_MS = 86_400_000;
+
+interface PlanInputs {
+  programId: string;
+  name: string;
+  weeks: number;
+  /** First day (UTC day number; starts_on when the phone sent it). */
+  startDay: number;
+  adjustments: PlanAdjustments;
+  slots: { week: number; day: number; routineId: string | null; name: string | null }[];
+  workouts: { startedAt: number; routineId: string | null; name: string | null }[];
+  muscles: Map<string, string[]>;
+}
+
+const planInputsCache = new WeakMap<Ctx, Promise<PlanInputs | null>>();
+
 /**
- * The active plan's overview by the shared contract (PLANS.md): the same
- * phases, week, adherence and sets-vs-band the app shows. The server has no
- * viewer timezone, so days are UTC dates (as in nextWorkout). Batched: logs,
- * this week's sets and the week's routines in a fixed number of queries.
+ * Everything the plan calendar needs (contracts/plans/plan-shift) in a fixed
+ * number of queries, once per request: the active row, plan, slots, routine
+ * names and primary muscles, and finished workouts since the start. The server
+ * has no viewer timezone, so days are UTC (starts_on keeps the start exact).
  */
-async function activePlanOverview(
-  ctx: Ctx,
-  weeks: number,
-  startedIso: string,
-  slots: { week: number; day: number; templateId: string | null; name: string | null }[],
-  now: number,
-): Promise<PlanOverview> {
-  const start = Date.parse(`${startedIso.slice(0, 10)}T00:00:00Z`);
-  const end = start + Math.max(1, weeks) * 7 * 86_400_000;
-  const win = planWeekWindow(start, weeks, now);
-  const weekTemplates = slots.filter((s) => s.week === win.week && s.templateId).map((s) => s.templateId!);
-  const [logsRes, prof, recent, plannedRes] = await Promise.all([
+function activePlanInputs(ctx: Ctx): Promise<PlanInputs | null> {
+  let hit = planInputsCache.get(ctx);
+  if (!hit) {
+    hit = loadPlanInputs(ctx);
+    planInputsCache.set(ctx, hit);
+  }
+  return hit;
+}
+
+async function loadPlanInputs(ctx: Ctx): Promise<PlanInputs | null> {
+  const { data: activeRow } = await ctx.db
+    .from('user_active_program')
+    .select('custom_program_id, started_at, starts_on, adjustments')
+    .eq('user_id', ctx.userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  const a = activeRow as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
+  if (!a?.custom_program_id) return null;
+  const startDay = startDayOfRow(a);
+  if (startDay === null) return null;
+  const [progRes, slotsRes, logsRes] = await Promise.all([
+    ctx.db.from('user_programs').select('name, weeks').eq('id', a.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+    ctx.db.from('user_program_workouts').select('week, day, ref_type, user_template_id').eq('program_id', a.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null),
     ctx.db
       .from('workout_logs')
-      .select('started_at, name')
+      .select('started_at, name, template_id')
       .eq('user_id', ctx.userId)
       .is('deleted_at', null)
       .not('ended_at', 'is', null)
-      .gte('started_at', new Date(start).toISOString())
-      .lt('started_at', new Date(end).toISOString())
-      .limit(200),
+      .gte('started_at', new Date(startDay * DAY_MS).toISOString())
+      .order('started_at')
+      .limit(1000),
+  ]);
+  const prog = progRes.data as { name: string; weeks: number } | null;
+  if (!prog) return null;
+  const slotRows = (slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
+  const routineIds = [...new Set(slotRows.flatMap((r) => (r.ref_type === 'custom' && r.user_template_id ? [r.user_template_id] : [])))];
+  const [namesRes, exRes] = routineIds.length
+    ? await Promise.all([
+        ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).in('id', routineIds),
+        ctx.db.from('user_template_exercises').select('template_id, ref_type, catalog_external_id, user_exercise_id').eq('user_id', ctx.userId).is('deleted_at', null).in('template_id', routineIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const names = new Map(((namesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const exRows = (exRes.data ?? []) as (RefCols & { template_id: string })[];
+  const meta = exRows.length ? await metaFor(ctx, exRows) : new Map<string, ExerciseCandidate>();
+  const muscles = new Map<string, string[]>();
+  for (const r of exRows) {
+    const ref = rowRef(r);
+    const m = ref ? meta.get(refKey(ref))?.primaryMuscle : undefined;
+    if (!m) continue;
+    const list = muscles.get(r.template_id) ?? [];
+    if (!list.includes(m)) list.push(m);
+    muscles.set(r.template_id, list);
+  }
+  return {
+    programId: a.custom_program_id,
+    name: prog.name,
+    weeks: prog.weeks,
+    startDay,
+    adjustments: sanitizeAdjustments(a.adjustments),
+    slots: slotRows.map((r) => {
+      const id = r.ref_type === 'custom' ? r.user_template_id : null;
+      return { week: r.week, day: r.day, routineId: id, name: id ? names.get(id) ?? null : null };
+    }),
+    workouts: ((logsRes.data ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
+      startedAt: Date.parse(l.started_at),
+      routineId: l.template_id,
+      name: l.name,
+    })),
+    muscles,
+  };
+}
+
+/**
+ * The active plan's overview by the shared contract (PLANS.md): the same
+ * phases, week, shifted sessions, adherence and sets-vs-band the app shows.
+ * Batched: this week's sets and routines in a fixed number of queries.
+ */
+async function activePlanOverview(ctx: Ctx, p: PlanInputs, now: number): Promise<PlanOverview> {
+  const start = p.startDay * DAY_MS;
+  // Pauses move the weeks, so this week comes from the calendar.
+  const win = planWeekWindow(
+    planProgress<string>({ startedAt: start, weeks: p.weeks, schedule: p.slots, workouts: p.workouts, now, adjust: p.adjustments, muscles: (id) => p.muscles.get(id) }),
+  );
+  const weeks = p.weeks;
+  const weekTemplates = p.slots.filter((s) => s.week === win.week && s.routineId).map((s) => s.routineId!);
+  const [prof, recent, plannedRes] = await Promise.all([
     profile(ctx),
     recentSets(ctx, new Date(win.from).toISOString()),
     weekTemplates.length
@@ -650,7 +725,6 @@ async function activePlanOverview(
           .in('template_id', [...new Set(weekTemplates)])
       : Promise.resolve({ data: [] }),
   ]);
-  const logs = (logsRes.data ?? []) as { started_at: string; name: string | null }[];
   const weekSets = normSets(recent.sets, recent.meta).filter((s) => {
     const t = Date.parse(s.startedAt);
     return t >= win.from && t < win.to && isWorkingSet(s);
@@ -663,10 +737,12 @@ async function activePlanOverview(
   return planOverview({
     weeks,
     startedAt: start,
-    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.name })),
-    workouts: logs.map((l) => ({ startedAt: Date.parse(l.started_at), name: l.name })),
+    slots: p.slots,
+    workouts: p.workouts,
     now,
     experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(String(id)),
     doneSets: fractionalSets(weekSets.map((s) => ({ sets: 1, primary: s.primaryMuscle, secondary: s.secondaryMuscles }))),
     plannedSets: weekTemplates.length
       ? fractionalSets(
@@ -961,8 +1037,8 @@ async function trainingSummary(ctx: Ctx, args: Args): Promise<ToolResult> {
  */
 async function nextWorkout(ctx: Ctx, now: number) {
   const todayYmd = new Date(now).toISOString().slice(0, 10);
-  const [activeRes, logsRes, firstRes] = await Promise.all([
-    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+  const [plan, logsRes, firstRes] = await Promise.all([
+    activePlanInputs(ctx),
     ctx.db
       .from('workout_logs')
       .select('template_id, started_at')
@@ -975,42 +1051,25 @@ async function nextWorkout(ctx: Ctx, now: number) {
     ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).order('name').limit(1),
   ]);
   const logs = (logsRes.data ?? []) as { template_id: string; started_at: string }[];
-  const active = activeRes.data as { custom_program_id: string | null; started_at: string } | null;
   const trained = [...new Set(logs.map((l) => l.template_id))];
-  const [programRes, slotsRes, aliveRes] = await Promise.all([
-    active?.custom_program_id
-      ? ctx.db.from('user_programs').select('name, weeks').eq('id', active.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle()
-      : Promise.resolve({ data: null }),
-    active?.custom_program_id
-      ? ctx.db
-          .from('user_program_workouts')
-          .select('week, day, ref_type, user_template_id')
-          .eq('program_id', active.custom_program_id)
-          .eq('user_id', ctx.userId)
-          .is('deleted_at', null)
-      : Promise.resolve({ data: [] }),
-    trained.length
-      ? ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const program = programRes.data as { name: string; weeks: number } | null;
+  const { data: aliveRows } = trained.length
+    ? await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
+    : { data: [] };
   const first = (firstRes.data?.[0] as { id: string; name: string } | undefined) ?? null;
-  const names = new Map(((aliveRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const names = new Map(((aliveRows ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
   if (first) names.set(first.id, first.name);
   const pick = pickNextWorkout<string>({
-    program:
-      program && active
-        ? {
-            name: program.name,
-            weeks: program.weeks,
-            startedDay: dayNumberOf(active.started_at.slice(0, 10)),
-            slots: ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).map((s) => ({
-              week: s.week,
-              day: s.day,
-              routineId: s.ref_type === 'custom' ? s.user_template_id : null,
-            })),
-          }
-        : null,
+    program: plan
+      ? {
+          name: plan.name,
+          weeks: plan.weeks,
+          startedDay: plan.startDay,
+          slots: plan.slots,
+          workouts: plan.workouts.map((w) => ({ day: Math.floor(w.startedAt / DAY_MS), routineId: w.routineId })),
+          adjust: plan.adjustments,
+          muscles: (id) => plan.muscles.get(id),
+        }
+      : null,
     today: { day: dayNumberOf(todayYmd), weekdayMon1: new Date(now).getUTCDay() || 7 },
     recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
     fallbackRoutineId: first?.id ?? null,

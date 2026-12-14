@@ -1,0 +1,39 @@
+import { headers } from "next/headers";
+
+/** Local calendar date for the viewer (Vercel sends the IP's timezone; UTC otherwise). */
+export async function localToday(): Promise<{ ymd: string; weekdayMon1: number; tz: string }> {
+  const tz = (await headers()).get("x-vercel-ip-timezone") || "UTC";
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date());
+  } catch {
+    parts = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date());
+  }
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const weekdayMon1 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(get("weekday")) + 1 || 1;
+  return { ymd: `${get("year")}-${get("month")}-${get("day")}`, weekdayMon1, tz };
+}
+
+export function ymdIn(tz: string, iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+/**
+ * Milliseconds to add to a UTC timestamp so its UTC calendar day is the
+ * viewer's local day. The plan contracts count days on the server's clock
+ * (UTC), so shifting every timestamp by this gives the viewer's calendar.
+ */
+export function zoneOffsetMs(tz: string, at = Date.now()): number {
+  try {
+    const d = new Date(at);
+    const local = new Date(d.toLocaleString("en-US", { timeZone: tz }));
+    const utc = new Date(d.toLocaleString("en-US", { timeZone: "UTC" }));
+    return local.getTime() - utc.getTime();
+  } catch {
+    return 0;
+  }
+}

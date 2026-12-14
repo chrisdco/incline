@@ -60,10 +60,23 @@ function FeedSeparator() {
 }
 
 /** "Week 2 of 8 · 3 in a row" once the plan has progress; module-level for the React Compiler. */
-function planMeta(week: number, progress: { totalWeeks: number; streak: number; finished: boolean } | null | undefined): string {
-  if (!progress) return `Week ${week}`;
+const SHORT_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function planMeta(week: number, progress: { totalWeeks: number; streak: number; finished: boolean } | null | undefined, movedFrom: number | null): string {
+  const moved = movedFrom !== null ? `Moved from ${SHORT_DAY[new Date(movedFrom).getDay()]} · ` : '';
+  if (!progress) return `${moved}Week ${week}`;
   const head = progress.finished ? 'Plan complete' : `Week ${week} of ${progress.totalWeeks}`;
-  return progress.streak > 1 ? `${head} · ${progress.streak} in a row` : head;
+  return `${moved}${progress.streak > 1 ? `${head} · ${progress.streak} in a row` : head}`;
+}
+
+/** Footnote for the plan's state that Home can't act on itself (PLANS.md §4a). */
+function planFootnote(slot: { startsOn: number | null; away: number; program: { name: string } } | null | undefined): string | undefined {
+  if (!slot) return undefined;
+  if (slot.startsOn !== null) {
+    return `${slot.program.name} starts ${new Date(slot.startsOn).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  }
+  if (slot.away >= 2) return `${slot.away} weeks away: open the plan to pick up or restart`;
+  return undefined;
 }
 
 export default function HomeScreen() {
@@ -245,7 +258,8 @@ export default function HomeScreen() {
             eyebrow={`Today · ${todaySlot!.program.name}`}
             trailing={programWorkout.estimatedMinutes ? `${programWorkout.estimatedMinutes} min` : null}
             title={programWorkout.templateName ?? 'Workout'}
-            meta={planMeta(todaySlot!.week, planProgress)}
+            meta={planMeta(todaySlot!.week, planProgress, todaySlot!.movedFrom)}
+            footnote={planFootnote(todaySlot)}
             muscles={todayMuscles}
             onPreview={() => router.push(`/workout/${programWorkout.templateId}`)}
             onAction={() =>
@@ -259,6 +273,7 @@ export default function HomeScreen() {
             title="Rest day"
             titleAccessory={<Mascot mood="sleep" size={24} />}
             meta="No session scheduled. Start something else when you're ready."
+            footnote={planFootnote(todaySlot)}
             actionLabel="Quick start"
             actionVariant="outline"
             actionIcon={<Icon icon={Plus} size={16} color="primary" />}
@@ -275,7 +290,7 @@ export default function HomeScreen() {
             onPreview={() => router.push(`/workout/${suggested.id}`)}
             onAction={() => beginTemplate(suggested.id, suggested.name)}
             disabled={starting}
-            footnote="Suggested from your recent training"
+            footnote={planFootnote(todaySlot) ?? 'Suggested from your recent training'}
           />
         ) : null}
 

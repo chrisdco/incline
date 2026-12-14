@@ -62,6 +62,8 @@ export {
   applyWeek1ToAllWeeks,
   getActiveProgramState,
   setActiveProgram,
+  restoreActiveProgram,
+  updatePlanAdjustments,
   clearActiveProgram,
   getTodayProgramSlot,
   getActivePlanProgress,

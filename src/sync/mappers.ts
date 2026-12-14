@@ -388,6 +388,7 @@ function singletonPushOp(
         custom_program_id: payload.custom_program_uuid ?? null,
         seed_program_id: payload.seed_program_id ?? null,
         started_at: msToIso(payload.started_at as number),
+        ...pickPresent(payload, ['starts_on', 'adjustments']),
         updated_at,
         deleted_at: null,
       },

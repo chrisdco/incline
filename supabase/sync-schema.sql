@@ -329,6 +329,12 @@ CREATE TABLE IF NOT EXISTS user_active_program (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
 );
+-- Plans shift (PLANS.md §4a). starts_on is the start as a calendar date (the
+-- server has no viewer timezone; started_at is the phone's local midnight).
+-- adjustments: what the person decided (skips, "not today", keep dates).
+-- Older apps omit both; readers trust starts_on only within a day of started_at.
+ALTER TABLE user_active_program ADD COLUMN IF NOT EXISTS starts_on DATE;
+ALTER TABLE user_active_program ADD COLUMN IF NOT EXISTS adjustments JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 ALTER TABLE user_programs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_program_workouts ENABLE ROW LEVEL SECURITY;

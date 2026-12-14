@@ -22,6 +22,7 @@ import {
   writeTemplateState,
   type TemplateSnapshot,
 } from './templates';
+import { localDay, localMidnight, NO_ADJUSTMENTS, sanitizeAdjustments, ymdOfDay, type PlanAdjustments } from '@/contracts/plans/plan-shift';
 import { BUNDLED_PLAN_GOALS, isBodyGoal, isPlanGoal, keyLiftProgress, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress, type LiftPoint, type PlanGoal } from '@/contracts/plans/plan-goal';
 import { WORKING_PR_PREDICATE } from './coaching/prs';
 import type { MuscleGroup, Program, ProgramWorkout } from '../types';
@@ -36,12 +37,22 @@ export const ACTIVE_PROGRAM_KEY = 'active_program';
 
 export interface ActiveProgramState {
   programId: number;
-  /** Local midnight ms when the user activated (week 1 day-alignment anchor). */
+  /** Local midnight ms of the plan's first day: activation, or a later day the person chose. */
   startedAt: number;
+  /** What the person decided about shifting (plan-shift): skips, "not today", keep dates. */
+  adjustments?: PlanAdjustments;
 }
 
 export interface TodayProgramSlot {
   program: Program;
+  /** Session key for skip / not today; null on a rest day. */
+  sessionKey: string | null;
+  /** Local midnight of the day this session was planned for, when it moved here. */
+  movedFrom: number | null;
+  /** Local midnight of the start day while the plan hasn't started; else null. */
+  startsOn: number | null;
+  /** Paused weeks in a row before this one (2+ offers pick up / restart). */
+  away: number;
   week: number;
   day: number;
   workout: ProgramWorkout | null;
@@ -117,6 +128,8 @@ async function enqueueActiveProgramSync(tx: Tx, state: ActiveProgramState | null
     custom_program_uuid: p.is_custom ? p.uuid : null,
     seed_program_id: p.is_custom ? null : p.id,
     started_at: state.startedAt,
+    starts_on: ymdOfDay(localDay(state.startedAt)),
+    adjustments: sanitizeAdjustments(state.adjustments),
     updated_at: now,
     deleted_at: null,
   }, tx);
@@ -390,7 +403,7 @@ function parseActiveProgram(raw: string | null): ActiveProgramState | null {
   try {
     const parsed = JSON.parse(raw) as ActiveProgramState;
     if (!parsed?.programId || !parsed?.startedAt) return null;
-    return parsed;
+    return { programId: parsed.programId, startedAt: parsed.startedAt, adjustments: sanitizeAdjustments(parsed.adjustments) };
   } catch {
     return null;
   }
@@ -412,70 +425,154 @@ export async function getActiveProgramState(): Promise<ActiveProgramState | null
   return parseActiveProgram(await kvStorage.getItem(ACTIVE_PROGRAM_KEY));
 }
 
-export async function setActiveProgram(programId: number): Promise<void> {
+async function writeActiveProgram(tx: Tx, state: ActiveProgramState): Promise<void> {
+  await tx.runAsync(
+    'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    ACTIVE_PROGRAM_KEY,
+    JSON.stringify({ ...state, updatedAt: Date.now() }),
+  );
+  await enqueueActiveProgramSync(tx, state);
+}
+
+/**
+ * Make a plan active. `startsOn` (local midnight) lets a person start on a
+ * later day, e.g. next Monday; weeks run from that day. Returns the previous
+ * state so the caller can offer Undo (restoreActiveProgram).
+ */
+export async function setActiveProgram(programId: number, startsOn?: number): Promise<ActiveProgramState | null> {
   const state: ActiveProgramState = {
     programId,
-    startedAt: startOfDay(Date.now()),
+    startedAt: startOfDay(startsOn ?? Date.now()),
+    adjustments: NO_ADJUSTMENTS,
   };
+  let previous: ActiveProgramState | null = null;
   await mutate(['kv'], async (tx) => {
-    await tx.runAsync(
-      'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      ACTIVE_PROGRAM_KEY,
-      JSON.stringify({ ...state, updatedAt: Date.now() }),
-    );
-    await enqueueActiveProgramSync(tx, state);
+    previous = parseActiveProgram(await readActiveProgram(tx));
+    await writeActiveProgram(tx, state);
   });
+  return previous;
+}
+
+/** Undo for setActiveProgram / restart: put the previous active plan back exactly. */
+export async function restoreActiveProgram(previous: ActiveProgramState | null): Promise<void> {
+  await mutate(['kv'], async (tx) => {
+    if (previous) await writeActiveProgram(tx, previous);
+    else await clearActiveProgramIn(tx, true);
+  });
+}
+
+/**
+ * Change the active plan's adjustments (skip, not today, keep dates) in one
+ * transaction with its sync row. Returns the previous value for Undo.
+ */
+export async function updatePlanAdjustments(change: (a: PlanAdjustments) => PlanAdjustments): Promise<PlanAdjustments | null> {
+  let previous: PlanAdjustments | null = null;
+  await mutate(['kv'], async (tx) => {
+    const active = parseActiveProgram(await readActiveProgram(tx));
+    if (!active) return;
+    previous = active.adjustments ?? NO_ADJUSTMENTS;
+    await writeActiveProgram(tx, { ...active, adjustments: sanitizeAdjustments(change(previous)) });
+  });
+  return previous;
 }
 
 export async function clearActiveProgram(opts?: { sync?: boolean }): Promise<void> {
   await mutate(['kv'], (tx) => clearActiveProgramIn(tx, opts?.sync !== false));
 }
 
+interface ActiveCalendarInputs {
+  active: ActiveProgramState;
+  program: Program;
+  start: number;
+  logs: { started_at: number; name: string; template_id: number | null }[];
+  /** Primary muscles per plan routine, for the 48 h rule when shifting. */
+  musclesOf: (templateId: string | number) => MuscleGroup[] | undefined;
+}
+
 /**
- * Resolve today's programmed slot from the active program.
- * Week cycles through program.weeks from the activation anchor; day is Mon=1..Sun=7.
+ * Everything the shifting calendar needs (plan-shift), in two batched
+ * queries: finished workouts since the start, and the plan routines' primary
+ * muscles. Shared by Today, progress and the overview so they agree.
+ */
+async function activeCalendarInputs(): Promise<ActiveCalendarInputs | null> {
+  const active = await getActiveProgramState();
+  if (!active) return null;
+  const program = await getProgram(active.programId);
+  if (!program || program.weeks < 1) return null;
+  const start = startOfDay(active.startedAt);
+  const db = await openDatabase();
+  const templateIds = [...new Set((program.workouts ?? []).map((w) => w.templateId).filter((t): t is number => !!t))];
+  const [logs, muscleRows] = await Promise.all([
+    db.getAllAsync<{ started_at: number; name: string; template_id: number | null }>(
+      `SELECT started_at, name, template_id FROM workout_logs
+       WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ?`,
+      start,
+    ),
+    templateIds.length
+      ? db.getAllAsync<{ template_id: number; primary_muscle: string }>(
+          `SELECT DISTINCT te.template_id, e.primary_muscle
+           FROM template_exercises te
+           JOIN exercises e ON e.id = te.exercise_id
+           WHERE te.deleted_at IS NULL AND e.deleted_at IS NULL AND te.template_id IN (${inList(templateIds.length)})`,
+          ...templateIds,
+        )
+      : Promise.resolve([]),
+  ]);
+  const byTemplate = new Map<number, MuscleGroup[]>();
+  for (const r of muscleRows) byTemplate.set(r.template_id, [...(byTemplate.get(r.template_id) ?? []), r.primary_muscle as MuscleGroup]);
+  return { active, program, start, logs, musclesOf: (id) => byTemplate.get(Number(id)) };
+}
+
+function progressFrom(inputs: ActiveCalendarInputs, now: number) {
+  const { program, start, logs, active, musclesOf } = inputs;
+  return planProgress<number>({
+    startedAt: start,
+    weeks: program.weeks,
+    schedule: (program.workouts ?? []).map((w) => ({ week: w.week, day: w.day, routineId: w.templateId ?? null, name: w.templateName ?? null })),
+    workouts: logs.map((l) => ({ startedAt: l.started_at, routineId: l.template_id, name: l.name })),
+    now,
+    adjust: active.adjustments,
+    muscles: musclesOf,
+  });
+}
+
+/**
+ * Today's session in the active plan, after shifting (plan-shift): a missed
+ * session moves to the next open day, a missed week pauses the plan, and a
+ * plan can start on a later day.
  */
 export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgramSlot | null> {
   const active = await getActiveProgramState();
   if (!active) return null;
-  const program = await getProgram(active.programId);
-  if (!program || program.weeks < 1) {
+  const check = await getProgram(active.programId);
+  if (!check || check.weeks < 1) {
     await clearActiveProgram();
     return null;
   }
-
-  const anchor = startOfDay(active.startedAt);
-  const today = startOfDay(now);
-  // Same week rule as the web, Claude and Ask (contracts/plans/next-workout).
-  const elapsedDays = Math.floor((today - anchor) / 86_400_000);
-  const week = programWeek(0, elapsedDays, program.weeks);
-  const day = weekdayMon1(today);
-  if (planIsFinished(0, elapsedDays, program.weeks)) {
-    return { program, week, day, workout: null, muscles: [], isRestDay: false, finished: true };
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { program } = inputs;
+  const progress = progressFrom(inputs, now);
+  const today = localDay(now);
+  const day = weekdayMon1(now);
+  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null };
+  if (!progress.started) {
+    return { ...base, workout: null, muscles: [], isRestDay: false, finished: false, startsOn: progress.startsOn };
   }
-  const workout = (program.workouts ?? []).find((w) => w.week === week && w.day === day) ?? null;
-
-  let muscles: MuscleGroup[] = [];
-  if (workout?.templateId) {
-    const db = await openDatabase();
-    const muscleRows = await db.getAllAsync<{ primary_muscle: string }>(
-      `SELECT DISTINCT e.primary_muscle
-       FROM template_exercises te
-       JOIN exercises e ON e.id = te.exercise_id
-       WHERE te.template_id = ? AND te.deleted_at IS NULL AND e.deleted_at IS NULL`,
-      workout.templateId,
-    );
-    muscles = muscleRows.map((r) => r.primary_muscle as MuscleGroup);
+  if (progress.finished) {
+    return { ...base, workout: null, muscles: [], isRestDay: false, finished: true };
   }
-
+  const s = progress.calendar.sessions.find((x) => x.date === today && x.status === 'today') ?? null;
+  const templateId = s?.routineIds[0] ?? null;
+  const workout = templateId !== null ? (program.workouts ?? []).find((w) => w.templateId === templateId && w.week === s!.week) ?? null : null;
   return {
-    program,
-    week,
-    day,
+    ...base,
     workout,
-    muscles,
-    isRestDay: !workout,
+    muscles: templateId !== null ? inputs.musclesOf(templateId) ?? [] : [],
+    isRestDay: !s,
     finished: false,
+    sessionKey: s?.key ?? null,
+    movedFrom: s?.movedFrom != null ? localMidnight(s.movedFrom) : null,
   };
 }
 
@@ -485,29 +582,12 @@ export interface ActivePlanProgress extends PlanProgress {
   startedAt: number;
 }
 
-/** Progress through the active program, from finished workouts in its window. One query. */
+/** Progress through the active program after shifting. Two batched queries. */
 export async function getActivePlanProgress(now = Date.now()): Promise<ActivePlanProgress | null> {
-  const active = await getActiveProgramState();
-  if (!active) return null;
-  const program = await getProgram(active.programId);
-  if (!program || program.weeks < 1) return null;
-  const start = startOfDay(active.startedAt);
-  const end = addDays(start, program.weeks * 7);
-  const db = await openDatabase();
-  const rows = await db.getAllAsync<{ started_at: number }>(
-    `SELECT started_at FROM workout_logs
-     WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ? AND started_at < ?`,
-    start,
-    end,
-  );
-  const progress = planProgress({
-    startedAt: start,
-    weeks: program.weeks,
-    schedule: (program.workouts ?? []).map((w) => ({ week: w.week, day: w.day })),
-    workouts: rows.map((r) => r.started_at),
-    now,
-  });
-  return { ...progress, programId: program.id, programName: program.name, startedAt: start };
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { calendar: _calendar, ...progress } = progressFrom(inputs, now);
+  return { ...progress, programId: inputs.program.id, programName: inputs.program.name, startedAt: inputs.start };
 }
 
 export interface ActivePlanOverview extends PlanOverview {
@@ -595,23 +675,15 @@ const inList = (n: number) => Array.from({ length: n }, () => '?').join(', ');
  * never one per row.
  */
 export async function getActivePlanOverview(now = Date.now()): Promise<ActivePlanOverview | null> {
-  const active = await getActiveProgramState();
-  if (!active) return null;
-  const program = await getProgram(active.programId);
-  if (!program || program.weeks < 1) return null;
-  const start = startOfDay(active.startedAt);
-  const end = addDays(start, program.weeks * 7);
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { program, start, logs, active } = inputs;
   const db = await openDatabase();
   const slots = program.workouts ?? [];
-  const win = planWeekWindow(start, program.weeks, now);
+  // Pauses move the weeks, so the current plan week comes from the calendar.
+  const win = planWeekWindow(progressFrom(inputs, now));
 
-  const [logs, profile, doneRows] = await Promise.all([
-    db.getAllAsync<{ started_at: number; name: string }>(
-      `SELECT started_at, name FROM workout_logs
-       WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ? AND started_at < ?`,
-      start,
-      end,
-    ),
+  const [profile, doneRows] = await Promise.all([
     db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
     db.getAllAsync<{ exercise_id: number; n: number }>(
       `SELECT s.exercise_id, COUNT(*) AS n FROM set_entries s
@@ -665,17 +737,19 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
   const overview = planOverview({
     weeks: program.weeks,
     startedAt: start,
-    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.templateName ?? null })),
-    workouts: logs.map((l) => ({ startedAt: l.started_at, name: l.name })),
+    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.templateName ?? null, routineId: s.templateId ?? null })),
+    workouts: logs.map((l) => ({ startedAt: l.started_at, name: l.name, routineId: l.template_id })),
     now,
     experience,
+    adjust: active.adjustments,
+    muscles: inputs.musclesOf,
     doneSets: fractionalSets(doneRows.map((r) => muscleRow(r.exercise_id, r.n))),
     plannedSets: weekTemplates.length
       ? fractionalSets(plannedRows.map((r) => muscleRow(r.exercise_id, r.target_sets * (timesThisWeek.get(r.template_id) ?? 1))))
       : null,
   });
   const [keyLifts, weighIns] = await Promise.all([
-    keyLiftsFor(program.keyLifts, start, addDays(start, program.weeks * 7 - 1), now),
+    keyLiftsFor(program.keyLifts, start, overview.endsOn, now),
     program.bodyGoal
       ? db.getAllAsync<{ weight: number; unit: string; recorded_at: number }>(
           'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL AND recorded_at >= ? ORDER BY recorded_at',

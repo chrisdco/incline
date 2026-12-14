@@ -6,6 +6,8 @@ import { z } from "zod";
 
 import { supabaseForUser } from "./supabase";
 import { diffProgramSlots, parseProgramForm, type StoredProgramSlot } from "../../../src/contracts/plans/program-form";
+import { dayOf, NO_ADJUSTMENTS, sanitizeAdjustments, withKeepDates, withPickUp, withPostpone, withRestore, withSkip } from "../../../src/contracts/plans/plan-shift";
+import { localToday } from "./viewer-day";
 
 export type SaveProgramResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -122,8 +124,13 @@ async function stopActive(userId: string, now: string): Promise<boolean> {
   return !error;
 }
 
-/** Start (from today) or stop the active program. The phone picks it up on its next sync. */
-export async function setActiveProgramAction(id: string | null): Promise<SaveProgramResult> {
+const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/**
+ * Start or stop the active plan. `startsOn` (YYYY-MM-DD, today or up to a week
+ * ahead) lets weeks run from a chosen day. The phone picks it up on its next sync.
+ */
+export async function setActiveProgramAction(id: string | null, startsOn?: string): Promise<SaveProgramResult> {
   const { supabase, userId } = await supabaseForUser();
   const now = new Date().toISOString();
   if (id === null) {
@@ -135,10 +142,61 @@ export async function setActiveProgramAction(id: string | null): Promise<SavePro
   if (!ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
   const { data: prog } = await supabase.from("user_programs").select("id").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle();
   if (!prog) return { ok: false, error: "That program was deleted, maybe on your phone." };
+  const today = await localToday();
+  const day = startsOn && Ymd.safeParse(startsOn).success ? startsOn : today.ymd;
+  const ahead = dayOf(day) - dayOf(today.ymd);
+  if (ahead < 0 || ahead > 7) return { ok: false, error: "Pick a start day this coming week." };
+  // started_at for older phones: the chosen day at noon UTC lands on that date in most zones.
+  const startAt = ahead === 0 ? now : `${day}T12:00:00.000Z`;
   const { error } = await supabase
     .from("user_active_program")
-    .upsert({ user_id: userId, custom_program_id: id, seed_program_id: null, started_at: now, updated_at: now, deleted_at: null });
+    .upsert({
+      user_id: userId,
+      custom_program_id: id,
+      seed_program_id: null,
+      started_at: startAt,
+      starts_on: day,
+      adjustments: NO_ADJUSTMENTS,
+      updated_at: now,
+      deleted_at: null,
+    });
   if (error) return { ok: false, error: "Couldn't start the program. Try again." };
   refresh(id);
   return { ok: true, id };
+}
+
+const AdjustOp = z.enum(["not_today", "skip", "restore", "keep_dates", "pause_on_miss", "pick_up"]);
+const SessionKey = z.string().regex(/^\d{4}-\d{2}-\d{2}#\d{1,2}$/);
+
+/**
+ * Change this week's plan the way the app does (contracts/plans/plan-shift):
+ * not today, skip, put back, keep dates, pick up after a break. Writes the
+ * active row's adjustments; the phone pulls them on its next sync.
+ */
+export async function adjustPlanAction(op: string, key?: string, awaySince?: string): Promise<SaveProgramResult> {
+  const parsedOp = AdjustOp.safeParse(op);
+  if (!parsedOp.success) return { ok: false, error: "Unknown change." };
+  if ((op === "not_today" || op === "skip" || op === "restore") && !SessionKey.safeParse(key).success) return { ok: false, error: "That session isn't in this week." };
+  if (op === "pick_up" && !Ymd.safeParse(awaySince).success) return { ok: false, error: "Nothing to pick up." };
+  const { supabase, userId } = await supabaseForUser();
+  const { data } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const row = data as { custom_program_id: string | null; adjustments: unknown } | null;
+  if (!row?.custom_program_id) return { ok: false, error: "No active plan." };
+  const today = dayOf((await localToday()).ymd);
+  const a = sanitizeAdjustments(row.adjustments);
+  const next =
+    parsedOp.data === "not_today" ? withPostpone(a, key!, today)
+    : parsedOp.data === "skip" ? withSkip(a, key!, today)
+    : parsedOp.data === "restore" ? withRestore(a, key!, today)
+    : parsedOp.data === "keep_dates" ? withKeepDates(a, true)
+    : parsedOp.data === "pause_on_miss" ? withKeepDates(a, false)
+    : withPickUp(a, dayOf(awaySince!));
+  const { error } = await supabase
+    .from("user_active_program")
+    .update({ adjustments: next, updated_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .is("deleted_at", null);
+  if (error) return { ok: false, error: "Couldn't change the plan. Try again." };
+  refresh(row.custom_program_id);
+  return { ok: true, id: row.custom_program_id };
 }

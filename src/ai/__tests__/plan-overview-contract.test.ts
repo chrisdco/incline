@@ -65,8 +65,8 @@ describe('planOverview', () => {
     experience: 'intermediate' as const,
   };
 
-  it('opens on this week: today, the week day by day, adherence', () => {
-    // Week 2: Mon done (as Lower, a swap), Wed missed, Fri is today.
+  it('opens on this week: a missed session moves to today, the rest shift behind it', () => {
+    // Week 2: Mon done (as Lower, a swap), Wed missed, it's Friday morning.
     const o = planOverview({
       ...base,
       workouts: [{ startedAt: at(0), name: 'Upper' }, { startedAt: at(2), name: 'Lower' }, { startedAt: at(7), name: 'Lower' }],
@@ -74,21 +74,24 @@ describe('planOverview', () => {
     });
     expect(o.week).toBe(2);
     expect(o.phase).toBe('build');
-    expect(o.today).toMatchObject({ status: 'session', planned: 'Upper', did: null });
-    expect(o.thisWeek.map((d) => [d.status, d.planned, d.did])).toEqual([
-      ['done', 'Upper', 'Lower'],
-      ['missed', 'Lower', null],
-      ['today', 'Upper', null],
+    // Wednesday's Lower runs today; Friday's Upper slides to Saturday.
+    expect(o.today).toMatchObject({ status: 'session', planned: 'Lower', did: null, movedFrom: addDays(MON, 9) });
+    expect(o.thisWeek.map((d) => [d.status, d.planned, d.did, d.date])).toEqual([
+      ['done', 'Upper', 'Lower', addDays(MON, 7)],
+      ['today', 'Lower', null, addDays(MON, 11)],
+      ['upcoming', 'Upper', null, addDays(MON, 12)],
     ]);
-    expect(o.adherence).toEqual({ weekDone: 1, weekDue: 3, weekScheduled: 3, done: 3, due: 6, scheduled: 12 });
-    expect(o.next).toMatchObject({ date: addDays(MON, 14), planned: 'Upper' });
+    expect(o.adherence).toEqual({ weekDone: 1, weekDue: 2, weekScheduled: 3, done: 3, due: 5, scheduled: 12 });
+    expect(o.next).toMatchObject({ date: addDays(MON, 12), planned: 'Upper', movedFrom: addDays(MON, 11) });
     expect(o.endsOn).toBe(addDays(MON, 27));
   });
 
   it('marks a rest day and a day already trained', () => {
-    const rest = planOverview({ ...base, workouts: [], now: at(1, 9) });
+    const rest = planOverview({ ...base, workouts: [{ startedAt: at(0), name: 'Upper' }], now: at(1, 9) });
     expect(rest.today.status).toBe('rest');
     expect(rest.next?.planned).toBe('Lower');
+    // Nothing done Monday: on Tuesday, Monday's session is today's.
+    expect(planOverview({ ...base, workouts: [], now: at(1, 9) }).today).toMatchObject({ status: 'session', planned: 'Upper' });
     const done = planOverview({ ...base, workouts: [{ startedAt: at(0, 7), name: 'Upper' }], now: at(0, 20) });
     expect(done.today).toMatchObject({ status: 'done', did: 'Upper' });
   });
@@ -110,8 +113,11 @@ describe('planOverview', () => {
   });
 
   it('knows a deload week and a finished plan', () => {
-    expect(planOverview({ ...base, workouts: [], now: at(22) }).deloadWeek).toBe(true);
-    const done = planOverview({ ...base, workouts: [], now: at(30) });
+    const keepDates = { v: 1, skips: [], postpones: [], keepDates: true };
+    expect(planOverview({ ...base, workouts: [], now: at(22), adjust: keepDates }).deloadWeek).toBe(true);
+    // Without keep dates, weeks with nothing done pause the plan: still week 1.
+    expect(planOverview({ ...base, workouts: [], now: at(22) }).week).toBe(1);
+    const done = planOverview({ ...base, workouts: [], now: at(30), adjust: keepDates });
     expect(done.finished).toBe(true);
     expect(done.today.status).toBe('rest');
   });
@@ -139,8 +145,7 @@ describe('helpers', () => {
       triceps: 3.5,
       shoulders: 1.5,
     });
-    expect(planWeekWindow(MON, 4, at(9))).toEqual({ from: addDays(MON, 7), to: addDays(MON, 14), week: 2 });
-    expect(planWeekWindow(MON, 4, at(60)).week).toBe(4);
+    expect(planWeekWindow({ weekStart: addDays(MON, 7), week: 2 })).toEqual({ from: addDays(MON, 7), to: addDays(MON, 14), week: 2 });
     expect(bandStatus(10, [10, 16])).toBe('in');
   });
 });

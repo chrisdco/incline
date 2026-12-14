@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { getActiveProgramState, getProgram } from '@/db/queries/programs';
+import { getActivePlanProgress, getActiveProgramState, getProgram } from '@/db/queries/programs';
 import { useActivePlanOverview } from '@/hooks/use-data';
 import { syncPlanReminders } from '@/lib/notifications/plan-reminders';
 import { runExclusive } from '@/lib/run-exclusive';
@@ -23,7 +23,9 @@ export function usePlanReminderSync() {
   const hour = useSettings((s) => s.workoutReminderHour);
   const minute = useSettings((s) => s.workoutReminderMinute);
   const { data: plan } = useActivePlanOverview();
-  const planKey = plan ? `${plan.programId}:${plan.startedAt}:${plan.totalWeeks}:${plan.finished}` : 'none';
+  const planKey = plan
+    ? `${plan.programId}:${plan.startedAt}:${plan.totalWeeks}:${plan.finished}:${plan.thisWeek.map((d) => `${d.key}=${d.date ?? ''}${d.status}`).join(',')}:${plan.endsOn}`
+    : 'none';
   const syncing = useRef(false);
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export function usePlanReminderSync() {
           return;
         }
         const active = await getActiveProgramState();
-        const program = active ? await getProgram(active.programId) : null;
+        const [program, progress] = active ? await Promise.all([getProgram(active.programId), getActivePlanProgress()]) : [null, null];
         if (!active || !program || cancelled) {
           await syncPlanReminders(null);
           return;
@@ -50,6 +52,8 @@ export function usePlanReminderSync() {
           hour,
           minute,
           now: Date.now(),
+          // The shifted calendar: moves, skips, pauses and the chosen start day.
+          days: progress?.days.map((d) => ({ date: d.date, week: d.week, status: d.status, planned: d.planned, movedFrom: d.movedFrom })),
         });
       });
     void run();
