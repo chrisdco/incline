@@ -6,6 +6,7 @@
  *
  * Bump MCP_SERVER_VERSION when a tool's shape changes.
  */
+import { dropTwins, gymAliasesFor, twinOf } from '../catalog/same-lift';
 import { OUTPUT_SCHEMAS } from './output-schemas';
 
 export const MCP_SERVER_NAME = 'incline';
@@ -432,6 +433,11 @@ export function parseEditProgram(raw: unknown): Parsed<EditProgramInput> {
 }
 
 /** A candidate the name matcher can pick. `ref` is the synced reference. */
+/** The catalog / built-in id of a candidate (null for custom exercises). */
+export function candidateExternalId(c: ExerciseCandidate): string | null {
+  return c.ref.refType === 'catalog' ? c.ref.externalId : null;
+}
+
 export interface ExerciseCandidate {
   ref: ExerciseRef;
   name: string;
@@ -484,8 +490,17 @@ export function rankExercises(query: string, candidates: ExerciseCandidate[], ma
   if (!q) return [];
   const qWords = new Set(q.split(' '));
   const scored: { c: ExerciseCandidate; score: number; i: number }[] = [];
-  candidates.forEach((c, i) => {
-    const names = [c.name, ...c.aliases].map(normalizeName);
+  // One record per lift: a built-in keeps its catalog twin's name and gym
+  // names ("pec deck") as aliases, then the twin drops (catalog/same-lift).
+  const twinNames = new Map<string, string[]>();
+  for (const c of candidates) {
+    const ext = candidateExternalId(c);
+    const twin = ext && !ext.startsWith('seed:') ? twinOf(ext) : null;
+    if (twin) twinNames.set(twin, [c.name, ...gymAliasesFor({ externalId: ext })]);
+  }
+  dropTwins(candidates, candidateExternalId).forEach((c, i) => {
+    const ext = candidateExternalId(c);
+    const names = [c.name, ...c.aliases, ...gymAliasesFor({ externalId: ext }), ...(ext ? twinNames.get(ext) ?? [] : [])].map(normalizeName);
     let score = 0;
     if (names.includes(q)) score = 100;
     // Prefix matches need a real word on the short side ("bp" is not a prefix of "bpm curl").

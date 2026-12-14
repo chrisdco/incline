@@ -218,3 +218,4 @@ export {
   getProgressPhotoById,
   MAX_SESSION_PHOTOS,
 } from './photos';
+export { getSameLiftCandidate, mergeExerciseHistory, undoExerciseMerge, type MergeResult, type SameLiftCandidate } from './exercise-merge';

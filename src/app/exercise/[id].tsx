@@ -25,7 +25,8 @@ import { TABLES } from '@/lib/query-keys';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ExerciseProgress } from '@/components/exercise/exercise-progress';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
-import { useActivePlanOverview, useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats } from '@/hooks/use-data';
+import { useActivePlanOverview, useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats, useSameLiftCandidate } from '@/hooks/use-data';
+import { mergeExerciseHistory, undoExerciseMerge } from '@/db/queries/exercise-merge';
 import { KEY_LIFT_STATUS_COPY } from '@/contracts/plans/plan-goal';
 import { GymPrScopeToggle, type PrScope } from '@/components/gyms/gym-pr-scope';
 import {
@@ -92,6 +93,25 @@ export default function ExerciseDetailScreen() {
   const unit = resolveWeightUnit(exerciseWeightUnits, refKey, globalUnit);
 
   const { data: history } = useExerciseHistory(exerciseId);
+  // One lift, two records (built-in and catalog twin): offer to merge history.
+  const { data: sameLift } = useSameLiftCandidate(exerciseId);
+  const [merging, setMerging] = useState(false);
+  const mergeSameLift = async () => {
+    if (!sameLift || merging || !exercise) return;
+    setMerging(true);
+    const done = await mergeExerciseHistory(sameLift.exerciseId, exerciseId).catch(() => null);
+    setMerging(false);
+    if (!done) {
+      toast({ title: 'Could not merge', variant: 'destructive' });
+      return;
+    }
+    impact();
+    toast({
+      title: `Merged ${sameLift.name} into ${exercise.name}`,
+      variant: 'success',
+      action: { label: 'Undo', onPress: () => void undoExerciseMerge(done) },
+    });
+  };
   const { data: stats } = useExerciseStats(exerciseId);
   const prSummary = stats?.prSummary ?? null;
   const repRecords = stats?.repRecords ?? NO_RECORDS;
@@ -222,6 +242,16 @@ export default function ExerciseDetailScreen() {
             {adding ? 'Starting…' : 'Start workout with this'}
           </Button>
         )}
+        {sameLift ? (
+          <View className="mt-3 flex-row items-center gap-3">
+            <Caption className="flex-1">
+              {`Also logged as ${sameLift.name}${sameLift.sets ? ` · ${sameLift.sets} sets` : ''}${sameLift.routines ? ` · in ${sameLift.routines} routine${sameLift.routines === 1 ? '' : 's'}` : ''}. Same lift: merging puts the history and the next weight in one place.`}
+            </Caption>
+            <Button variant="tonal" size="sm" disabled={merging} onPress={() => { void mergeSameLift(); }}>
+              {merging ? 'Merging…' : 'Merge'}
+            </Button>
+          </View>
+        ) : null}
         {history?.length ? <AskAboutButton className="mt-2" label="Ask about this exercise" about={{ kind: 'exercise', label: exercise.name, ref: String(exercise.id) }} /> : null}
       </View>
 
