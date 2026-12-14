@@ -59,6 +59,7 @@ import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from 
 import { planProgress } from '../_shared/contracts/plans/plan-progress.ts';
 import { planReport, shapePlanReport } from '../_shared/contracts/plans/plan-report.ts';
 import { planSuggestions, shapeSuggestions, stallContext } from '../_shared/contracts/plans/plan-adapt.ts';
+import { nextPlanOffer, shapeNextPlanOffer } from '../_shared/contracts/plans/crowds.ts';
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from '../_shared/contracts/plans/plan-shift.ts';
 import {
   diffProgramSlots,
@@ -635,6 +636,7 @@ async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
     data: {
       active: true,
       report: shapePlanReport(report),
+      next_plan: shapeNextPlanOffer(nextPlanOffer(report)),
       suggestions: shapeSuggestions(suggestions),
       stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
     },

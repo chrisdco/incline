@@ -1,9 +1,13 @@
+import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
 import { Body, Caption } from '@/components/common/text';
 import { FlushGroup, Section } from '@/components/layout';
 import type { PlanPhase } from '@/contracts/plans/plan-overview';
 import type { PlanReport } from '@/contracts/plans/plan-report';
+import { nextPlanOffer } from '@/contracts/plans/crowds';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { useActivePlanReport } from '@/hooks/use-data';
 import { kgToDisplay, weightLabel } from '@/lib/units';
 import { useSettings } from '@/store/settings-store';
@@ -30,11 +34,41 @@ function Row({ title, value, detail }: { title: string; value: string; detail?: 
  * the plan ends. Same contract and sentence as web, MCP and Ask. Plain rows:
  * a list, not a card (SYSTEM.md "Content treatment").
  */
-export function PlanReportSection() {
+export function PlanReportSection({ onRunAgain }: { onRunAgain?: () => void }) {
   const { data: report } = useActivePlanReport();
   const unit = useSettings((s) => s.unit);
   if (!report?.ready) return null;
-  return <ReportBody report={report} unit={unit} />;
+  return (
+    <>
+      <ReportBody report={report} unit={unit} />
+      <NextPlan report={report} onRunAgain={onRunAgain} />
+    </>
+  );
+}
+
+/** When the plan ends (PLANS.md §7): run it again, or build the next one (a shorter plan if few sessions got done). */
+function NextPlan({ report, onRunAgain }: { report: PlanReport; onRunAgain?: () => void }) {
+  const router = useRouter();
+  const offer = nextPlanOffer(report);
+  if (!offer) return null;
+  const href = (offer.crowd ? `/plan-builder?crowd=${offer.crowd}` : '/plan-builder') as Href;
+  return (
+    <Section title="What next">
+      <Card>
+        <Body className="text-foreground">{offer.text}</Body>
+        <View className="mt-3 flex-row gap-2">
+          {onRunAgain ? (
+            <Button size="sm" variant={offer.crowd ? 'outline' : 'tonal'} className="flex-1" onPress={onRunAgain}>
+              Run it again
+            </Button>
+          ) : null}
+          <Button size="sm" variant={offer.crowd ? 'tonal' : 'outline'} className="flex-1" onPress={() => router.push(href)}>
+            {offer.crowd ? 'Build a shorter plan' : 'New plan'}
+          </Button>
+        </View>
+      </Card>
+    </Section>
+  );
 }
 
 /** "2 moved · 1 skipped", or null when nothing moved, skipped or was missed. */

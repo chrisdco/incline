@@ -93,6 +93,7 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
         }, ['final', 'ready', 'summary']),
       ],
     },
+    next_plan: { ...obj({ suggested_preset: nullable('string'), text: str }, ['text']), type: ['object', 'null'] },
     suggestions: arr(obj({ id: str, kind: str, title: str, body: str, light_sessions: int }, ['kind', 'title', 'body'])),
     stall_context: nullable('string'),
     note: str,

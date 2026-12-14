@@ -197,6 +197,16 @@ Same engine, different defaults (the builder and the plan screen):
 | **Returning after a break** | "Restart from Base" or "Pick up": loads start from the last logged sets minus ~10% for gaps over 4 weeks, one Base week before Build | Strength largely kept up to ~4 weeks off, losses after (Bosquet 2013, **A**) |
 | **Hypertrophy vs strength** | Goal sets rep ranges and rest (PROGRAMMING §2); strength plans headline key-lift e1RM, hypertrophy plans headline sets per muscle | Schoenfeld 2017 **A**; Robinson 2024 **A** |
 
+Shipped (plans-crowds, `contracts/plans/crowds.ts`): the builder's "Made
+for" row (Just starting: 3 full-body days, beginner; Short on time: 2 × 30
+min; Coming back: 3 days, moderate) fills length, days, session time and
+level, all still editable. Comeback loads apply everywhere, not only in
+plans: a lift not done for 4+ weeks starts ~10% under its last weight,
+rounded down (2.5 kg steps from 20 kg). When a plan ends, the report offers
+"Run it again" or a new plan, and suggests the short-on-time preset when
+under half the sessions got done. `plan_built` events record which presets
+people start from.
+
 How good apps do it (for orientation, **C**):
 - **Hevy / Strong**: routines and folders, no plan state; Incline's edge is
   that the plan knows the calendar and the evidence.

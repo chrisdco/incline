@@ -130,3 +130,34 @@ describe('lighter plan sessions (plans-adapt)', () => {
     expect(await workingSets(await startWorkout(other, 'Other'))).toBe(4);
   });
 });
+
+const firstWeight = async (logId: number) =>
+  (await db().getFirstAsync<{ w: number }>("SELECT weight AS w FROM set_entries WHERE workout_log_id = ? AND (set_type IS NULL OR set_type = 'working') ORDER BY set_index LIMIT 1", logId))!.w;
+
+async function pastSet(exerciseId: number, at: number, weight: number) {
+  const res = await db().runAsync(`INSERT INTO workout_logs (name, started_at, ended_at, created_at, updated_at) VALUES ('Past', ?, ?, ?, ?)`, at, at + 3_600_000, at, at);
+  await db().runAsync(
+    `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, set_type, created_at) VALUES (?, ?, 0, ?, 8, 1, 'working', ?)`,
+    res.lastInsertRowId,
+    exerciseId,
+    weight,
+    at,
+  );
+}
+
+describe('comeback loads (PLANS §7)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('starts ~10% lighter on a lift not done for 4+ weeks, as before otherwise', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(0, 9));
+    await exercise(1, 'Bench Press', 'chest');
+    await exercise(2, 'Barbell Row', 'back');
+    await pastSet(1, at(-35), 100); // 5 weeks ago
+    await pastSet(2, at(-7), 80); // last week
+    const bench = await routine('Bench', [[1, 1]]);
+    const row = await routine('Row', [[2, 1]]);
+    expect(await firstWeight(await startWorkout(bench, 'Bench'))).toBe(90);
+    expect(await firstWeight(await startWorkout(row, 'Row'))).toBe(80);
+  });
+});

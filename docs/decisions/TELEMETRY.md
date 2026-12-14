@@ -16,6 +16,7 @@ Sentry already covers crashes and caught errors. This covers *friction*: things 
 | `suggestion_override` | Suggested weight vs used, per lift | progression thresholds (future) |
 | `plan_adjust` (op) | Which shift operations people need | plans-adapt suggestions |
 | `plan_suggestion` (kind, shown/applied/dismissed, rules version) | Whether a suggestion rule helps or gets ignored | `ADAPT_RULES` (contracts/plans/plan-adapt.ts) |
+| `plan_built` (crowd, arc, weeks, days, minutes) | Which builder presets people start from; tune `CROWD_PRESETS` | `CROWD_PRESETS` (contracts/plans/crowds.ts) |
 | `feedback_sent` | Count only; the text goes to `feedback` | — |
 
 Rules:

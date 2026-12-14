@@ -292,6 +292,7 @@ export const PLAN_REPORT = {
     bodyweight: null,
     rules_version: 1,
   },
+  next_plan: null,
   suggestions: [],
   stall_context: null,
 };
