@@ -34,6 +34,8 @@ export interface EventProps {
   suggestion_override: { lift: string; suggested: number; used: number };
   /** A plan adjustment from the plan screen (contracts/plans/plan-shift). */
   plan_adjust: { op: string };
+  /** A plan suggestion (contracts/plans/plan-adapt) was shown, applied or dismissed. */
+  plan_suggestion: { kind: string; action: 'shown' | 'applied' | 'dismissed'; rules: number };
   /** The user sent feedback (the text itself goes to the feedback table). */
   feedback_sent: { kind: FeedbackKind };
 }
@@ -49,6 +51,7 @@ export const EVENT_NAMES: readonly EventName[] = [
   'workout_discarded',
   'suggestion_override',
   'plan_adjust',
+  'plan_suggestion',
   'feedback_sent',
 ];
 

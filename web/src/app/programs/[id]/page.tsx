@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { KeepDatesToggle, PickUpButton, PutBackButton, TodayShiftButtons } from "@/components/plan-shift-controls";
+import { KeepDatesToggle, NormalSetsButton, PickUpButton, PutBackButton, SuggestionCard, TodayShiftButtons } from "@/components/plan-shift-controls";
 import { localToday } from "@/lib/viewer-day";
 import { awayOffer } from "../../../../../src/contracts/plans/plan-shift";
 import { notFound } from "next/navigation";
 
-import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getPlanReport, getProfile, getProgram } from "@/lib/queries";
+import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOverview, getPlanReport, getPlanSuggestions, getProfile, getProgram } from "@/lib/queries";
 import { BODY_TREND_COPY, bandLine, sanitizeStepsGoal, type BodyTrend } from "../../../../../src/contracts/plans/arcs";
 import { formatWeight, kgToDisplay } from "@/lib/format";
 import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
 import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
 import type { PlanReport } from "../../../../../src/contracts/plans/plan-report";
+import type { PlanSuggestion } from "../../../../../src/contracts/plans/plan-adapt";
 import { ActiveProgramButton } from "@/components/active-program-button";
 import { Card, SectionTitle } from "@/components/ui";
 
@@ -34,9 +35,10 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const goal = isPlanGoal(program.program.goal) ? program.program.goal : null;
   const bodyGoal = isBodyGoal(program.program.body_goal) ? program.program.body_goal : null;
   const lifts: (KeyLift | KeyLiftProgress)[] = liftProgress ?? sanitizeKeyLifts(program.program.key_lifts);
-  const [trend, report] = await Promise.all([
+  const [trend, report, adapt] = await Promise.all([
     activeId === id && bodyGoal ? getPlanBodyTrend(bodyGoal) : null,
     overview && liftProgress ? getPlanReport(overview, liftProgress) : null,
+    overview ? getPlanSuggestions(overview) : null,
   ]);
   const stepsGoal = sanitizeStepsGoal(program.program.steps_goal);
   const phases =
@@ -68,7 +70,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           </Link>
         </div>
       </div>
-      {overview ? <OverviewBlock o={overview} /> : null}
+      {overview && adapt ? <OverviewBlock o={overview} light={adapt.light} suggestions={adapt.suggestions} /> : null}
       {lifts.length ? <KeyLiftsBlock lifts={lifts} endsOn={overview?.endsOn ?? null} unit={unit} /> : null}
       {bodyGoal || stepsGoal ? <BodyBlock bodyGoal={bodyGoal} trend={trend} stepsGoal={stepsGoal} unit={unit} /> : null}
       {report?.ready ? <ReportBlock r={report} unit={unit} /> : null}
@@ -232,7 +234,8 @@ function ReportBlock({ r, unit }: { r: PlanReport; unit: string }) {
   );
 }
 
-function OverviewBlock({ o }: { o: PlanOverview }) {
+function OverviewBlock({ o, light, suggestions }: { o: PlanOverview; light: readonly string[]; suggestions: PlanSuggestion[] }) {
+  const lightSet = new Set(light);
   const a = o.adherence;
   const away = awayOffer(o);
   const today = !o.started
@@ -264,10 +267,21 @@ function OverviewBlock({ o }: { o: PlanOverview }) {
         <div className="border-y border-hairline py-3">
           <p className="font-medium">{today}</p>
           {next && o.today.status !== "session" ? <p className="text-sm text-zinc-500">{next}</p> : null}
+          {o.today.key && lightSet.has(o.today.key) && o.today.status === "session" ? <p className="text-sm text-zinc-500">Lighter today: half the working sets.</p> : null}
           {o.today.status === "session" && o.today.key ? <TodayShiftButtons sessionKey={o.today.key} /> : null}
         </div>
         <p className="mt-2 text-sm text-zinc-500">{PHASE_COPY[o.phase].hint}</p>
       </div>
+      {suggestions.length ? (
+        <div>
+          <SectionTitle>Suggested</SectionTitle>
+          <div className="flex flex-col gap-3">
+            {suggestions.map((x) => (
+              <SuggestionCard key={x.id} s={x} />
+            ))}
+          </div>
+        </div>
+      ) : null}
       {o.thisWeek.length ? (
         <div>
           <SectionTitle action={<span className="text-sm text-zinc-500 tabular-nums">{a.weekDone} of {a.weekScheduled} done</span>}>This week</SectionTitle>
@@ -279,9 +293,12 @@ function OverviewBlock({ o }: { o: PlanOverview }) {
                   {d.planned ?? "Workout"}
                   {d.status === "done" && d.did && d.did !== d.planned ? <span className="ml-2 text-zinc-500">did {d.did}</span> : null}
                   {d.movedFrom !== null && !(d.status === "done" && d.did && d.did !== d.planned) ? <span className="ml-2 text-zinc-500">moved from {shortDay(d.movedFrom)}</span> : null}
+                  {lightSet.has(d.key) && d.status !== "done" ? <span className="ml-2 text-zinc-500">lighter</span> : null}
                 </span>
                 {d.status === "skipped" ? (
                   <PutBackButton sessionKey={d.key} />
+                ) : lightSet.has(d.key) && d.status !== "done" ? (
+                  <NormalSetsButton sessionKey={d.key} />
                 ) : (
                   <span className={d.status === "done" ? "text-teal-700 dark:text-teal-300" : "text-zinc-500"}>{STATUS[d.status]}</span>
                 )}

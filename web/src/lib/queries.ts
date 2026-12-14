@@ -11,6 +11,8 @@ import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from 
 import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
 import { bodyTrend, type BodyTrend } from "../../../src/contracts/plans/arcs";
 import { planReport, type PlanReport } from "../../../src/contracts/plans/plan-report";
+import { planSuggestions, type PlanSuggestion } from "../../../src/contracts/plans/plan-adapt";
+import { getProgression } from "./progression";
 import { planProgress } from "../../../src/contracts/plans/plan-progress";
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
 import { localToday, zoneOffsetMs } from "./viewer-day";
@@ -1150,6 +1152,23 @@ export async function getPlanReport(overview: PlanOverview, lifts: readonly KeyL
     })),
     now: p.now,
   });
+}
+
+/**
+ * Plan suggestions for the web plan page (contracts/plans/plan-adapt): stalls
+ * from the same review as /progress, no check-in (that's on the phone).
+ */
+export async function getPlanSuggestions(overview: PlanOverview): Promise<{ suggestions: PlanSuggestion[]; light: string[] } | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
+  const review = await getProgression().catch(() => null);
+  const suggestions = planSuggestions({
+    overview,
+    adjust: p.adjustments,
+    stalls: (review?.findings ?? []).filter((f) => f.status === "open").map((f) => ({ name: f.name, cause: f.cause })),
+    readiness: null,
+  });
+  return { suggestions, light: p.adjustments.light ?? [] };
 }
 
 /** Weigh-in trend for the active plan's body goal (contracts/plans/arcs); UTC days. */

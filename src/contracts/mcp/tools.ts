@@ -10,7 +10,7 @@ import { dropTwins, gymAliasesFor, twinOf } from '../catalog/same-lift';
 import { OUTPUT_SCHEMAS } from './output-schemas';
 
 export const MCP_SERVER_NAME = 'incline';
-export const MCP_SERVER_VERSION = '1.9.0';
+export const MCP_SERVER_VERSION = '1.10.0';
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 /** Server instructions sent on initialize (also the tool-choice eval's system prompt). */
@@ -209,7 +209,7 @@ export const TOOLS: ToolDef[] = [
     name: 'get_plan_report',
     title: 'Plan report',
     description:
-      "The active plan's report: a one-line summary, sessions done vs due per phase (with moved, skipped and missed counts), key lifts start vs best estimated 1RM, average weekly sets per muscle per phase vs the target band, records set during the plan and bodyweight change. \"So far\" while the plan runs (from week 2; `ready` is false before), the final report once it ends. Use for \"how did my plan go\", \"what did this block do for me\". Quote the numbers as given; you may reword the summary.",
+      "The active plan's report: a one-line summary, sessions done vs due per phase (with moved, skipped and missed counts), key lifts start vs best estimated 1RM, average weekly sets per muscle per phase vs the target band, records set during the plan and bodyweight change. \"So far\" while the plan runs (from week 2; `ready` is false before), the final report once it ends. Also `suggestions` (a lighter week when several lifts stall together, or hold until a deload that's next week; the user applies them on their plan screen, you can't) and `stall_context` (why a stall in the peak weeks is expected). Use for \"how did my plan go\", \"what did this block do for me\", \"should I deload\". Quote the numbers as given; you may reword the summary.",
     inputSchema: obj({}),
     annotations: READ,
   },

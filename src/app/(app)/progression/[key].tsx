@@ -32,7 +32,8 @@ import { getExerciseSubstitutes } from '@/db/queries';
 import { declineFix, type StoredDecision } from '@/db/queries/progression';
 import type { Exercise } from '@/db/types';
 import { applyFix, undoFix } from '@/features/progression/apply';
-import { useProgressionReview, useRoutinesWithExercise } from '@/hooks/use-data';
+import { useActivePlanOverview, useProgressionReview, useRoutinesWithExercise } from '@/hooks/use-data';
+import { stallContext } from '@/contracts/plans/plan-adapt';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
 const VERDICT_COPY = {
@@ -53,6 +54,9 @@ export default function ProgressionScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const { data: review } = useProgressionReview();
+  const { data: plan } = useActivePlanOverview();
+  // PLANS.md §4b: a stall in the peak weeks or just before a deload is expected.
+  const planContext = plan?.started && !plan.finished ? stallContext(plan.phase, plan.week, plan.phases) : null;
 
   const finding = review?.findings.find((f) => f.exerciseKey === key) ?? null;
   const pending = review?.inbox.find((d) => d.exerciseKey === key) ?? null;
@@ -169,6 +173,7 @@ export default function ProgressionScreen() {
           <Section title="Why" first={false}>
             <Card>
               <Body className="text-foreground">{finding.causeText}</Body>
+              {planContext ? <Caption className="mt-2">In your plan: {planContext}</Caption> : null}
             </Card>
           </Section>
         ) : null}

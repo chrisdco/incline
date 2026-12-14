@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { stallContext } from "../../../../src/contracts/plans/plan-adapt";
 import { VolumeChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 
-import { getDashboard, getMuscleSplit, getRecords, getTrainingDays, getVolumeSeries } from "@/lib/queries";
+import { getActiveProgramId, getDashboard, getMuscleSplit, getPlanOverview, getRecords, getTrainingDays, getVolumeSeries } from "@/lib/queries";
 import { Card, SectionTitle, Stat } from "@/components/ui";
 import { formatVolume, formatWeight } from "@/lib/format";
 import { StalledLifts } from "@/components/stalled-lifts";
@@ -119,7 +120,10 @@ export default async function ProgressPage() {
 }
 
 async function StalledSection() {
-  return <StalledLifts data={await getProgression()} />;
+  const [data, activeId] = await Promise.all([getProgression(), getActiveProgramId()]);
+  const plan = activeId ? await getPlanOverview(activeId).catch(() => null) : null;
+  const planContext = plan?.started && !plan.finished ? stallContext(plan.phase, plan.week, plan.phases) : null;
+  return <StalledLifts data={data} planContext={planContext} />;
 }
 
 async function VolumeSection({ unit }: { unit: string }) {

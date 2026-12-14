@@ -130,6 +130,19 @@ say the same thing. Days are day numbers (no timezone maths inside).
   same sessions); pulling a deload forward or dropping a session asks first.
   Coach and AI proposals always ask.
 
+Shipped (plans-adapt, `contracts/plans/plan-adapt.ts`): "Take a lighter
+week" when several lifts stall together (program-wide fatigue) and the
+deload isn't next week; "Hold until the deload" when it is; "Make today
+lighter" after a tired check-in (app only, the check-in lives there).
+Lighter = same exercises, half the working sets (rounded up), applied when
+the session starts. It's stored in the plan's adjustments (`light`,
+`dismissed`), so app and web agree. Stall context in Peak or just before a
+deload is shown on the stalled-lift screens. Every suggestion is applied by
+the person (Apply, or Not now; both have Undo). Autonomy (auto-apply) is not
+wired yet: the `plan_suggestion` events (shown/applied/dismissed) show
+which rules people take before any of them runs on its own. Note: app
+builds before this drop `light`/`dismissed` when they write adjustments.
+
 ## 5. Indicators
 
 All derived by `src/contracts/plans/plan-overview.ts` from synced data.

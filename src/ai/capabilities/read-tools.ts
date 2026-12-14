@@ -1,5 +1,6 @@
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import { shapePlanReport } from '@/contracts/plans/plan-report';
+import { planSuggestions, shapeSuggestions, stallContext } from '@/contracts/plans/plan-adapt';
 import { isDumbbellExercise, resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { Json, ToolSpec } from '@/contracts/ai/chat';
 import { CHAT_READ_TOOLS } from '@/contracts/ai/chat-tools';
@@ -299,11 +300,30 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
 
   async get_plan_report() {
     // Same query and contract as the plan screen (loaded lazily, like list_programs).
-    const { getActivePlanReport } = await import('@/db/queries/programs');
-    const report = await getActivePlanReport();
-    return report
-      ? { active: true, report: shapePlanReport(report) }
-      : { active: false, report: null, note: 'No active plan. Start one from Plans to get a report.' };
+    const [{ getActivePlanReport, getActivePlanOverview }, { getProgressionReview }, { getTodayReadiness }] = await Promise.all([
+      import('@/db/queries/programs'),
+      import('@/db/queries/progression-read'),
+      import('@/coaching/readiness-store'),
+    ]);
+    const [report, overview, review, readiness] = await Promise.all([
+      getActivePlanReport(),
+      getActivePlanOverview(),
+      getProgressionReview().catch(() => null),
+      getTodayReadiness().catch(() => null),
+    ]);
+    if (!report || !overview) return { active: false, report: null, note: 'No active plan. Start one from Plans to get a report.' };
+    const suggestions = planSuggestions({
+      overview,
+      adjust: overview.adjustments,
+      stalls: (review?.findings ?? []).filter((f) => f.status === 'open').map((f) => ({ name: f.name, cause: f.cause })),
+      readiness,
+    });
+    return {
+      active: true,
+      report: shapePlanReport(report),
+      suggestions: shapeSuggestions(suggestions),
+      stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
+    };
   },
 
   async list_routines(db, args) {

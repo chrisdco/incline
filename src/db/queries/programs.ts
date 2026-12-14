@@ -23,7 +23,7 @@ import {
   writeTemplateState,
   type TemplateSnapshot,
 } from './templates';
-import { localDay, localMidnight, NO_ADJUSTMENTS, sanitizeAdjustments, ymdOfDay, type PlanAdjustments } from '@/contracts/plans/plan-shift';
+import { isLight, localDay, localMidnight, NO_ADJUSTMENTS, sanitizeAdjustments, ymdOfDay, type PlanAdjustments } from '@/contracts/plans/plan-shift';
 import { BUNDLED_PLAN_GOALS, isBodyGoal, isPlanGoal, keyLiftProgress, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress, type LiftPoint, type PlanGoal } from '@/contracts/plans/plan-goal';
 import { WORKING_PR_PREDICATE } from './coaching/prs';
 import type { MuscleGroup, Program, ProgramWorkout } from '../types';
@@ -602,6 +602,8 @@ export interface ActivePlanOverview extends PlanOverview {
   /** Bodyweight trend over the plan, when it has a body goal. */
   bodyTrend: BodyTrend | null;
   stepsGoal: number | null;
+  /** What the person decided (plan-shift), incl. lighter sessions and dismissed suggestions. */
+  adjustments: PlanAdjustments;
 }
 
 /**
@@ -669,6 +671,16 @@ async function keyLiftsFor(lifts: readonly KeyLift[], start: number, end: number
 }
 
 const inList = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+/**
+ * Whether starting `templateId` now is today's plan session marked lighter
+ * (plan-adapt): same exercises, half the working sets.
+ */
+export async function isLightPlanStart(templateId: number, now = Date.now()): Promise<boolean> {
+  const [slot, active] = await Promise.all([getTodayProgramSlot(now), getActiveProgramState()]);
+  if (!slot?.sessionKey || slot.workout?.templateId !== templateId) return false;
+  return isLight(active?.adjustments, slot.sessionKey);
+}
 
 /**
  * The active plan's overview (PLANS.md §3, §5): phases, this week, adherence
@@ -771,6 +783,7 @@ export async function getActivePlanOverview(now = Date.now()): Promise<ActivePla
     keyLifts,
     bodyTrend: bodyTrendNow,
     stepsGoal: program.stepsGoal,
+    adjustments: active.adjustments ?? NO_ADJUSTMENTS,
   };
 }
 

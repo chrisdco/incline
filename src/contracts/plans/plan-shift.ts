@@ -35,6 +35,10 @@ export interface PlanAdjustments {
   keepDates?: boolean;
   /** "Pick up where I left off": the first paused week (YYYY-MM-DD) of the run it answered. */
   pickedUp?: string;
+  /** Sessions to run lighter: same exercises, half the working sets (plan-adapt). */
+  light?: string[];
+  /** Plan suggestions the person dismissed (plan-adapt ids). */
+  dismissed?: string[];
 }
 
 export const NO_ADJUSTMENTS: PlanAdjustments = { v: PLAN_ADJUSTMENTS_VERSION, skips: [], postpones: [] };
@@ -60,7 +64,33 @@ export function sanitizeAdjustments(raw: unknown): PlanAdjustments {
     postpones,
     ...(r.keepDates === true ? { keepDates: true } : {}),
     ...(typeof r.pickedUp === 'string' && YMD.test(r.pickedUp) ? { pickedUp: r.pickedUp } : {}),
+    ...(Array.isArray(r.light) ? nonEmpty('light', [...new Set(r.light.filter((k): k is string => typeof k === 'string' && KEY.test(k)))].slice(0, 60)) : {}),
+    ...(Array.isArray(r.dismissed)
+      ? nonEmpty('dismissed', [...new Set(r.dismissed.filter((k): k is string => typeof k === 'string' && k.length <= 60))].slice(-30))
+      : {}),
   };
+}
+
+function nonEmpty<K extends string>(k: K, list: string[]): Partial<Record<K, string[]>> {
+  return list.length ? ({ [k]: list } as Record<K, string[]>) : {};
+}
+
+/** Run these sessions lighter (on) or back to normal (off). */
+export function withLight(a: PlanAdjustments, keys: readonly string[], on: boolean): PlanAdjustments {
+  const cur = new Set(a.light ?? []);
+  for (const k of keys) (on ? cur.add(k) : cur.delete(k));
+  const { light: _drop, ...rest } = a;
+  void _drop;
+  return cur.size ? { ...rest, light: [...cur] } : rest;
+}
+
+/** Hide a plan suggestion (plan-adapt) everywhere. */
+export function withDismissed(a: PlanAdjustments, id: string): PlanAdjustments {
+  return { ...a, dismissed: [...new Set([...(a.dismissed ?? []), id])].slice(-30) };
+}
+
+export function isLight(a: PlanAdjustments | null | undefined, key: string | null | undefined): boolean {
+  return !!key && !!a?.light?.includes(key);
 }
 
 function safeJson(s: string): unknown {
