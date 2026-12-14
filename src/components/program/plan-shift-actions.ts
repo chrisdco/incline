@@ -3,6 +3,7 @@ import { localDay, withKeepDates, withPickUp, withPostpone, withRestore, withSki
 import { updatePlanAdjustments } from '@/db/queries/programs';
 import { useHaptics } from '@/hooks/use-haptics';
 import { captureError } from '@/lib/error-sink';
+import { track } from '@/lib/telemetry/track';
 
 /**
  * What a person can decide about this week's sessions (PLANS.md §4a). Each is
@@ -13,8 +14,9 @@ export function usePlanShiftActions() {
   const { toast } = useToast();
   const { impact } = useHaptics();
 
-  const run = (change: (a: PlanAdjustments, today: number) => PlanAdjustments, title: string) => {
+  const run = (op: string, change: (a: PlanAdjustments, today: number) => PlanAdjustments, title: string) => {
     impact();
+    track('plan_adjust', { op });
     void updatePlanAdjustments((a) => change(a, localDay(Date.now())))
       .then((previous) => {
         if (!previous) return;
@@ -32,10 +34,10 @@ export function usePlanShiftActions() {
 
   return {
     /** Today's session moves to tomorrow; the rest of the week shifts behind it. */
-    notToday: (key: string, name: string | null) => run((a, t) => withPostpone(a, key, t), `${name ?? 'Session'} moved to tomorrow`),
-    skip: (key: string, name: string | null) => run((a, t) => withSkip(a, key, t), `${name ?? 'Session'} skipped this week`),
-    restore: (key: string, name: string | null) => run((a, t) => withRestore(a, key, t), `${name ?? 'Session'} is back on`),
-    pickUp: (awaySince: number) => run((a) => withPickUp(a, localDay(awaySince)), 'Picked up where you left off'),
-    keepDates: (on: boolean) => run((a) => withKeepDates(a, on), on ? 'Dates stay fixed' : 'A missed week pauses the plan'),
+    notToday: (key: string, name: string | null) => run('not_today', (a, t) => withPostpone(a, key, t), `${name ?? 'Session'} moved to tomorrow`),
+    skip: (key: string, name: string | null) => run('skip', (a, t) => withSkip(a, key, t), `${name ?? 'Session'} skipped this week`),
+    restore: (key: string, name: string | null) => run('restore', (a, t) => withRestore(a, key, t), `${name ?? 'Session'} is back on`),
+    pickUp: (awaySince: number) => run('pick_up', (a) => withPickUp(a, localDay(awaySince)), 'Picked up where you left off'),
+    keepDates: (on: boolean) => run(on ? 'keep_dates_on' : 'keep_dates_off', (a) => withKeepDates(a, on), on ? 'Dates stay fixed' : 'A missed week pauses the plan'),
   };
 }

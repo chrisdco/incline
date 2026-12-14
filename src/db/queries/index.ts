@@ -68,6 +68,7 @@ export {
   getTodayProgramSlot,
   getActivePlanProgress,
   getActivePlanOverview,
+  getActivePlanReport,
   weekdayMon1,
   type ActiveProgramState,
   type TodayProgramSlot,

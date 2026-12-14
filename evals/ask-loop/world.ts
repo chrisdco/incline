@@ -259,3 +259,37 @@ export function searchExercises(query: string, equipment?: string): Json {
   });
   return { exercises: hits.slice(0, 8).map((c) => ({ ...c, source: 'bundled' })) };
 }
+
+/** get_plan_report for the active Push Pull Legs plan, week 4 of 8 (shapePlanReport). */
+export const PLAN_REPORT = {
+  active: true,
+  report: {
+    final: false,
+    ready: true,
+    weeks_covered: 4,
+    weeks_total: 8,
+    summary: 'So far: week 4 of 8. 10 of 12 sessions (kept), Bench Press (Barbell) up 5 kg e1RM (4.6%), 2 records.',
+    adherence: {
+      done: 10,
+      due: 12,
+      skipped: 1,
+      moved: 2,
+      missed: 2,
+      by_phase: [
+        { phase: 'base', weeks: '1-2', done: 6, due: 6, skipped: 0 },
+        { phase: 'build', weeks: '3-4', done: 4, due: 6, skipped: 1 },
+      ],
+    },
+    key_lifts: [
+      { name: 'Bench Press (Barbell)', start_e1rm_kg: 108.3, best_e1rm_kg: 113.3, change_kg: 5, change_pct: 4.6 },
+      { name: 'Squat (Barbell)', start_e1rm_kg: 140, best_e1rm_kg: 140, change_kg: 0, change_pct: 0 },
+    ],
+    sets_per_muscle_by_phase: [
+      { phase: 'base', weeks: '1-2', band: [10, 16], muscles: [{ muscle: 'chest', avg_sets: 12, status: 'in' }, { muscle: 'hamstrings', avg_sets: 6, status: 'below' }] },
+      { phase: 'build', weeks: '3-4', band: [10, 16], muscles: [{ muscle: 'chest', avg_sets: 14, status: 'in' }, { muscle: 'hamstrings', avg_sets: 7, status: 'below' }] },
+    ],
+    records: { count: 2, latest: [{ name: 'Bench Press (Barbell)', date: '2026-12-04' }, { name: 'Pull Up', date: '2026-11-27' }] },
+    bodyweight: null,
+    rules_version: 1,
+  },
+};
