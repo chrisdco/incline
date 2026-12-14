@@ -360,7 +360,7 @@ export function ExercisePickerSheet({
       initialIndex={1}
       scroll>
       {creating ? (
-        <CreateExerciseForm onCreated={handleCreated} onCancel={() => setCreating(false)} />
+        <CreateExerciseForm fromSearch={query.trim().length > 0} onCreated={handleCreated} onCancel={() => setCreating(false)} />
       ) : (
         <>
           <Button

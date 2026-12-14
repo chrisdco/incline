@@ -29,6 +29,7 @@ import { Plus, Check, Clock, Flame, CircleHelp, ChevronRight, ArrowLeftRight, Ar
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
 import { SET_TYPE_BADGE, setNumbers } from '@/lib/set-marker';
+import { track } from '@/lib/telemetry/track';
 
 const SET_TYPE_OPTIONS: { id: SetType; label: string; hint: string }[] = [
   { id: 'working', label: 'Working set', hint: 'Counts toward PRs and progression' },
@@ -226,6 +227,16 @@ function ExerciseBlockImpl({
     );
   }
 
+  // Telemetry (TELEMETRY.md): the first working set logged at a different weight
+  // than the suggestion. How often, and by how much, tunes the progression rules.
+  const noteOverride = (s: SetEntry) => {
+    if (s.completed || !loadSuggestion || !(loadSuggestion.weight > 0)) return;
+    const working = (x: SetEntry) => (x.setType ?? 'working') === 'working';
+    if (!working(s) || sets.some((x) => x.completed && working(x))) return;
+    if (Math.abs(s.weight - loadSuggestion.weight) < 0.01) return;
+    track('suggestion_override', { lift: name, suggested: loadSuggestion.weight, used: s.weight });
+  };
+
   return (
     <View className={cn('gap-2 rounded-2xl px-1 py-1', className)}>
       <View className="flex-row items-center justify-between px-1">
@@ -395,7 +406,10 @@ function ExerciseBlockImpl({
                     }
                   : undefined
               }
-              onToggleComplete={() => onToggleComplete(s.id)}
+              onToggleComplete={() => {
+                noteOverride(s);
+                onToggleComplete(s.id);
+              }}
               onLongPressComplete={
                 onChangeRepQuality && (s.setType ?? 'working') !== 'warmup'
                   ? () => {

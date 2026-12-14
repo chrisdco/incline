@@ -6,6 +6,7 @@ import { Caption, Body, Text } from '@/components/common/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/common/chip';
+import { track } from '@/lib/telemetry/track';
 import { createCustomExercise, type CreateCustomExerciseInput } from '@/db/queries';
 import type { MuscleGroup, MovementPattern, Equipment, Category } from '@/db/types';
 
@@ -21,7 +22,10 @@ function label(s: string) {
 export function CreateExerciseForm({
   onCreated,
   onCancel,
+  fromSearch = false,
 }: {
+  /** Opened after a search that had a query (telemetry: search misses that became custom exercises). */
+  fromSearch?: boolean;
   onCreated: () => void;
   onCancel: () => void;
 }) {
@@ -54,6 +58,7 @@ export function CreateExerciseForm({
     };
     try {
       await createCustomExercise(input);
+      track('exercise_created', { from_search: fromSearch });
       onCreated();
     } catch {
       setError('Failed to save exercise');

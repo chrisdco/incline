@@ -226,7 +226,7 @@ export default function PickExerciseScreen() {
 
       {creating ? (
         <View className="flex-1 px-4">
-          <CreateExerciseForm
+          <CreateExerciseForm fromSearch={query.trim().length > 0}
             onCreated={() => {
               setCreating(false);
               toast({ title: 'Exercise created', description: 'Tap it in the list to add.', variant: 'success' });

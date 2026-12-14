@@ -12,10 +12,12 @@ export async function addBodyMeasurement(
   metric: CircumferenceMetric,
   typed: number,
   inputLabel: string,
+  recordedAt?: number,
 ): Promise<void> {
   const value = labelledToCanonical(typed, inputLabel);
   const unit = 'cm';
   const now = Date.now();
+  const at = recordedAt ?? now;
   const uuid = newUuid();
   await mutate(['body_measurements'], async (tx) => {
     await tx.runAsync(
@@ -24,7 +26,7 @@ export async function addBodyMeasurement(
       metric,
       value,
       unit,
-      now,
+      at,
       uuid,
       now,
       now,
@@ -33,7 +35,7 @@ export async function addBodyMeasurement(
       metric,
       value,
       unit,
-      recorded_at: now,
+      recorded_at: at,
       created_at: now,
       updated_at: now,
       deleted_at: null,
