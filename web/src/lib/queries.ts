@@ -4,6 +4,7 @@ import { cache } from "react";
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
 import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
+import { gymAliasMatches, twinOf } from "../../../src/contracts/catalog/same-lift";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
@@ -434,7 +435,13 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS).order("name").limit(prefilter ? 1000 : 2000);
     let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(500);
     if (prefilter && terms.length > 0) {
-      catalogQuery = catalogQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
+      const aliasIds = gymAliasMatches(query);
+      catalogQuery = catalogQuery.or(
+        [
+          ...terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]),
+          ...(aliasIds.length ? [`external_id.in.(${aliasIds.map((id) => `"${id}"`).join(",")})`] : []),
+        ].join(","),
+      );
       customQuery = customQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `primary_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
     }
     if (muscle) {
@@ -474,7 +481,7 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     catalog: rankSearch(
       query,
       candidates.catalog,
-      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category }),
+      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category, externalId: ex.external_id }),
       (ex) => boost(`catalog:${ex.external_id}`),
     ).map((r) => r.item),
     custom: rankSearch(
@@ -486,10 +493,19 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
   };
 }
 
+/**
+ * A catalog exercise by id. A built-in id ("seed:12") resolves to its exact
+ * catalog twin's picture and steps under the built-in name and id, so history
+ * still reads the built-in's own sets (contracts/catalog/same-lift).
+ */
 export async function getCatalogExercise(externalId: string): Promise<CatalogExerciseRow | null> {
   const { supabase } = await authed();
-  const { data } = await supabase.from("exercises").select("*").eq("external_id", externalId).maybeSingle();
-  return (data as CatalogExerciseRow | null) ?? null;
+  const seed = SEED_BY_ID.get(seedIdFromExternal(externalId) ?? -1);
+  const lookup = seed ? twinOf(externalId) : externalId;
+  if (!lookup) return null;
+  const { data } = await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle();
+  const row = (data as CatalogExerciseRow | null) ?? null;
+  return row && seed ? { ...row, external_id: externalId, name: seed[1] } : row;
 }
 
 export async function getCustomExercise(id: string): Promise<CustomExerciseRow | null> {

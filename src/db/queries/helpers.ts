@@ -1,4 +1,5 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { twinOf } from '@/contracts/catalog/same-lift';
 import { DEFAULT_ACCOUNT_VISIBILITY, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
 import { PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 import { openDatabase } from '../client';
@@ -188,12 +189,46 @@ export interface SessionWorkout extends WorkoutLog {
 /* ------------------------------- helpers ------------------------------- */
 export type DB = Awaited<ReturnType<typeof openDatabase>>;
 
+/**
+ * Built-in exercises have no picture or steps of their own; they borrow them
+ * from their exact catalog twin (contracts/catalog/same-lift), so "Dumbbell
+ * Fly" shows a dumbbell fly. Two queries for the whole list, only when needed.
+ */
+async function withTwinMedia(db: DB, list: Exercise[]): Promise<Exercise[]> {
+  const need = list.filter((e) => (!e.imageUrl || e.instructions.length === 0) && twinOf(e.externalId)?.includes('/'));
+  if (!need.length) return list;
+  const twins = [...new Set(need.map((e) => twinOf(e.externalId)!))];
+  const ph = twins.map(() => '?').join(',');
+  const [imgs, steps] = await Promise.all([
+    db.getAllAsync<{ external_id: string; url: string }>(
+      `SELECT e.external_id, i.url FROM exercises e JOIN exercise_images i ON i.exercise_id = e.id AND i.is_primary = 1 WHERE e.external_id IN (${ph})`,
+      ...twins,
+    ),
+    db.getAllAsync<{ external_id: string; text: string }>(
+      `SELECT e.external_id, s.text FROM exercises e JOIN exercise_instructions s ON s.exercise_id = e.id WHERE e.external_id IN (${ph}) ORDER BY e.external_id, s.step`,
+      ...twins,
+    ),
+  ]);
+  const img = new Map(imgs.map((r) => [r.external_id, r.url]));
+  const text = new Map<string, string[]>();
+  for (const r of steps) text.set(r.external_id, [...(text.get(r.external_id) ?? []), r.text]);
+  return list.map((e) => {
+    const twin = twinOf(e.externalId);
+    if (!twin || !need.includes(e)) return e;
+    return {
+      ...e,
+      imageUrl: e.imageUrl ?? img.get(twin) ?? null,
+      instructions: e.instructions.length ? e.instructions : text.get(twin) ?? [],
+    };
+  });
+}
+
 export async function mapExercise(db: DB, row: ExerciseRow): Promise<Exercise> {
   const aliases = (await db.getAllAsync<AliasRow>('SELECT alias FROM exercise_aliases WHERE exercise_id = ? ORDER BY id', row.id)).map((r) => r.alias);
   const secondaryMuscles = (await db.getAllAsync<MuscleRow>('SELECT muscle FROM exercise_secondary_muscles WHERE exercise_id = ? ORDER BY id', row.id)).map((r) => r.muscle as MuscleGroup);
   const instructions = (await db.getAllAsync<InstructionRow>('SELECT step, text FROM exercise_instructions WHERE exercise_id = ? ORDER BY step', row.id)).map((r) => r.text);
   const imgRow = await db.getFirstAsync<{ url: string }>('SELECT url FROM exercise_images WHERE exercise_id = ? AND is_primary = 1 LIMIT 1', row.id);
-  return {
+  const [mapped] = await withTwinMedia(db, [{
     id: row.id,
     name: row.name,
     aliases,
@@ -214,7 +249,8 @@ export async function mapExercise(db: DB, row: ExerciseRow): Promise<Exercise> {
     refKey: exerciseRefKeyFromRow(row.id, row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
+  }]);
+  return mapped!;
 }
 
 /**
@@ -257,7 +293,7 @@ export async function mapExerciseRows(db: DB, rows: ExerciseRow[]): Promise<Exer
   }
   const imgMap = new Map<number, string>();
   for (const r of imgRows) imgMap.set(r.exercise_id, r.url);
-  return rows.map((row) => ({
+  return withTwinMedia(db, rows.map((row) => ({
     id: row.id,
     name: row.name,
     aliases: aliasMap.get(row.id) ?? [],
@@ -278,7 +314,7 @@ export async function mapExerciseRows(db: DB, rows: ExerciseRow[]): Promise<Exer
     refKey: exerciseRefKeyFromRow(row.id, row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }));
+  })));
 }
 
 export function mapSet(r: SetRow): SetEntry {

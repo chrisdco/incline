@@ -13,6 +13,7 @@ import {
   argDays,
   argLimit,
   argText,
+  candidateExternalId,
   catalogEquipment,
   catalogMuscle,
   estimateRoutineMinutes,
@@ -1224,6 +1225,7 @@ async function searchExercises(ctx: Ctx, args: Args): Promise<ToolResult> {
     muscles: [c.primaryMuscle, ...c.secondaryMuscles],
     equipment: c.equipment,
     kind: c.kind,
+    externalId: candidateExternalId(c),
   }))
     .slice(0, argLimit(args, 15))
     .map((r) => r.item);

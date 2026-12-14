@@ -1,3 +1,4 @@
+import { gymAliasMatches } from '@/contracts/catalog/same-lift';
 import { openDatabase } from '../client';
 import { newUuid } from '@/lib/uuid';
 import { buildSearchText, prefilterTerms, rankExercises } from '@/lib/exercise-search';
@@ -118,12 +119,17 @@ export async function searchExercises(
   let sql = 'SELECT * FROM exercises';
   // Tokens are [a-z0-9]+ by construction (normalizer strips the rest), so
   // LIKE needs no ESCAPE clause.
-  const prefilter = tokens.map(() => `search_text LIKE '%' || ? || '%'`).join(' OR ');
+  // Gym names the catalog doesn't use ("pec deck") reach their exercise by id.
+  const aliasIds = tokens.length ? gymAliasMatches(query) : [];
+  const prefilter = [
+    ...tokens.map(() => `search_text LIKE '%' || ? || '%'`),
+    ...(aliasIds.length ? [`external_id IN (${aliasIds.map(() => '?').join(',')})`] : []),
+  ].join(' OR ');
   const clauses = [...where, 'deleted_at IS NULL'];
   if (prefilter) clauses.push(`(search_text IS NULL OR (${prefilter}))`);
   sql += ' WHERE ' + clauses.join(' AND ');
   sql += ' ORDER BY name';
-  let rows = await db.getAllAsync<ExerciseRow>(sql, ...args, ...tokens);
+  let rows = await db.getAllAsync<ExerciseRow>(sql, ...args, ...tokens, ...aliasIds);
   if (rows.length === 0 && tokens.length > 0) {
     // Prefilter is substring-only, so a fully-typo'd query matches nothing.
     // Fall back to the full set and let the fuzzy ranker decide — bounded

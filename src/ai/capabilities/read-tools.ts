@@ -18,6 +18,7 @@ import {
   argDays,
   argLimit,
   argText,
+  candidateExternalId,
   matchExercise,
   toUnit,
   unitLabel,
@@ -501,6 +502,7 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       aliases: c.aliases,
       muscles: [c.primaryMuscle, ...c.secondaryMuscles],
       equipment: c.equipment,
+      externalId: candidateExternalId(c),
     }))
       .slice(0, argLimit(args, 15))
       .map((r) => r.item);

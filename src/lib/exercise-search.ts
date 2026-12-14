@@ -35,6 +35,7 @@ export function rankExercises(exercises: Exercise[], query: string, recentIds?: 
       muscles: [ex.primaryMuscle, ...ex.secondaryMuscles],
       equipment: ex.equipment,
       pattern: ex.movementPattern,
+      externalId: ex.externalId,
     }),
     (ex) => recent.get(ex.id) ?? 0,
   ).map((r) => ({ exercise: r.item, score: r.score, matchedOn: r.matchedOn }));

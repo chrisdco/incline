@@ -39,6 +39,7 @@ import {
   type WorkoutLogFilters,
 } from '@/db/queries';
 import { getProfilePage, type ProfilePage } from '@/db/queries/profile-page';
+import { getSameLiftCandidate } from '@/db/queries/exercise-merge';
 import type { FeedWorkoutLog, Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
 import { plateauSignal, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
 import type { StalledLift } from '@/coaching/stalled';
@@ -103,6 +104,10 @@ export function useSearchExercises(query: string, filters?: ExerciseFilters) {
     ['search', query, filters?.muscle ?? null, filters?.equipment ?? null, filters?.pattern ?? null],
     () => searchExercises(query, filters),
   );
+}
+/** The other record of this lift (built-in ↔ catalog twin) when it has sets or sits in a routine. */
+export function useSameLiftCandidate(exerciseId: number) {
+  return useDbQuery([...TABLES.logs, 'template_exercises'], ['sameLift', exerciseId], () => (exerciseId ? getSameLiftCandidate(exerciseId) : Promise.resolve(null)));
 }
 export function useExerciseHistory(exerciseId: number) {
   return useDbQuery(TABLES.logs, ['exerciseHistory', exerciseId], () => getExerciseHistory(exerciseId));
