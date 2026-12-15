@@ -40,7 +40,8 @@ Ask tone, unit hint). Examples: "Owner", "Lifter friend", "Beginner friend".
 `pending` | `active` | `ended`, scopes text[], created_at, ended_at).
 
 - Coach scopes: `view_training` (summaries, workouts, PRs), `edit_plans`
-  (send plans and changes), `message`.
+  (send plans and changes), `message`, `view_friction` (where they got stuck;
+  off by default).
 - The friend accepts a coach link and sees its scopes; either side can end it.
   Ending removes access at once; data already on their phone stays theirs.
 - The owner does **not** see a person's training by default, even as the
@@ -120,21 +121,58 @@ MCP and Ask answer the same way.
 | Notifications | One budget across plan reminders, coach items and social: at most one push a day that isn't a reply to the friend's own message. Order: coach reply, proposal, plan reminder, social. Social never pushes by default; it goes to the inbox. |
 | Inbox | Groups: From your coach · Plan · Friends. Coach items are never batched with social ones. |
 | Sharing and copying | Copying a coach-made plan or routine credits both: "by Chris, shared by Sam". A friend can share a coach-made plan only if they own their copy, which they always do once it's applied. |
-| Coach signals | Friction counts (abandoned searches, discarded workouts) are coach-only, never social, never shown on the profile, and off unless `view_training` is granted. |
+| Coach signals | Friction counts (abandoned searches, discarded workouts) are coach-only, never social, never shown on the profile, and off unless `view_friction` is granted. |
 | "View as" | Adds "as your coach" next to "as a follower" and "as anyone". It shows exactly what each scope reveals. |
 | Ask and MCP | People tools go through `coachCan` and `canSee`, never a raw query. Ask can say "Chris changed Push day yesterday" but not "Chris also follows 40 people". |
 | Access profiles | `social.*` and `coach.*` feature keys are independent. A beginner friend can have coaching with social off. |
 | Export and delete | Export includes relationships, threads, proposals received and plans with their credit. Deleting the account ends every relationship and anonymises the person's messages in others' threads ("Former member"). |
 
-Owner to confirm: the "Only me" vs coach rule (scope wins, with a per-workout
-opt-out), and one push a day across everything.
+### Screens (owner approved 2026-12-15, then refined)
 
-Mockup (proposed 2026-12-15, awaiting the owner):
 [people-dark.png](../design/img/people-dark.png),
 [people-light.png](../design/img/people-light.png), source
-`docs/design/people.html`. New in it: the invite says that discarded workouts
-and failed searches are included, and that body weight, photos and Ask chats
-are never shared with a coach.
+`docs/design/people.html`. The three open rules are settled: the scope wins
+over "Only me" (with a per-workout opt-out); body weight, photos and Ask chats
+are never shared with a coach; one push a day across everything.
+
+Refined after approval:
+- Coach signals get their **own switch, off by default** ("See where you got
+  stuck"), instead of riding on `view_training`. New scope: `view_friction`.
+- A change to today's workout shows **inside** today's card, not as a second
+  card about the same routine. For another day it is its own row.
+- The auto-apply switch lives on the coach settings page, not on the review.
+- A single change can be left out before applying.
+- App version and sync details go only with problem reports to support.
+
+### Tilt here
+
+Tilt explains what the app worked out; it **never speaks for a person** and
+never appears inside a message thread between two people.
+- Review: one line on the combined effect ("One set less, one lift more.
+  About 4 min longer"), computed in a contract, not written by AI.
+- People: one line on who is waiting.
+- Empty states (no people yet, no messages) and the paused screen (asleep).
+- Not beside a message about pain or an injury.
+
+### Threads: build on our own tables (decided 2026-12-15)
+
+- **Our tables, not a chat service.** A hosted one would put a second copy of
+  private messages, accounts and deletion elsewhere, and its free tier ends
+  as social grows. Revisit only for group chat, typing or presence at scale.
+- **v1:** text only, append-only, on opening the thread plus after sending.
+  The message is saved on the phone first (outbox) with a client-made id, so
+  a retry can't send it twice. Reply → inbox item → later push.
+- **Live updates later:** Supabase Realtime, broadcast from a table trigger
+  on a private channel, only while a thread is open.
+- **Shared, small and separate:** `threads`, `thread_members`,
+  `thread_messages`, with a `subject` (type + id). Coach threads, support and
+  comments on a post can share them. **Reactions, follows and feed posts are
+  not messages**: own tables, so counts and paging stay cheap.
+- **Safety before strangers can write to each other:** block, report, a
+  rate limit and a review queue (App Store 1.2, Google Play UGC). Invited
+  coach and friend pairs need block and report from the first version.
+- **Upkeep:** one retention rule, delete on account deletion, one test that
+  runs the access truth table against the real policies.
 
 ## Ideas to fold in (owner references, X, 2026-12-10)
 

@@ -27,6 +27,7 @@ import { testAiConnection, type ConnectionTestResult } from '@/ai/connection-tes
 import { aiFailureCopy } from '@/ai/copy';
 import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import { useAiDataUse } from '@/ai/data-use';
+import { useFeature } from '@/lib/access';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
 import { ScreenHeader } from '@/components/layout/screen-header';
@@ -96,6 +97,7 @@ function TestResultLine({ result }: { result: ConnectionTestResult }) {
 
 export default function AiSettingsScreen() {
   const router = useRouter();
+  const mcp = useFeature('mcp');
   const { toast } = useToast();
   const aiEnabled = useSettings((s) => s.aiExplanationsEnabled);
   const setAiEnabled = useSettings((s) => s.setAiExplanationsEnabled);
@@ -346,15 +348,19 @@ export default function AiSettingsScreen() {
           </View>
         </Card>
 
-        <SectionLabel className="mt-6">Connected AI apps</SectionLabel>
-        <Card>
-          <ListRow
-            icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
-            title="Connect Claude and others"
-            subtitle="What they can read and change, and undo what they did"
-            onPress={() => router.push('/(app)/connect-ai' as Href)}
-          />
-        </Card>
+        {mcp ? (
+          <>
+            <SectionLabel className="mt-6">Connected AI apps</SectionLabel>
+            <Card>
+              <ListRow
+                icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
+                title="Connect Claude and others"
+                subtitle="What they can read and change, and undo what they did"
+                onPress={() => router.push('/(app)/connect-ai' as Href)}
+              />
+            </Card>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

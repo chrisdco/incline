@@ -71,6 +71,13 @@ export function effectiveFeatures(
   return FEATURES.filter((k) => set.has(k) && !flagged(disabledFlags, featureFlag(k)));
 }
 
+/** A shared preset (`access_profiles`, PEOPLE.md §1). Never owner or staff. */
+export type AccessProfile = {
+  tier: string | null;
+  features_on: string[] | null;
+  features_off: string[] | null;
+};
+
 /** A row of `account_access` as read by the service role (null: no row). */
 export type AccessRow = {
   tier: string | null;
@@ -81,6 +88,7 @@ export type AccessRow = {
   /** Temporary boost (docs/decisions/AI-USAGE.md): counts only while `ai_boost_until` is in the future. */
   ai_boost_multiplier?: number | null;
   ai_boost_until?: string | null;
+  profile?: AccessProfile | null;
 };
 
 export type Access = {
@@ -108,15 +116,56 @@ function multiplierOf(tier: Tier, row: AccessRow | null, now: number): Pick<Acce
   return { aiMultiplier: base, boostUntil: null, baseMultiplier: base };
 }
 
+/**
+ * Profile first, then the account's own overrides. Owner and staff come only
+ * from the account's row: they ignore a profile's tier, and a profile naming
+ * one of them is ignored, so a preset can't grant or remove admin rights.
+ */
+function withProfile(row: AccessRow | null): { tier: Tier; on: string[]; off: string[] } {
+  const own = isTier(row?.tier) ? row.tier : DEFAULT_TIER;
+  const on = row?.features_on ?? [];
+  const off = row?.features_off ?? [];
+  const p = row?.profile;
+  if (!p || own === 'owner' || own === 'staff') return { tier: own, on, off };
+  const tier = isTier(p.tier) && p.tier !== 'owner' && p.tier !== 'staff' ? p.tier : own;
+  return {
+    tier,
+    on: [...(p.features_on ?? []), ...on],
+    // The account's own "on" wins over the profile's "off"; its own "off" wins over everything.
+    off: [...(p.features_off ?? []).filter((k) => !on.includes(k)), ...off],
+  };
+}
+
 export function resolveAccess(row: AccessRow | null, disabledFlags: readonly string[] = [], now: number = Date.now()): Access {
-  const tier = isTier(row?.tier) ? row.tier : DEFAULT_TIER;
+  const { tier, on, off } = withProfile(row);
   if (row?.status === 'suspended') return { tier, status: 'suspended', features: [], aiMultiplier: 0, boostUntil: null, baseMultiplier: 0 };
   return {
     tier,
     status: 'active',
-    features: effectiveFeatures(tier, row?.features_on ?? [], row?.features_off ?? [], disabledFlags),
+    features: effectiveFeatures(tier, on, off, disabledFlags),
     ...multiplierOf(tier, row, now),
   };
+}
+
+/** What `GET people/me` answers: enough for a client to hide what is off, nothing else. */
+export type ClientAccess = { status: AccessStatus; features: FeatureKey[] };
+
+/** Reads a server answer; null when it isn't one. Keys this version doesn't know are dropped. */
+export function parseClientAccess(value: unknown): ClientAccess | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as { status?: unknown; features?: unknown };
+  if ((v.status !== 'active' && v.status !== 'suspended') || !Array.isArray(v.features)) return null;
+  return { status: v.status, features: v.features.filter(isFeatureKey) };
+}
+
+/**
+ * Whether a client shows a feature. Unknown access shows it: the server still
+ * checks, and hiding on a guess would flicker. With the person's own AI key,
+ * `ai.*` runs on their provider, so our switches don't apply.
+ */
+export function showsFeature(access: ClientAccess | null, key: FeatureKey, ownAiKey = false): boolean {
+  if (ownAiKey && key.startsWith('ai.')) return true;
+  return !access || access.features.includes(key);
 }
 
 export type AccessDenial = 'paused' | 'feature_off';

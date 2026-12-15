@@ -675,11 +675,12 @@ no native build needed. Pick in order; each step is usable alone.
    503 `{ error: 'disabled', access: 'paused' | 'feature_off' }`, so current
    apps stay quiet. Not yet: `ai.memory` has a key but no server check (Ask
    memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
-2. `access-app`: `['access']` query (new `access` endpoint returning
-   `resolveAccess`), hide off features, "Access paused", read `access` on 503.
-3. `profiles`: `access_profiles` + `account_access.profile_id`, resolution
-   in the contract (profile → overrides → flags), `defaults` applied on the
-   phone as starting values. Managed in the Supabase table editor at first.
+2. [x] `access-app`: `people` function `GET /me`, `src/lib/access.ts`
+   (`useFeature`), AI plans / MCP / Ask hidden when off, "Access paused"
+   screen. Follow-up: web hides the same entries (with `people-web`).
+3. [x] `profiles`: `access_profiles` + `account_access.profile_id`
+   (`supabase/access-profiles.sql`), resolution in the contract. A profile
+   can't grant owner or staff. `defaults` are stored, applied with step 4.
 4. `access-invites`: Clerk restricted sign-up; the invitation's metadata
    sets the starting profile on first sign-in. (A friend can be onboarded here.)
 5. `people-web`: owner/staff dashboard on web via a `people` edge function:

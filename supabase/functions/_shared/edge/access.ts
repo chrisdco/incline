@@ -14,9 +14,9 @@ export async function loadAccess(
 ): Promise<Access | 'unavailable'> {
   const { data, error } = await db
     .from('account_access')
-    .select('tier, status, features_on, features_off, ai_multiplier, ai_boost_multiplier, ai_boost_until')
+    .select('tier, status, features_on, features_off, ai_multiplier, ai_boost_multiplier, ai_boost_until, profile:access_profiles(tier, features_on, features_off)')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) return 'unavailable';
-  return resolveAccess((data as AccessRow | null) ?? null, disabledFlags);
+  return resolveAccess((data as unknown as AccessRow | null) ?? null, disabledFlags);
 }

@@ -37,6 +37,7 @@ import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import type { Insight } from '@/ai/ask-brief';
 import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
 import { useSuggestedTemplate, useTodayProgramSlot } from '@/hooks/use-data';
+import { useFeature } from '@/lib/access';
 import { askBriefQuery, chatThreadsQuery } from '@/lib/query-keys';
 import { cn } from '@/lib/cn';
 import { newUuid } from '@/lib/uuid';
@@ -171,6 +172,7 @@ function NextCard({ id, minutes, exercises }: { id: number; minutes?: number; ex
  */
 export function AskScreen({ onClose }: { onClose?: () => void }) {
   const router = useRouter();
+  const plans = useFeature('ai.plans');
   const insets = useSafeAreaInsets();
   const from = useAiEntry((s) => s.from);
   const consented = useAiConsent(hasAnyConsent);
@@ -326,12 +328,14 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
             </View>
 
             <View className="mt-8">
-              <AiHero
-                compact
-                title="Build a plan"
-                subtitle="A few weeks of training, made for you"
-                onPress={() => router.push('/(app)/plan-builder' as Href)}
-              />
+              {plans ? (
+                <AiHero
+                  compact
+                  title="Build a plan"
+                  subtitle="A few weeks of training, made for you"
+                  onPress={() => router.push('/(app)/plan-builder' as Href)}
+                />
+              ) : null}
               <Caption className="mt-6 text-center">Answers use your logged data and can be wrong.</Caption>
             </View>
           </Animated.ScrollView>

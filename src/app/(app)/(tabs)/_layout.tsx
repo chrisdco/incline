@@ -4,6 +4,7 @@ import { Tabs, useRouter, type Href } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAccessPaused, useFeature } from '@/lib/access';
 import { resolveIconColor } from '@/lib/icon-color';
 import { themeHex } from '@/lib/theme';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
@@ -25,6 +26,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 // router.replace home after discarding), and the still-cached session then
 // re-triggered this prompt: discard asked twice.
 let coldStartPrompted = false;
+let pausedShown = false;
 
 export default function TabsLayout() {
   const router = useRouter();
@@ -40,7 +42,16 @@ export default function TabsLayout() {
   const colors = themeHex(scheme, accent);
   // Selected tab = accent as text on a neutral bar, so the readable text tone.
   const tint = resolveIconColor('primary', scheme === 'dark', accent);
+  const ask = useFeature('ai.ask');
   const android = Platform.OS === 'android';
+
+  // Once per launch, and never over a workout in progress: say plainly that access is paused.
+  const paused = useAccessPaused();
+  useEffect(() => {
+    if (!paused || pausedShown || loading || session) return;
+    pausedShown = true;
+    router.push('/access-paused' as Href);
+  }, [paused, loading, session, router]);
   // When the glass bar tucks away on scroll, the session bar drops into its
   // slot (iOS docks its accessory the same way).
   const sessionDrop = useAnimatedStyle(() => ({ transform: [{ translateY: tabBarHidden.value * GLASS_BAR_HEIGHT }] }));
@@ -145,7 +156,7 @@ export default function TabsLayout() {
             <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} />
             <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="ask" role="search" prominent>
+          <NativeTabs.Trigger name="ask" role="search" prominent hidden={!ask}>
             {/* Custom template image (tints like an SF Symbol): the bubble-spark AI mark. */}
             <NativeTabs.Trigger.Icon src={require('../../../../assets/images/tab-ai.png')} renderingMode="template" />
             <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
