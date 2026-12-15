@@ -47,6 +47,7 @@ const SCREENS = [
   { slug: "memory", path: "/memory" },
   { slug: "changelog", path: "/changelog" },
   { slug: "welcome", path: "/welcome" },
+  { slug: "people", path: "/admin/people" },
 ] as const;
 
 const VIEWPORTS = [

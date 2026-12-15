@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { getMyAccess } from "@/lib/access";
+import { showsFeature } from "../../../../src/contracts/access/features";
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
@@ -19,7 +21,8 @@ export default async function SettingsPage() {
   // Shipped dark until real users: no status query, no danger zone, no extra
   // network. Flip ACCOUNT_DELETION_ENABLED to expose the whole flow.
   const deletionEnabled = process.env.ACCOUNT_DELETION_ENABLED === "true";
-  const [profile, prefs, deletion] = await Promise.all([
+  const [{ access }, profile, prefs, deletion] = await Promise.all([
+    getMyAccess(),
     getProfile(),
     getPrefs(),
     deletionEnabled ? getDeletionStatusAction() : Promise.resolve(null),
@@ -164,29 +167,35 @@ export default async function SettingsPage() {
         </Link>
       </Card>
 
-      <Card>
-        <SectionTitle>Connected AI</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
-        <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          Manage connections
-        </Link>
-      </Card>
+      {showsFeature(access, "mcp") ? (
+        <Card>
+          <SectionTitle>Connected AI</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
+          <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Manage connections
+          </Link>
+        </Card>
+      ) : null}
 
-      <Card>
-        <SectionTitle>What Incline knows</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
-        <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          See memory
-        </Link>
-      </Card>
+      {showsFeature(access, "ai.ask") || showsFeature(access, "mcp") ? (
+        <Card>
+          <SectionTitle>What Incline knows</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
+          <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            See memory
+          </Link>
+        </Card>
+      ) : null}
 
-      <Card>
-        <SectionTitle>AI limits</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
-        <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          See limits
-        </Link>
-      </Card>
+      {(["ai.ask", "ai.narrate", "ai.plans"] as const).some((k) => showsFeature(access, k)) ? (
+        <Card>
+          <SectionTitle>AI limits</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
+          <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            See limits
+          </Link>
+        </Card>
+      ) : null}
 
       <Card>
         <SectionTitle>Synced preferences (read-only)</SectionTitle>

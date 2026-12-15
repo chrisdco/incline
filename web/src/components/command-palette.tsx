@@ -6,7 +6,8 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
-import { NAV, isTyping } from "@/lib/nav";
+import { useNav } from "@/components/access-provider";
+import { isTyping } from "@/lib/nav";
 import { paletteExercisesAction, paletteIndexAction, type PaletteEntry } from "@/lib/palette-actions";
 
 /** Fired by the sidebar's search button; the palette listens once, in the layout. */
@@ -53,6 +54,7 @@ export function CommandPalette() {
   const gAt = useRef(0);
   const searchSeq = useRef(0);
 
+  const nav = useNav();
   const signedOut = pathname.startsWith("/sign-in") || pathname.startsWith("/join");
 
   const toggleTheme = useCallback(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"), [resolvedTheme, setTheme]);
@@ -101,7 +103,7 @@ export function CommandPalette() {
       const now = performance.now();
       if (now - gAt.current < G_WINDOW_MS) {
         gAt.current = 0;
-        const target = NAV.find((n) => n.key === key);
+        const target = nav.find((n) => n.key === key);
         if (target) {
           e.preventDefault();
           router.push(target.href);
@@ -121,7 +123,7 @@ export function CommandPalette() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     };
-  }, [signedOut, router, show, close, toggleTheme]);
+  }, [signedOut, router, show, close, toggleTheme, nav]);
 
   // Exercise lookup: debounced, last request wins.
   useEffect(() => {
@@ -145,7 +147,7 @@ export function CommandPalette() {
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim();
-    const pages: Item[] = NAV.map((n) => ({ id: `page:${n.href}`, group: "Pages", href: n.href, label: n.label, hint: `G ${n.key.toUpperCase()}` }));
+    const pages: Item[] = nav.map((n) => ({ id: `page:${n.href}`, group: "Pages", href: n.href, label: n.label, hint: `G ${n.key.toUpperCase()}` }));
     const actions: Item[] = [
       { id: "action:theme", group: "Actions", href: "", label: hydrated ? (resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode") : "Switch theme", hint: "D", run: toggleTheme },
     ];
@@ -157,7 +159,7 @@ export function CommandPalette() {
     if (!q) return [...pages, ...actions, ...rest.filter((i) => i.group === "Recent workouts").slice(0, 5)];
     const ex: Item[] = exercises.map((e) => ({ ...e, id: `e:${e.href}`, group: "Exercises" }));
     return [...pages, ...actions, ...rest].filter((i) => matches(i.label, q)).slice(0, 30).concat(ex);
-  }, [query, index, exercises, resolvedTheme, toggleTheme, hydrated]);
+  }, [query, index, exercises, resolvedTheme, toggleTheme, hydrated, nav]);
 
   const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 

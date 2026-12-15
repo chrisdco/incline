@@ -2,10 +2,16 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { loadAccess } from './access.ts';
 
+/** The caller's tier when they are an active owner or staff, else null. */
+export async function adminTier(db: SupabaseClient, userId: string): Promise<'owner' | 'staff' | null> {
+  const access = await loadAccess(db, userId, []);
+  if (access === 'unavailable' || access.status !== 'active') return null;
+  return access.tier === 'owner' || access.tier === 'staff' ? access.tier : null;
+}
+
 /** Owner and staff only. Anyone else gets the same 404 as an unknown route. */
 export async function isAdmin(db: SupabaseClient, userId: string): Promise<boolean> {
-  const access = await loadAccess(db, userId, []);
-  return access !== 'unavailable' && access.status === 'active' && (access.tier === 'owner' || access.tier === 'staff');
+  return (await adminTier(db, userId)) !== null;
 }
 
 let serviceKeyOk: { key: string; at: number } | null = null;

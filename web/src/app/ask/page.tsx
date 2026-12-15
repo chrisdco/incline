@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
 import { AskChat, type AskContext } from "@/components/ask-chat";
+import { FeatureOff } from "@/components/feature-off";
+import { getMyAccess } from "@/lib/access";
+import { showsFeature } from "../../../../src/contracts/access/features";
 import { getMascot, getProfile } from "@/lib/queries";
 import { getProgression, loadProgressionInputs } from "@/lib/progression";
 import { buildAskBrief, MIN_SESSIONS } from "../../../../src/contracts/ai/ask-brief";
@@ -22,6 +25,8 @@ const FALLBACK_STARTERS = [
  * any account can ask (ASK-UI.md). No model call.
  */
 export default async function AskPage() {
+  const { access } = await getMyAccess();
+  if (!showsFeature(access, "ai.ask")) return <FeatureOff name="Ask" access={access} />;
   const [profile, inputs, progression, mascot] = await Promise.all([
     getProfile(),
     loadProgressionInputs().catch(() => null),

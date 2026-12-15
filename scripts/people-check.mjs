@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * Invitations from a terminal (docs/decisions/PEOPLE.md), for checks; the
+ * People and invitations from a terminal (docs/decisions/PEOPLE.md), for checks; the
  * owner normally uses /admin/people on the web.
  *
  *   node scripts/people-check.mjs list
- *   node scripts/people-check.mjs self-test   invite a Clerk test address (no email is sent), then cancel it
+ *   node scripts/people-check.mjs people      who has an account and what they can use (ids, no emails)
+ *   node scripts/people-check.mjs try-edit <user id>   test accounts only: pause, then put back what was there
+ *   node scripts/people-check.mjs self-test   invite a Clerk test address (no email is sent), then cancel it;
+ *                                             switch workout notes off for everyone and back on
  *
  * Auth: the service role key, read through the logged-in Supabase CLI and
  * sent only to our own people function (`x-incline-admin`). Never printed.
@@ -34,7 +37,7 @@ async function call(path, body) {
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
 }
 
-const [cmd = 'list'] = process.argv.slice(2);
+const [cmd = 'list', target] = process.argv.slice(2);
 const listed = await call('/admin/invites');
 if (listed.status !== 200) {
   console.log('FAIL list', listed.status, listed.error);
@@ -42,6 +45,31 @@ if (listed.status !== 200) {
 } else if (cmd === 'list') {
   console.log(`profiles: ${listed.profiles.map((p) => p.name).join(', ')}`);
   console.table(listed.invites.map((i) => ({ status: i.status, profile: listed.profiles.find((p) => p.id === i.profileId)?.name ?? null, link: !!i.url })));
+} else if (cmd === 'people') {
+  const { status, error, people, switchedOff } = await call('/admin/people');
+  if (status !== 200) {
+    console.log('FAIL people', status, error);
+    process.exitCode = 1;
+  } else {
+    console.log(`off for everyone: ${switchedOff.join(', ') || 'nothing'}`);
+    console.table(people.map((p) => ({ id: p.id, tier: p.tier, status: p.status, features: p.features.join(' '), aiWeek: p.aiWeek, newFeedback: p.newFeedback, editable: p.editable })));
+  }
+} else if (cmd === 'try-edit') {
+  const read = async () => (await call('/admin/people')).people?.find((p) => p.id === target);
+  const was = await read();
+  if (!was?.editable) throw new Error('not an account this can edit');
+  const stored = { profileId: was.profileId, status: was.status, on: was.on, off: was.off };
+  try {
+    const res = await call(`/admin/people/${target}`, { ...stored, status: 'suspended', on: ['mcp'], off: ['ai.narrate'] });
+    const now = await read();
+    console.log(res.status === 200 && now.status === 'suspended' && !now.features.length && now.on[0] === 'mcp' ? 'OK   paused, nothing on' : `FAIL pause ${res.status}`);
+    await call(`/admin/people/${target}`, { ...stored, status: 'active', on: ['mcp'], off: ['ai.narrate'] });
+    const back = await read();
+    console.log(back.features.includes('mcp') && !back.features.includes('ai.narrate') ? 'OK   single switches apply' : 'FAIL switches');
+  } finally {
+    await call(`/admin/people/${target}`, stored);
+  }
+  console.log(JSON.stringify(await read()) === JSON.stringify(was) ? 'OK   put back as it was' : 'FAIL not put back');
 } else if (cmd === 'self-test') {
   const check = (name, ok, detail = '') => {
     console.log(`${ok ? 'OK  ' : 'FAIL'} ${name} ${detail}`);
@@ -69,5 +97,28 @@ if (listed.status !== 200) {
     check('cancels it', (await call(`/admin/invites/${made.invite.id}/revoke`, {})).status === 200);
     // Clerk leaves cancelled invites out of its list.
     check('is gone from the list', !(await listedInvite()));
+  }
+
+  const before = await call('/admin/people');
+  const owner = before.people?.find((p) => p.tier === 'owner');
+  check('lists people', !!owner, before.error ?? `${before.people?.length} accounts`);
+  if (owner) {
+    const edit = { profileId: null, status: 'suspended', on: [], off: [] };
+    check('refuses to change the owner', (await call(`/admin/people/${owner.id}`, edit)).status === 403);
+    check('refuses a half edit', (await call('/admin/people/user_nobody', { status: 'active' })).status === 400);
+    check('refuses an account that does not exist', (await call('/admin/people/user_nobody', edit)).status === 404);
+    check('refuses an unknown switch', (await call('/admin/switches', { key: 'social.feed', off: true })).status === 400);
+    const key = 'ai.narrate';
+    if (before.switchedOff.includes(key)) console.log('SKIP switch: it is already off for everyone');
+    else {
+      const has = async () => (await call('/admin/people')).people?.find((p) => p.id === owner.id)?.features.includes(key);
+      try {
+        const off = await call('/admin/switches', { key, off: true });
+        check('switches a feature off for everyone', off.status === 200 && (await has()) === false);
+      } finally {
+        const on = await call('/admin/switches', { key, off: false });
+        check('and back on', on.status === 200 && (await has()) === true);
+      }
+    }
   }
 }

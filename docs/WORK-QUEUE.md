@@ -677,7 +677,7 @@ no native build needed. Pick in order; each step is usable alone.
    memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
 2. [x] `access-app`: `people` function `GET /me`, `src/lib/access.ts`
    (`useFeature`), AI plans / MCP / Ask hidden when off, "Access paused"
-   screen. Follow-up: web hides the same entries (with `people-web`).
+   screen.
 3. [x] `profiles`: `access_profiles` + `account_access.profile_id`
    (`supabase/access-profiles.sql`), resolution in the contract. A profile
    can't grant owner or staff. `defaults` are stored, applied with step 4.
@@ -688,8 +688,12 @@ no native build needed. Pick in order; each step is usable alone.
    Check: `node scripts/people-check.mjs self-test`. Follow-ups: one real
    join end to end (needs a second email); Clerk is still a development
    instance (`clerk-production` before more than a few friends join).
-5. `people-web`: owner/staff dashboard on web via a `people` edge function:
-   list, profile and overrides, suspend, invites, `ai_flags`.
+5. [x] `people-web`: `/admin/people` lists accounts; a person page sets
+   profile, single switches and pause; switches for everyone; the web hides
+   what is off. Rules in `src/contracts/access/people.ts`. Check:
+   `node scripts/people-check.mjs self-test` (and `try-edit <test account>`).
+   Follow-ups: more than 200 accounts needs paging; plan status and open
+   concerns on the list come with steps 6 and 7.
 6. `concerns`: "Message Chris" / "Report a problem" with context,
    `threads` + `thread_messages`, web inbox, reply notification.
 7. `coach-link`: `relationships` (coach scopes, accept / end),
