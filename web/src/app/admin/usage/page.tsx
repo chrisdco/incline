@@ -107,6 +107,10 @@ export default async function AdminUsagePage({ searchParams }: { searchParams: P
             <Link href="/admin/evals" className="font-medium hover:underline focus-visible:ring-2 focus-visible:ring-teal-600">
               Evals
             </Link>
+            {", "}
+            <Link href="/admin/people" className="font-medium hover:underline focus-visible:ring-2 focus-visible:ring-teal-600">
+              People
+            </Link>
           </p>
         </div>
         <nav aria-label="Range" className="flex gap-1 rounded-xl border border-hairline p-1">
