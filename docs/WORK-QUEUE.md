@@ -185,8 +185,8 @@ Remaining:
   (`expo run:android` on emulator-5580), never EAS. Skip a build when an OTA
   or a JS check covers it.
 
-- **OTA (JS-only):** continuous. Merged to `main` → alpha via deploy-alpha.
-  Batch a day's merges into one update when checking on the emulator.
+- **OTA (JS-only):** collects on `main`; sent to the phone when the owner asks
+  ([RELEASES.md](./decisions/RELEASES.md) "Shipping to alpha"), never per merge.
 - **Native build:** about **weekly**, whenever `release/build-N` holds native
   work worth a phone install. Cycle, ~7 days:
   1. Days 1–4: features and fixes land (native on `release/build-N`, OTA on `main`).
