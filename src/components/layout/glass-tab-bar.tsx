@@ -14,6 +14,7 @@ import { Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
 import { useHaptics } from '@/hooks/use-haptics';
 import { showTabBar, tabBarHidden } from '@/hooks/use-tab-bar-scroll';
+import { useFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 import { motionDuration } from '@/styles/motion';
 
@@ -55,6 +56,7 @@ export function glassBarInset(bottomInset: number): number {
 export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }: BottomTabBarProps & { onAi: () => void }) {
   const insets = useSafeAreaInsets();
   const askActivity = useChatRuns(askActivityOf);
+  const ask = useFeature('ai.ask');
   const { selection } = useHaptics();
   const routes = state.routes.filter((r) => r.name in TABS);
   const focusedKey = state.routes[state.index]?.key;
@@ -129,7 +131,7 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         })}
       </View>
 
-      <Tappable
+      {ask ? <Tappable
         onPress={() => {
           selection();
           onAi();
@@ -140,16 +142,16 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         style={{ width: GLASS_BAR_HEIGHT, height: GLASS_BAR_HEIGHT, borderRadius: GLASS_BAR_HEIGHT / 2 }}
         className="items-center justify-center border border-divider bg-surface2 shadow-lg">
         <AskButtonFace />
-      </Tappable>
+      </Tappable> : null}
     </Animated.View>
 
     {/* Today's Ask note grows out of the button, on Home only. Outside the
         sliding bar so it can take the bar's slot when the bar tucks away. */}
-    <AskNoteCard
+    {ask ? <AskNoteCard
       docked={insets.bottom + GLASS_BAR_GAP + GLASS_BAR_HEIGHT + 10}
       floor={insets.bottom + GLASS_BAR_GAP}
       visible={state.routes[state.index]?.name === 'index'}
-    />
+    /> : null}
     </>
   );
 }

@@ -1,0 +1,71 @@
+import { useQuery } from '@tanstack/react-query';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { useAiSettings } from '@/ai/byok';
+import { useAppAuth } from '@/auth/use-app-auth';
+import { parseClientAccess, showsFeature, type ClientAccess, type FeatureKey } from '@/contracts/access/features';
+import { kvStorage } from '@/db/kv';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
+import type { GetToken } from '@/sync/supabase-auth';
+
+/**
+ * What this account can use (docs/decisions/ACCESS.md), from the `people`
+ * function. Only hides what is off; the server enforces. The last answer is
+ * kept on the phone for offline launches, tied to the account it was for.
+ */
+type State = { userId: string | null; access: ClientAccess | null; save: (userId: string, access: ClientAccess) => void };
+
+const useAccessStore = create<State>()(
+  persist((set) => ({ userId: null, access: null, save: (userId, access) => set({ userId, access }) }), {
+    name: 'access',
+    storage: createJSONStorage(() => kvStorage),
+    partialize: (s) => ({ userId: s.userId, access: s.access }),
+    merge: (persisted, current) => {
+      const p = (persisted ?? {}) as { userId?: unknown; access?: unknown };
+      return { ...current, userId: typeof p.userId === 'string' ? p.userId : null, access: parseClientAccess(p.access) };
+    },
+  }),
+);
+
+async function fetchAccess(getToken: GetToken): Promise<ClientAccess> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('unavailable');
+  const jwt = await getToken({ template: 'supabase' });
+  if (!jwt) throw new Error('signed_out');
+  const res = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/people/me`, {
+    headers: { Authorization: `Bearer ${jwt}`, apikey: SUPABASE_ANON_KEY },
+  });
+  const access = res.ok ? parseClientAccess(((await res.json()) as { access?: unknown }).access) : null;
+  if (!access) throw new Error('failed');
+  return access;
+}
+
+/** Reads access once per launch. Mounted once, in the signed-in shell. */
+export function useAccessSync(): void {
+  const { isSignedIn, userId, getToken } = useAppAuth();
+  useQuery({
+    queryKey: ['access', userId],
+    queryFn: async () => {
+      const access = await fetchAccess(getToken);
+      if (userId) useAccessStore.getState().save(userId, access);
+      return access;
+    },
+    enabled: isSignedIn && !!userId,
+    retry: 1,
+  });
+}
+
+function useAccess(): ClientAccess | null {
+  const { userId } = useAppAuth();
+  return useAccessStore((s) => (s.userId && s.userId === userId ? s.access : null));
+}
+
+/** Show this feature's entry points? True until the server has said otherwise. */
+export function useFeature(key: FeatureKey): boolean {
+  const ownKey = useAiSettings((s) => s.byok != null);
+  return showsFeature(useAccess(), key, ownKey);
+}
+
+export function useAccessPaused(): boolean {
+  return useAccess()?.status === 'suspended';
+}

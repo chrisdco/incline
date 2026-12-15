@@ -9,6 +9,7 @@ import { nextPlanOffer } from '@/contracts/plans/crowds';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useActivePlanReport } from '@/hooks/use-data';
+import { useFeature } from '@/lib/access';
 import { kgToDisplay, weightLabel } from '@/lib/units';
 import { useSettings } from '@/store/settings-store';
 import type { Unit } from '@/db/types';
@@ -49,9 +50,11 @@ export function PlanReportSection({ onRunAgain }: { onRunAgain?: () => void }) {
 /** When the plan ends (PLANS.md §7): run it again, or build the next one (a shorter plan if few sessions got done). */
 function NextPlan({ report, onRunAgain }: { report: PlanReport; onRunAgain?: () => void }) {
   const router = useRouter();
+  const plans = useFeature('ai.plans');
   const offer = nextPlanOffer(report);
   if (!offer) return null;
-  const href = (offer.crowd ? `/plan-builder?crowd=${offer.crowd}` : '/plan-builder') as Href;
+  // Without AI plans, "New plan" opens the manual editor instead of a refusal.
+  const href = (!plans ? '/program/edit/new' : offer.crowd ? `/plan-builder?crowd=${offer.crowd}` : '/plan-builder') as Href;
   return (
     <Section title="What next">
       <Card>
@@ -63,7 +66,7 @@ function NextPlan({ report, onRunAgain }: { report: PlanReport; onRunAgain?: () 
             </Button>
           ) : null}
           <Button size="sm" variant={offer.crowd ? 'tonal' : 'outline'} className="flex-1" onPress={() => router.push(href)}>
-            {offer.crowd ? 'Build a shorter plan' : 'New plan'}
+            {offer.crowd && plans ? 'Build a shorter plan' : 'New plan'}
           </Button>
         </View>
       </Card>

@@ -28,6 +28,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { startWorkout, discardWorkout, deleteTemplate, duplicateTemplate } from '@/db/queries';
+import { useFeature } from '@/lib/access';
 import { setCachedSession } from '@/lib/query-keys';
 import { useSettings } from '@/store/settings-store';
 import { usePrimaryHex } from '@/lib/theme';
@@ -43,6 +44,7 @@ const ROUTINE_SEARCH_MIN = 5;
 
 export default function WorkoutsScreen() {
   const [tab, setTab] = useState<Tab>('routines');
+  const aiPlans = useFeature('ai.plans');
   const router = useRouter();
   const screenContent = useTabScreenContent();
   const templates = useTemplateSummaries();
@@ -270,10 +272,10 @@ export default function WorkoutsScreen() {
                 mood="idle"
                 icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
                 title="No routines yet"
-                description="Three ways to start:"
+                description="Pick a way to start:"
                 steps={[
                   { label: 'Create a routine', hint: 'Pick exercises, sets and reps', onPress: openNewRoutine },
-                  { label: 'Build a plan with AI', hint: 'It makes the routines for you', onPress: () => router.push('/plan-builder' as Href) },
+                  ...(aiPlans ? [{ label: 'Build a plan with AI', hint: 'It makes the routines for you', onPress: () => router.push('/plan-builder' as Href) }] : []),
                   { label: 'Import from Strong or Hevy', hint: 'Bring your workout history', onPress: () => router.push('/import' as Href) },
                 ]}
               />
@@ -316,14 +318,16 @@ export default function WorkoutsScreen() {
                 </Pressable>
               }>
               <Caption className="mb-2 px-1">Weeks of your routines with a phase for each. The active plan drives Home.</Caption>
-              <Card className="mb-2">
-                <ListRow
-                  icon={<Icon icon={AiMark} size={18} color="primary" />}
-                  title="Build a plan with AI"
-                  subtitle="Pick a length and goal; get weeks, routines and deloads"
-                  onPress={() => router.push('/plan-builder' as Href)}
-                />
-              </Card>
+              {aiPlans ? (
+                <Card className="mb-2">
+                  <ListRow
+                    icon={<Icon icon={AiMark} size={18} color="primary" />}
+                    title="Build a plan with AI"
+                    subtitle="Pick a length and goal; get weeks, routines and deloads"
+                    onPress={() => router.push('/plan-builder' as Href)}
+                  />
+                </Card>
+              ) : null}
             </Section>
           }
           ListEmptyComponent={
@@ -337,7 +341,7 @@ export default function WorkoutsScreen() {
                 title="No plans yet"
                 description="A plan sets your weeks: which routine on which day, with lighter weeks built in."
                 steps={[
-                  { label: 'Build one with AI', hint: 'Pick a preset, review it, then save', onPress: () => router.push('/plan-builder' as Href) },
+                  ...(aiPlans ? [{ label: 'Build one with AI', hint: 'Pick a preset, review it, then save', onPress: () => router.push('/plan-builder' as Href) }] : []),
                   { label: 'Make one from your routines', hint: 'Choose a routine for each day', onPress: () => router.push('/program/edit/new' as Href) },
                 ]}
               />

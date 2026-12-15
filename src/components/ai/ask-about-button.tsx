@@ -6,13 +6,14 @@ import { Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { askAboutHref } from '@/ai/ask-about';
 import type { ContextPart } from '@/contracts/ai/chat';
+import { useFeature } from '@/lib/access';
 import { useSettings } from '@/store/settings-store';
 
 import { AiMark } from './ai-mark';
 
 /**
  * "Ask about this" (ASK-UI.md Phase 2): opens a new Ask thread with this
- * screen's subject attached. Hidden while AI is off, so it never leads to a
+ * screen's subject attached. Hidden while AI is off or not part of this account, so it never leads to a
  * dead end. Tonal, never the screen's primary action.
  */
 export function AskAboutButton({
@@ -29,7 +30,8 @@ export function AskAboutButton({
 }) {
   const router = useRouter();
   const on = useSettings((s) => s.aiExplanationsEnabled);
-  if (!on) return null;
+  const allowed = useFeature('ai.ask');
+  if (!on || !allowed) return null;
   return (
     <Button
       variant="tonal"
@@ -50,7 +52,8 @@ export function AskAboutButton({
 export function AskAboutLink({ about, question }: { about: Omit<ContextPart, 'type'>; question?: string }) {
   const router = useRouter();
   const on = useSettings((s) => s.aiExplanationsEnabled);
-  if (!on) return null;
+  const allowed = useFeature('ai.ask');
+  if (!on || !allowed) return null;
   return (
     <Pressable
       onPress={() => router.push(askAboutHref({ type: 'context', ...about }, question))}
