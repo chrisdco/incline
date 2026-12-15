@@ -3,13 +3,12 @@ import { FlatList, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Play, Plus, ArrowRight, Dumbbell } from 'lucide-react-native';
+import { Plus, Dumbbell } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
 import { greetingMood } from '@/contracts/visual/mascot';
 
 import { Hero, Body, Caption } from '@/components/common/text';
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { StatCard } from '@/components/common/stat-card';
@@ -18,7 +17,7 @@ import { WorkoutLogActionsSheet } from '@/components/workout/workout-log-actions
 import { TemplatePickerSheet } from '@/components/workout/template-picker-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { CardSkeleton } from '@/components/common/skeleton';
-import { ErrorState } from '@/components/common/states';
+import { EmptyState, ErrorState } from '@/components/common/states';
 import { Section, SectionLabel } from '@/components/layout';
 import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
@@ -203,6 +202,7 @@ export default function HomeScreen() {
 
   const name = profile?.name?.trim() || 'Athlete';
   const hasData = (stats?.totalSessions ?? 0) > 0;
+  const showEmpty = !hasData && !statsLoading;
   const streak = stats?.streak ?? 0;
   const thisWeek = stats?.weeklyVolume?.[stats.weeklyVolume.length - 1];
   const weekSessions = consistency?.sessionsThisWeek ?? thisWeek?.sessions ?? 0;
@@ -227,10 +227,11 @@ export default function HomeScreen() {
     <View className="px-4">
       <Caption>{greeting()} · {today}</Caption>
       {/* Tilt sits beside the greeting at the top size so it reads at a glance.
-          One face per screen: on a rest day it sleeps on the Today card instead. */}
+          One face per screen: on a rest day it sleeps on the Today card instead,
+          and before the first workout it sits on the empty state below. */}
       <View className="mt-1 flex-row items-center gap-3">
         <Hero className="flex-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
-        {todaySlot?.isRestDay || todaySlot?.finished ? null : (
+        {todaySlot?.isRestDay || todaySlot?.finished || showEmpty ? null : (
           <Mascot mood={greetingMood({ streakWeeks: streak, weekSessions, weeklyGoal: weeklyWorkoutGoal })} size={28} tappable />
         )}
       </View>
@@ -354,49 +355,18 @@ export default function HomeScreen() {
         <View className="mt-6"><CardSkeleton /></View>
       ) : (
         <View className="mt-6">
-          <Card className="items-center p-6">
-            <View className="h-14 w-14 items-center justify-center rounded-3xl bg-muted">
-              <Icon icon={Dumbbell} size={26} color="muted-foreground" />
-            </View>
-            <Body className="mt-4 text-center font-semibold text-foreground">No workouts yet</Body>
-            <Caption className="mt-1 text-center">
-              Finish your first session and your history, streaks, and progress will all show up here.
-            </Caption>
-            <View className="mt-5 w-full gap-2">
-              <Button
-                leftIcon={<Icon icon={Plus} size={16} color="primary-foreground" />}
-                onPress={() => setPickerOpen(true)}
-                disabled={starting}>
-                Choose a routine
-              </Button>
-              <Button
-                variant="outline"
-                leftIcon={<Icon icon={Play} size={16} color="primary" />}
-                onPress={() => handleTemplateStart(null, 'Quick Workout')}
-                disabled={starting}>
-                Start empty workout
-              </Button>
-            </View>
-            <View className="mt-6 w-full border-t border-border pt-4">
-              <Caption className="text-center font-medium text-foreground">How it works</Caption>
-              <View className="mt-3 flex-row items-center justify-center gap-4">
-                <View className="items-center gap-1">
-                  <Icon icon={METRIC_ICONS.sets} size={18} color="muted-foreground" />
-                  <Caption>Log your sets</Caption>
-                </View>
-                <Icon icon={ArrowRight} size={14} color="muted-foreground" />
-                <View className="items-center gap-1">
-                  <Icon icon={METRIC_ICONS.volume} size={18} color="muted-foreground" />
-                  <Caption>Track progress</Caption>
-                </View>
-                <Icon icon={ArrowRight} size={14} color="muted-foreground" />
-                <View className="items-center gap-1">
-                  <Icon icon={METRIC_ICONS.streak} size={18} color="muted-foreground" />
-                  <Caption>Build streaks</Caption>
-                </View>
-              </View>
-            </View>
-          </Card>
+          <EmptyState
+            mood="idle"
+            className="px-0 py-8"
+            icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
+            title="No workouts yet"
+            description="Finish your first session and your history, streaks and progress show up here."
+            steps={[
+              { label: 'Start an empty workout', hint: 'Add exercises as you go', onPress: () => { if (!starting) handleTemplateStart(null, 'Quick Workout'); } },
+              { label: 'Choose a routine', hint: 'Start from one you have', onPress: () => setPickerOpen(true) },
+              { label: 'Import from Strong or Hevy', hint: 'Bring your workout history', onPress: () => router.push('/import' as Href) },
+            ]}
+          />
         </View>
       )}
 
