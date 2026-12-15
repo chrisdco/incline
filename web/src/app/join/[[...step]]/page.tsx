@@ -28,6 +28,8 @@ export default async function JoinPage({
   const [{ userId }, { step }, params] = await Promise.all([auth(), routeParams, searchParams]);
   // Already signed in: the ticket is for an account they have (or someone else's invite).
   if (userId) redirect("/welcome");
+  // Clerk names what the link is for; an invite that was already used is a sign-in.
+  if (params.__clerk_status === "sign_in" || params.__clerk_status === "complete") redirect("/sign-in");
   const invited = typeof params.__clerk_ticket === "string" || !!step?.length;
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 py-6 md:px-8">
