@@ -129,6 +129,13 @@ MCP and Ask answer the same way.
 Owner to confirm: the "Only me" vs coach rule (scope wins, with a per-workout
 opt-out), and one push a day across everything.
 
+Mockup (proposed 2026-12-15, awaiting the owner):
+[people-dark.png](../design/img/people-dark.png),
+[people-light.png](../design/img/people-light.png), source
+`docs/design/people.html`. New in it: the invite says that discarded workouts
+and failed searches are included, and that body weight, photos and Ask chats
+are never shared with a coach.
+
 ## Ideas to fold in (owner references, X, 2026-12-10)
 
 _Waiting for the links or screenshots. Each idea gets a line here: what it

@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Friends you coach: mockup</title>
+<!-- Mockup for docs/decisions/PEOPLE.md. Sample people and numbers. ?light for the light theme. -->
+<style>
+:root{--bg:#111113;--s1:#1a1a1d;--s2:#232327;--line:#2a2a2f;--ink:#fafafa;--ink2:#c9c9d0;--mut:#9e9ea8;--pri:#2dd4bf;--onpri:#08201d;--warn:#fbbf24;--bad:#f87171;--page:#09090b}
+.light{--bg:#f5f5f7;--s1:#fff;--s2:#f0f0f2;--line:#e4e4e7;--ink:#09090b;--ink2:#3f3f46;--mut:#65656f;--pri:#0f766e;--onpri:#fff;--warn:#a16207;--bad:#b91c1c;--page:#fff}
+*{box-sizing:border-box;margin:0}body{background:var(--page);color:var(--ink);font:14px/1.4 system-ui;padding:28px;width:1500px}
+h1{font-size:22px}h2{font-size:17px;margin:34px 0 4px}.note{color:var(--mut);max-width:900px}
+.row{display:flex;gap:24px;margin-top:16px;align-items:flex-start}
+figure{width:340px}figcaption{margin-top:10px;color:var(--mut);font-size:13px}figcaption b{color:var(--ink)}
+.ph{height:650px;border-radius:32px;background:var(--bg);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;padding:22px 16px 18px}
+.top{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;margin-bottom:18px}.top span{color:var(--mut);font-weight:400}
+.big{font-size:22px;font-weight:700;line-height:1.2}.mut{color:var(--mut)}.sm{font-size:12.5px}.sec{font-weight:600;margin:20px 0 4px}
+.li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.li:last-child{border:0}
+.btn{border-radius:12px;padding:12px;text-align:center;font-weight:600}.pri{background:var(--pri);color:var(--onpri)}.out{border:1px solid var(--line)}
+.card{background:var(--s1);border-radius:16px;padding:14px}.end{margin-top:auto;display:grid;gap:8px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--s2);display:grid;place-items:center;font-weight:600;flex:none}
+.sw{width:42px;height:25px;border-radius:13px;background:var(--pri);position:relative;flex:none}.sw:after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;right:3px;top:3px}.sw.off{background:#8b8b95}.sw.off:after{right:20px}
+.was{color:var(--mut);text-decoration:line-through;margin-right:6px}.new{color:var(--pri);font-weight:600}.warn{color:var(--warn)}
+.msg{background:var(--s1);border-radius:16px;padding:10px 13px;max-width:85%;margin-top:10px}.me{align-self:flex-end;background:var(--s2)}
+.web{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px;flex:1;min-height:500px}
+table{width:100%;border-collapse:collapse;margin-top:14px}th{text-align:left;font-weight:500;color:var(--mut);font-size:12.5px;padding:6px 10px 8px 0}td{padding:12px 10px 12px 0;border-top:1px solid var(--line);vertical-align:top}
+.stats{display:flex;gap:28px;margin:14px 0 4px}.stats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+</style><body><script>if(location.search==='?light')document.documentElement.className='light'</script>
+<h1>Friends you coach</h1><p class="note">Sam is the friend, Chris is the coach. Names and numbers are samples.</p>
+<h2>On the friend's phone</h2><div class="row">
+<figure><div class="ph"><div class="top">‹ <span>Coach invite</span></div>
+<div class="av" style="width:52px;height:52px;font-size:20px;margin-bottom:14px">C</div><div class="big">Chris wants to coach you</div><p class="mut" style="margin-top:6px">Choose what Chris can do. You can change this or stop at any time.</p>
+<div style="margin-top:14px"><div class="li"><div>See your training<div class="mut sm">Workouts, records and plan progress, including workouts marked Only me, ones you discard, and exercise searches that found nothing.</div></div><i class="sw"></i></div>
+<div class="li"><div>Suggest plan changes<div class="mut sm">You review each one first</div></div><i class="sw"></i></div>
+<div class="li"><div>Message you<div class="mut sm">Replies arrive in your inbox</div></div><i class="sw"></i></div></div>
+<p class="mut sm" style="margin-top:12px">Never shared: body weight, photos, Ask chats.</p>
+<div class="end"><div class="btn pri">Accept</div><div class="btn">Decline</div></div></div><figcaption><b>1. Invite.</b> Each permission has its own switch. The wording says plainly what "see your training" covers.</figcaption></figure>
+<figure><div class="ph"><p class="mut sm">Good morning · Tuesday</p><div class="big" style="margin:4px 0 16px">Let's train, Sam</div>
+<div class="card"><div style="display:flex;gap:10px;align-items:center"><div class="av">C</div><div style="flex:1"><b>Chris updated Push day</b><div class="mut sm">3 changes · "Shoulders looked tired"</div></div><span class="mut">›</span></div></div>
+<div class="card" style="margin-top:12px"><div class="mut sm">Today · week 3 of 8</div><div style="font-size:18px;font-weight:700;margin:2px 0">Push day</div><div class="mut sm">5 exercises · by Chris</div><div class="btn pri" style="margin-top:14px">Start workout</div></div>
+<div class="sec">This week</div><div class="li"><span>Sessions</span><b>2 of 4</b></div><div class="li"><span>Streak</span><b>5 weeks</b></div></div><figcaption><b>2. Home.</b> One quiet row above today's workout. Starting without opening it uses the current version.</figcaption></figure>
+<figure><div class="ph"><div class="top">‹ <span>From Chris</span></div><div class="big">Push day</div><p class="mut" style="margin-top:6px">"Shoulders looked tired last week, so less pressing and one easier lift."</p>
+<div class="sec">3 changes</div>
+<div class="li"><span>Overhead press</span><span><span class="was">4 sets</span><span class="new">3 sets</span></span></div>
+<div class="li"><span>Bench press</span><span><span class="was">62.5 kg</span><span class="new">60 kg</span></span></div>
+<div class="li"><span>Cable lateral raise</span><span class="new">Added</span></div>
+<div class="sec">Unchanged</div><p class="mut sm">Incline dumbbell press, triceps pushdown</p>
+<div class="li" style="margin-top:18px"><div>Apply Chris's changes automatically<div class="mut sm">You can still undo each one</div></div><i class="sw off"></i></div>
+<div class="end"><div class="btn pri">Apply changes</div><div class="btn">Keep mine</div></div></div><figcaption><b>3. Review.</b> Old and new side by side, with the reason. Automatic is off until Sam turns it on.</figcaption></figure>
+<figure><div class="ph"><div class="top">‹ Chris <span>Coach</span></div><div class="card sm"><span class="mut">About</span> <b>Bench press</b><div class="mut">Push day, Monday · set 3 of 4</div></div>
+<div class="msg me">Felt a pinch in my left shoulder on the last set.</div><div class="msg">Thanks for saying. Skip bench on Thursday, and I'll swap it for you.</div><div class="msg"><b>Chris updated Push day</b><div class="new sm" style="margin-top:2px">Review 1 change</div></div>
+<div class="end"><p class="mut sm">App version and last sync are attached.</p><div class="btn out mut" style="text-align:left;font-weight:400">Message Chris</div></div></div><figcaption><b>4. Message.</b> Started from any workout, exercise or plan, so the context comes along. Plan changes show up in the same thread.</figcaption></figure></div>
+<h2>On the coach's side (web first)</h2><div class="row">
+<div class="web"><div style="display:flex;justify-content:space-between;align-items:center"><div class="big">People</div><div class="btn pri" style="padding:8px 14px">Invite a friend</div></div>
+<table><tr><th>Name<th>Needs you<th>Plan<th>Last trained</tr>
+<tr><td><b>Sam</b><div class="mut sm">Lifter friend</div><td class="warn">1 message<td>Week 3 of 8<div class="mut sm">2 of 4 this week</div><td>Yesterday</tr>
+<tr><td><b>Priya</b><div class="mut sm">Beginner friend</div><td class="mut">Change not opened<td>Week 1 of 6<div class="mut sm">1 of 3 this week</div><td>3 days ago</tr>
+<tr><td><b>Leo</b><div class="mut sm">Lifter friend</div><td class="mut">Nothing<td class="mut">Training not shared<td class="mut">Not shared</tr>
+<tr><td><b>Invited friend</b><div class="mut sm">Beginner friend</div><td class="mut">Invite sent Friday<td class="mut">None yet<td class="mut">Not joined</tr></table>
+<p class="mut sm" style="margin-top:16px">People who need you come first. If someone hasn't shared their training, you see that and nothing more.</p></div>
+<div class="web"><div style="display:flex;justify-content:space-between;align-items:center"><div><div class="big">Sam</div><div class="mut sm">Lifter friend · shares training, plans, messages</div></div><div class="btn pri" style="padding:8px 14px">Edit plan</div></div>
+<div class="stats"><div><b>2 of 4</b><span class="mut sm">sessions this week</span></div><div><b>5 weeks</b><span class="mut sm">streak</span></div><div><b>1</b><span class="mut sm">stalled lift</span></div></div>
+<div class="sec">Needs you</div><div class="li"><div>"Felt a pinch in my left shoulder on the last set."<div class="mut sm">Bench press, Monday</div></div><span class="new">Reply</span></div>
+<div class="li"><div>Overhead press hasn't moved in 3 weeks<div class="mut sm">Suggested: one lighter week</div></div><span class="new">Send change</span></div>
+<div class="sec">Where the app got in the way</div><div class="li"><span>Searched "landmine press", picked nothing</span><span class="mut">2 times</span></div><div class="li"><span>Started a workout, then discarded it</span><span class="mut">1 time</span></div>
+<div class="sec">Sent to Sam</div><div class="li"><span>Push day, 3 changes</span><span class="mut">Applied Tuesday</span></div></div></div>
+</body></html>
