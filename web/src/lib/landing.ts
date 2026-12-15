@@ -9,7 +9,7 @@ export const LANDING_HERO = {
   title: "Beat last time.",
   lede:
     "Incline shows your last session next to every set, then tells you in plain words what's moving, what stalled and what to try next. On your phone, on the web and inside Claude.",
-  note: "Android, in alpha. The web app uses the same account.",
+  note: "Android, in alpha, by invitation for now. The web app uses the same account.",
 } as const;
 
 /** Section links in the nav, in page order (ids are the sections' ids). */

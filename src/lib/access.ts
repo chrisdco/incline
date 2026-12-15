@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { useAiSettings } from '@/ai/byok';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { parseClientAccess, showsFeature, type ClientAccess, type FeatureKey } from '@/contracts/access/features';
+import { parseStartingDefaults, type StartingDefaults } from '@/contracts/access/invites';
 import { kvStorage } from '@/db/kv';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import type { GetToken } from '@/sync/supabase-auth';
@@ -28,31 +29,48 @@ const useAccessStore = create<State>()(
   }),
 );
 
-async function fetchAccess(getToken: GetToken): Promise<ClientAccess> {
+type MyAccess = { access: ClientAccess; starting: StartingDefaults };
+
+async function fetchAccess(getToken: GetToken): Promise<MyAccess> {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('unavailable');
   const jwt = await getToken({ template: 'supabase' });
   if (!jwt) throw new Error('signed_out');
   const res = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/people/me`, {
     headers: { Authorization: `Bearer ${jwt}`, apikey: SUPABASE_ANON_KEY },
   });
-  const access = res.ok ? parseClientAccess(((await res.json()) as { access?: unknown }).access) : null;
+  const body = res.ok ? ((await res.json()) as { access?: unknown; starting?: unknown }) : null;
+  const access = parseClientAccess(body?.access);
   if (!access) throw new Error('failed');
-  return access;
+  return { access, starting: parseStartingDefaults(body?.starting) };
 }
 
-/** Reads access once per launch. Mounted once, in the signed-in shell. */
-export function useAccessSync(): void {
+function useMyAccess() {
   const { isSignedIn, userId, getToken } = useAppAuth();
-  useQuery({
+  return useQuery({
     queryKey: ['access', userId],
     queryFn: async () => {
-      const access = await fetchAccess(getToken);
-      if (userId) useAccessStore.getState().save(userId, access);
-      return access;
+      const mine = await fetchAccess(getToken);
+      if (userId) useAccessStore.getState().save(userId, mine.access);
+      return mine;
     },
     enabled: isSignedIn && !!userId,
     retry: 1,
   });
+}
+
+/** Reads access once per launch. Mounted once, in the signed-in shell. */
+export function useAccessSync(): void {
+  useMyAccess();
+}
+
+const NO_DEFAULTS: StartingDefaults = {};
+
+/**
+ * Starting settings from the profile the person was invited with, for
+ * onboarding only. Empty until the server answers, or when offline.
+ */
+export function useStartingDefaults(): StartingDefaults {
+  return useMyAccess().data?.starting ?? NO_DEFAULTS;
 }
 
 function useAccess(): ClientAccess | null {

@@ -681,8 +681,13 @@ no native build needed. Pick in order; each step is usable alone.
 3. [x] `profiles`: `access_profiles` + `account_access.profile_id`
    (`supabase/access-profiles.sql`), resolution in the contract. A profile
    can't grant owner or staff. `defaults` are stored, applied with step 4.
-4. `access-invites`: Clerk restricted sign-up; the invitation's metadata
-   sets the starting profile on first sign-in. (A friend can be onboarded here.)
+4. [x] `access-invites`: Clerk is Invite-only (2026-12-15); `/admin/people`
+   on web sends, shares and cancels invites; `/join` creates the account,
+   `/welcome` hands over to the app; the profile is claimed on the first
+   request (`_shared/edge/access.ts`) and its `defaults` fill in onboarding.
+   Check: `node scripts/people-check.mjs self-test`. Follow-ups: one real
+   join end to end (needs a second email); Clerk is still a development
+   instance (`clerk-production` before more than a few friends join).
 5. `people-web`: owner/staff dashboard on web via a `people` edge function:
    list, profile and overrides, suspend, invites, `ai_flags`.
 6. `concerns`: "Message Chris" / "Report a problem" with context,

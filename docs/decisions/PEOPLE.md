@@ -34,6 +34,15 @@ Ask tone, unit hint). Examples: "Owner", "Lifter friend", "Beginner friend".
 - `defaults` are starting values the person can still change on their phone,
   except where a feature key turns a surface off.
 
+**Joining (built 2026-12-15).** Sign-up is Clerk's Invite-only mode, so the
+phone has no sign-up form: accounts are made on the web from the invitation
+link. The invitation's public metadata holds the profile id and nothing else
+(never a tier), and only our server can write it. The first request from an
+account with no `account_access` row turns it into one; a failure leaves no row
+and tries again next time. Invites live in Clerk, not in a table of ours.
+`defaults` keys today: `unit`, `experience`, `showRpe`, `weeklyGoal`,
+`restSeconds` (`parseStartingDefaults`); read once, in onboarding.
+
 ### 2. Relationships (one table for coaching and social)
 
 `relationships` (id, from_user, to_user, kind `coach` | `follow`, status

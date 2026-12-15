@@ -15,6 +15,7 @@ import { Mascot } from '@/components/common/mascot';
 import { useToast } from '@/components/ui/toast';
 import { BrandFade, InclineMark } from '@/components/brand/incline-mark';
 import { INCLINE_AI_PROCESSORS_TEXT, useAiConsent } from '@/ai/consent';
+import type { StartingDefaults } from '@/contracts/access/invites';
 import { completeOnboarding } from '@/db/queries';
 import { useSettings } from '@/store/settings-store';
 import { GOAL_LABELS } from '@/lib/labels';
@@ -22,6 +23,7 @@ import type { Goal, Unit, ExperienceLevel } from '@/db/types';
 import { Ban, Dumbbell, Target, ChevronRight, ChevronLeft, Check, Send, Settings2, Sparkles } from 'lucide-react-native';
 import { displayToKg } from '@/lib/units';
 import { cleanDecimalInput } from '@/lib/decimal-input';
+import { useStartingDefaults } from '@/lib/access';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -48,6 +50,14 @@ const AI_POINTS = [
   { icon: Settings2, text: 'Off until you choose. Change it any time in Settings → AI.' },
 ] as const;
 
+/** The profile's settings that onboarding doesn't ask about; all changeable in Settings. */
+function applyStarting(starting: StartingDefaults): void {
+  const s = useSettings.getState();
+  if (starting.showRpe !== undefined) s.setShowRpe(starting.showRpe);
+  if (starting.weeklyGoal !== undefined) s.setWeeklyWorkoutGoal(starting.weeklyGoal);
+  if (starting.restSeconds !== undefined) s.setDefaultRestSeconds(starting.restSeconds);
+}
+
 export default function OnboardingScreen() {
   const router = useRouter();
   const { toast } = useToast();
@@ -58,8 +68,12 @@ export default function OnboardingScreen() {
   const [name, setName] = useState('');
   const [bodyweight, setBodyweight] = useState('');
   const [goal, setGoal] = useState<Goal>('build_muscle');
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('intermediate');
-  const [unit, setUnit] = useState<Unit>('metric');
+  // The invitation's profile fills these in; a tap here always wins.
+  const starting = useStartingDefaults();
+  const [pickedLevel, setExperienceLevel] = useState<ExperienceLevel | null>(null);
+  const [pickedUnit, setUnit] = useState<Unit | null>(null);
+  const experienceLevel = pickedLevel ?? starting.experience ?? 'intermediate';
+  const unit = pickedUnit ?? starting.unit ?? 'metric';
   const [saving, setSaving] = useState(false);
 
   const next = () => {
@@ -101,6 +115,7 @@ export default function OnboardingScreen() {
         bodyweight: savedBodyweight,
       });
       setUnitStore(unit);
+      applyStarting(starting);
       // Accepting here is the consent screen's 'Allow Incline AI' plus the AI switch, in one tap.
       if (withAi) {
         setConsent({ kind: 'incline' }, true);

@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as Updates from 'expo-updates';
 
+import { isNotInvited } from '@/auth/auth-error';
 import { reportError } from '@/lib/monitoring';
 
 /**
@@ -47,6 +48,8 @@ export function useGoogleSignIn(): () => Promise<GoogleSignInResult> {
     try {
       native = await startGoogleAuthenticationFlow();
     } catch (e) {
+      // Google worked; there's no account and no invitation. The browser would say the same.
+      if (isNotInvited(e)) throw e;
       // Native module missing (older build), no Google account, or a config
       // mismatch (DEVELOPER_ERROR: the Android OAuth client's SHA-1 doesn't
       // match the signing key). The browser still works, but report why so

@@ -53,7 +53,7 @@ export function CommandPalette() {
   const gAt = useRef(0);
   const searchSeq = useRef(0);
 
-  const signedOut = pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up");
+  const signedOut = pathname.startsWith("/sign-in") || pathname.startsWith("/join");
 
   const toggleTheme = useCallback(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"), [resolvedTheme, setTheme]);
 

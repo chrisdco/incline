@@ -57,7 +57,7 @@ export default function SignInPage() {
       <div className="relative grid flex-1 items-center gap-10 py-10 md:grid-cols-[1fr_minmax(0,25rem)] md:gap-16">
         <section>
           <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Your training, on a bigger screen.</h1>
-          <p className="mt-3 max-w-md text-muted">Sign in with the same account you use in the Incline app.</p>
+          <p className="mt-3 max-w-md text-muted">Sign in with the same account you use in the Incline app. New accounts are by invitation for now.</p>
           <ul className="mt-8 max-w-md divide-y divide-hairline border-y border-hairline">
             {DOORS.map(({ icon: Icon, title, body }) => (
               <li key={title} className="flex gap-3 py-3.5">
@@ -71,7 +71,7 @@ export default function SignInPage() {
           </ul>
         </section>
         <section aria-label="Sign in" className="w-full">
-          <SignIn routing="hash" withSignUp fallback={<SignInSkeleton />} />
+          <SignIn routing="hash" fallback={<SignInSkeleton />} />
         </section>
       </div>
     </div>

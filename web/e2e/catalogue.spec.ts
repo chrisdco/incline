@@ -46,6 +46,7 @@ const SCREENS = [
   { slug: "connected-ai", path: "/connected-ai" },
   { slug: "memory", path: "/memory" },
   { slug: "changelog", path: "/changelog" },
+  { slug: "welcome", path: "/welcome" },
 ] as const;
 
 const VIEWPORTS = [
