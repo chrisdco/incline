@@ -1,20 +1,28 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
+import { ACCESS_TAG, accessTag } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { DEMO } from "@/lib/demo/flag";
 import { DEMO_PEOPLE } from "@/lib/demo/people";
 import { INVITE_ERROR_COPY, parseNewInvite, type Invite, type InviteError, type ProfileOption } from "../../../src/contracts/access/invites";
+import type { FeatureKey } from "../../../src/contracts/access/features";
+import { isSwitchable, parsePersonEdit, type Person, type PersonEdit } from "../../../src/contracts/access/people";
 
 /**
- * Invitations for the owner and staff (docs/decisions/PEOPLE.md), through the
+ * People and invitations for the owner and staff (docs/decisions/PEOPLE.md), through the
  * `people` edge function with the person's own Clerk session. The function
  * decides who may use it; a 404 there is a 404 here.
  */
 export interface PeopleData {
   invites: Invite[];
   profiles: ProfileOption[];
+  people: Person[];
+  /** Features switched off for everyone. */
+  switchedOff: FeatureKey[];
+  /** Only the owner flips switches for everyone. */
+  owner: boolean;
 }
 
 async function call(path: string, init: RequestInit = {}): Promise<{ status: number; body: Record<string, unknown> | null }> {
@@ -38,9 +46,28 @@ async function call(path: string, init: RequestInit = {}): Promise<{ status: num
 /** null: couldn't load. "forbidden": not owner or staff (the page shows 404). */
 export async function getPeople(): Promise<PeopleData | "forbidden" | null> {
   if (DEMO) return DEMO === "empty" ? { ...DEMO_PEOPLE, invites: [] } : DEMO_PEOPLE;
-  const res = await call("/admin/invites");
-  if (res.status === 404 || res.status === 401) return "forbidden";
-  return res.status === 200 && res.body ? (res.body as unknown as PeopleData) : null;
+  const [people, invites] = await Promise.all([call("/admin/people"), call("/admin/invites")]);
+  if (people.status === 404 || people.status === 401) return "forbidden";
+  if (people.status !== 200 || invites.status !== 200) return null;
+  return { ...invites.body, ...people.body } as unknown as PeopleData;
+}
+
+export async function savePersonAction(id: string, edit: PersonEdit): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!parsePersonEdit(edit)) return { ok: false, error: "Couldn't save that. Reload and try again." };
+  const res = await call(`/admin/people/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(edit) });
+  if (res.status !== 200) return { ok: false, error: res.status === 403 ? "You can't change this account." : "Couldn't save. Try again." };
+  updateTag(accessTag(id));
+  revalidatePath("/admin/people", "layout");
+  return { ok: true };
+}
+
+export async function setSwitchAction(key: FeatureKey, off: boolean): Promise<{ ok: boolean }> {
+  if (!isSwitchable(key)) return { ok: false };
+  const res = await call("/admin/switches", { method: "POST", body: JSON.stringify({ key, off }) });
+  if (res.status !== 200) return { ok: false };
+  updateTag(ACCESS_TAG);
+  revalidatePath("/admin/people", "layout");
+  return { ok: true };
 }
 
 export type InviteResult = { ok: true; invite: Invite } | { ok: false; error: string };

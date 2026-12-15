@@ -6,9 +6,12 @@ import { auth } from "@/lib/auth";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
+import { AccessProvider } from "@/components/access-provider";
 import { ClerkThemed } from "@/components/clerk-themed";
 import { CommandPalette } from "@/components/command-palette";
 import { Sidebar } from "@/components/sidebar";
+import { PausedNotice } from "@/components/feature-off";
+import { getMyAccess } from "@/lib/access";
 import { getShellData } from "@/lib/shell";
 import { MascotLookProvider } from "@/components/mascot";
 import { getMascot } from "@/lib/queries";
@@ -36,7 +39,7 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { userId } = await auth();
-  const look = userId ? await getMascot() : DEFAULT_MASCOT;
+  const [look, mine] = userId ? await Promise.all([getMascot(), getMyAccess()]) : [DEFAULT_MASCOT, { access: null, admin: false }];
   return (
     <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground md:flex">
@@ -44,7 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <ClerkThemed>
           <MascotLookProvider look={look}>
           {userId ? (
-            <>
+            <AccessProvider value={mine}>
             <CommandPalette />
             {/* Not awaited: the sidebar paints its links at once and streams the live parts. */}
             <Sidebar shell={getShellData()} />
@@ -56,10 +59,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               >
                 Skip to content
               </a>
-              <main id="main">{children}</main>
+              <main id="main">
+                {mine.access?.status === "suspended" ? <PausedNotice /> : null}
+                {children}
+              </main>
             </div>
           </div>
-            </>
+            </AccessProvider>
           ) : (
             // Signed out: the landing page and sign-in own the whole width.
             <div className="relative min-w-0 flex-1">

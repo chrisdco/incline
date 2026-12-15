@@ -9,7 +9,8 @@ import { Bot, ChevronDown, Download, Menu, PanelLeftClose, PanelLeftOpen, Search
 import { Suspense, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
-import { NAV, NAV_SECTIONS, isActive, isTyping, type NavItem } from "@/lib/nav";
+import { useNav } from "@/components/access-provider";
+import { NAV_SECTIONS, isActive, isTyping, type NavItem } from "@/lib/nav";
 import type { ShellData } from "@/lib/shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Mascot } from "@/components/mascot";
@@ -105,13 +106,14 @@ function DemoAccountButton() {
 const AccountButton = DEMO ? DemoAccountButton : ClerkAccountButton;
 
 function ClerkAccountButton() {
+  const connected = useNav().some((n) => n.href === "/connected-ai");
   return (
     <UserButton>
       <UserButton.MenuItems>
         <UserButton.Link label="Profile" labelIcon={<UserRound size={14} />} href="/profile" />
         <UserButton.Link label="Import" labelIcon={<Upload size={14} />} href="/import" />
         <UserButton.Link label="Export" labelIcon={<Download size={14} />} href="/export" />
-        <UserButton.Link label="Connected AI" labelIcon={<Bot size={14} />} href="/connected-ai" />
+        {connected ? <UserButton.Link label="Connected AI" labelIcon={<Bot size={14} />} href="/connected-ai" /> : null}
       </UserButton.MenuItems>
     </UserButton>
   );
@@ -251,11 +253,12 @@ function Group({ id, label, rail, children }: { id: string; label: string | null
 }
 
 function NavTree({ shell, pathname, rail, onNavigate }: { shell: Promise<ShellData>; pathname: string; rail: boolean; onNavigate?: () => void }) {
+  const nav = useNav();
   return (
     <>
       {NAV_SECTIONS.map((section) => (
         <Group key={section.id} id={section.id} label={section.label} rail={rail}>
-          {NAV.filter((n) => n.section === section.id).map((item) => (
+          {nav.filter((n) => n.section === section.id).map((item) => (
             <SideLink key={item.href} item={item} pathname={pathname} rail={rail} shell={shell} onNavigate={onNavigate} />
           ))}
         </Group>
@@ -265,9 +268,10 @@ function NavTree({ shell, pathname, rail, onNavigate }: { shell: Promise<ShellDa
 }
 
 function FooterLinks({ shell, pathname, rail, onNavigate }: { shell: Promise<ShellData>; pathname: string; rail: boolean; onNavigate?: () => void }) {
+  const nav = useNav();
   return (
     <ul className="flex flex-col gap-0.5">
-      {NAV.filter((n) => n.section === "footer").map((item) => (
+      {nav.filter((n) => n.section === "footer").map((item) => (
         <SideLink
           key={item.href}
           item={item}
@@ -305,6 +309,7 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
   const pathname = usePathname() ?? "/";
   const [rail, setRail] = usePref(RAIL_KEY, false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const bar = useNav().filter((n) => n.bar);
 
   // Ctrl/⌘+B folds the sidebar, like most editors and dashboards; Esc closes More.
   useEffect(() => {
@@ -413,8 +418,8 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
 
       {/* Phone width: bottom bar, like the app's tabs */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <ul className="grid grid-cols-5">
-          {NAV.filter((n) => n.bar).map((item) => {
+        <ul className="grid auto-cols-fr grid-flow-col">
+          {bar.map((item) => {
             const Icon = item.icon;
             const active = isActive(item, pathname);
             return (

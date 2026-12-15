@@ -14,8 +14,11 @@ import {
   TrendingUp,
   Upload,
   UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react";
+
+import type { FeatureKey } from "../../../src/contracts/access/features";
 
 /**
  * One list for the sidebar, the command palette (Ctrl+K) and the G-then-key
@@ -40,11 +43,15 @@ export type NavItem = {
   bar?: boolean;
   /** Other paths that count as this page (Import/Export live under Settings). */
   also?: string[];
+  /** Hidden when this feature is off for the account (useNav in access-provider.tsx). */
+  feature?: FeatureKey;
+  /** Owner and staff only. */
+  admin?: boolean;
 };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Home", key: "d", exact: true, icon: LayoutDashboard, section: "main", bar: true },
-  { href: "/ask", label: "Ask", key: "a", icon: Sparkles, section: "main", bar: true },
+  { href: "/ask", label: "Ask", key: "a", icon: Sparkles, section: "main", bar: true, feature: "ai.ask" },
   { href: "/programs", label: "Plans", key: "o", icon: Layers, section: "train", nest: "plan" },
   { href: "/routines", label: "Routines", key: "r", icon: ClipboardList, section: "train" },
   { href: "/workouts", label: "Workouts", key: "w", icon: Dumbbell, section: "train", bar: true },
@@ -57,7 +64,8 @@ export const NAV: NavItem[] = [
   { href: "/profile", label: "Profile", key: "u", icon: UserRound, section: null },
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },
-  { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null },
+  { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null, feature: "mcp" },
+  { href: "/admin/people", label: "People", key: "l", icon: Users, section: "footer", admin: true, also: ["/admin"] },
 ];
 
 /** Sidebar groups in order; `label` null draws no heading (and can't collapse). */

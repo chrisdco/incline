@@ -136,6 +136,12 @@ function withProfile(row: AccessRow | null): { tier: Tier; on: string[]; off: st
   };
 }
 
+/** What a profile gives before anyone's own switches: the "as profile" line on the People page. */
+export function profileDefaults(profile: AccessProfile | null, ownTier: Tier): FeatureKey[] {
+  const { tier, on, off } = withProfile({ tier: ownTier, status: 'active', features_on: [], features_off: [], ai_multiplier: null, profile });
+  return effectiveFeatures(tier, on, off);
+}
+
 export function resolveAccess(row: AccessRow | null, disabledFlags: readonly string[] = [], now: number = Date.now()): Access {
   const { tier, on, off } = withProfile(row);
   if (row?.status === 'suspended') return { tier, status: 'suspended', features: [], aiMultiplier: 0, boostUntil: null, baseMultiplier: 0 };

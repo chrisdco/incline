@@ -26,10 +26,10 @@ This decision extends those. It does not replace them.
 ## The model
 
 1. **Who gets in: Clerk invitations.** Set Clerk sign-up mode to
-   *Restricted*. The owner sends invitations from the Clerk dashboard (or the
-   admin page later); only invited emails can create an account. The
-   invitation's `publicMetadata.tier` sets the starting tier. Nothing to
-   build for the gate itself; it is Clerk's standard flow. Re-open sign-ups
+   *Invite-only* (Clerk used to call it Restricted). The owner sends
+   invitations from `/admin/people` on the web; only invited emails can
+   create an account. The invitation names a profile
+   ([PEOPLE.md](./PEOPLE.md)), claimed on the account's first request. Re-open sign-ups
    later by switching the mode back.
 2. **What an account can use: tier plus overrides.** One service-only table,
    `account_access` (grows out of `ai_user_tiers`):
@@ -78,12 +78,16 @@ can later just set the tier. Nothing is sold yet.
 - **Phase 1, no UI to build:** Clerk dashboard for invitations and users;
   Supabase table editor for `account_access` (tier, overrides, suspend) and
   `ai_flags` (global switches).
-- **Phase 2, web admin page:** `web/` route only `owner` / `staff` can open
-  (checked server-side): list users with last sync, tier, AI use today and
-  this week; change tier; suspend; send or revoke invitations; flip
-  `ai_flags`. Reads come from one service-role edge function, never from the
+- **Phase 2, web admin page (shipped):** `/admin/people`, only for `owner` /
+  `staff` (checked server-side): accounts with last seen, AI use this week and
+  new feedback; profile, single switches and pause per person; invitations;
+  switches for everyone (`ai_flags`, owner only). Nobody can change
+  themselves or an owner there, staff can't change staff, and owner and staff
+  are only given in the database. Reads come from one service-role edge function, never from the
   browser with elevated keys.
-  - Started 2026-12-01: `/admin/usage` (AI use per person, cost, flags, and
+  - The web hides what is off the same way the phone does
+    (`web/src/lib/access.ts`, `useNav`), kept for 5 minutes per account.
+  - Since 2026-12-01: `/admin/usage` (AI use per person, cost, flags, and
     approving "request more") via the `ai-usage` function. See
     [AI-USAGE.md](./AI-USAGE.md).
 
