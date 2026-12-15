@@ -54,8 +54,7 @@ PR unless marked.
 **B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))
 - [x] `tilt-empty-fill` (owner chose small Tilt): 32 px Tilt + ambient dot
   field on every empty state; first-run Routines/Plans list ways to start
-  (app and web). Follow-up: Home "No workouts yet" card is custom, move it
-  to EmptyState steps.
+  (app and web). Home's "No workouts yet" uses the same steps.
 - [x] `tilt-splash`: logo → eyes morph overlay after the native splash (OTA,
   no native build). Check smoothness on a low-end phone.
 

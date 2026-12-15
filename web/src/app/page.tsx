@@ -140,8 +140,8 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
     return (
       <Card className={className}>
         <SectionTitle>Next up</SectionTitle>
-        <p className="text-sm text-zinc-500">No routines yet. Build one in the app (or ask Claude to) and it shows here.</p>
-        <Link href="/routines" className={cn(LINK, "mt-3 inline-block")}>Routines</Link>
+        <p className="text-sm text-zinc-500">No routines yet. Create one here, in the app, or ask Claude to, and it shows here.</p>
+        <Link href="/routines/new" className={cn(LINK, "mt-3 inline-block")}>Create a routine</Link>
       </Card>
     );
   }
