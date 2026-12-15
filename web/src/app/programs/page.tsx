@@ -19,7 +19,11 @@ export default async function ProgramsPage() {
         </Link>
       </div>
       {programs.length === 0 ? (
-        <EmptyState title="No plans yet" description="Plan weeks ahead: pick a routine for each training day." />
+        <EmptyState
+          title="No plans yet"
+          description="A plan sets your weeks: which routine on which day, with lighter weeks built in. The AI plan builder is in the app."
+          steps={[{ label: "Make one from your routines", hint: "Choose a routine for each day", href: "/programs/new" }]}
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {programs.map((p) => (

@@ -23,7 +23,14 @@ export default async function RoutinesPage() {
         </Link>
       </div>
       {routines.length === 0 ? (
-        <EmptyState title="No routines yet" description="Create one here or in the app; both stay in sync." />
+        <EmptyState
+          title="No routines yet"
+          description="Two ways to start (both sync to your phone):"
+          steps={[
+            { label: "Create a routine", hint: "Pick exercises, sets and reps", href: "/routines/new" },
+            { label: "Import from Strong or Hevy", hint: "Bring your workout history", href: "/import" },
+          ]}
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {routines.map((r) => (

@@ -114,6 +114,17 @@ keep them when changing the design.
     24-unit box, so 64 px reads like a ~28 px face and 44–52 px beside text
     reads like a glyph. Proposed sizes: empty states 88 px, end of list 60
     px, sparse Home 64 px, splash 140 px with the eyes in the accent.
+  - **Decided 2026-12-15 (owner): keep Tilt small.** Bigger loses the
+    cuteness, so the 88/60/64/140 proposal is dropped. Empty states keep Tilt
+    at 32 px and fill the room instead with a faint brand dot field behind it
+    (`AmbientDots`, gone when the character is Off) and, on first-run screens,
+    2–3 real ways to start as rows (`EmptyState steps`). Mockup:
+    [tilt-v2.png](../design/img/tilt-v2.png) option B + C.
+  - **Splash:** no big static face. `SplashMorph` (src/components/brand)
+    continues the native splash: the logo's dot and stem slide into Tilt's
+    two eyes (200 ms ease-out, then abrupt swaps), one blink, fade out.
+    Reduced motion or character Off: a plain fade. Iterate if it stutters on
+    low-end phones.
 
 ## Evaluation (keep doing this)
 

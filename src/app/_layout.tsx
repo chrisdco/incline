@@ -48,6 +48,7 @@ import { useSettings } from '@/store/settings-store';
 import { Image } from 'expo-image';
 import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
+import { SplashMorph } from '@/components/brand/splash-morph';
 import { stackHeader } from '@/components/layout/screen-header';
 
 SplashScreen.preventAutoHideAsync();
@@ -252,6 +253,8 @@ function AppShell() {
                   <Stack.Screen name="edit-workout/[id]" options={{ headerShown: false }} />
                   <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
                 </Stack>
+                  {/* Over everything until the splash hand-off ends (the i becomes Tilt). */}
+                  <SplashMorph />
               </ToastProvider>
               </ErrorBoundary>
             </View>

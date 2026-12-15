@@ -11,11 +11,30 @@ import * as SplashScreen from 'expo-splash-screen';
 let released = false;
 let safety: ReturnType<typeof setTimeout> | null = null;
 
+const listeners = new Set<() => void>();
+
 export function releaseSplash(): void {
   if (released) return;
   released = true;
   if (safety) clearTimeout(safety);
   void SplashScreen.hideAsync().catch(() => {});
+  for (const l of listeners) l();
+  listeners.clear();
+}
+
+/** True once the native splash has been released. */
+export function isSplashReleased(): boolean {
+  return released;
+}
+
+/** Run `cb` when the native splash is released (the splash morph starts then). */
+export function onSplashRelease(cb: () => void): () => void {
+  if (released) {
+    cb();
+    return () => {};
+  }
+  listeners.add(cb);
+  return () => listeners.delete(cb);
 }
 
 /** Longest the splash may outlive DB open. */

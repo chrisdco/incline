@@ -52,9 +52,12 @@ PR unless marked.
 5. `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
 
 **B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))
-- `tilt-big-empty`: 64 px on empty states, 40–56 px end-of-list and sparse
-  Home gaps (OTA).
-- `tilt-splash` (**native build**): static eyes-only splash at ~96 px.
+- [x] `tilt-empty-fill` (owner chose small Tilt): 32 px Tilt + ambient dot
+  field on every empty state; first-run Routines/Plans list ways to start
+  (app and web). Follow-up: Home "No workouts yet" card is custom, move it
+  to EmptyState steps.
+- [x] `tilt-splash`: logo → eyes morph overlay after the native splash (OTA,
+  no native build). Check smoothness on a low-end phone.
 
 **C. Friends you coach** ([decisions/PEOPLE.md](./decisions/PEOPLE.md))
 Steps 2–7 of "People, access and social" below, in order:
