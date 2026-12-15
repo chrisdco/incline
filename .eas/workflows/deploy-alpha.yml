@@ -1,33 +1,30 @@
-# Every merge to main reaches alpha on its own (docs/decisions/RELEASES.md).
+# Sends main to the phone (alpha), only when the owner asks
+# (docs/decisions/RELEASES.md "Shipping to alpha"). Merging never starts it:
+# each run takes about 3.5 of the 60 free EAS minutes a month, and one per
+# merge used them all up in the first week of December 2026.
+#
+#   eas workflow:run deploy-alpha.yml --ref main
+#   ... -F new_build=true     also allow a new app build
 #
 # The fingerprint decides how:
-# - an alpha Android build with the same fingerprint exists → OTA update to
+# - an alpha Android build with the same fingerprint exists -> OTA update to
 #   the alpha channel (JS/assets only, installs on next launch);
-# - none exists (native deps, plugins, app.json native config changed) → a
-#   new alpha build; the EAS webhook records it and the mirror publishes it.
+# - none exists (native deps, plugins, app.json native config changed) ->
+#   nothing is sent, unless new_build is on: then a new alpha build, which the
+#   EAS webhook records and the mirror publishes.
 #
 # Promoting to beta/production is manual for now (issue #407).
 name: Deploy to alpha
 
 on:
-  push:
-    branches: ['main']
-    # Only what ends up in the app bundle or the native project.
-    paths:
-      - 'src/**'
-      - 'assets/**'
-      - 'plugins/**'
-      - 'patches/**'
-      - 'app.json'
-      - 'eas.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'babel.config.js'
-      - 'metro.config.js'
-      - 'tailwind.config.js'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      new_build:
+        type: boolean
+        description: Start a new app build when no existing build fits this code
+        default: false
 
-# One deploy at a time; a newer merge waits, the ones in between are skipped.
+# One deploy at a time.
 concurrency:
   group: deploy-alpha
 
@@ -68,7 +65,7 @@ jobs:
   build:
     name: New alpha build
     needs: [get_build]
-    if: ${{ !needs.get_build.outputs.build_id }}
+    if: ${{ !needs.get_build.outputs.build_id && inputs.new_build }}
     type: build
     params:
       platform: android

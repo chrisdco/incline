@@ -140,7 +140,7 @@ change:
 2. Every mood, gaze, prop and act frame must read differently from its
    neighbours at 24 px (the unit test only checks the drawings differ, not
    that they *read* differently).
-3. Check on a phone once per batch (alpha OTA ships on merge).
+3. Check on a phone once per batch (phone updates go out on request).
 
 ## Open questions
 
