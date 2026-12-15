@@ -266,7 +266,17 @@ export default function WorkoutsScreen() {
             ) : routineFiltering ? (
               <EmptyState mood="idle" act="search" icon={<Icon icon={Search} size={28} color="muted-foreground" />} title="No routines match" description="Try a different search." actionLabel="Clear" onAction={() => setRoutineQuery('')} />
             ) : (
-              <EmptyState mood="idle" icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />} title="No routines yet" description="Create your first workout routine." actionLabel="Create" onAction={openNewRoutine} />
+              <EmptyState
+                mood="idle"
+                icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
+                title="No routines yet"
+                description="Three ways to start:"
+                steps={[
+                  { label: 'Create a routine', hint: 'Pick exercises, sets and reps', onPress: openNewRoutine },
+                  { label: 'Build a plan with AI', hint: 'It makes the routines for you', onPress: () => router.push('/plan-builder' as Href) },
+                  { label: 'Import from Strong or Hevy', hint: 'Bring your workout history', onPress: () => router.push('/import' as Href) },
+                ]}
+              />
             )
           }
         />
@@ -325,9 +335,11 @@ export default function WorkoutsScreen() {
               <EmptyState
                 mood="idle"
                 title="No plans yet"
-                description="Build weeks of training from your routines, or let AI draft one."
-                actionLabel="New plan"
-                onAction={() => router.push('/program/edit/new' as Href)}
+                description="A plan sets your weeks: which routine on which day, with lighter weeks built in."
+                steps={[
+                  { label: 'Build one with AI', hint: 'Pick a preset, review it, then save', onPress: () => router.push('/plan-builder' as Href) },
+                  { label: 'Make one from your routines', hint: 'Choose a routine for each day', onPress: () => router.push('/program/edit/new' as Href) },
+                ]}
               />
             )
           }

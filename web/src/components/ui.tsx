@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
-import { Mascot } from "@/components/mascot";
+import Link from "next/link";
+
+import { Mascot, MascotAmbient } from "@/components/mascot";
 import type { MascotActName, MascotMood, MascotProp } from "../../../src/contracts/visual/mascot";
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
@@ -35,6 +37,7 @@ export function EmptyState({
   title,
   description,
   action,
+  steps,
   mood = "idle",
   prop,
   act,
@@ -42,6 +45,8 @@ export function EmptyState({
   title: string;
   description?: string;
   action?: ReactNode;
+  /** First-run pages: 2–3 real ways to start, as rows under the title (instead of one action). */
+  steps?: { label: string; hint?: string; href: string }[];
   /** The character's reaction (src/contracts/visual/mascot.ts); hidden when the person turned it off. */
   mood?: MascotMood;
   /** A still prop held at the face's edge (MASCOT.md → Props). */
@@ -51,10 +56,28 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-zinc-300 px-6 py-12 text-center dark:border-zinc-700">
-      <Mascot mood={mood} prop={prop} act={act} size={28} />
+      <MascotAmbient>
+        <Mascot mood={mood} prop={prop} act={act} size={32} />
+      </MascotAmbient>
       <p className="mt-3 font-semibold">{title}</p>
       {description ? <p className="mt-1 max-w-sm text-sm text-zinc-500">{description}</p> : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+      {steps?.length ? (
+        <ul className="mt-5 w-full max-w-sm divide-y divide-hairline border-y border-hairline text-left">
+          {steps.map((st) => (
+            <li key={st.href}>
+              <Link href={st.href} prefetch={false} className="flex items-center justify-between gap-3 py-3 outline-none hover:text-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600 dark:hover:text-teal-300">
+                <span>
+                  <span className="block text-sm font-medium">{st.label}</span>
+                  {st.hint ? <span className="block text-xs text-zinc-500">{st.hint}</span> : null}
+                </span>
+                <span aria-hidden="true" className="text-zinc-400">›</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : action ? (
+        <div className="mt-4">{action}</div>
+      ) : null}
     </div>
   );
 }

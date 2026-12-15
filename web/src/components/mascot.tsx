@@ -47,6 +47,32 @@ export function MascotLookProvider({ look, children }: { look: MascotPref; child
 }
 
 /**
+ * The brand dot field fading out behind Tilt on empty states (same as the
+ * app's AmbientDots): one element with a CSS dot pattern and a radial mask,
+ * not a node per dot. Gone when the character is Off.
+ */
+export function MascotAmbient({ children }: { children: ReactNode }) {
+  const look = useContext(LookContext);
+  if (look === "off") return <>{children}</>;
+  return (
+    <span className="relative inline-flex items-center justify-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-28 w-44 -translate-x-1/2 -translate-y-1/2 text-teal-600 opacity-60 dark:text-teal-400"
+        style={{
+          backgroundImage: "radial-gradient(circle, currentColor 1.4px, transparent 1.8px)",
+          backgroundSize: "16px 16px",
+          backgroundPosition: "center",
+          maskImage: "radial-gradient(ellipse at center, black 0%, transparent 70%)",
+          WebkitMaskImage: "radial-gradient(ellipse at center, black 0%, transparent 70%)",
+        }}
+      />
+      <span className="relative">{children}</span>
+    </span>
+  );
+}
+
+/**
  * Incline's little character, same geometry as the app
  * (src/contracts/visual/mascot.ts, docs/design/MASCOT.md). Mood changes swap
  * the drawing outright; resting moods blink or glance unless motion is reduced.
