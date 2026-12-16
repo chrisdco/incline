@@ -42,7 +42,8 @@ async function authed() {
   return supabaseForUser();
 }
 
-export async function getProfile(): Promise<ProfileRow | null> {
+/** Cached per request: several sections of a page read it. */
+export const getProfile = cache(async function getProfile(): Promise<ProfileRow | null> {
   const { supabase, userId } = await authed();
   const { data } = await supabase
     .from("profiles")
@@ -51,7 +52,7 @@ export async function getProfile(): Promise<ProfileRow | null> {
     .is("deleted_at", null)
     .maybeSingle();
   return (data as ProfileRow | null) ?? null;
-}
+});
 
 export async function updateProfileAction(formData: FormData): Promise<void> {
   "use server";
@@ -685,11 +686,12 @@ export async function getMascot(): Promise<MascotPref> {
   return isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
 }
 
-export async function getPrefs(): Promise<Record<string, unknown>> {
+/** Cached per request: the layout (mascot) and Home both read it. */
+export const getPrefs = cache(async function getPrefs(): Promise<Record<string, unknown>> {
   const { supabase, userId } = await authed();
   const { data } = await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle();
   return ((data as { payload: Record<string, unknown> } | null)?.payload ?? {}) as Record<string, unknown>;
-}
+});
 
 export interface MuscleSlice {
   muscle: string;
@@ -767,15 +769,13 @@ export async function getRecords(displayUnit: string): Promise<RecordRow[]> {
   // Chunked parallel: one round trip instead of one per 200 ids.
   const logChunks: string[][] = [];
   for (let i = 0; i < logIds.length; i += 200) logChunks.push(logIds.slice(i, i + 200));
-  const logResults = await Promise.all(
-    logChunks.map((chunk) =>
-      supabase.from("workout_logs").select("id,unit").in("id", chunk).eq("user_id", userId),
-    ),
-  );
+  const [logResults, names] = await Promise.all([
+    Promise.all(logChunks.map((chunk) => supabase.from("workout_logs").select("id,unit").in("id", chunk).eq("user_id", userId))),
+    resolveExercises(rows),
+  ]);
   for (const res of logResults) {
     for (const l of (res.data ?? []) as { id: string; unit: string }[]) unitByLog.set(l.id, l.unit);
   }
-  const names = await resolveExercises(rows);
   const byKey = new Map<string, RecordRow>();
   for (const s of rows) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;

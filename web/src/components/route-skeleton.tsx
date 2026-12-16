@@ -1,0 +1,30 @@
+import { DetailSkeleton, ListSkeleton } from "@/components/skeleton";
+
+/**
+ * Each page's loading outline, in one place: its loading.tsx and the click
+ * feedback (pending-main.tsx) must draw the same one, or the page would jump.
+ */
+export function RouteSkeleton({ path }: { path: string }) {
+  const [, root = "", id] = path.split("/");
+  if (id) return <DetailSkeleton stats={root === "workouts" || root === "exercises" ? 3 : 0} sections={root === "exercises" ? 2 : 3} />;
+  switch (root) {
+    case "ask":
+    case "programs":
+      return <ListSkeleton rows={4} />;
+    case "routines":
+    case "inbox":
+      return <ListSkeleton />;
+    case "workouts":
+      return <ListSkeleton rows={8} />;
+    case "exercises":
+      return <ListSkeleton rows={10} />;
+    case "progress":
+      return <DetailSkeleton stats={4} sections={3} />;
+    case "settings":
+      return <DetailSkeleton stats={0} sections={3} />;
+    case "measurements":
+      return <DetailSkeleton stats={0} sections={2} />;
+    default:
+      return <DetailSkeleton stats={4} sections={2} />;
+  }
+}

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { useUser } from "@/lib/client-auth";
@@ -8,9 +7,11 @@ import { DEMO, DEMO_NAME } from "@/lib/demo/flag";
 import { Bot, ChevronDown, Download, Menu, PanelLeftClose, PanelLeftOpen, Search, Upload, UserRound, X } from "lucide-react";
 import { Suspense, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { IntentLink } from "@/components/intent-link";
 import { cn } from "@/lib/cn";
 import { useNav } from "@/components/access-provider";
 import { NAV_SECTIONS, isActive, isTyping, type NavItem } from "@/lib/nav";
+import { usePendingHref } from "@/lib/pending-nav";
 import type { ShellData } from "@/lib/shell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Mascot } from "@/components/mascot";
@@ -96,9 +97,9 @@ function InboxCount({ shell }: { shell: Promise<ShellData> }) {
 /** Demo mode has no Clerk: a plain avatar that opens Profile. */
 function DemoAccountButton() {
   return (
-    <Link href="/profile" aria-label="Profile" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800 dark:bg-teal-900 dark:text-teal-200">
+    <IntentLink idle="outline" href="/profile" aria-label="Profile" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800 dark:bg-teal-900 dark:text-teal-200">
       {DEMO_NAME[0]}
-    </Link>
+    </IntentLink>
   );
 }
 
@@ -137,7 +138,7 @@ const TODAY_TONE: Record<ShellData["today"]["state"], string> = {
 function TodayCard({ shell, onNavigate }: { shell: Promise<ShellData>; onNavigate?: () => void }) {
   const { today } = use(shell);
   return (
-    <Link
+    <IntentLink idle="outline"
       href={today.href}
       onClick={onNavigate}
       className="block rounded-xl border border-hairline bg-background px-3 py-2.5 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700"
@@ -148,7 +149,7 @@ function TodayCard({ shell, onNavigate }: { shell: Promise<ShellData>; onNavigat
       </span>
       <span className="mt-0.5 block truncate text-sm font-semibold">{today.title}</span>
       {today.sub ? <span className="block truncate text-xs text-zinc-500">{today.sub}</span> : null}
-    </Link>
+    </IntentLink>
   );
 }
 
@@ -181,10 +182,10 @@ function Children({ item, shell, pathname, onNavigate }: { item: NavItem; shell:
         const on = pathname === k.href || pathname.startsWith(`${k.href}/`);
         return (
           <li key={k.href}>
-            <Link href={k.href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={cn(ROW, "min-h-8 px-2 text-[13px]", on ? ROW_ON : ROW_IDLE)}>
+            <IntentLink idle="outline" href={k.href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={cn(ROW, "min-h-8 px-2 text-[13px]", on ? ROW_ON : ROW_IDLE)}>
               <span className="min-w-0 flex-1 truncate">{k.name}</span>
               {k.hint ? <span className="text-[11px] text-zinc-400">{k.hint}</span> : null}
-            </Link>
+            </IntentLink>
           </li>
         );
       })}
@@ -211,7 +212,7 @@ function SideLink({
   const active = isActive(item, pathname);
   return (
     <li>
-      <Link
+      <IntentLink idle="page"
         href={item.href}
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
@@ -222,7 +223,7 @@ function SideLink({
         <Icon size={17} strokeWidth={active ? 2.25 : 1.9} aria-hidden="true" className="shrink-0" />
         <span className={cn("truncate", rail && "sr-only")}>{item.label}</span>
         {rail ? null : trailing}
-      </Link>
+      </IntentLink>
       {item.nest && !rail ? (
         <Suspense fallback={null}>
           <Children item={item} shell={shell} pathname={pathname} onNavigate={onNavigate} />
@@ -306,7 +307,9 @@ function MoreDot({ shell }: { shell: Promise<ShellData> }) {
 // ── Shell ──────────────────────────────────────────────────────────────────
 
 export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
-  const pathname = usePathname() ?? "/";
+  const here = usePathname() ?? "/";
+  // The clicked page counts as current at once, not when it arrives.
+  const pathname = usePendingHref()?.split(/[?#]/)[0] ?? here;
   const [rail, setRail] = usePref(RAIL_KEY, false);
   const [moreOpen, setMoreOpen] = useState(false);
   const bar = useNav().filter((n) => n.bar);
@@ -338,10 +341,10 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
         )}
       >
         <div className={cn("flex items-center gap-2 pt-4 pb-3", rail ? "flex-col px-2" : "px-4")}>
-          <Link href="/" className="flex items-center gap-1.5" aria-label="Incline home">
+          <IntentLink idle="outline" href="/" className="flex items-center gap-1.5" aria-label="Incline home">
             <Mascot mood="idle" size={20} />
             {rail ? null : <span className="text-[17px] font-extrabold tracking-tight">Incline</span>}
-          </Link>
+          </IntentLink>
           <button
             type="button"
             onClick={() => setRail(!rail)}
@@ -397,10 +400,10 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
       {/* Phone width: top bar */}
       <header className="sticky top-0 z-20 border-b border-hairline bg-background/90 backdrop-blur md:hidden">
         <div className="flex items-center justify-between px-4 py-2.5">
-          <Link href="/" className="flex items-center gap-1.5" aria-label="Incline home">
+          <IntentLink idle="outline" href="/" className="flex items-center gap-1.5" aria-label="Incline home">
             <span className="text-lg font-extrabold tracking-tight">Incline</span>
             <Mascot mood="idle" size={20} />
-          </Link>
+          </IntentLink>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -424,7 +427,7 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
             const active = isActive(item, pathname);
             return (
               <li key={item.href}>
-                <Link
+                <IntentLink idle="outline"
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
@@ -434,7 +437,7 @@ export function Sidebar({ shell }: { shell: Promise<ShellData> }) {
                 >
                   <Icon size={20} strokeWidth={active ? 2.25 : 1.9} aria-hidden="true" />
                   {item.label}
-                </Link>
+                </IntentLink>
               </li>
             );
           })}

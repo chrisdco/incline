@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 
 import { getActiveProgramId, getPrograms } from "@/lib/queries";
 import { Card, EmptyState } from "@/components/ui";
@@ -27,7 +28,7 @@ export default async function ProgramsPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {programs.map((p) => (
-            <Link key={p.id} href={`/programs/${p.id}`}>
+            <IntentLink idle="outline" key={p.id} href={`/programs/${p.id}`}>
               <Card className="transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                 <p className="flex items-center gap-2 font-semibold">
                   {p.name}
@@ -36,7 +37,7 @@ export default async function ProgramsPage() {
                 {p.description ? <p className="mt-1 line-clamp-2 text-sm text-zinc-500">{p.description}</p> : null}
                 <p className="mt-2 text-xs text-zinc-500">{p.weeks} weeks</p>
               </Card>
-            </Link>
+            </IntentLink>
           ))}
         </div>
       )}

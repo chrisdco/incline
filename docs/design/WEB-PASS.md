@@ -180,3 +180,18 @@ try Ask · connect Claude (MCP). Each step ticks itself from real data.
    dictation.
 5. Screen passes in the table order.
 6. Later, opt-in: synced chat threads.
+
+## Instant navigation (2026-12-16)
+
+Moving between pages should feel like switching tabs. What happens, in order:
+
+1. **The page settles** (1.5 s): the sidebar's pages load quietly behind it, data included, so even a fast click finds them ready. Not on data saver.
+2. **You aim at any other link** in a list or menu (pointer resting 50 ms, keyboard focus, finger down): the whole page loads, data included (`intent-link.tsx`). Most clicks land on a page that is already there.
+3. **You click before it arrived:** the sidebar highlight moves on the click, and after 80 ms the main area shows that page's outline (`pending-nav.ts`, `pending-main.tsx`). A page that is ready never flashes an outline.
+4. **You go back:** pages stay in the browser for 5 minutes. Coming back to the tab after 30 s away refreshes behind what is on screen, because the phone may have synced (`refresh-on-return.tsx`).
+
+Cost: about ten page renders per visit, repeated after something is saved. Fine for invited accounts; with many users, change the sidebar's links from `idle="page"` to `"outline"` first.
+
+Why the outline is the fallback and not the plan: once React has shown one, it holds the real content back for about 300 ms.
+
+**On localhost** `next dev` never loads pages ahead and compiles each page on its first visit. `dev-warm.tsx` visits every page once in the background after the server starts, so only steps 3 and 4 apply there. To feel the real speed locally: `node scripts/demo.mjs full 3130 --prod`. Building the phone app at the same time takes the whole CPU: run Gradle with `--priority low`.
