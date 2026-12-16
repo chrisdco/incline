@@ -165,6 +165,12 @@ never appears inside a message thread between two people.
 
 ### Threads: build on our own tables (decided 2026-12-15)
 
+**Live since 2026-12-16 for support threads** (a person and Incline):
+`supabase/threads.sql`, rules in `src/contracts/people/threads.ts`.
+People write through `thread_send` (30 messages an hour); only the `people`
+function can reply, list everyone's threads or close one. No client writes to
+the tables directly.
+
 - **Our tables, not a chat service.** A hosted one would put a second copy of
   private messages, accounts and deletion elsewhere, and its free tier ends
   as social grows. Revisit only for group chat, typing or presence at scale.
@@ -180,8 +186,9 @@ never appears inside a message thread between two people.
 - **Safety before strangers can write to each other:** block, report, a
   rate limit and a review queue (App Store 1.2, Google Play UGC). Invited
   coach and friend pairs need block and report from the first version.
-- **Upkeep:** one retention rule, delete on account deletion, one test that
-  runs the access truth table against the real policies.
+- **Upkeep:** messages are kept until the account is deleted, then go with
+  it. `supabase/tests/threads-access.sql` runs the access truth table against
+  the real policies and rolls back.
 
 ## Ideas to fold in (owner references, X, 2026-12-10)
 

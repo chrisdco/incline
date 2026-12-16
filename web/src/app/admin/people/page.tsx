@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import Invites from "@/components/invites";
@@ -12,11 +13,17 @@ export const metadata: Metadata = { title: "People", robots: { index: false } };
 export default async function PeoplePage() {
   const data = await getPeople();
   if (data === "forbidden") notFound();
+  const waiting = data?.people.reduce((n, p) => n + (p.waiting ?? 0), 0) ?? 0;
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">People</h1>
         <p className="mt-1 text-sm text-zinc-500">Incline is invite only. An invite lasts a month and works for one email address.</p>
+        <p className="mt-2 text-sm">
+          <Link href="/admin/messages" className="font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-teal-600">
+            {waiting ? `${waiting} ${waiting === 1 ? "conversation" : "conversations"} waiting for a reply` : "Messages"}
+          </Link>
+        </p>
       </div>
       {data ? (
         <>

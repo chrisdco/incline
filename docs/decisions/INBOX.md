@@ -22,7 +22,8 @@ person: AI limit notes and request updates now, friends and following later.
   - The server stores the title and body.
   - A kind the client doesn't know still shows, under "Incline", so an older
     app never hides an item.
-- **Links are keys, not URLs:** `ai_limits` or `admin_usage`. Each surface
+- **Links are keys, not URLs:** `ai_limits`, `admin_usage`, `thread` or
+  `admin_thread` (the last two with the thread's id). Each surface
   maps a key to its own route (`inboxAppHref`, `inboxWebHref`).
   - An item whose page lives only on the web (the admin dashboard) opens
     nowhere in the app.
@@ -41,6 +42,8 @@ person: AI limit notes and request updates now, friends and following later.
 | `ai_limit_warning` | the person | a meter crosses 80% of its daily limit (once per window) | `ai_task_consume` |
 | `ai_limit_update` | the person | a request is approved or not; a boost is given; a boost ends | `ai_limit_resolve`, `ai_boost_give`, `ai_boost_expire` (hourly) |
 | `ai_limit_request` | owner and staff | someone asks for more AI | trigger on `ai_limit_requests` |
+| `message_reply` | the person | Incline answers their message | `thread_reply` |
+| `message_new` | owner and staff | someone writes (one unread note per thread) | `thread_add` |
 | `announcement` | anyone | reserved: a note from Incline | (manual SQL for now) |
 
 All of these come from SQL, so the app, the web and MCP calls produce the

@@ -19,7 +19,7 @@ export default function AccessPausedScreen() {
         description="Ask and connected AI apps are off for now. Your workouts are safe on this phone and you can keep logging."
         steps={[
           { label: 'Keep logging', hint: 'Back to your workouts', onPress: () => router.back() },
-          { label: 'Ask why', hint: 'Send a message to Incline', onPress: () => router.push('/feedback' as Href) },
+          { label: 'Ask why', hint: 'Send a message to Incline', onPress: () => router.push('/feedback?topic=question' as Href) },
           { label: 'Export your data', hint: 'Save a copy of everything', onPress: () => router.push('/export' as Href) },
         ]}
       />

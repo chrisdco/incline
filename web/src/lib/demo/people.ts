@@ -1,6 +1,7 @@
 import type { Invite, ProfileOption } from "../../../../src/contracts/access/invites";
 import type { FeatureKey } from "../../../../src/contracts/access/features";
 import type { Person } from "../../../../src/contracts/access/people";
+import type { AdminThreadPage } from "../../../../src/contracts/people/threads";
 
 /** Sample people for demo mode (flag.ts). Not real addresses. */
 const LIFTER = "00000000-0000-4000-8000-000000000001";
@@ -17,7 +18,7 @@ const person: Omit<Person, "id" | "name" | "email" | "joinedAt" | "lastActiveAt"
   off: [],
   features: ["ai.ask", "ai.narrate"],
   aiWeek: 0,
-  newFeedback: 0,
+  waiting: 0,
   editable: true,
 };
 
@@ -26,7 +27,7 @@ export const DEMO_PEOPLE: { invites: Invite[]; profiles: ProfileOption[]; people
   switchedOff: [],
   people: [
     { ...person, id: "user_demo", name: "Sam Rivera", email: "sam@example.com", tier: "owner", ownTier: "owner", profileId: null, aiWeek: 42, editable: false, joinedAt: Date.now() - 200 * DAY, lastActiveAt: Date.now() },
-    { ...person, id: "user_demo2", name: "Robin Okafor", email: "robin@example.com", profileId: LIFTER, on: ["mcp"], aiWeek: 9, newFeedback: 1, joinedAt: Date.now() - 20 * DAY, lastActiveAt: Date.now() - DAY },
+    { ...person, id: "user_demo2", name: "Robin Okafor", email: "robin@example.com", profileId: LIFTER, on: ["mcp"], aiWeek: 9, waiting: 1, joinedAt: Date.now() - 20 * DAY, lastActiveAt: Date.now() - DAY },
     { ...person, id: "user_demo3", name: null, email: "kim@example.com", status: "suspended", features: [], joinedAt: Date.now() - 50 * DAY, lastActiveAt: null },
   ],
   profiles: [
@@ -39,3 +40,34 @@ export const DEMO_PEOPLE: { invites: Invite[]; profiles: ProfileOption[]; people
     { id: "inv_demo3", email: "jo@example.com", status: "expired", profileId: LIFTER, createdAt: Date.now() - 40 * DAY, url: null },
   ],
 };
+
+const THREAD = { user_id: "user_demo2", name: "Robin Okafor", created_at: new Date(Date.now() - 3 * DAY).toISOString() };
+const said = (thread_id: string, seq: number, from_team: boolean, body: string, days: number) => ({
+  id: `${thread_id}-${seq}`,
+  thread_id,
+  seq,
+  from_team,
+  body,
+  created_at: new Date(Date.now() - days * DAY).toISOString(),
+});
+const WAITING = "c0000000-0000-4000-8000-000000000101";
+const ANSWERED = "c0000000-0000-4000-8000-000000000202";
+
+export const DEMO_ADMIN_THREADS: AdminThreadPage[] = [
+  {
+    thread: {
+      ...THREAD,
+      id: WAITING,
+      topic: "bug",
+      subject: { type: "exercise", id: "catalog:seed:1", label: "Bench press" },
+      status: "open",
+      updated_at: new Date(Date.now() - DAY).toISOString(),
+      context: { app_version: "1.0.0", platform: "android 36", screen: "/exercise/1", last_sync: "2026-12-15T18:20:00.000Z" },
+    },
+    messages: [said(WAITING, 1, false, "The chart shows 60 kg but I lifted 62.5 kg.\nIt was right last week.", 1)],
+  },
+  {
+    thread: { ...THREAD, id: ANSWERED, topic: "idea", subject: null, status: "answered", updated_at: new Date(Date.now() - 2 * DAY).toISOString(), context: { platform: "web" } },
+    messages: [said(ANSWERED, 1, false, "Could the plan page show the month?", 3), said(ANSWERED, 2, true, "Good idea, it's on the list.", 2)],
+  },
+];

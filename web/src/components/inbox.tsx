@@ -51,7 +51,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
 
   const digest = inboxDigest(shownItems);
 
-  if (!shownItems.length && !undo) return <EmptyState mood="happy" title="All caught up" description="Notes about your account and AI limits arrive here." />;
+  if (!shownItems.length && !undo) return <EmptyState mood="happy" title="All caught up" description="Replies and notes about your account arrive here." />;
   return (
     <section aria-label="Inbox" className="flex flex-col gap-3">
       {/* Same line as the app (inboxDigest); hidden when a filter is empty, which shows its own face. */}

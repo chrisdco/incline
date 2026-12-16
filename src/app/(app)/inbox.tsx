@@ -151,7 +151,7 @@ export default function InboxScreen() {
         }
         ListEmptyComponent={
           !isSignedIn ? (
-            <EmptyState mood="idle" title="Sign in to see your inbox" description="Notes about your account and AI limits arrive here." />
+            <EmptyState mood="idle" title="Sign in to see your inbox" description="Replies and notes about your account arrive here." />
           ) : inbox.isPending ? (
             <ListSkeleton count={4} />
           ) : inbox.isError ? (
@@ -159,7 +159,7 @@ export default function InboxScreen() {
           ) : filter !== 'all' && items.length ? (
             <EmptyState mood="idle" act="search" title="Nothing here" description="Try another filter." />
           ) : (
-            <EmptyState mood="happy" title="All caught up" description="Notes about your account and AI limits arrive here." />
+            <EmptyState mood="happy" title="All caught up" description="Replies and notes about your account arrive here." />
           )
         }
       />

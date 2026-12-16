@@ -32,6 +32,7 @@ export const RESET_TABLES = [
   'session_exercise_notes',
   'ai_activity',
   'ai_feedback',
+  'app_events',
   'chat_messages',
   'chat_threads',
   'coach_memory',
@@ -223,6 +224,8 @@ export async function wipeUserTables(tx: Tx): Promise<void> {
   await tx.execAsync('DELETE FROM session_exercise_notes');
   await tx.execAsync('DELETE FROM ai_activity');
   await tx.execAsync('DELETE FROM ai_feedback');
+  // Unsent messages and events must never go out as the next person to sign in.
+  await tx.execAsync('DELETE FROM app_events');
   await tx.execAsync('DELETE FROM chat_messages');
   await tx.execAsync('DELETE FROM chat_threads');
   await tx.execAsync('DELETE FROM bodyweight_entries');

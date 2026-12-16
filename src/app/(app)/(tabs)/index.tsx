@@ -457,6 +457,7 @@ export default function HomeScreen() {
         open={menuLog !== null}
         onOpenChange={(open) => { if (!open) setMenuLog(null); }}
         title={menuLog?.name ?? ''}
+        log={menuLog}
         canSaveAsRoutine={!savingTemplate}
         onEdit={() => {
           if (!menuLog) return;
