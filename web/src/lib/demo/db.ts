@@ -12,6 +12,13 @@ import { demoTables } from "./fixtures";
  */
 
 type Row = Record<string, unknown>;
+
+/**
+ * INCLINE_DEMO_LATENCY=100 makes every query take that many ms, like a laptop
+ * talking to the real database in Singapore, so calls that wait on each other
+ * show up when timing a page.
+ */
+const LATENCY = Number(process.env.INCLINE_DEMO_LATENCY) || 0;
 type Tables = Record<string, Row[]>;
 
 const g = globalThis as unknown as { __inclineDemoDb?: Tables };
@@ -242,7 +249,8 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
     bad?: ((e: unknown) => B | PromiseLike<B>) | null,
   ): PromiseLike<A | B> {
     try {
-      return Promise.resolve(this.run()).then(ok, bad);
+      const result = this.run();
+      return (LATENCY ? new Promise<typeof result>((r) => setTimeout(() => r(result), LATENCY)) : Promise.resolve(result)).then(ok, bad);
     } catch (e) {
       return Promise.reject(e).then(ok, bad);
     }

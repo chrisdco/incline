@@ -1,5 +1,5 @@
-import { ListSkeleton } from "@/components/skeleton";
+import { RouteSkeleton } from "@/components/route-skeleton";
 
 export default function Loading() {
-  return <ListSkeleton rows={8} />;
+  return <RouteSkeleton path="/workouts" />;
 }

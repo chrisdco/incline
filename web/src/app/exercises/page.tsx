@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 
 import { searchExercises } from "@/lib/queries";
 import { Badge, Card, EmptyState } from "@/components/ui";
@@ -57,14 +58,14 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
           <h2 className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">Yours ({custom.length})</h2>
           <div className="flex flex-col gap-2">
             {custom.map((ex) => (
-              <Link key={ex.id} href={`/exercises/custom-${ex.id}`} prefetch={false} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
+              <IntentLink key={ex.id} href={`/exercises/custom-${ex.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
                 <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-semibold">{ex.name}</p>
                     <Badge>{ex.primary_muscle}</Badge>
                   </div>
                 </Card>
-              </Link>
+              </IntentLink>
             ))}
           </div>
         </div>
@@ -77,7 +78,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
         ) : (
           <div className="flex flex-col gap-2">
             {catalog.map((ex) => (
-              <Link key={ex.external_id} href={`/exercises/${ex.external_id}`} prefetch={false} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
+              <IntentLink key={ex.external_id} href={`/exercises/${ex.external_id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
                 <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -87,7 +88,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
                     <Badge>{ex.target_muscle}</Badge>
                   </div>
                 </Card>
-              </Link>
+              </IntentLink>
             ))}
           </div>
         )}
