@@ -694,8 +694,16 @@ no native build needed. Pick in order; each step is usable alone.
    `node scripts/people-check.mjs self-test` (and `try-edit <test account>`).
    Follow-ups: more than 200 accounts needs paging; plan status and open
    concerns on the list come with steps 6 and 7.
-6. `concerns`: "Message Chris" / "Report a problem" with context,
-   `threads` + `thread_messages`, web inbox, reply notification.
+6. [x] `concerns`: Settings → Messages and "Report a problem" (workout,
+   exercise, plan) with context; `supabase/threads.sql`; `/messages` and
+   `/admin/messages` on web; a reply is an inbox item. Replaces feedback.
+   Checks: `supabase/tests/threads-access.sql` (access, rolls back) and
+   `node scripts/people-check.mjs messages <test thread>`.
+   Surfaces: app and web done; Ask and MCP explain it through `get_help`
+   (`contact`), but can't read or send messages.
+   Follow-ups: a push for replies comes with Build 4; the owner answers on
+   the web only; block and report come with step 7, before two people can
+   write to each other.
 7. `coach-link`: `relationships` (coach scopes, accept / end),
    `coach_proposals`, proposal review on the phone, per-friend auto-apply,
    web plan editor, MCP `list_people` / `get_person_summary` /
