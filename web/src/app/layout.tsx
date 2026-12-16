@@ -8,7 +8,10 @@ import "./globals.css";
 
 import { AccessProvider } from "@/components/access-provider";
 import { ClerkThemed } from "@/components/clerk-themed";
+import { DevWarm } from "@/components/dev-warm";
 import { CommandPalette } from "@/components/command-palette";
+import { PendingMain } from "@/components/pending-main";
+import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { Sidebar } from "@/components/sidebar";
 import { PausedNotice } from "@/components/feature-off";
 import { getMyAccess } from "@/lib/access";
@@ -49,6 +52,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {userId ? (
             <AccessProvider value={mine}>
             <CommandPalette />
+            <RefreshOnReturn />
+            {process.env.NODE_ENV === "development" ? <DevWarm server={process.pid} /> : null}
             {/* Not awaited: the sidebar paints its links at once and streams the live parts. */}
             <Sidebar shell={getShellData()} />
           <div className="relative min-w-0 flex-1">
@@ -61,7 +66,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </a>
               <main id="main">
                 {mine.access?.status === "suspended" ? <PausedNotice /> : null}
-                {children}
+                <PendingMain>{children}</PendingMain>
               </main>
             </div>
           </div>

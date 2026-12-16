@@ -11,11 +11,11 @@ const nextConfig: NextConfig = {
   experimental: {
     // Barrel imports (lucide-react) resolve to per-module imports.
     optimizePackageImports: ["lucide-react"],
-    // Client cache: revisiting a page within 60s (sidebar hop, back to a list)
-    // renders instantly instead of a fresh server round trip. Data only changes
-    // when the phone syncs, so a minute stale is fine; server actions that write
-    // call revalidatePath, which clears this cache.
-    staleTimes: { dynamic: 60 },
+    // Client cache: a page you visited or pointed at (intent-link.tsx) stays for
+    // 5 minutes, so going back to it is instant. Data only changes when the phone
+    // syncs: coming back to the tab refreshes (refresh-on-return.tsx), and server
+    // actions that write call revalidatePath, which clears this cache.
+    staleTimes: { dynamic: 300, static: 300 },
   },
   // Generated sprites carry a content hash in their name (scripts/gen-body-paths.mjs),
   // so browsers keep them for good; a new figure gets a new URL.

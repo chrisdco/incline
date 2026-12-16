@@ -33,7 +33,7 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
   const { supabase, userId } = await supabaseForUser();
   const today = await localToday();
 
-  const [plan, lastRes, firstRes] = await Promise.all([
+  const [plan, lastRes, routinesRes] = await Promise.all([
     getActivePlanInputs(),
     supabase
       .from("workout_logs")
@@ -44,15 +44,13 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
       .not("template_id", "is", null)
       .order("started_at", { ascending: false })
       .limit(60),
-    supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1),
+    // Every live routine id (small): the fallback pick, and which trained ones still exist, without a second trip.
+    supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1000),
   ]);
 
   const logs = (lastRes.data ?? []) as { template_id: string; started_at: string }[];
-  const trainedIds = [...new Set(logs.map((l) => l.template_id))];
-  const { data: aliveRows } = trainedIds.length
-    ? await supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).in("id", trainedIds)
-    : { data: [] };
-  const alive = new Set(((aliveRows ?? []) as { id: string }[]).map((r) => r.id));
+  const routineIds = ((routinesRes.data ?? []) as { id: string }[]).map((r) => r.id);
+  const alive = new Set(routineIds);
 
   const pick = pickNextWorkout<string>({
     program: plan
@@ -69,7 +67,7 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
       : null,
     today: { day: dayNumberOf(today.ymd), weekdayMon1: today.weekdayMon1 },
     recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
-    fallbackRoutineId: (firstRes.data?.[0] as { id: string } | undefined)?.id ?? null,
+    fallbackRoutineId: routineIds[0] ?? null,
     now: Date.now(),
     alive: (id) => alive.has(id),
   });

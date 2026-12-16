@@ -1,5 +1,5 @@
-import { DetailSkeleton } from "@/components/skeleton";
+import { RouteSkeleton } from "@/components/route-skeleton";
 
 export default function Loading() {
-  return <DetailSkeleton stats={3} sections={2} />;
+  return <RouteSkeleton path="/measurements" />;
 }

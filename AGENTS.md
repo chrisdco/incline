@@ -38,6 +38,10 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
   - It appears with a short opacity fade (about 150 ms, no slide, no bounce), and none if it arrives within about 100 ms or reduced motion is on.
   - Anything the server can render is in the first HTML already (real numbers, not "0" waiting for JS), so loading it later changes nothing visible.
 - **CI guards it.** `pnpm catalogue` + `pnpm perf` (Lighthouse budgets in `web/lighthouserc.cjs`) run on every web PR. Over budget? Make it lazy, or raise the budget in the PR and say why. Don't silently loosen it.
+- **A click answers at once** (docs/design/WEB-PASS.md "Instant navigation"):
+  - links people click to move around are `IntentLink`, not `Link`: the page loads when they aim at it;
+  - a new page gets its outline in `route-skeleton.tsx`, used by its `loading.tsx`;
+  - a page's first data loads in one or two round trips: `INCLINE_DEMO_LATENCY=100 pnpm demo` makes calls that wait on each other visible.
 - **Known traps** (each one cost real KB):
   - big SVG/path data inline: use a cached sprite (`web/public/sprites`);
   - hundreds of identical elements with long class lists: put the shared styles on the parent;

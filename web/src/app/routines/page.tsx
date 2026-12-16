@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { Plus } from "lucide-react";
 
 import { getRoutines } from "@/lib/queries";
@@ -34,13 +35,13 @@ export default async function RoutinesPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {routines.map((r) => (
-            <Link key={r.id} href={`/routines/${r.id}`}>
+            <IntentLink idle="outline" key={r.id} href={`/routines/${r.id}`}>
               <Card className="transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                 <p className="font-semibold">{r.name}</p>
                 {r.description ? <p className="mt-1 line-clamp-2 text-sm text-zinc-500">{r.description}</p> : null}
                 <p className="mt-2 text-xs text-zinc-500">{r.difficulty} · {r.estimated_minutes} min</p>
               </Card>
-            </Link>
+            </IntentLink>
           ))}
         </div>
       )}
