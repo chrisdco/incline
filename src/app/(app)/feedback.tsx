@@ -45,7 +45,7 @@ export default function NewMessageScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Message Incline" />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT} keyboardShouldPersistTaps="handled">
@@ -76,7 +76,7 @@ export default function NewMessageScreen() {
               accessibilityLabel={hint}
               autoFocus
             />
-            <Caption className="mt-2">
+            <Caption className="mb-4 mt-2">
               {topic === 'bug'
                 ? 'Your app version and last sync go with it. Nothing you logged does.'
                 : 'Only what you write is sent, and which screen you came from.'}

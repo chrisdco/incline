@@ -1,5 +1,6 @@
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { ArrowUp } from 'lucide-react-native';
@@ -13,6 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { MESSAGE_MAX, threadTitle } from '@/contracts/people/threads';
+import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
 import { cn } from '@/lib/cn';
 import { useDraft } from '@/lib/message-drafts';
 import { useSendMessage, useThread } from '@/lib/messages';
@@ -48,6 +50,8 @@ export default function ThreadScreen() {
   const { about, messages, loading, failed, refreshing, refetch } = useThread(id);
   const [text, setText] = useDraft(id);
   const send = useSendMessage();
+  // Android: the list and the composer rise together, so the newest message stays in view.
+  const lift = useKeyboardLift(useSafeAreaInsets().bottom);
 
   const onSend = () => {
     const body = text;
@@ -60,51 +64,53 @@ export default function ThreadScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']} onLayout={lift.onLayout}>
       <ScreenHeader title="Incline" subtitle={about ? threadTitle(about) : undefined} />
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <FlashList
-          data={messages}
-          keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <Bubble message={item} signedIn={isSignedIn} />}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}
-          maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          onRefresh={() => void refetch()}
-          refreshing={refreshing}
-          ListEmptyComponent={
-            loading ? (
-              <ListSkeleton count={3} />
-            ) : failed ? (
-              <ErrorState onRetry={() => void refetch()} />
-            ) : (
-              <EmptyState mood="idle" title="This conversation isn't here" description="It may belong to another account." />
-            )
-          }
-        />
-        {messages.length ? (
-          <View className="flex-row items-end gap-2 px-4 pb-2 pt-2">
-            <Input
-              value={text}
-              onChangeText={setText}
-              placeholder="Message"
-              accessibilityLabel="Message"
-              multiline
-              maxLength={MESSAGE_MAX}
-              className="h-auto max-h-32 min-h-12 flex-1 py-3"
-            />
-            <IconButton
-              icon={ArrowUp}
-              size={20}
-              color={text.trim() ? 'primary-foreground' : 'muted-foreground'}
-              accessibilityLabel="Send"
-              disabled={!text.trim()}
-              onPress={onSend}
-              className={cn('h-12 w-12', text.trim() ? 'bg-primary' : 'bg-muted')}
-            />
-          </View>
-        ) : null}
+      <KeyboardAvoidingView className="flex-1 overflow-hidden" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Animated.View className="flex-1" style={lift.style}>
+          <FlashList
+            data={messages}
+            keyExtractor={(m) => m.id}
+            renderItem={({ item }) => <Bubble message={item} signedIn={isSignedIn} />}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}
+            maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            keyboardShouldPersistTaps="handled"
+            onRefresh={() => void refetch()}
+            refreshing={refreshing}
+            ListEmptyComponent={
+              loading ? (
+                <ListSkeleton count={3} />
+              ) : failed ? (
+                <ErrorState onRetry={() => void refetch()} />
+              ) : (
+                <EmptyState mood="idle" title="This conversation isn't here" description="It may belong to another account." />
+              )
+            }
+          />
+          {messages.length ? (
+            <View className="flex-row items-end gap-2 px-4 pb-2 pt-2">
+              <Input
+                value={text}
+                onChangeText={setText}
+                placeholder="Message"
+                accessibilityLabel="Message"
+                multiline
+                maxLength={MESSAGE_MAX}
+                className="h-auto max-h-32 min-h-12 flex-1 py-3"
+              />
+              <IconButton
+                icon={ArrowUp}
+                size={20}
+                color={text.trim() ? 'primary-foreground' : 'muted-foreground'}
+                accessibilityLabel="Send"
+                disabled={!text.trim()}
+                onPress={onSend}
+                className={cn('h-12 w-12', text.trim() ? 'bg-primary' : 'bg-muted')}
+              />
+            </View>
+          ) : null}
+        </Animated.View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

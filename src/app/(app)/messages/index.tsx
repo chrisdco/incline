@@ -43,7 +43,7 @@ export default function MessagesScreen() {
   const { threads, loading, failed, refreshing, refetch } = useThreads();
   const write = () => router.push('/(app)/feedback' as Href);
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Messages" right={<IconButton icon={SquarePen} size={20} accessibilityLabel="New message" onPress={write} />} />
       <FlashList
         data={threads}
