@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
+import { IntentLink } from "@/components/intent-link";
 import { NewMessage } from "@/components/new-message";
 import { getThreads } from "@/lib/message-actions";
 import { inboxAge } from "../../../../src/contracts/inbox/items";
@@ -31,9 +31,9 @@ export default async function MessagesPage() {
           <ul className="mt-1 divide-y divide-hairline">
             {threads.map((t) => (
               <li key={t.id}>
-                <Link
+                <IntentLink
                   href={`/messages/${t.id}`}
-                  prefetch={false}
+                  early={false}
                   className="-mx-2 flex items-center justify-between gap-4 rounded-xl px-2 py-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <span className="min-w-0">
@@ -41,7 +41,7 @@ export default async function MessagesPage() {
                     <span className={`block text-xs ${t.status === "answered" ? "text-teal-700 dark:text-teal-400" : "text-zinc-500"}`}>{threadStatusText(t.status)}</span>
                   </span>
                   <span className="shrink-0 text-xs text-zinc-500">{inboxAge(t.updated_at, undefined, "en")}</span>
-                </Link>
+                </IntentLink>
               </li>
             ))}
           </ul>

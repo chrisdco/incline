@@ -18,6 +18,8 @@ type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
    * loading outline, "none" nothing (long lists).
    */
   idle?: "page" | "outline" | "none";
+  /** false: nothing loads before the click, for pages that do something when opened (a conversation marks its reply read). */
+  early?: boolean;
 };
 
 /**
@@ -27,8 +29,9 @@ type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
  * through lib/pending-nav. Next prefetches in production only; `next dev`
  * gets the second half. See docs/design/WEB-PASS.md "Instant navigation".
  */
-export function IntentLink({ idle = "none", children, onPointerEnter, onPointerLeave, onFocus, onTouchStart, ...rest }: Props) {
-  const [aimed, setAimed] = useState(false);
+export function IntentLink({ idle = "none", early = true, children, onPointerEnter, onPointerLeave, onFocus, onTouchStart, ...rest }: Props) {
+  const [pointed, setAimed] = useState(false);
+  const aimed = pointed && early;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
