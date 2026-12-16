@@ -1,3 +1,5 @@
+import { isUuid } from '../people/threads';
+
 /**
  * In-app inbox (docs/decisions/INBOX.md): server-written items, one list on
  * every surface. The server stores title and body; this file owns kinds,
@@ -7,6 +9,7 @@
  * not know still shows (under "Incline"), so an older app never hides an item.
  */
 export const INBOX_GROUPS = [
+  { id: 'messages', label: 'Messages' },
   { id: 'ai', label: 'AI limits' },
   { id: 'requests', label: 'Requests' },
   { id: 'incline', label: 'Incline' },
@@ -14,6 +17,10 @@ export const INBOX_GROUPS = [
 export type InboxGroup = (typeof INBOX_GROUPS)[number]['id'];
 
 export const INBOX_KINDS = {
+  /** Incline answered something this person sent (threads.sql). */
+  message_reply: { group: 'messages' },
+  /** Owner/staff: someone wrote, or wrote again after the last note was read. */
+  message_new: { group: 'messages' },
   /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
   ai_limit_warning: { group: 'ai' },
   /** A request was approved or not, a boost was given, or a boost ended. */
@@ -26,7 +33,7 @@ export const INBOX_KINDS = {
 export type InboxKind = keyof typeof INBOX_KINDS;
 
 /** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
-export type InboxLink = 'ai_limits' | 'admin_usage';
+export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread';
 
 export interface InboxItem {
   id: string;
@@ -102,15 +109,25 @@ function meterParam(data: InboxItem['data']): string {
   return m ? `?meter=${m}` : '';
 }
 
+/** The thread an item is about, checked because it goes into a route. */
+function threadId(data: InboxItem['data']): string | null {
+  return isUuid(data?.thread) ? data.thread : null;
+}
+
 /** App route for an item, or null (opens nowhere; admin pages live on the web). */
 export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
   if (item.link === 'ai_limits') return `/(app)/ai-limit${meterParam(item.data)}`;
+  const thread = threadId(item.data);
+  if (item.link === 'thread' && thread) return `/(app)/messages/${thread}`;
   return null;
 }
 
 export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
   if (item.link === 'ai_limits') return `/ai-limits${meterParam(item.data)}`;
   if (item.link === 'admin_usage') return '/admin/usage';
+  const thread = threadId(item.data);
+  if (item.link === 'thread' && thread) return `/messages/${thread}`;
+  if (item.link === 'admin_thread' && thread) return `/admin/messages/${thread}`;
   return null;
 }
 

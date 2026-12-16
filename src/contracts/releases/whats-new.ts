@@ -67,6 +67,15 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'messages',
+    addedAt: '2026-12-16',
+    icon: 'heart',
+    title: 'Message Incline',
+    body: 'Report a problem, share an idea or ask a question, and get a reply in the app.',
+    bullets: ['Start from Settings, or from the workout, exercise or plan it is about', 'Works offline: it goes when you are back online'],
+    href: '/messages',
+  },
+  {
     id: 'fix-builtin-routine-delete',
     kind: 'fixed',
     addedAt: '2026-12-08',

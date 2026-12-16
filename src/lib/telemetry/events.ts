@@ -9,8 +9,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   cleanProps,
+  EVENT_MESSAGE,
   EVENT_RETENTION_DAYS,
-  FEEDBACK_MAX,
   type EventName,
   type EventProps,
   type FeedbackKind,
@@ -36,25 +36,9 @@ export function recordEvent<N extends EventName>(name: N, props: EventProps[N]):
   ).catch((err) => console.warn('[events] record failed', err));
 }
 
-/**
- * Save feedback locally first (so it's never lost offline); it uploads with
- * the next sync. Always recorded, whatever the usage-events setting says:
- * the person chose to send it.
- */
-export async function sendFeedback(kind: FeedbackKind, message: string): Promise<void> {
-  const text = message.trim().slice(0, FEEDBACK_MAX);
-  if (!text) throw new Error('empty');
-  await mutate(['app_events'], (tx) =>
-    tx.runAsync(
-      'INSERT INTO app_events (uuid, name, props, screen, at) VALUES (?, ?, ?, ?, ?)',
-      newUuid(),
-      'feedback',
-      JSON.stringify({ kind, message: text }),
-      currentScreen,
-      Date.now(),
-    ),
-  );
-  recordEvent('feedback_sent', { kind });
+/** Where the user is now, for a message's details. */
+export function getTelemetryScreen(): string | null {
+  return currentScreen;
 }
 
 interface Row {
@@ -74,9 +58,10 @@ const BATCH = 200;
  */
 export async function uploadAppEvents(client: SupabaseClient, userId: string): Promise<void> {
   const db = await openDatabase();
-  const rows = await db.getAllAsync<Row>('SELECT id, uuid, name, props, screen, at FROM app_events WHERE sent_at IS NULL ORDER BY id LIMIT ?', BATCH);
+  const rows = await db.getAllAsync<Row>('SELECT id, uuid, name, props, screen, at FROM app_events WHERE sent_at IS NULL AND name <> ? ORDER BY id LIMIT ?', EVENT_MESSAGE, BATCH);
   if (rows.length) {
     const meta = { app_version: Application.nativeApplicationVersion ?? null, platform: Platform.OS };
+    // Written by app versions from before messages; the server turns each into a thread.
     const feedback = rows.filter((r) => r.name === 'feedback');
     const events = rows.filter((r) => r.name !== 'feedback');
     const sent: number[] = [];

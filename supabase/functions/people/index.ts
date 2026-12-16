@@ -11,6 +11,7 @@ import {
   type InviteError,
 } from '../_shared/contracts/access/invites.ts';
 import { canEditPerson, clerkPerson, isSwitchable, keepHiddenKeys, parsePersonEdit, SWITCHABLE, type Person } from '../_shared/contracts/access/people.ts';
+import { parseReply, isUuid, type AdminThread, type ThreadMessage } from '../_shared/contracts/people/threads.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { adminKeyUser, adminTier } from '../_shared/edge/admin.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
@@ -23,6 +24,10 @@ import { clerkApi } from '../_shared/edge/clerk.ts';
  *   GET  /admin/people              → { ok, people, switchedOff }     owner and staff
  *   POST /admin/people/:id          PersonEdit → { ok }
  *   POST /admin/switches            { key, off } → { ok }             owner only
+ *   GET  /admin/messages            → { ok, threads }                 waiting first
+ *   GET  /admin/messages/:id        → { ok, thread, messages }
+ *   POST /admin/messages/:id        { id, body } → { ok }             reply as Incline
+ *   POST /admin/messages/:id/closed { closed } → { ok }
  *   GET  /admin/invites             → { ok, invites, profiles }
  *   POST /admin/invites             { email, profile_id } → { ok, invite }
  *   POST /admin/invites/:id/revoke  → { ok }
@@ -88,19 +93,19 @@ function tally(rows: { user_id: string; requests?: number }[]): Map<string, numb
 
 async function listPeople(db: SupabaseClient, actor: { id: string; tier: Tier }): Promise<Response> {
   const weekAgo = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
-  const [clerk, rows, usage, feedback, flags] = await Promise.all([
+  const [clerk, rows, usage, open, flags] = await Promise.all([
     clerkApi('/users?limit=200&order_by=-last_active_at'),
     db.from('account_access').select(ACCESS_COLUMNS),
     db.from('ai_usage_daily').select('user_id, requests').gte('day', weekAgo),
-    db.from('feedback').select('user_id').eq('status', 'new'),
+    db.from('threads').select('user_id').eq('status', 'open'),
     disabledFlags(db),
   ]);
-  if (clerk?.status !== 200 || !Array.isArray(clerk.body) || rows.error || usage.error || feedback.error || !flags) {
+  if (clerk?.status !== 200 || !Array.isArray(clerk.body) || rows.error || usage.error || open.error || !flags) {
     return json(502, { ok: false, error: 'unavailable' });
   }
   const access = new Map((rows.data as unknown as StoredAccess[]).map((r) => [r.user_id, r]));
   const ai = tally(usage.data as { user_id: string; requests: number }[]);
-  const fresh = tally(feedback.data as { user_id: string }[]);
+  const waiting = tally(open.data as { user_id: string }[]);
   const people = clerk.body.map(clerkPerson).flatMap((p): Person[] => {
     if (!p) return [];
     const row = access.get(p.id) ?? null;
@@ -116,7 +121,7 @@ async function listPeople(db: SupabaseClient, actor: { id: string; tier: Tier })
         off: (row?.features_off ?? []).filter(isSwitchable) as FeatureKey[],
         features: a.features,
         aiWeek: ai.get(p.id) ?? 0,
-        newFeedback: fresh.get(p.id) ?? 0,
+        waiting: waiting.get(p.id) ?? 0,
         editable: canEditPerson(actor, { id: p.id, tier: a.tier }),
       },
     ];
@@ -157,6 +162,59 @@ async function setSwitch(db: SupabaseClient, body: unknown): Promise<Response> {
   const { error } = await db
     .from('ai_flags')
     .upsert({ key: featureFlag(b.key), disabled: b.off, note: 'People page', updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true });
+}
+
+const ADMIN_THREAD = 'id, user_id, topic, subject, context, status, created_at, updated_at';
+type ThreadRow = Omit<AdminThread, 'name' | 'last'>;
+
+async function names(db: SupabaseClient, ids: string[]): Promise<Map<string, string | null>> {
+  const { data } = await db.from('profiles').select('user_id, name').in('user_id', [...new Set(ids)]);
+  return new Map(((data ?? []) as { user_id: string; name: string | null }[]).map((r) => [r.user_id, r.name?.trim() || null]));
+}
+
+/** Waiting for a reply first (the longest wait on top), then the rest by last activity. */
+async function listThreads(db: SupabaseClient): Promise<Response> {
+  const columns = `${ADMIN_THREAD}, thread_messages(body)`;
+  const last = { referencedTable: 'thread_messages', ascending: false };
+  const [open, rest] = await Promise.all([
+    db.from('threads').select(columns).eq('status', 'open').order('updated_at').limit(100).order('seq', last).limit(1, last),
+    db.from('threads').select(columns).neq('status', 'open').order('updated_at', { ascending: false }).limit(50).order('seq', last).limit(1, last),
+  ]);
+  if (open.error || rest.error) return json(500, { ok: false, error: 'unavailable' });
+  const rows = [...open.data, ...rest.data] as unknown as (ThreadRow & { thread_messages: { body: string }[] })[];
+  const name = await names(db, rows.map((r) => r.user_id));
+  const threads = rows.map(({ thread_messages, ...t }): AdminThread => ({ ...t, name: name.get(t.user_id) ?? null, last: thread_messages[0]?.body ?? '' }));
+  return json(200, { ok: true, threads });
+}
+
+async function readThread(db: SupabaseClient, actorId: string, id: string): Promise<Response> {
+  const [thread, messages] = await Promise.all([
+    db.from('threads').select(ADMIN_THREAD).eq('id', id).maybeSingle(),
+    db.from('thread_messages').select('id, thread_id, seq, from_team, body, created_at').eq('thread_id', id).order('seq', { ascending: false }).limit(500),
+    // Opened: the next message from this person is worth a new note.
+    db.from('inbox_items').update({ read_at: new Date().toISOString() }).eq('user_id', actorId).eq('kind', 'message_new').eq('data->>thread', id).is('read_at', null),
+  ]);
+  if (thread.error || messages.error) return json(500, { ok: false, error: 'unavailable' });
+  if (!thread.data) return json(404, { ok: false, error: 'not_found' });
+  const row = thread.data as ThreadRow;
+  const name = await names(db, [row.user_id]);
+  return json(200, { ok: true, thread: { ...row, name: name.get(row.user_id) ?? null }, messages: (messages.data as ThreadMessage[]).reverse() });
+}
+
+async function replyToThread(db: SupabaseClient, actorId: string, id: string, body: unknown): Promise<Response> {
+  const reply = parseReply(body);
+  if (!reply) return json(400, { ok: false, error: 'invalid' });
+  const { data, error } = await db.rpc('thread_reply', { p_thread: id, p_id: reply.id, p_body: reply.body, p_author: actorId });
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  return data ? json(200, { ok: true }) : json(404, { ok: false, error: 'not_found' });
+}
+
+/** Done without a reply, or opened again. A new message from the person opens it too. */
+async function closeThread(db: SupabaseClient, id: string, body: unknown): Promise<Response> {
+  const closed = (body as { closed?: unknown } | null)?.closed;
+  if (typeof closed !== 'boolean') return json(400, { ok: false, error: 'invalid' });
+  const { error } = await db.from('threads').update({ status: closed ? 'closed' : 'open' }).eq('id', id);
   return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true });
 }
 
@@ -207,6 +265,15 @@ Deno.serve(async (req) => {
     const person = path.match(/^\/admin\/people\/(user_[A-Za-z0-9]+)$/);
     if (req.method === 'POST' && person) return editPerson(db, actor, person[1], await req.json().catch(() => null));
     if (req.method === 'POST' && path === '/admin/switches' && tier === 'owner') return setSwitch(db, await req.json().catch(() => null));
+    if (req.method === 'GET' && path === '/admin/messages') return listThreads(db);
+    const [, threadId, closing] = path.match(/^\/admin\/messages\/([^/]+)(\/closed)?$/) ?? [];
+    if (isUuid(threadId)) {
+      if (req.method === 'GET' && !closing) return readThread(db, userId, threadId);
+      if (req.method === 'POST') {
+        const body = await req.json().catch(() => null);
+        return closing ? closeThread(db, threadId, body) : replyToThread(db, userId, threadId, body);
+      }
+    }
     if (req.method === 'GET' && path === '/admin/invites') return listInvites(db);
     if (req.method === 'POST' && path === '/admin/invites') return createInvite(db, await req.json().catch(() => null));
     const revoke = path.match(/^\/admin\/invites\/(inv_[A-Za-z0-9]+)\/revoke$/);

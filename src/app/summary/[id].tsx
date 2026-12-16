@@ -488,6 +488,7 @@ export default function SummaryScreen() {
         open={menuOpen}
         onOpenChange={setMenuOpen}
         title={log.name}
+        log={log}
         canSaveAsRoutine={completedSets > 0 && !savingTemplate}
         onEdit={() =>
           router.push({ pathname: '/edit-workout/[id]', params: { id: String(logId) } } as Href)

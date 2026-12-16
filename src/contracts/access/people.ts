@@ -42,7 +42,7 @@ export type Person = {
   /** AI requests in the last 7 days. */
   aiWeek: number;
   /** Feedback not looked at yet. */
-  newFeedback: number;
+  waiting: number;
   /** Whether the person asking may change this one. */
   editable: boolean;
 };

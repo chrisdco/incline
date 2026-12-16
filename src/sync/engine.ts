@@ -845,6 +845,9 @@ export async function runSync(opts: {
     await pullAll(client, opts.userId);
 
     void drainPhotoBlobs(opts).catch((err) => captureError(err, { where: 'photos.drain' }));
+    void import('@/lib/messages')
+      .then((m) => m.sendWaiting(client))
+      .catch((err) => captureError(err, { where: 'messages.drain' }));
     // Lazy: the recorder pulls in React Native, which the data-layer tests can't load.
     void import('@/lib/telemetry/events')
       .then((m) => m.uploadAppEvents(client, opts.userId))

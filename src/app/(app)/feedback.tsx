@@ -1,54 +1,66 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { Chip } from '@/components/common/chip';
-import { Caption } from '@/components/common/text';
+import { Caption, Text } from '@/components/common/text';
 import { Section } from '@/components/layout';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
-import { FEEDBACK_KINDS, FEEDBACK_MAX, type FeedbackKind } from '@/contracts/telemetry/events';
-import { sendFeedback } from '@/lib/telemetry/events';
+import { isTopic, MESSAGE_MAX, parseSubject, THREAD_TOPICS, threadTitle, type ThreadTopic } from '@/contracts/people/threads';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { useDraft } from '@/lib/message-drafts';
+import { useSendMessage } from '@/lib/messages';
 
 /**
- * Report a problem, share an idea or ask a question. Saved on the phone first
- * and sent with the next sync, so it's never lost offline. The screen it was
- * opened from goes with it (no workout content).
+ * Start a conversation with Incline: a problem, an idea or a question, from
+ * Settings or from the workout, exercise or plan it is about (messageHref).
+ * Saved on the phone first; the conversation opens right after.
  */
-export default function FeedbackScreen() {
+export default function NewMessageScreen() {
   const router = useRouter();
   const { toast } = useToast();
-  const [kind, setKind] = useState<FeedbackKind>('bug');
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
-  const meta = FEEDBACK_KINDS.find((k) => k.kind === kind)!;
+  const params = useLocalSearchParams<{ topic?: string; type?: string; id?: string; label?: string }>();
+  const subject = parseSubject(params);
+  const [topic, setTopic] = useState<ThreadTopic>(isTopic(params.topic) ? params.topic : 'bug');
+  const [text, setText] = useDraft(subject ? `${subject.type}:${subject.id}` : 'new');
+  const [saving, setSaving] = useState(false);
+  const send = useSendMessage();
+  const hint = THREAD_TOPICS.find((t) => t.id === topic)!.hint;
 
-  const send = async () => {
-    if (!text.trim() || sending) return;
-    setSending(true);
-    const ok = await sendFeedback(kind, text).then(() => true, () => false);
-    setSending(false);
-    if (!ok) {
+  const onSend = async () => {
+    if (!text.trim() || saving) return;
+    setSaving(true);
+    const thread = await send({ topic, subject, body: text }).catch(() => null);
+    setSaving(false);
+    if (!thread) {
       toast({ title: 'Could not save it', description: 'Try again in a moment.', variant: 'destructive' });
       return;
     }
-    toast({ title: 'Sent. Thank you', description: 'It goes out with the next sync.', variant: 'success' });
-    router.back();
+    setText('');
+    router.replace(`/(app)/messages/${thread}` as Href);
   };
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <ScreenHeader title="Send feedback" />
+      <ScreenHeader title="Message Incline" />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT} keyboardShouldPersistTaps="handled">
           <Section first>
+            {subject ? (
+              <View className="mb-4">
+                <Caption>About</Caption>
+                <Text className="font-medium" numberOfLines={2}>
+                  {threadTitle({ topic, subject })}
+                </Text>
+              </View>
+            ) : null}
             <View className="flex-row flex-wrap gap-2">
-              {FEEDBACK_KINDS.map((k) => (
-                <Chip key={k.kind} label={k.label} selected={k.kind === kind} onPress={() => setKind(k.kind)} />
+              {THREAD_TOPICS.map((t) => (
+                <Chip key={t.id} label={t.label} selected={t.id === topic} onPress={() => setTopic(t.id)} />
               ))}
             </View>
           </Section>
@@ -56,17 +68,21 @@ export default function FeedbackScreen() {
             <Input
               value={text}
               onChangeText={setText}
-              placeholder={meta.hint}
+              placeholder={hint}
               multiline
               textAlignVertical="top"
-              maxLength={FEEDBACK_MAX}
+              maxLength={MESSAGE_MAX}
               className="h-40 py-3"
-              accessibilityLabel={meta.hint}
+              accessibilityLabel={hint}
               autoFocus
             />
-            <Caption className="mt-2">The screen you came from is included, nothing from your workouts.</Caption>
+            <Caption className="mt-2">
+              {topic === 'bug'
+                ? 'Your app version and last sync go with it. Nothing you logged does.'
+                : 'Only what you write is sent, and which screen you came from.'}
+            </Caption>
           </Section>
-          <Button onPress={() => void send()} disabled={!text.trim() || sending} loading={sending}>
+          <Button onPress={() => void onSend()} disabled={!text.trim() || saving} loading={saving}>
             Send
           </Button>
         </ScrollView>

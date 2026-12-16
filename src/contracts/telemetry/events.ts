@@ -42,6 +42,9 @@ export interface EventProps {
   feedback_sent: { kind: FeedbackKind };
 }
 
+/** Messages wait in the same local log, but go to `threads`, never to the events table (db/queries/messages.ts). */
+export const EVENT_MESSAGE = 'message';
+
 export type EventName = keyof EventProps;
 
 export const EVENT_NAMES: readonly EventName[] = [
@@ -59,12 +62,6 @@ export const EVENT_NAMES: readonly EventName[] = [
 ];
 
 export type FeedbackKind = 'bug' | 'idea' | 'question';
-export const FEEDBACK_KINDS: readonly { kind: FeedbackKind; label: string; hint: string }[] = [
-  { kind: 'bug', label: 'Something is wrong', hint: 'What happened, and what did you expect?' },
-  { kind: 'idea', label: 'An idea', hint: 'What would make this better for you?' },
-  { kind: 'question', label: 'A question', hint: 'Ask anything about Incline.' },
-];
-export const FEEDBACK_MAX = 2000;
 
 const MAX_TEXT = 60;
 
@@ -82,8 +79,4 @@ export function cleanProps<N extends EventName>(name: N, props: EventProps[N]): 
 
 export function isEventName(x: unknown): x is EventName {
   return typeof x === 'string' && (EVENT_NAMES as readonly string[]).includes(x);
-}
-
-export function isFeedbackKind(x: unknown): x is FeedbackKind {
-  return x === 'bug' || x === 'idea' || x === 'question';
 }

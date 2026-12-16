@@ -48,6 +48,7 @@ export const SCREENS = {
   calendar: { name: 'Calendar', href: '/(app)/calendar', path: '/calendar' },
   privacy: { name: 'Profile privacy', href: '/(app)/privacy', path: '/privacy' },
   edit_profile: { name: 'Edit profile', href: '/(app)/edit-profile', path: '/edit-profile' },
+  messages: { name: 'Messages', href: '/(app)/messages', path: '/messages', web: '/messages' },
   changelog: { name: "What's new", href: '/(app)/changelog', path: '/changelog' },
   plan_builder: { name: 'Build a plan with AI', href: '/(app)/plan-builder', path: '/plan-builder' },
   // Screens with an id in the path: known for screen awareness, never an "Open" target.
@@ -119,6 +120,7 @@ export const HELP: readonly HelpEntry[] = [
   { id: 'profile-privacy', q: 'Who can see my profile and workouts', a: 'Profile → Privacy. Accounts start private; body weight, measurements and photos start as Only me. Nobody else can see your profile until following ships.', screen: 'privacy', keywords: ['privacy', 'private', 'public', 'who', 'see', 'visible', 'followers', 'hide'] },
   { id: 'whats-new', q: "What's new in the app", a: "Settings → About → What's new.", screen: 'changelog', keywords: ['new', 'changelog', 'update', 'release', 'version'] },
   { id: 'delete', appOnly: true, q: 'Delete my account or clear history', a: 'Settings → Your data → Clear workout history, or Settings → Account → Delete account.', screen: 'settings', keywords: ['delete', 'account', 'clear', 'erase', 'reset', 'wipe', 'remove'] },
+  { id: 'contact', q: 'Report a problem, share an idea or contact Incline', a: "Settings → Messages → write what happened. Or use Report a problem on a workout's menu, an exercise or a plan. Replies arrive there and in your inbox.", screen: 'messages', keywords: ['contact', 'support', 'feedback', 'bug', 'report', 'problem', 'broken', 'message', 'idea', 'human'] },
   { id: 'ask-photo', q: 'Send a photo to Ask', a: 'Tap the photo button in the Ask box. It works with models that can see images.', screen: 'ask', keywords: ['photo', 'image', 'picture', 'camera', 'ask', 'vision'] },
 ];
 

@@ -11,12 +11,12 @@ export function FeatureOff({ name, access }: { name: string; access: ClientAcces
     <div className="flex flex-col items-center py-16 text-center">
       <Mascot mood="idle" size={28} />
       <h1 className="mt-3 text-lg font-semibold">{name} isn&apos;t on for your account</h1>
-      <p className="mt-1 max-w-sm text-sm text-zinc-500">Your training and everything else work as usual. If you&apos;d like it, ask for it in feedback.</p>
+      <p className="mt-1 max-w-sm text-sm text-zinc-500">Your training and everything else work as usual. If you&apos;d like it, send a message.</p>
       <Link
-        href="/feedback"
+        href="/messages?topic=question"
         className="mt-4 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
       >
-        Send feedback
+        Message Incline
       </Link>
     </div>
   );
@@ -29,7 +29,7 @@ export function PausedNotice() {
       <Mascot mood="sleep" size={28} />
       <p className="text-sm">
         <span className="font-semibold">Your access is paused.</span> Your training is safe and you can still export it.{" "}
-        <Link href="/feedback" className="font-medium underline underline-offset-4">
+        <Link href="/messages?topic=question" className="font-medium underline underline-offset-4">
           Ask why
         </Link>
       </p>

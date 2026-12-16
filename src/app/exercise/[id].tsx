@@ -14,6 +14,7 @@ import { displayE1rm } from '@/contracts/coaching/best-set';
 import { cn } from '@/lib/cn';
 import { SCREEN_PAD } from '@/lib/layout';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
+import { ReportProblem } from '@/components/messages/report-problem';
 import { ExerciseMedia, ExerciseThumb } from '@/components/exercise/exercise-media';
 import { progressionHref } from '@/components/progression/stalled-section';
 import { normalizeRefKey } from '@/contracts/mcp/shape';
@@ -285,6 +286,7 @@ export default function ExerciseDetailScreen() {
         {tab === 'How to' && (
           <HowToTab exercise={exercise} />
         )}
+        <ReportProblem subject={{ type: 'exercise', id: refKey ?? String(exercise.id), label: exercise.name }} />
       </ScrollView>
     </View>
   );

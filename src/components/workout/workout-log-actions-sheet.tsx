@@ -1,8 +1,10 @@
 import { Pressable, View } from 'react-native';
-import { BookmarkPlus, Pencil, Trash2 } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { BookmarkPlus, MessageSquareWarning, Pencil, Trash2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Body } from '@/components/common/text';
+import { messageHref } from '@/components/messages/report-problem';
 import { Sheet } from '@/components/ui/sheet';
 
 /** Overflow actions for a completed workout (⋯). Share lives as its own icon. */
@@ -10,6 +12,7 @@ export function WorkoutLogActionsSheet({
   open,
   onOpenChange,
   title,
+  log,
   canSaveAsRoutine = true,
   onEdit,
   onSaveAsRoutine,
@@ -18,11 +21,19 @@ export function WorkoutLogActionsSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** The workout a problem report is about. */
+  log: { id: number; name: string; startedAt: number } | null;
   canSaveAsRoutine?: boolean;
   onEdit: () => void;
   onSaveAsRoutine: () => void;
   onDelete: () => void;
 }) {
+  const router = useRouter();
+  const report = () => {
+    if (!log) return;
+    const day = new Date(log.startedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    router.push(messageHref({ type: 'workout', id: String(log.id), label: `${log.name}, ${day}` }));
+  };
   const run = (fn: () => void) => {
     onOpenChange(false);
     requestAnimationFrame(fn);
@@ -54,6 +65,15 @@ export function WorkoutLogActionsSheet({
           accessibilityState={{ disabled: !canSaveAsRoutine }}>
           <Icon icon={BookmarkPlus} size={18} color="muted-foreground" />
           <Body className="text-foreground">Save as routine</Body>
+        </Pressable>
+        <Pressable
+          onPress={() => run(report)}
+          className="flex-row items-center gap-3 rounded-xl p-3"
+          android_ripple={{ color: 'rgba(0,0,0,0.04)' }}
+          accessibilityRole="button"
+          accessibilityLabel="Report a problem">
+          <Icon icon={MessageSquareWarning} size={18} color="muted-foreground" />
+          <Body className="text-foreground">Report a problem</Body>
         </Pressable>
         <Pressable
           onPress={() => run(onDelete)}

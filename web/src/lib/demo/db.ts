@@ -252,7 +252,17 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
 export function demoClient(): SupabaseClient {
   const client = {
     from: (table: string) => new Query(table),
-    rpc: async () => ({ data: null, error: { message: "Not available in demo mode" } }),
+    rpc: async (name: string, args: Row) => {
+      if (name !== "thread_send") return { data: null, error: { message: "Not available in demo mode" } };
+      const now = new Date().toISOString();
+      const threads = (db().threads ??= []);
+      const messages = (db().thread_messages ??= []);
+      const open = threads.find((t) => t.id === args.p_thread);
+      if (open) Object.assign(open, { status: "open", updated_at: now });
+      else threads.push({ id: args.p_thread, topic: args.p_topic, subject: null, status: "open", created_at: now, updated_at: now });
+      messages.push({ id: args.p_id, thread_id: args.p_thread, seq: messages.length + 1, from_team: false, body: args.p_body, created_at: now });
+      return { data: null, error: null };
+    },
   };
   return client as unknown as SupabaseClient;
 }

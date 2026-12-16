@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanProps, EVENT_NAMES, FEEDBACK_KINDS, isEventName, isFeedbackKind } from '@/contracts/telemetry/events';
+import { cleanProps, EVENT_NAMES, isEventName } from '@/contracts/telemetry/events';
 
 describe('telemetry events contract', () => {
   it('cuts strings to 60 chars and clamps non-finite numbers', () => {
@@ -15,9 +15,8 @@ describe('telemetry events contract', () => {
     expect(p).toEqual({ op: 'skip' });
   });
 
-  it('knows its names and kinds', () => {
+  it('knows its names', () => {
     expect(EVENT_NAMES.every(isEventName)).toBe(true);
     expect(isEventName('anything')).toBe(false);
-    expect(FEEDBACK_KINDS.map((k) => k.kind).every(isFeedbackKind)).toBe(true);
   });
 });

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
-  Dumbbell, Bug } from 'lucide-react-native';
+  Dumbbell, MessageSquare } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
@@ -108,10 +108,10 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
         ) : null}
         {show('feedback') ? (
           <ListRow
-            icon={<Icon icon={Bug} size={18} color="muted-foreground" />}
-            title="Send feedback"
+            icon={<Icon icon={MessageSquare} size={18} color="muted-foreground" />}
+            title="Messages"
             subtitle="Report a problem, share an idea or ask"
-            onPress={() => router.push('/(app)/feedback' as Href)}>
+            onPress={() => router.push('/(app)/messages' as Href)}>
             <Icon icon={ChevronRight} size={18} color="muted-foreground" />
           </ListRow>
         ) : null}

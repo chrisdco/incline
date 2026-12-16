@@ -13,6 +13,7 @@ import { Icon } from '@/components/common/icon';
 import { Heading, Body, Caption } from '@/components/common/text';
 import { FlushGroup, Section } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
+import { ReportProblem } from '@/components/messages/report-problem';
 import { Button } from '@/components/ui/button';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
@@ -348,6 +349,7 @@ export default function ProgramDetailScreen() {
             })}
           </View>
         </Section>
+        <ReportProblem subject={{ type: 'plan', id: String(program.id), label: program.name }} />
       </ScrollView>
 
       <PlanStartSheet open={startOpen} onOpenChange={setStartOpen} name={program.name} onStart={(d) => void startOn(d)} />
