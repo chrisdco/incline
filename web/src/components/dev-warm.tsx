@@ -9,7 +9,7 @@ const DETAIL = ["/programs", "/routines", "/workouts", "/exercises"].map((p) => 
 
 /**
  * `next dev` only: it compiles a page on its first visit, which is a wait of
- * seconds per click. This visits each page once in the background, one at a
+ * seconds per click. This visits each sidebar page once in the background, one at a
  * time, so they are compiled by the time you click. Once per run of the server.
  */
 export function DevWarm({ server }: { server: number }) {
@@ -17,7 +17,7 @@ export function DevWarm({ server }: { server: number }) {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       if (sessionStorage.getItem("incline.dev-warm") === String(server)) return;
-      for (const path of [...NAV.map((n) => n.href), ...DETAIL]) {
+      for (const path of [...NAV.filter((n) => n.section && !n.admin).map((n) => n.href), ...DETAIL]) {
         await fetch(path, { signal: stop.signal }).then((r) => r.text()).catch(() => null);
         if (stop.signal.aborted) return;
       }
