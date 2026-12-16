@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { IntentLink } from "@/components/intent-link";
 import { getAdminThreads } from "@/lib/message-actions";
 import { inboxAge } from "../../../../../src/contracts/inbox/items";
 import { threadTitle, type AdminThread } from "../../../../../src/contracts/people/threads";
@@ -17,9 +18,9 @@ function List({ title, threads }: { title: string; threads: AdminThread[] }) {
       <ul className="mt-2 divide-y divide-hairline">
         {threads.map((t) => (
           <li key={t.id}>
-            <Link
+            <IntentLink
               href={`/admin/messages/${t.id}`}
-              prefetch={false}
+              early={false}
               className="-mx-2 flex items-start justify-between gap-4 rounded-xl px-2 py-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <span className="min-w-0">
@@ -28,7 +29,7 @@ function List({ title, threads }: { title: string; threads: AdminThread[] }) {
                 <span className="mt-1 line-clamp-2 text-sm break-words">{t.last}</span>
               </span>
               <span className="shrink-0 text-xs text-zinc-500">{inboxAge(t.updated_at, undefined, "en")}</span>
-            </Link>
+            </IntentLink>
           </li>
         ))}
       </ul>

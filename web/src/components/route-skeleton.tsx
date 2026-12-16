@@ -13,6 +13,7 @@ export function RouteSkeleton({ path }: { path: string }) {
       return <ListSkeleton rows={4} />;
     case "routines":
     case "inbox":
+    case "messages":
       return <ListSkeleton />;
     case "workouts":
       return <ListSkeleton rows={8} />;
