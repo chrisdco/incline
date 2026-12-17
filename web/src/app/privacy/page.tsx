@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 /** The public contact for privacy and deletion requests. */
 const CONTACT = "chrisdcosta.work@gmail.com";
-const UPDATED = "7 December 2026";
+const UPDATED = "17 December 2026";
 
 const LINK = "font-medium text-teal-700 underline underline-offset-2 dark:text-teal-300";
 
@@ -60,6 +60,16 @@ export default function PrivacyPage() {
               identifies you.
             </li>
           </ul>
+        </section>
+
+        <section>
+          <h2>If someone coaches you</h2>
+          <p>
+            A person can ask to coach you in Incline. They see nothing until you accept, and then only what you switch on: your
+            workouts, stalled lifts and plan progress, and separately the searches and discarded workouts where you got stuck. Your
+            body weight, photos, notes and Ask chats are never shared. You can change it or stop at any time, and their access ends
+            right away.
+          </p>
         </section>
 
         <section id="health-connect" className="scroll-mt-8">

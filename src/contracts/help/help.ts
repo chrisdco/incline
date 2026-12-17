@@ -120,6 +120,7 @@ export const HELP: readonly HelpEntry[] = [
   { id: 'whats-new', q: "What's new in the app", a: "Settings → About → What's new.", screen: 'changelog', keywords: ['new', 'changelog', 'update', 'release', 'version'] },
   { id: 'delete', appOnly: true, q: 'Delete my account or clear history', a: 'Settings → Your data → Clear workout history, or Settings → Account → Delete account.', screen: 'settings', keywords: ['delete', 'account', 'clear', 'erase', 'reset', 'wipe', 'remove'] },
   { id: 'contact', q: 'Report a problem, share an idea or contact Incline', a: "Settings → Messages → write what happened. Or use Report a problem on a workout's menu, an exercise or a plan. Replies arrive there and in your inbox.", screen: 'messages', keywords: ['contact', 'support', 'feedback', 'bug', 'report', 'problem', 'broken', 'message', 'idea', 'human'] },
+  { id: 'coach', q: 'Let someone coach me, change what my coach sees, or stop coaching', a: 'A coach asks you first: the invite arrives in your Inbox. Choose what they see and accept. Change it or stop any time in Settings → Coaching. Body weight, photos, notes and Ask chats are never shared.', screen: 'settings', keywords: ['coach', 'coaching', 'trainer', 'friend', 'share', 'sharing', 'invite', 'see', 'stop'] },
   { id: 'ask-photo', q: 'Send a photo to Ask', a: 'Tap the photo button in the Ask box. It works with models that can see images.', screen: 'ask', keywords: ['photo', 'image', 'picture', 'camera', 'ask', 'vision'] },
 ];
 

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
-  Dumbbell, MessageSquare } from 'lucide-react-native';
+  Dumbbell, MessageSquare, UserRound } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
@@ -22,6 +22,8 @@ import { Mascot } from '@/components/common/mascot';
 import { MASCOT_NAME, MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
+import { sharedText } from '@/contracts/people/coach';
+import { useCoachLinks } from '@/lib/coach';
 import { searchSettings } from '@/features/settings-search';
 
 import { Caption } from '@/components/common/text';
@@ -181,6 +183,7 @@ export default function SettingsScreen() {
   const showAny = (ids: readonly string[]) => ids.some(show);
   const aiByok = useAiSettings((s) => s.byok);
   const { data: profile, refetch } = useProfile();
+  const coaches = useCoachLinks().data ?? [];
   const { toast } = useToast();
   const { status, pending, syncing, enabled, syncNow } = useCloudSync({ auto: false });
   const [clearOpen, setClearOpen] = useState(false);
@@ -460,9 +463,20 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['plateau']) ? (
+        {showAny(['plateau']) || (show('coach') && coaches.length) ? (
           <Section title="Coaching">
             <ListGroup>
+              {show('coach')
+                ? coaches.map((c) => (
+                    <ListRow
+                      key={c.id}
+                      icon={<Icon icon={UserRound} size={18} color="muted-foreground" />}
+                      title={c.status === 'pending' ? `${c.from_name} wants to coach you` : `${c.from_name}, your coach`}
+                      subtitle={sharedText(c)}
+                      onPress={() => router.push(`/(app)/coach/${c.id}` as Href)}
+                    />
+                  ))
+                : null}
               {show('plateau') ? (
                 <ListRow stacked
                   icon={<Icon icon={TrendingUp} size={18} color="muted-foreground" />}

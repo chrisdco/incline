@@ -21,6 +21,8 @@ export interface PeopleData {
   people: Person[];
   /** Features switched off for everyone. */
   switchedOff: FeatureKey[];
+  /** The signed-in person: nobody coaches themselves. */
+  me: string;
   /** Only the owner flips switches for everyone. */
   owner: boolean;
 }

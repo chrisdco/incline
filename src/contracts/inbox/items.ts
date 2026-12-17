@@ -10,6 +10,7 @@ import { isUuid } from '../people/threads';
  */
 export const INBOX_GROUPS = [
   { id: 'messages', label: 'Messages' },
+  { id: 'coach', label: 'Coaching' },
   { id: 'ai', label: 'AI limits' },
   { id: 'requests', label: 'Requests' },
   { id: 'incline', label: 'Incline' },
@@ -21,6 +22,10 @@ export const INBOX_KINDS = {
   message_reply: { group: 'messages' },
   /** Owner/staff: someone wrote, or wrote again after the last note was read. */
   message_new: { group: 'messages' },
+  /** Someone asks to coach this person (relationships.sql). */
+  coach_invite: { group: 'coach' },
+  /** The other side accepted, said no or ended a coach link. */
+  coach_update: { group: 'coach' },
   /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
   ai_limit_warning: { group: 'ai' },
   /** A request was approved or not, a boost was given, or a boost ended. */
@@ -33,7 +38,7 @@ export const INBOX_KINDS = {
 export type InboxKind = keyof typeof INBOX_KINDS;
 
 /** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
-export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread';
+export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person';
 
 export interface InboxItem {
   id: string;
@@ -114,11 +119,18 @@ function threadId(data: InboxItem['data']): string | null {
   return isUuid(data?.thread) ? data.thread : null;
 }
 
+/** The coach link an item is about. */
+function coachLinkId(data: InboxItem['data']): string | null {
+  return isUuid(data?.link) ? data.link : null;
+}
+
 /** App route for an item, or null (opens nowhere; admin pages live on the web). */
 export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
   if (item.link === 'ai_limits') return `/(app)/ai-limit${meterParam(item.data)}`;
   const thread = threadId(item.data);
   if (item.link === 'thread' && thread) return `/(app)/messages/${thread}`;
+  const link = coachLinkId(item.data);
+  if (item.link === 'coach' && link) return `/(app)/coach/${link}`;
   return null;
 }
 
@@ -128,6 +140,10 @@ export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   const thread = threadId(item.data);
   if (item.link === 'thread' && thread) return `/messages/${thread}`;
   if (item.link === 'admin_thread' && thread) return `/admin/messages/${thread}`;
+  const link = coachLinkId(item.data);
+  if (item.link === 'coach' && link) return `/coach/${link}`;
+  const person = item.data?.person;
+  if (item.link === 'admin_person' && typeof person === 'string' && /^user_[A-Za-z0-9]+$/.test(person)) return `/admin/people/${person}`;
   return null;
 }
 

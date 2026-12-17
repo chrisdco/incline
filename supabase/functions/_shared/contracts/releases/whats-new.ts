@@ -68,6 +68,14 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'coach-link',
+    addedAt: '2026-12-17',
+    icon: 'shield',
+    title: 'Train with a coach',
+    body: 'Someone you trust can ask to coach you, and you decide what they see.',
+    bullets: ['The invite arrives in your inbox', 'Change it or stop any time in Settings', 'Body weight, photos, notes and Ask chats are never shared'],
+  },
+  {
     id: 'messages',
     addedAt: '2026-12-16',
     icon: 'heart',

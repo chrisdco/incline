@@ -11,11 +11,13 @@ import {
   type InviteError,
 } from '../_shared/contracts/access/invites.ts';
 import { canEditPerson, clerkPerson, isSwitchable, keepHiddenKeys, parsePersonEdit, SWITCHABLE, type Person } from '../_shared/contracts/access/people.ts';
+import { coachCan, coachScopes, FRICTION_DAYS, shapeCoachFriction, type CoachingOf, type CoachInviteResult, type CoachView } from '../_shared/contracts/people/coach.ts';
 import { parseReply, isUuid, type AdminThread, type ThreadMessage } from '../_shared/contracts/people/threads.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { adminKeyUser, adminTier } from '../_shared/edge/admin.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { clerkApi } from '../_shared/edge/clerk.ts';
+import { coachTraining } from '../incline-mcp/data.ts';
 
 /**
  * People and access (docs/decisions/PEOPLE.md, ACCESS.md).
@@ -23,6 +25,8 @@ import { clerkApi } from '../_shared/edge/clerk.ts';
  *   GET  /me                        → { ok, access: { status, features }, starting, admin }
  *   GET  /admin/people              → { ok, people, switchedOff }     owner and staff
  *   POST /admin/people/:id          PersonEdit → { ok }
+ *   POST /admin/people/:id/coach    → { ok, result }                ask to coach them
+ *   GET  /coach/:id                 → { ok, training, friction }    only what they share with the caller
  *   POST /admin/switches            { key, off } → { ok }             owner only
  *   GET  /admin/messages            → { ok, threads }                 waiting first
  *   GET  /admin/messages/:id        → { ok, thread, messages }
@@ -93,18 +97,25 @@ function tally(rows: { user_id: string; requests?: number }[]): Map<string, numb
 
 async function listPeople(db: SupabaseClient, actor: { id: string; tier: Tier }): Promise<Response> {
   const weekAgo = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
-  const [clerk, rows, usage, open, flags] = await Promise.all([
+  const [clerk, rows, usage, open, flags, links] = await Promise.all([
     clerkApi('/users?limit=200&order_by=-last_active_at'),
     db.from('account_access').select(ACCESS_COLUMNS),
     db.from('ai_usage_daily').select('user_id, requests').gte('day', weekAgo),
     db.from('threads').select('user_id').eq('status', 'open'),
     disabledFlags(db),
+    db.from('relationships').select('id, to_user, status, scopes').eq('from_user', actor.id).eq('kind', 'coach').neq('status', 'ended'),
   ]);
-  if (clerk?.status !== 200 || !Array.isArray(clerk.body) || rows.error || usage.error || open.error || !flags) {
+  if (clerk?.status !== 200 || !Array.isArray(clerk.body) || rows.error || usage.error || open.error || links.error || !flags) {
     return json(502, { ok: false, error: 'unavailable' });
   }
   const access = new Map((rows.data as unknown as StoredAccess[]).map((r) => [r.user_id, r]));
   const ai = tally(usage.data as { user_id: string; requests: number }[]);
+  const coaching = new Map(
+    (links.data as { id: string; to_user: string; status: CoachingOf['status']; scopes: string[] }[]).map((l): [string, CoachingOf] => [
+      l.to_user,
+      { id: l.id, status: l.status, scopes: coachScopes(l.scopes) },
+    ]),
+  );
   const waiting = tally(open.data as { user_id: string }[]);
   const people = clerk.body.map(clerkPerson).flatMap((p): Person[] => {
     if (!p) return [];
@@ -122,11 +133,12 @@ async function listPeople(db: SupabaseClient, actor: { id: string; tier: Tier })
         features: a.features,
         aiWeek: ai.get(p.id) ?? 0,
         waiting: waiting.get(p.id) ?? 0,
+        coaching: coaching.get(p.id) ?? null,
         editable: canEditPerson(actor, { id: p.id, tier: a.tier }),
       },
     ];
   });
-  return json(200, { ok: true, people, switchedOff: SWITCHABLE.map((s) => s.key).filter((k) => flags.includes(featureFlag(k))), owner: actor.tier === 'owner' });
+  return json(200, { ok: true, people, switchedOff: SWITCHABLE.map((s) => s.key).filter((k) => flags.includes(featureFlag(k))), owner: actor.tier === 'owner', me: actor.id });
 }
 
 async function editPerson(db: SupabaseClient, actor: { id: string; tier: Tier }, id: string, body: unknown): Promise<Response> {
@@ -153,6 +165,52 @@ async function editPerson(db: SupabaseClient, actor: { id: string; tier: Tier },
     : await db.from('account_access').insert({ user_id: id, note: 'added on the People page', ...change });
   if (saved.error) return json(saved.error.code === '23503' ? 400 : 500, { ok: false, error: saved.error.code === '23503' ? 'invalid' : 'unavailable' });
   return json(200, { ok: true });
+}
+
+/** Ask someone to be coached. They choose what is shared, or say no. */
+async function inviteToCoach(db: SupabaseClient, actorId: string, id: string): Promise<Response> {
+  if (id === actorId) return json(400, { ok: false, error: 'invalid' });
+  const [user, mine, profile] = await Promise.all([
+    clerkApi(`/users/${encodeURIComponent(id)}`),
+    clerkApi(`/users/${encodeURIComponent(actorId)}`),
+    db.from('profiles').select('name').eq('user_id', actorId).is('deleted_at', null).maybeSingle(),
+  ]);
+  if (user?.status !== 200) return json(user?.status === 404 ? 404 : 502, { ok: false, error: user?.status === 404 ? 'not_found' : 'unavailable' });
+  const name = (profile.data as { name: string | null } | null)?.name?.trim() || clerkPerson(mine?.body)?.name;
+  // They have to know who is asking.
+  if (!name) return json(409, { ok: false, error: 'no_name' });
+  const { data, error } = await db.rpc('coach_invite', { p_from: actorId, p_to: id, p_name: name });
+  return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true, result: data as CoachInviteResult });
+}
+
+/** What this person shares with the caller. The link decides, read fresh each time; being the owner doesn't. */
+async function coachView(db: SupabaseClient, coachId: string, id: string): Promise<Response> {
+  const { data, error } = await db
+    .from('relationships')
+    .select('status, scopes')
+    .eq('from_user', coachId)
+    .eq('to_user', id)
+    .eq('kind', 'coach')
+    .eq('status', 'active')
+    .maybeSingle();
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  const link = data as { status: string; scopes: string[] } | null;
+  if (!link) return json(404, { ok: false, error: 'not_found' });
+  const since = new Date(Date.now() - FRICTION_DAYS * 86_400_000).toISOString();
+  try {
+    const [training, events] = await Promise.all([
+      coachCan(link, 'view_training') ? coachTraining(db, id) : null,
+      coachCan(link, 'view_friction')
+        ? db.from('app_events').select('name, props').eq('user_id', id).in('name', ['search_no_pick', 'workout_discarded']).gte('at', since).limit(1000)
+        : null,
+    ]);
+    if (events?.error) throw new Error('events');
+    const view: CoachView = { training, friction: events ? shapeCoachFriction(events.data as { name: string; props: unknown }[]) : null };
+    return json(200, { ok: true, ...view });
+  } catch (err) {
+    console.error('coach view', err instanceof Error ? err.message : 'failed');
+    return json(500, { ok: false, error: 'unavailable' });
+  }
 }
 
 /** Off for everyone, whatever their profile says (`ai_flags`, ACCESS.md). */
@@ -258,12 +316,17 @@ Deno.serve(async (req) => {
   const path = new URL(req.url).pathname.replace(/^.*?\/people/, '').replace(/\/+$/, '') || '/me';
   if (req.method === 'GET' && path === '/me') return me(db, userId);
 
+  const coached = path.match(/^\/coach\/(user_[A-Za-z0-9]+)$/);
+  if (req.method === 'GET' && coached) return coachView(db, userId, coached[1]);
+
   const tier = path.startsWith('/admin') ? await adminTier(db, userId) : null;
   if (tier) {
     const actor = { id: userId, tier };
     if (req.method === 'GET' && path === '/admin/people') return listPeople(db, actor);
     const person = path.match(/^\/admin\/people\/(user_[A-Za-z0-9]+)$/);
     if (req.method === 'POST' && person) return editPerson(db, actor, person[1], await req.json().catch(() => null));
+    const toCoach = path.match(/^\/admin\/people\/(user_[A-Za-z0-9]+)\/coach$/);
+    if (req.method === 'POST' && toCoach) return inviteToCoach(db, userId, toCoach[1]);
     if (req.method === 'POST' && path === '/admin/switches' && tier === 'owner') return setSwitch(db, await req.json().catch(() => null));
     if (req.method === 'GET' && path === '/admin/messages') return listThreads(db);
     const [, threadId, closing] = path.match(/^\/admin\/messages\/([^/]+)(\/closed)?$/) ?? [];

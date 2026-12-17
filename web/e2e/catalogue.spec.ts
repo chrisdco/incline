@@ -48,6 +48,9 @@ const SCREENS = [
   { slug: "changelog", path: "/changelog" },
   { slug: "welcome", path: "/welcome" },
   { slug: "people", path: "/admin/people" },
+  // Demo-only ids: signed in to a real account these show "nothing here".
+  { slug: "person", path: "/admin/people/user_demo2" },
+  { slug: "coach-invite", path: "/coach/c0000000-0000-4000-8000-000000000401" },
 ] as const;
 
 const VIEWPORTS = [

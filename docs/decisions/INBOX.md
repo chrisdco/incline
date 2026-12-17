@@ -22,8 +22,8 @@ person: AI limit notes and request updates now, friends and following later.
   - The server stores the title and body.
   - A kind the client doesn't know still shows, under "Incline", so an older
     app never hides an item.
-- **Links are keys, not URLs:** `ai_limits`, `admin_usage`, `thread` or
-  `admin_thread` (the last two with the thread's id). Each surface
+- **Links are keys, not URLs:** `ai_limits`, `admin_usage`, `thread`,
+  `admin_thread`, `coach` or `admin_person` (the last four with an id). Each surface
   maps a key to its own route (`inboxAppHref`, `inboxWebHref`).
   - An item whose page lives only on the web (the admin dashboard) opens
     nowhere in the app.

@@ -704,10 +704,20 @@ no native build needed. Pick in order; each step is usable alone.
    Follow-ups: a push for replies comes with Build 4; the owner answers on
    the web only; block and report come with step 7, before two people can
    write to each other.
-7. `coach-link`: `relationships` (coach scopes, accept / end),
-   `coach_proposals`, proposal review on the phone, per-friend auto-apply,
-   web plan editor, MCP `list_people` / `get_person_summary` /
-   `propose_plan_for`.
+7. [x] `coach-link`: ask to coach from a person's page on the web; the friend
+   accepts, picks what is shared, changes it or ends it (app and web); the
+   coach sees training and stuck points on the person page.
+   `supabase/relationships.sql`, `src/contracts/people/coach.ts`.
+   Checks: `supabase/tests/coach-access.sql` (access, rolls back) and
+   `node scripts/people-check.mjs coach <user id>`.
+   Surfaces: app and web done; Ask and MCP explain it through `get_help`
+   (`coach`), and read other people's training only in 7b.
+   Follow-ups: `coach-hide-workout` (hide one workout from a coach, needs a
+   synced column); last trained and plan status on the people list.
+7b. `coach-plans` (**next**): `coach_proposals`, proposal review on the phone,
+   per-friend auto-apply, web plan editor, messages between coach and friend
+   with block and report, MCP `list_people` / `get_person_summary` /
+   `propose_plan_for`. Adds the `edit_plans` and `message` scopes.
 8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
 9. `social-profiles`: public/private profile, follow + requests (`follow`
    relationships), block, RLS. **Groundwork done 2026-12-08**
