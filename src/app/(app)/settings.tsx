@@ -258,7 +258,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
         {query.trim() && found.empty ? (
           <View className="mt-6 items-center gap-3">
