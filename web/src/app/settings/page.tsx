@@ -1,8 +1,11 @@
 import Link from "next/link";
 
+import { IntentLink } from "@/components/intent-link";
+import { sharedText } from "../../../../src/contracts/people/coach";
 import { getMyAccess } from "@/lib/access";
 import { showsFeature } from "../../../../src/contracts/access/features";
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
+import { getCoachLinks } from "@/lib/coach-actions";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
 import { setMascotAction } from "@/lib/prefs-actions";
@@ -21,10 +24,11 @@ export default async function SettingsPage() {
   // Shipped dark until real users: no status query, no danger zone, no extra
   // network. Flip ACCOUNT_DELETION_ENABLED to expose the whole flow.
   const deletionEnabled = process.env.ACCOUNT_DELETION_ENABLED === "true";
-  const [{ access }, profile, prefs, deletion] = await Promise.all([
+  const [{ access }, profile, prefs, coaches, deletion] = await Promise.all([
     getMyAccess(),
     getProfile(),
     getPrefs(),
+    getCoachLinks(),
     deletionEnabled ? getDeletionStatusAction() : Promise.resolve(null),
   ]);
 
@@ -81,6 +85,21 @@ export default async function SettingsPage() {
 
       <Card>
         <SectionTitle>Coaching</SectionTitle>
+        {coaches?.length ? (
+          <ul className="mb-4 divide-y divide-hairline border-b border-hairline">
+            {coaches.map((c) => (
+              <li key={c.id}>
+                <IntentLink
+                  href={`/coach/${c.id}`}
+                  className="-mx-2 block rounded-xl px-2 py-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  <span className="block text-sm font-medium">{c.status === "pending" ? `${c.from_name} wants to coach you` : `${c.from_name}, your coach`}</span>
+                  <span className="block text-xs text-zinc-500">{sharedText(c)}</span>
+                </IntentLink>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <form action={setAutonomyAction} className="flex flex-col gap-3">
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">Plateau fixes</legend>

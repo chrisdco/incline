@@ -47,6 +47,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'dumbbell', title: 'Dumbbell weight', section: 'During a workout', keywords: ['per hand', 'pair', 'total', 'db'] },
   { id: 'keep-awake', title: 'Keep screen on', section: 'During a workout', keywords: ['awake', 'display', 'screen timeout', 'lock'] },
   { id: 'haptics', title: 'Haptics', section: 'During a workout', keywords: ['vibration', 'vibrate', 'feedback', 'buzz'] },
+  { id: 'coach', title: 'Your coach', section: 'Coaching', keywords: ['coach', 'trainer', 'sharing', 'invite', 'who can see'] },
   { id: 'plateau', title: 'Plateau fixes', section: 'Coaching', keywords: ['progression', 'stuck', 'stall', 'deload', 'autonomy'] },
   { id: 'notifications', title: 'Notifications', section: 'Notifications, health and AI', keywords: ['alerts', 'push', 'reminders'] },
   { id: 'health', title: 'Health', section: 'Notifications, health and AI', keywords: ['health connect', 'samsung health', 'google fit', 'readiness'] },

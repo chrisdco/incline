@@ -84,6 +84,7 @@ export function demoTables(empty: boolean): Record<string, Row[]> {
     body_measurements: [],
     inbox_items: [],
     threads: [],
+    relationships: [],
     thread_messages: [],
     coach_memory: [],
     progression_decisions: [],
@@ -165,6 +166,8 @@ export function demoTables(empty: boolean): Record<string, Row[]> {
   for (let i = 0; i < 3; i++)
     base.body_measurements!.push({ id: id("bm"), user_id: U, metric: "waist", value: 82 + i * 0.4, unit: "cm", recorded_at: iso(today - (60 - i * 30) * DAY), deleted_at: null });
 
+  const link = "c0000000-0000-4000-8000-000000000401";
+  base.relationships!.push({ id: link, kind: "coach", from_user: "user_demo4", to_user: U, from_name: "Jamie", status: "pending", scopes: [], created_at: iso(now - DAY) });
   const thread = "c0000000-0000-4000-8000-000000000001";
   base.threads!.push({ id: thread, topic: "bug", subject: { type: "workout", id: "7", label: "Push day, 14 Dec" }, status: "answered", created_at: iso(now - 2 * DAY), updated_at: iso(now - DAY) });
   base.thread_messages!.push(
@@ -172,6 +175,7 @@ export function demoTables(empty: boolean): Record<string, Row[]> {
     { id: id("tm"), thread_id: thread, seq: 2, from_team: true, body: "Thanks for telling us. Which phone do you have?", created_at: iso(now - DAY) },
   );
   base.inbox_items!.push(
+    { id: id("in"), user_id: U, kind: "coach_invite", title: "Jamie wants to coach you", body: "Choose what they can see. Nothing is shared until you accept.", link: "coach", data: { link }, actor_id: "user_demo4", created_at: iso(now - DAY), read_at: null, deleted_at: null },
     { id: id("in"), user_id: U, kind: "message_reply", title: "Incline replied", body: "Thanks for telling us. Which phone do you have?", link: "thread", data: { thread }, actor_id: null, created_at: iso(now - DAY), read_at: null, deleted_at: null },
     { id: id("in"), user_id: U, kind: "announcement", title: "Plans can end now", body: "Set a goal and key lifts; Incline tells you when the plan is done.", link: "/programs", data: {}, actor_id: null, created_at: iso(now - 2 * DAY), read_at: null, deleted_at: null },
     { id: id("in"), user_id: U, kind: "ai_limit_warning", title: "80% of today's Ask allowance used", body: "It resets at midnight.", link: "/ai-limits", data: {}, actor_id: null, created_at: iso(now - 5 * 3_600_000), read_at: null, deleted_at: null },

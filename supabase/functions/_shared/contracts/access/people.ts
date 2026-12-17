@@ -8,6 +8,7 @@
  * they accepted, not an admin account.
  */
 import { isFeatureKey, type AccessStatus, type FeatureKey, type Tier } from './features.ts';
+import type { CoachingOf } from '../people/coach.ts';
 import { isProfileId } from './invites.ts';
 
 /** Features with a switch. The rest of FEATURES has nothing behind it yet, or no check of its own. */
@@ -44,6 +45,8 @@ export type Person = {
   aiWeek: number;
   /** Feedback not looked at yet. */
   waiting: number;
+  /** The asking person's open coach link with them. */
+  coaching: CoachingOf | null;
   /** Whether the person asking may change this one. */
   editable: boolean;
 };

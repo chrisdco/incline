@@ -47,9 +47,11 @@ import {
   shapeWorkoutDetail,
   shapeWorkoutList,
   shapeProfileIdentity,
+  trainingStreakWeeks,
   isWorkingSet,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
+import { shapeCoachTraining, type CoachTraining } from '../_shared/contracts/people/coach.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
 import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '../_shared/contracts/plans/arcs.ts';
@@ -1226,6 +1228,54 @@ async function progressionReview(ctx: Ctx): Promise<ToolResult> {
       autonomy,
     }),
   };
+}
+
+/**
+ * What a coach sees of someone's training (contracts/people/coach). The
+ * `people` function has checked the link; `userId` is the person coached.
+ */
+export async function coachTraining(db: SupabaseClient, userId: string): Promise<CoachTraining> {
+  const ctx: Ctx = { db, userId };
+  const now = Date.now();
+  const [{ unit, row }, recent, decided, logs, plan] = await Promise.all([
+    profile(ctx),
+    recentSets(ctx),
+    decisions(ctx),
+    db.from('workout_logs').select('id, name, started_at, duration_seconds').eq('user_id', userId).is('deleted_at', null).order('started_at', { ascending: false }).limit(50),
+    activePlanInputs(ctx),
+  ]);
+  if (logs.error) throw new Error('workouts');
+  const overview = plan ? await activePlanOverview(ctx, plan, now) : null;
+  const sets = normSets(recent.sets, recent.meta);
+  const count = new Map<string, number>();
+  for (const s of recent.sets) count.set(s.workout_log_id, (count.get(s.workout_log_id) ?? 0) + 1);
+  const workouts = logs.data as { id: string; name: string; started_at: string; duration_seconds: number | null }[];
+  return shapeCoachTraining({
+    week: workouts.filter((w) => now - Date.parse(w.started_at) < 7 * DAY_MS).length,
+    streakWeeks: trainingStreakWeeks(sets, now),
+    lastTrained: workouts[0]?.started_at ?? null,
+    plan: plan && overview && {
+      name: plan.name,
+      week: overview.week,
+      weeks: overview.totalWeeks,
+      weekDone: overview.adherence.weekDone,
+      weekScheduled: overview.adherence.weekScheduled,
+      finished: overview.finished,
+    },
+    stalled: progressionFindings(sets, { unit, experience: experienceOf(row), decisions: decided, now }).map((f) => ({
+      exercise: f.name,
+      sessions: f.sessions,
+      best: `${toUnit(f.best.weightKg, unit)} ${unitLabel(unit)} x ${f.best.reps}`,
+      why: f.causeText,
+    })),
+    workouts: workouts.slice(0, 8).map((w) => ({
+      id: w.id,
+      name: w.name,
+      date: w.started_at,
+      minutes: Math.round((w.duration_seconds ?? 0) / 60),
+      sets: count.get(w.id) ?? 0,
+    })),
+  });
 }
 
 /** Proposals land in the user's inbox; a runaway client can't flood it. */

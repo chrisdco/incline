@@ -22,6 +22,7 @@ export function PeopleList({ people, profiles }: { people: Person[]; profiles: P
         {people.map((p) => {
           const notes = [
             p.status === "suspended" ? "Paused" : null,
+            p.coaching ? (p.coaching.status === "pending" ? "Asked to coach" : "You coach them") : null,
             p.waiting ? `${p.waiting} waiting for a reply` : null,
             p.aiWeek ? `${p.aiWeek} AI requests this week` : null,
           ].filter(Boolean);

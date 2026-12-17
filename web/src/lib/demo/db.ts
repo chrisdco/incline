@@ -261,6 +261,14 @@ export function demoClient(): SupabaseClient {
   const client = {
     from: (table: string) => new Query(table),
     rpc: async (name: string, args: Row) => {
+      const coach = (db().relationships ??= []).find((r) => r.id === args.p_id && r.status !== "ended");
+      if (name.startsWith("coach_")) {
+        if (!coach) return { data: false, error: null };
+        if (name === "coach_set_scopes") coach.scopes = args.p_scopes;
+        else if (name === "coach_answer" && args.p_accept) Object.assign(coach, { status: "active", scopes: args.p_scopes });
+        else Object.assign(coach, { status: "ended", scopes: [] });
+        return { data: true, error: null };
+      }
       if (name !== "thread_send") return { data: null, error: { message: "Not available in demo mode" } };
       const now = new Date().toISOString();
       const threads = (db().threads ??= []);

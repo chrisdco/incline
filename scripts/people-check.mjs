@@ -9,6 +9,7 @@
  *   node scripts/people-check.mjs self-test   invite a Clerk test address (no email is sent), then cancel it;
  *                                             switch workout notes off for everyone and back on
  *   node scripts/people-check.mjs messages <thread id>   read, close, open and answer a thread made for the test
+ *   node scripts/people-check.mjs coach <user id>   what the owner sees of someone they coach: counts, never the training itself
  *
  * Auth: the service role key, read through the logged-in Supabase CLI and
  * sent only to our own people function (`x-incline-admin`). Never printed.
@@ -90,6 +91,11 @@ if (listed.status !== 200) {
   check('replies, and a retry is harmless', (await call(`/admin/messages/${target}`, reply)).status === 200 && (await call(`/admin/messages/${target}`, reply)).status === 200);
   const after = await call(`/admin/messages/${target}`);
   check('shows the reply once, answered', after.thread?.status === 'answered' && after.messages.filter((m) => m.from_team).length === 1);
+} else if (cmd === 'coach') {
+  const v = await call(`/coach/${target}`);
+  const t = v.training;
+  console.log(v.status, v.error ?? (t ? `training: ${t.week} this week, ${t.workouts.length} listed, ${t.stalled.length} stalled, plan ${!!t.plan}` : 'training not shared'));
+  if (v.status === 200) console.log(v.friction ? `stuck: ${v.friction.searches.length} searches, ${v.friction.discarded} discarded` : 'stuck points not shared');
 } else if (cmd === 'self-test') {
   const check = (name, ok, detail = '') => {
     console.log(`${ok ? 'OK  ' : 'FAIL'} ${name} ${detail}`);

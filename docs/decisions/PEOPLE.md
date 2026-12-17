@@ -59,6 +59,21 @@ and tries again next time. Invites live in Clerk, not in a table of ours.
 - `follow` rows serve the social slices; organisations (a gym with several
   coaches) later add a membership table and reuse `coach` rows.
 
+**Live since 2026-12-17: asking, accepting, sharing and ending**
+(`supabase/relationships.sql`, rules in `src/contracts/people/coach.ts`).
+
+- Only scopes that do something are offered: `view_training` (on to start
+  with) and `view_friction` (off). `edit_plans` and `message` join the list
+  when they work, and nobody gets them without switching them on.
+- What a coach reads goes through a list of allowed fields
+  (`shapeCoachTraining`), so body weight, notes and steps can't leak when the
+  training summary grows. Each read checks the link again.
+- The friend answers on the phone or the web. The coach's side is the web
+  person page. Both sides write through functions that check who is asking.
+- After a no, or after the friend ends it, the coach can't ask again for 7 days.
+- Not yet: hiding a single workout from a coach. It needs a synced column, so
+  the invite doesn't promise it.
+
 ### 3. Plans for others arrive as proposals
 
 Each phone's SQLite is the source of truth and syncs through its outbox, so
