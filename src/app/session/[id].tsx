@@ -29,6 +29,8 @@ import { ExerciseBlock } from '@/components/workout/exercise-block';
 import { SessionGymChip, SessionGymSheet } from '@/components/gyms/gym-session';
 import { DiscardSessionDialog } from '@/components/workout/discard-session-dialog';
 import { RestTimerBar } from '@/components/workout/rest-timer';
+import { RpeChips } from '@/components/workout/rpe-chips';
+import { setNumbers } from '@/lib/set-marker';
 import { RestPresetBar } from '@/components/workout/rest-preset-bar';
 import { SessionDock } from '@/components/workout/session-dock';
 import { useRestTimer } from '@/hooks/use-rest-timer';
@@ -134,6 +136,7 @@ export default function SessionScreen() {
   const notes = useSessionEngine((s) => s.notesDraft);
   const finishing = useSessionEngine((s) => s.finishing);
   const discarding = useSessionEngine((s) => s.discarding);
+  const justDoneSetId = useSessionEngine((s) => s.justDoneSetId);
   // What the lock-screen rest notification shows as "Next" (Android).
   // Skipped exercises are out of the way: never "next", never counted open.
   const allSets = session?.sets;
@@ -152,6 +155,18 @@ export default function SessionScreen() {
   // Equipment per exercise from the cached catalog: one read for every block (#173).
   const { data: catalog } = useQuery(catalogQuery);
   const equipmentById = useMemo(() => new Map((catalog ?? []).map((e) => [e.id, e.equipment ?? null])), [catalog]);
+  // Effort for the set just done, asked in the rest bar (never under the row).
+  const rpeSet = useMemo(() => {
+    if (!showRpe || justDoneSetId == null) return null;
+    const s = allSets?.find((x) => x.id === justDoneSetId);
+    if (!s?.completed || (s.setType ?? 'working') === 'warmup' || s.repQuality === 'dirty') return null;
+    return s;
+  }, [showRpe, justDoneSetId, allSets]);
+  const rpeSetNumber = useMemo(() => {
+    if (!rpeSet) return 0;
+    const own = (allSets ?? []).filter((x) => x.exerciseId === rpeSet.exerciseId);
+    return setNumbers(own)[own.findIndex((x) => x.id === rpeSet.id)] ?? 0;
+  }, [rpeSet, allSets]);
   const rest = useRestTimer({ notify: restSoundEnabled, sessionId: logId, ongoing: restTarget });
   const restSound = useRestTimerSound();
 
@@ -436,7 +451,7 @@ export default function SessionScreen() {
           {pausedAt ? <Caption className="text-amber-500">Paused</Caption> : null}
           <SessionGymChip logId={logId} onPress={() => setGymSheetOpen(true)} />
         </View>
-        <Button size="sm" variant="success" leftIcon={<Icon icon={Check} size={16} color="success-foreground" />} onPress={openFinish} disabled={finishing || discarding} loading={finishing}>
+        <Button size="sm" leftIcon={<Icon icon={Check} size={16} color="primary-foreground" />} onPress={openFinish} disabled={finishing || discarding} loading={finishing}>
           Finish
         </Button>
       </View>
@@ -626,6 +641,7 @@ export default function SessionScreen() {
             caption={restKind === 'superset' ? 'Superset rest' : undefined}
             onAdd={rest.add}
             onSkip={rest.stop}
+            top={rpeSet ? <RpeChips label={`How hard? Set ${rpeSetNumber}`} value={rpeSet.rpe ?? null} onChange={(v) => engine.changeRpe(rpeSet.id, v)} /> : null}
           />
         ) : null}
       </SessionDock>
