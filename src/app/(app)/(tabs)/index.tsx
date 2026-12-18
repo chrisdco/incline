@@ -8,17 +8,15 @@ import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
 import { greetingMood } from '@/contracts/visual/mascot';
 
-import { Hero, Body, Caption } from '@/components/common/text';
+import { Hero, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { StatCard } from '@/components/common/stat-card';
-import { WorkoutFeedCard } from '@/components/workout/workout-feed-card';
 import { WorkoutLogActionsSheet } from '@/components/workout/workout-log-actions-sheet';
 import { TemplatePickerSheet } from '@/components/workout/template-picker-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { CardSkeleton } from '@/components/common/skeleton';
 import { EmptyState, ErrorState } from '@/components/common/states';
-import { Section, SectionLabel } from '@/components/layout';
+import { SectionLabel } from '@/components/layout';
 import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
@@ -28,6 +26,8 @@ import { useActiveSession } from '@/hooks/use-active-session';
 import { AskNoteSource } from '@/components/ai/ask-note-source';
 import { useHomeCoachingContext } from '@/hooks/use-home-coaching-context';
 import { useSettings } from '@/store/settings-store';
+import { WeekStrip } from '@/components/home/week-strip';
+import { RecentWorkoutRow } from '@/components/home/recent-workout-row';
 import { useShallow } from 'zustand/react/shallow';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
@@ -35,9 +35,7 @@ import { useSessionBarInset } from '@/hooks/use-tab-content-inset';
 import { useHaptics } from '@/hooks/use-haptics';
 import { startWorkout, discardWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
 import { setCachedSession } from '@/lib/query-keys';
-import { formatVolume, formatFullDate } from '@/db/calc';
-import { METRIC_ICONS } from '@/lib/metric-icons';
-import { homeWeekCaption } from '@/lib/home-context';
+import { formatFullDate } from '@/db/calc';
 import { ReadinessCheckIn } from '@/components/home/readiness-checkin';
 import { healthSnapshotQuery } from '@/health/query';
 import { healthStatusLine } from '@/health/readiness';
@@ -83,7 +81,7 @@ export default function HomeScreen() {
   const barInset = useSessionBarInset();
   const { toast } = useToast();
   const { impact } = useHaptics();
-  const { unit, weeklyWorkoutGoal, dismissedAnnouncementIds, dismissAnnouncement } = useSettings(useShallow((s) => ({ unit: s.unit, weeklyWorkoutGoal: s.weeklyWorkoutGoal, dismissedAnnouncementIds: s.dismissedAnnouncementIds, dismissAnnouncement: s.dismissAnnouncement })));
+  const { unit, weeklyWorkoutGoal, weekStartsOn, dismissedAnnouncementIds, dismissAnnouncement } = useSettings(useShallow((s) => ({ unit: s.unit, weeklyWorkoutGoal: s.weeklyWorkoutGoal, weekStartsOn: s.weekStartsOn, dismissedAnnouncementIds: s.dismissedAnnouncementIds, dismissAnnouncement: s.dismissAnnouncement })));
   const { data: profile, refetch: refetchProfile } = useProfile();
   const { data: suggested, loading: sugLoading } = useSuggestedTemplate();
   const { data: todaySlot, loading: todayLoading, refetch: refetchToday } = useTodayProgramSlot();
@@ -109,7 +107,9 @@ export default function HomeScreen() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [menuLog, setMenuLog] = useState<FeedWorkoutLog | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
-  const [today] = useState(() => formatFullDate(Date.now()));
+  // Same one-shot clock as the date line (the tab remounts on resume).
+  const [nowMs] = useState(() => Date.now());
+  const today = formatFullDate(nowMs);
   const [refreshing, setRefreshing] = useState(false);
 
   // First paint with data, not skeletons: Home is where the splash hands off (src/lib/splash.ts).
@@ -206,12 +206,6 @@ export default function HomeScreen() {
   const streak = stats?.streak ?? 0;
   const thisWeek = stats?.weeklyVolume?.[stats.weeklyVolume.length - 1];
   const weekSessions = consistency?.sessionsThisWeek ?? thisWeek?.sessions ?? 0;
-  const weekVolume = thisWeek?.volume ?? 0;
-  const weekInsightLine = homeWeekCaption(stats, unit);
-  const goalLabel =
-    weeklyWorkoutGoal > 0 && consistency
-      ? `${consistency.sessionsThisWeek}/${weeklyWorkoutGoal}`
-      : null;
   const suggestedMuscles = (suggested?.exercises ?? [])
     .map((e) => e.exercise?.primaryMuscle)
     .filter((m, i, arr): m is MuscleGroup => !!m && arr.indexOf(m) === i);
@@ -222,6 +216,9 @@ export default function HomeScreen() {
   // from session) keep the rendered card instead of flashing a skeleton.
   const heroDataReady = todaySlot != null || suggested != null;
   const heroLoading = !heroDataReady && (sugLoading || todayLoading);
+
+  // The week strip already says the weekly goal; its card would repeat it.
+  const homeCards = contextCards.filter((c) => c.kind !== 'weekly_goal');
 
   const renderHeader = () => (
     <View className="px-4">
@@ -235,8 +232,17 @@ export default function HomeScreen() {
           <Mascot mood={greetingMood({ streakWeeks: streak, weekSessions, weeklyGoal: weeklyWorkoutGoal })} size={28} tappable />
         )}
       </View>
-      {hasData && weekInsightLine ? (
-        <Caption className="mt-2">{weekInsightLine}</Caption>
+      {hasData ? (
+        <View className="mt-4">
+          <WeekStrip
+            trainedAt={feed.items.filter((w) => w.isComplete).map((w) => w.startedAt)}
+            weekStartsOn={weekStartsOn}
+            goal={weeklyWorkoutGoal}
+            streakWeeks={streak}
+            now={nowMs}
+            action={<AskAboutLink about={{ kind: 'insight', label: `This week: ${weekSessions} sessions, ${streak}w streak` }} question="How is my week going?" />}
+          />
+        </View>
       ) : null}
 
       <View className="mt-4 gap-3">
@@ -297,11 +303,12 @@ export default function HomeScreen() {
 
         {hasData && !todaySlot?.isRestDay ? (
           <Button
-            variant="outline"
+            variant="ghost"
+            size="sm"
             leftIcon={<Icon icon={Plus} size={16} color="foreground" />}
             onPress={quickStart}
             disabled={starting}>
-            Quick start
+            Something else
           </Button>
         ) : null}
       </View>
@@ -311,9 +318,9 @@ export default function HomeScreen() {
       </View>
 
       {/* Announcements sit under today's plan: the screen leads with the task (SYSTEM.md §3.1). */}
-      {contextCards.length > 0 ? (
+      {homeCards.length > 0 ? (
         <View className="mt-6 gap-3">
-          {contextCards.map((card, i) =>
+          {homeCards.map((card, i) =>
             card.kind === 'report_month' ? (
               <MonthlyReportPromo
                 key={card.id}
@@ -337,21 +344,7 @@ export default function HomeScreen() {
       ) : null}
 
 
-      {hasData ? (
-        <Section
-          title="This week"
-          action={<AskAboutLink about={{ kind: 'insight', label: `This week: ${weekSessions} sessions, ${streak}w streak` }} question="How is my week going?" />}>
-        <View className="flex-row gap-3">
-          <StatCard label="Sessions" value={goalLabel ?? weekSessions} icon={<Icon icon={METRIC_ICONS.sessions} size={16} color="muted-foreground" />} />
-          <StatCard
-            label="Volume"
-            value={formatVolume(weekVolume, unit)}
-            icon={<Icon icon={METRIC_ICONS.volume} size={16} color="info" />}
-          />
-          <StatCard label="Streak" value={`${streak}w`} icon={<Icon icon={METRIC_ICONS.streak} size={16} color="warning" />} />
-        </View>
-        </Section>
-      ) : statsLoading ? (
+      {hasData ? null : statsLoading ? (
         <View className="mt-6"><CardSkeleton /></View>
       ) : (
         <View className="mt-6">
@@ -377,13 +370,9 @@ export default function HomeScreen() {
   );
 
   const renderItem = ({ item }: { item: FeedWorkoutLog }) => (
-    <WorkoutFeedCard
-      log={item}
-      unit={unit}
-      profileName={name}
-      avatarUrl={profile?.avatarUrl}
-      onMenuPress={() => setMenuLog(item)}
-    />
+    <View className="px-4">
+      <RecentWorkoutRow log={item} unit={unit} onMenuPress={() => setMenuLog(item)} />
+    </View>
   );
 
   const keyExtractor = useCallback((item: FeedWorkoutLog) => String(item.id), []);

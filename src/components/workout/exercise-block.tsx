@@ -17,7 +17,6 @@ import { Sheet } from '@/components/ui/sheet';
 import { SetRow, type SetRowHandle } from './set-row';
 import { ExerciseNoteField, PlatesHint } from './exercise-extras';
 import { RpeChips } from './rpe-chips';
-import { PreviousBestBadge } from './previous-best-badge';
 import { RestTimerPickerSheet } from './rest-timer-picker-sheet';
 import { ReasonSheet } from './reason-sheet';
 import { estimated1RM, formatWeight, repsToBeat1RM } from '@/db/calc';
@@ -25,7 +24,7 @@ import type { SetEntry, SetType, Unit } from '@/db/types';
 import type { ExercisePRSummary } from '@/db/queries';
 import type { TrainingSuggestion } from '@/coaching/types';
 import { detectSetFatigue } from '@/coaching/fatigue';
-import { Plus, Check, Clock, Flame, CircleHelp, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward } from 'lucide-react-native';
+import { Plus, Check, Clock, Flame, CircleHelp, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
 import { SET_TYPE_BADGE, setNumbers } from '@/lib/set-marker';
@@ -142,6 +141,8 @@ function ExerciseBlockImpl({
   const [assistOpen, setAssistOpen] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  // Bumped from the menu: remounts the note straight into its editor.
+  const [noteKey, setNoteKey] = useState(0);
   const [typeMenuSetId, setTypeMenuSetId] = useState<number | null>(null);
   const typeMenuSet = typeMenuSetId != null ? sets.find((s) => s.id === typeMenuSetId) ?? null : null;
   const rowRefs = useRef<(SetRowHandle | null)[]>([]);
@@ -157,6 +158,13 @@ function ExerciseBlockImpl({
   const lastTop = lastSets.length > 0
     ? lastSets.reduce((best, s) => (s.weight > best.weight ? s : best), lastSets[0])
     : null;
+
+  const aim =
+    loadSuggestion && loadSuggestion.weight > 0
+      ? { weight: loadSuggestion.weight, reps: loadSuggestion.reps }
+      : lastTop && lastTop.weight > 0
+        ? { weight: lastTop.weight, reps: lastTop.reps }
+        : null;
 
   const prWeight = prSummary && prSummary.heaviestWeight > 0 ? prSummary.heaviestWeight : null;
   const best1RM = prSummary && prSummary.best1RM > 0 ? prSummary.best1RM : null;
@@ -178,26 +186,10 @@ function ExerciseBlockImpl({
   const hasAssist =
     lastSets.length > 0 || prWeight != null || best1RM != null;
 
-  /** Standalone assist icon only when no tappable info text exists to open the sheet. */
-  const showAssistIcon =
-    hasAssist && lastSets.length === 0 && !(loadSuggestion && loadSuggestion.weight > 0);
-
   const fatigue = useMemo(() => detectSetFatigue(sets, unit), [sets, unit]);
 
   // Shown set numbers: drops ride on the set above and don't take one.
   const numbers = useMemo(() => setNumbers(sets), [sets]);
-  const lastDoneId = useMemo(() => [...sets].reverse().find((s) => s.completed)?.id ?? null, [sets]);
-  const canDropAfter = (i: number) => !(sets[i + 1]?.setType === 'drop' && !sets[i + 1]?.completed);
-
-  // RPE asks once, inline, for the set just finished; every other set shows
-  // its value as "@8" under the number and edits it from the set menu.
-  // (Inline chips under every completed set crowded the list.)
-  const rpePromptSetId = useMemo(() => {
-    if (!showRpe || !onChangeRpe) return null;
-    const lastDone = [...sets].reverse().find((s) => s.completed);
-    if (!lastDone || (lastDone.setType ?? 'working') === 'warmup' || lastDone.rpe != null || lastDone.repQuality === 'dirty') return null;
-    return lastDone.id;
-  }, [sets, showRpe, onChangeRpe]);
 
   const applyAndClose = (weight: number, reps?: number) => {
     onApplyLoad?.(exerciseId, weight, reps);
@@ -252,58 +244,49 @@ function ExerciseBlockImpl({
             <Text className="text-base font-semibold text-foreground" numberOfLines={1}>{name}</Text>
             {onOpenExercise ? <Icon icon={ChevronRight} size={16} color="muted-foreground" /> : null}
           </Tappable>
-          <View className="mt-1 flex-row items-center gap-2">
-            <PreviousBestBadge
-              lastSets={lastSets}
-              unit={unit}
-              onPress={hasAssist ? () => setAssistOpen(true) : undefined}
-            />
-            {alreadyBeating ? (
-              <Pressable
-                onPress={() => setAssistOpen(true)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Exercise targets and shortcuts">
-                <Text className="text-xs font-medium text-primary-text">PR pace</Text>
-              </Pressable>
-            ) : null}
-            {loadSuggestion && loadSuggestion.weight > 0 ? (
+          {/* One line: what to lift now. The suggestion when there is one,
+              else last time's top set (Prev column has the rest). Tap uses it. */}
+          {aim ? (
+            <View className="mt-0.5 flex-row items-center gap-2">
               <Pressable
                 onPress={() =>
                   onApplySuggestion
-                    ? onApplySuggestion(exerciseId, loadSuggestion.weight, loadSuggestion.reps)
+                    ? onApplySuggestion(exerciseId, aim.weight, aim.reps)
                     : setAssistOpen(true)
                 }
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={`Use suggested ${formatWeight(loadSuggestion.weight, unit)} times ${loadSuggestion.reps} on the remaining sets`}>
-                <Text className="text-xs font-medium text-primary-text">
-                  Suggested {formatWeight(loadSuggestion.weight, unit)} × {loadSuggestion.reps}
+                accessibilityLabel={`Aim for ${formatWeight(aim.weight, unit)} times ${aim.reps}. Activate to fill the open sets.`}>
+                <Text className="text-sm text-muted-foreground">
+                  Aim for <Text className="text-sm font-semibold text-primary-text">{formatWeight(aim.weight, unit)} × {aim.reps}</Text>
                 </Text>
               </Pressable>
-            ) : null}
-            {loadSuggestion?.reason && loadSuggestion.weight > 0 ? (
-              <Pressable
-                onPress={() => setReasonOpen(true)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Why this weight?">
-                <Text className="text-xs text-muted-foreground">Why?</Text>
-              </Pressable>
-            ) : null}
-            {showAssistIcon ? (
-              <Pressable
-                onPress={() => setAssistOpen(true)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Exercise progress details">
-                <Icon icon={CircleHelp} size={14} color="muted-foreground" />
-              </Pressable>
-            ) : null}
-          </View>
+              {loadSuggestion?.reason && loadSuggestion.weight > 0 ? (
+                <Pressable onPress={() => setReasonOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Why this weight?">
+                  <Text className="text-sm text-muted-foreground">Why?</Text>
+                </Pressable>
+              ) : null}
+              {hasAssist ? (
+                <Pressable onPress={() => setAssistOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Exercise targets and records">
+                  <Icon icon={CircleHelp} size={14} color="muted-foreground" />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
         </View>
         <View className="flex-row items-center gap-2">
-          <Text className="text-xs text-muted-foreground">
+          <Pressable
+            onPress={() => setRestPickerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={restSeconds > 0 ? `Rest timer, ${restSeconds} seconds. Activate to change.` : 'Rest timer off. Activate to set.'}
+            hitSlop={6}
+            className="flex-row items-center gap-1 rounded-full bg-surface2 px-2.5 py-1">
+            <Icon icon={Clock} size={12} color="muted-foreground" />
+            <Text className="text-xs tabular-nums text-muted-foreground">
+              {restSeconds > 0 ? formatRest(restSeconds) : 'Off'}
+            </Text>
+          </Pressable>
+          <Text className="text-xs tabular-nums text-muted-foreground">
             {completedCount}/{sets.length}
           </Text>
           <Pressable
@@ -321,26 +304,7 @@ function ExerciseBlockImpl({
           and a nested LinearTransition doubled the animation work on every
           set add/remove. */}
       <View className="gap-2">
-      {/* Note and rest share one line: one row of chrome instead of two. */}
-      <View className="flex-row items-center gap-2">
-        <View className="min-w-0 flex-1">
-          <ExerciseNoteField logId={logId} exerciseId={exerciseId} />
-        </View>
-        <Pressable
-          onPress={() => setRestPickerOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={restSeconds > 0 ? `Rest timer, ${restSeconds} seconds. Activate to change.` : 'Rest timer off. Activate to set.'}
-          hitSlop={6}
-          className="flex-row items-center gap-1.5 rounded-full bg-surface2 px-3 py-1.5">
-          <Icon icon={Clock} size={13} color="muted-foreground" />
-          <Text className={cn('text-xs tabular-nums', restSeconds > 0 ? 'font-medium text-foreground-secondary' : 'text-muted-foreground')}>
-            {restSeconds > 0 ? `Rest ${restSeconds}s` : 'Rest off'}
-          </Text>
-        </Pressable>
-      </View>
-      {activeSet && activeSet.weight > 0 ? (
-        <PlatesHint logId={logId} equipment={equipment} weight={activeSet.weight} unit={unit} />
-      ) : null}
+      <ExerciseNoteField key={noteKey} logId={logId} exerciseId={exerciseId} startEditing={noteKey > 0} hideEmpty />
 
       {fatigue ? (
         <View className="mx-1 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2">
@@ -421,24 +385,6 @@ function ExerciseBlockImpl({
               onRemove={sets.length > 1 ? () => onRemoveSet(s.id) : undefined}
               onSubmitReps={i + 1 < sets.length ? () => rowRefs.current[i + 1]?.focusWeight() : undefined}
             />
-            {rpePromptSetId === s.id && onChangeRpe ? (
-              <RpeChips value={null} onChange={(v) => onChangeRpe(s.id, v)} />
-            ) : null}
-            {lastDoneId === s.id && (s.setType ?? 'working') !== 'warmup' && (onChangeRepQuality || onAddDrop) ? (
-              <View className="flex-row justify-center gap-2 py-1">
-                {onChangeRepQuality ? (
-                  <FollowUpChip
-                    label="Dirty reps"
-                    active={s.repQuality === 'dirty'}
-                    tone="warning"
-                    onPress={() => onChangeRepQuality(s.id, s.repQuality === 'dirty' ? null : 'dirty')}
-                  />
-                ) : null}
-                {onAddDrop && canDropAfter(i) ? (
-                  <FollowUpChip label="+ Drop" tone="info" onPress={() => onAddDrop(s.id)} />
-                ) : null}
-              </View>
-            ) : null}
           </View>
         ))}
       </View>
@@ -481,6 +427,25 @@ function ExerciseBlockImpl({
         title={name}
         mode="fit">
         <View className="gap-1 pb-2">
+          {activeSet && activeSet.weight > 0 ? (
+            <View className="px-2 pb-1">
+              <PlatesHint logId={logId} equipment={equipment} weight={activeSet.weight} unit={unit} />
+            </View>
+          ) : null}
+          <Pressable
+            onPress={() => {
+              setOptionsOpen(false);
+              setNoteKey((k) => k + 1);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Note for ${name}`}
+            className="flex-row items-center gap-3 rounded-xl px-3 py-2.5">
+            <Icon icon={MessageSquarePlus} size={18} color="foreground" />
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-foreground">Note</Text>
+              <Caption>Cues, feel, setup · kept with this workout</Caption>
+            </View>
+          </Pressable>
           {onChangeUnit ? (
             <View className="flex-row items-center gap-3 rounded-xl px-3 py-2.5">
               <Icon icon={Scale} size={18} color="foreground" />
@@ -800,19 +765,11 @@ export const ExerciseBlock = memo(ExerciseBlockImpl, (prev: ExerciseBlockProps, 
   return sameRows(prev.sets, next.sets) && sameRows(prev.lastSets, next.lastSets);
 });
 
-function FollowUpChip({ label, active = false, tone, onPress }: { label: string; active?: boolean; tone: 'warning' | 'info'; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      className={cn(
-        'rounded-full px-3 py-1.5 active:opacity-70',
-        active ? (tone === 'warning' ? 'bg-warning/20' : 'bg-info/20') : 'bg-surface2',
-      )}>
-      <Text className={cn('text-xs font-semibold', active ? (tone === 'warning' ? 'text-warning' : 'text-info') : 'text-muted-foreground')}>{label}</Text>
-    </Pressable>
-  );
+
+/** 90 → "1:30", 45 → "45s": the rest pill in the exercise header. */
+function formatRest(sec: number): string {
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return r ? `${m}:${String(r).padStart(2, '0')}` : `${m} min`;
 }

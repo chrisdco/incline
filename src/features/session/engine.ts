@@ -71,6 +71,8 @@ export interface SessionEngineState {
   undo: UndoEntry[];
   finishing: boolean;
   discarding: boolean;
+  /** The set just ticked done: the rest bar asks its effort (RPE) there, so rows never move. */
+  justDoneSetId: number | null;
 }
 
 export { volatileKey };
@@ -196,6 +198,7 @@ const IDLE: SessionEngineState = {
   undo: [],
   finishing: false,
   discarding: false,
+  justDoneSetId: null,
 };
 
 const NOOP_UI: SessionEngineUi = {
@@ -379,6 +382,33 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       suggestions: Object.fromEntries(sug.map((x) => [x.exerciseId, x])),
       ghost,
     });
+    void prefillTargets(s.id, sug);
+  }
+
+  /**
+   * Rows start at the "Aim for" target (UI pass, logging A): once per
+   * workout, before anything is ticked, open working sets of each suggested
+   * lift take its weight and reps. A flag in kv keeps a reopen from
+   * overwriting what the user typed since.
+   */
+  async function prefillTargets(logId: number, sug: TrainingSuggestion[]): Promise<void> {
+    const key = `session-prefilled:${logId}`;
+    if (sug.length === 0 || (await deps.kvGet(key).catch(() => '1')) != null) return;
+    const sets = get().session?.sets ?? [];
+    if (get().logId !== logId || sets.some((x) => x.completed)) return;
+    await deps.kvSet(key, '1').catch(() => {});
+    const writes: Promise<unknown>[] = [];
+    for (const t of sug) {
+      if (!(t.weight > 0)) continue;
+      const patch = t.reps > 0 ? { weight: t.weight, reps: t.reps } : { weight: t.weight };
+      for (const x of sets) {
+        if (x.exerciseId !== t.exerciseId || x.completed || (x.setType ?? 'working') !== 'working') continue;
+        if (x.weight === patch.weight && (!('reps' in patch) || x.reps === patch.reps)) continue;
+        engine.patchSet(x.id, patch);
+        writes.push(engine.writeSet(x.id, patch, 'Could not fill the target'));
+      }
+    }
+    await Promise.all(writes);
   }
 
   /**
@@ -639,7 +669,11 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const restSec = next ? (restSeconds[target.exerciseId] ?? 0) : null;
       engine.patchSet(setId, { completed: next, restSeconds: restSec });
       void engine.writeSet(setId, { completed: next, restSeconds: restSec }, 'Could not save set');
-      if (!next) return;
+      if (!next) {
+        if (get().justDoneSetId === setId) set({ justDoneSetId: null });
+        return;
+      }
+      set({ justDoneSetId: setId });
 
       // Celebrate only a genuine record against prior history.
       const pr = prs[target.exerciseId];
