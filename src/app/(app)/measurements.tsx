@@ -239,7 +239,7 @@ export default function MeasurementsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <View className="mt-2 flex-row flex-wrap gap-1.5">
           {visibleMetrics.map((m) => (

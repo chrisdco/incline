@@ -241,7 +241,7 @@ const MonthGrid = memo(function MonthGrid({
                           'text-sm',
                           isToday && 'font-bold text-primary-foreground',
                           !isToday && isFuture && 'text-muted-foreground/40',
-                          !isToday && !isFuture && hasWorkout && 'font-semibold text-primary-text',
+                          !isToday && !isFuture && hasWorkout && 'font-semibold text-foreground', // teal on a teal tint was unreadable
                           !isToday && !isFuture && !hasWorkout && 'text-foreground',
                         )}>
                         {day}
@@ -523,7 +523,7 @@ export default function CalendarScreen() {
       : `${MONTH_SHORT[visible.month]} · ${formatFrequencyLabel(visibleMonthFreq)}`;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <View className={`${SCREEN_HEADER} gap-3`}>
         <View className="flex-row items-center justify-between">
           {mode === 'month' ? (

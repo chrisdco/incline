@@ -270,7 +270,7 @@ export default function TemplateEditorScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <Animated.ScrollView
         ref={scrollRef}
         contentContainerStyle={SCREEN_CONTENT_CTA}

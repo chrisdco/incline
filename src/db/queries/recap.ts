@@ -268,6 +268,28 @@ export function weeklyDigestNotificationBody(recap: WeeklyRecap, unit: Unit): st
  * Calendar-month recap. Pass any timestamp in the desired month;
  * defaults to the month containing `now`.
  */
+/**
+ * Finished workouts this calendar month and last, by start date. Home's
+ * "Beat last month" card used weekly buckets, which filed a week under the
+ * month it started in and overcounted.
+ */
+export async function getMonthSessionCounts(now = Date.now()): Promise<{ thisMonth: number; lastMonth: number }> {
+  const db = await openDatabase();
+  const cur = monthBounds(now);
+  const prev = monthBounds(cur.startMs - 1);
+  const row = await db.getFirstAsync<{ this_month: number | null; last_month: number | null }>(
+    `SELECT SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) AS this_month,
+            SUM(CASE WHEN started_at < ? THEN 1 ELSE 0 END) AS last_month
+     FROM workout_logs
+     WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+    cur.startMs,
+    cur.startMs,
+    prev.startMs,
+    cur.endMs,
+  );
+  return { thisMonth: row?.this_month ?? 0, lastMonth: row?.last_month ?? 0 };
+}
+
 export async function getMonthlyRecap(
   monthStartMs = Date.now(),
   unit: Unit = 'metric',

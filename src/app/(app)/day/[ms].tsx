@@ -81,7 +81,7 @@ export default function DayScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader
         title={dateLabel}
         subtitle={items ? `${items.length} workout${items.length !== 1 ? 's' : ''}` : undefined}

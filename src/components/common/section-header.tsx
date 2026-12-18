@@ -35,7 +35,7 @@ export function SectionHeader({
 export function FieldLabel({ label, right }: { label: ReactNode; right?: ReactNode }) {
   return (
     <View className="flex-row items-center justify-between">
-      <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</Text>
+      <Text className="text-xs font-medium text-muted-foreground">{label}</Text>
       {right}
     </View>
   );

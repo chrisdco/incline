@@ -15,12 +15,12 @@ import { Icon } from '@/components/common/icon';
 import { Card } from '@/components/ui/card';
 import { Body, Caption, Text } from '@/components/common/text';
 
-/** Uppercase group label above a block ("Workout", "Recent"). */
+/** Group label above a block ("Workout", "Recent"): sentence case, flush with the cards below. */
 export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <Text
       accessibilityRole="header"
-      className={cn('mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground', className)}>
+      className={cn('mb-2 text-base font-semibold text-foreground', className)}>
       {children}
     </Text>
   );
@@ -47,7 +47,7 @@ export function Section({
   return (
     <View className={cn(first ? undefined : 'mt-6', className)}>
       {title || action ? (
-        <View className="flex-row items-end justify-between">
+        <View className="flex-row items-baseline justify-between">
           {title ? <SectionLabel>{title}</SectionLabel> : <View />}
           {action ? <View className="mb-2">{action}</View> : null}
         </View>
@@ -145,7 +145,7 @@ export function StatBlock({
 }) {
   return (
     <View className={cn('flex-1', align === 'center' ? 'items-center' : 'items-start', className)}>
-      <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</Text>
+      <Text className="text-xs text-muted-foreground">{label}</Text>
       <Text
         className={cn(
           'mt-1 text-lg font-semibold tabular-nums',

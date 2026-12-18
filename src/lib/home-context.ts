@@ -54,6 +54,8 @@ export interface HomeContextInput {
   /** Recent PR candidate for nudge. */
   prNudge?: { exerciseName: string; weight: number; reps: number; templateId?: number } | null;
   minSessionsForContext?: number;
+  /** Finished workouts by calendar month (getMonthSessionCounts); no card without it. */
+  monthSessions?: { thisMonth: number; lastMonth: number } | null;
 }
 
 function isMondayLocal(now: number): boolean {
@@ -79,28 +81,13 @@ function daysSince(ms: number | null | undefined, now: number): number | null {
   return Math.floor((now - ms) / DAY_MS);
 }
 
-function monthSessionTarget(stats: ProgressStats, now: number): { remaining: number; lastMonthSessions: number } | null {
-  const weeks = stats.weeklyVolume ?? [];
-  if (weeks.length < 2) return null;
-  const thisMonthKey = new Date(now).getMonth();
-  const thisYear = new Date(now).getFullYear();
-  let thisMonth = 0;
-  let lastMonth = 0;
-  for (const w of weeks) {
-    const d = new Date(w.weekStart);
-    if (d.getFullYear() === thisYear && d.getMonth() === thisMonthKey) {
-      thisMonth += w.sessions;
-    } else if (
-      (d.getFullYear() === thisYear && d.getMonth() === thisMonthKey - 1) ||
-      (thisMonthKey === 0 && d.getFullYear() === thisYear - 1 && d.getMonth() === 11)
-    ) {
-      lastMonth += w.sessions;
-    }
-  }
-  if (lastMonth <= 0) return null;
-  const remaining = Math.max(0, lastMonth + 1 - thisMonth);
+function monthSessionTarget(
+  counts: { thisMonth: number; lastMonth: number } | null | undefined,
+): { remaining: number; lastMonthSessions: number } | null {
+  if (!counts || counts.lastMonth <= 0) return null;
+  const remaining = Math.max(0, counts.lastMonth + 1 - counts.thisMonth);
   if (remaining <= 0) return null;
-  return { remaining, lastMonthSessions: lastMonth };
+  return { remaining, lastMonthSessions: counts.lastMonth };
 }
 
 /** Rank and filter Home promo/context cards. Returns at most `maxCards` items. */
@@ -173,7 +160,7 @@ export function buildHomeContextCards(input: HomeContextInput, maxCards = 2): Ho
   }
 
   if (hasData && stats) {
-    const monthTarget = monthSessionTarget(stats, now);
+    const monthTarget = monthSessionTarget(input.monthSessions);
     if (monthTarget) {
       cards.push({
         id: 'month-target',

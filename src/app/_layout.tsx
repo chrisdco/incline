@@ -201,7 +201,7 @@ function AppShell() {
         <NavigationBar style={isDark ? 'light' : 'dark'} />
         <GestureHandlerRootView style={{ flex: 1 }}>
           <BottomSheetModalProvider>
-            <View className={cn('flex-1', isDark && 'dark', `theme-${accentTheme}`)}>
+            <View className={cn('flex-1', isDark && 'dark', isDark ? `theme-${accentTheme}-dark` : `theme-${accentTheme}`)}>
               {/* Inner boundary: themed fallback with the local-reset escape hatch. */}
               <ErrorBoundary onResetLocalData={resetLocalDataForRecovery} onAfterReset={routeThroughGate}>
                 <ToastProvider>

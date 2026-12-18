@@ -30,7 +30,7 @@ export function RpeChips({
 
   return (
     <View className="flex-row flex-wrap items-center gap-1 px-1 pb-1">
-      <Text className="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <Text className="mr-0.5 text-xs text-muted-foreground">
         RPE
       </Text>
       {chips.map((n) => {

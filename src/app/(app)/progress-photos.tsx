@@ -154,7 +154,7 @@ export default function ProgressPhotosScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Photos" />
 
       <View className="flex-1 px-4" style={{ paddingBottom: SCREEN_CONTENT.paddingBottom }}>

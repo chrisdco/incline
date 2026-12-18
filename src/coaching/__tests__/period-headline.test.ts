@@ -35,7 +35,7 @@ describe('periodHeadline', () => {
       ],
     };
     expect(periodHeadline(s, '30d')).toBe(
-      "9 sessions in the last 30 days, 1 record, this week's volume up 12% on last week. Most work went to chest.",
+      "9 sessions in the last 30 days, 1 record, volume up 12% in the last 7 days vs the 7 before. Most work went to chest.",
     );
   });
 });

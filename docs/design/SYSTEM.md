@@ -160,7 +160,7 @@ only, layout untouched until a side-by-side reference check.
 | Display | Hero numbers (recap totals, timer sheet) | `text-display` / `<Hero>` |
 | Screen title | One per screen | `<Heading>` (24 bold) |
 | Section title | Large grouping on dashboards | `<Title>` / `<SectionHeader>` |
-| Section label | Group label above cards/lists | `<SectionLabel>` (12 semibold uppercase) |
+| Section label | Group label above cards/lists | `<SectionLabel>` (16 semibold, sentence case, flush with the cards; no all-caps labels anywhere, matching web) |
 | Row title | List/row primary text | `<ListRow>` title (16 medium) |
 | Body | Prose | `<Body>` (16) |
 | Meta | Secondary lines, comparisons | `<Caption>` (14 muted) |

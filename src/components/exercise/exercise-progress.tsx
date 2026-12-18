@@ -46,7 +46,7 @@ import { useSettings } from '@/store/settings-store';
 
 const RANGE_VALUES = [...PROGRESS_RANGES];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const TABLE_HEAD = 'text-2xs font-semibold uppercase tracking-wide text-muted-foreground';
+const TABLE_HEAD = 'text-xs text-muted-foreground';
 const NO_SETS: LiftSet[] = [];
 
 /** '2026-11-03' → '3 Nov'. */

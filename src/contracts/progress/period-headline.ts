@@ -17,7 +17,7 @@ export interface HeadlineFacts {
   sessions: number;
   /** Records set in the period; omit when the surface can't count them. */
   records?: number;
-  /** Volume change, latest week (or month for 1y/all) against the one before, in %. */
+  /** Volume change, last 7 days (30 for 1y/all) against the 7 (30) before, in %. */
   volumeDeltaPct?: number | null;
   /** Label of the muscle that got the most sets, e.g. "Chest". */
   topMuscle?: string | null;
@@ -29,8 +29,10 @@ export function periodHeadlineText(facts: HeadlineFacts, range: HeadlineRange): 
   const records = facts.records ?? 0;
   if (records) parts.push(`${records} record${records === 1 ? '' : 's'}`);
   const delta = Math.round(facts.volumeDeltaPct ?? 0);
-  const unit = range === '1y' || range === 'all' ? 'month' : 'week';
-  if (Math.abs(delta) >= 5) parts.push(`this ${unit}'s volume ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)}% on last ${unit}`);
+  // Rolling windows (progress.ts computeTrend), not calendar weeks: say so, or a
+  // Thursday reads as "this week's volume down 98%".
+  const days = range === '1y' || range === 'all' ? 30 : 7;
+  if (Math.abs(delta) >= 5) parts.push(`volume ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)}% in the last ${days} days vs the ${days} before`);
   const lead = parts.join(', ') + '.';
   return facts.topMuscle ? `${lead} Most work went to ${facts.topMuscle.toLowerCase()}.` : lead;
 }

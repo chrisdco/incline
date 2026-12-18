@@ -45,8 +45,12 @@ function hslToHex(channels: string): string {
  * following CSS cascade: :root first, then matching classes by specificity,
  * then source order.
  */
-function resolveVars(css: string, scheme: Scheme, accent: AccentTheme): Record<string, string> {
-  const classes = new Set([`theme-${accent}`, ...(scheme === 'dark' ? ['dark'] : [])]);
+function resolveVars(css: string, scheme: Scheme, accent: AccentTheme, legacy = false): Record<string, string> {
+  // The baseline used `.dark.theme-<id>` with `theme-<id>` on the root; today
+  // dark mode puts `theme-<id>-dark` there instead (NativeWind skips compound selectors).
+  const classes = new Set(
+    scheme === 'light' || legacy ? [`theme-${accent}`, ...(scheme === 'dark' ? ['dark'] : [])] : [`theme-${accent}-dark`, 'dark'],
+  );
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map((m, order) => ({ selector: m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(), body: m[2], order }))
     .filter((r) => r.selector === ':root' || /^(\.[\w-]+)+$/.test(r.selector))
@@ -73,7 +77,7 @@ describe('global.css generation', () => {
   it.each(ACCENTS.flatMap((a) => SCHEMES.map((s) => [a, s] as const)))(
     'resolves the same CSS colors as before: %s / %s',
     (accent, scheme) => {
-      const before = resolveVars(baseline.globalCss, scheme, accent);
+      const before = resolveVars(baseline.globalCss, scheme, accent, true);
       expect(Object.keys(before).length).toBeGreaterThan(30);
       expect(resolveVars(buildGlobalCss(), scheme, accent)).toEqual(before);
     },

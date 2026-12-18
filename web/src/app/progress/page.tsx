@@ -56,7 +56,7 @@ export default async function ProgressPage() {
   // Stats paint first; each heavy section below streams in on its own.
   const dashboard = await getDashboard();
   const unit = dashboard.profile?.unit ?? "metric";
-  // Same sentence and face as the app's Progress headline (30 days, this week vs last).
+  // Same sentence and face as the app's Progress headline (30 days, last 7 days vs the 7 before).
   const { last7, prev7 } = dashboard;
   const facts = {
     sessions: dashboard.last30Sessions,

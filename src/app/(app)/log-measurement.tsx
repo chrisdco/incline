@@ -87,7 +87,7 @@ export default function LogMeasurementScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader
         title={`Log ${BODY_METRIC_LABELS[metric].toLowerCase()}`}
         right={

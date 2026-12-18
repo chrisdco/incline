@@ -362,19 +362,19 @@ function ExerciseBlockImpl({
 
       <View className="flex-row items-center gap-2 px-1 pb-0.5">
         <View style={{ width: SET_COL.index }} className="items-center">
-          <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Set</Text>
+          <Text className="text-xs text-muted-foreground">Set</Text>
         </View>
         <View style={SET_CELL.prev} className="items-center">
-          <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Prev</Text>
+          <Text className="text-xs text-muted-foreground">Prev</Text>
         </View>
         <View style={SET_CELL.input} className="items-center">
-          <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{weightLabel}</Text>
+          <Text className="text-xs text-muted-foreground">{weightLabel}</Text>
         </View>
         <View style={SET_CELL.input} className="items-center">
-          <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Reps</Text>
+          <Text className="text-xs text-muted-foreground">Reps</Text>
         </View>
         <View style={{ width: SET_COL.done }} className="items-center">
-          <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Done</Text>
+          <Text className="text-xs text-muted-foreground">Done</Text>
         </View>
       </View>
 
