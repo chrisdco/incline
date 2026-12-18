@@ -55,7 +55,7 @@ const NO_RECORDS: RepRecord[] = [];
 const TAB_VALUES = TABS.map((t) => ({ value: t, label: t }));
 /** Media runs edge to edge, 8pt under the tabs (half the scroll padding). */
 const MEDIA_BLEED = { ...BLEED_MARGIN, marginTop: -SCREEN_PAD / 2 } as const;
-const TABLE_HEAD = 'text-2xs font-semibold uppercase tracking-wide text-muted-foreground';
+const TABLE_HEAD = 'text-xs text-muted-foreground';
 
 interface SessionGroup {
   workoutLogId: number;

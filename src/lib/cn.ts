@@ -9,6 +9,11 @@ const twMerge = extendTailwindMerge({
     theme: {
       color: ['hairline', 'divider', 'surface1', 'surface2', 'surface3', 'faint', 'foreground-secondary'],
     },
+    // Our own sizes (tailwind.config.js). Unknown to tailwind-merge, `text-display`
+    // read as a colour: it dropped `text-foreground`, or was dropped itself.
+    classGroups: {
+      'font-size': [{ text: ['2xs', 'display'] }],
+    },
   },
 });
 

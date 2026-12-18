@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { SET_TYPE_BADGE, SET_TYPE_LABEL } from '@/lib/set-marker';
 import { weightLabel } from '@/lib/units';
 
-const HEAD = 'text-2xs font-semibold uppercase tracking-wide text-muted-foreground';
+const HEAD = 'text-xs text-muted-foreground';
 
 /**
  * The sets of one exercise in a finished workout, as real columns.

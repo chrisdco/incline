@@ -151,7 +151,7 @@ function GymForm({ gym, defaultUnit, startCurrent }: { gym: Gym | null; defaultU
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"

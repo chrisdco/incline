@@ -19,7 +19,7 @@ export default function MilestonesScreen() {
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Milestones" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>

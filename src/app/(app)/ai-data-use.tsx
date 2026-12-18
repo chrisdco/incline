@@ -71,7 +71,7 @@ export default function AiDataUseScreen() {
     ]);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <FlashList
         data={entries}
         keyExtractor={(e, i) => `${e.at}-${e.providerId}-${i}`}

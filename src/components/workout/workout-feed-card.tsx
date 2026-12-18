@@ -127,8 +127,8 @@ export function WorkoutFeedCard({
       {visibleExercises.length > 0 ? (
         <View className="mt-3 border-t border-divider pt-2">
           <View className="flex-row items-center justify-between py-1">
-            <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Exercise</Text>
-            <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Best set</Text>
+            <Text className="text-xs text-muted-foreground">Exercise</Text>
+            <Text className="text-xs text-muted-foreground">Best set</Text>
           </View>
           {visibleExercises.map((ex) => (
             <Tappable

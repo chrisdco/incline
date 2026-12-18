@@ -46,7 +46,7 @@ export default function RecordsScreen() {
   const rows = useMemo(() => sortRecords(data ?? [], sort, query), [data, sort, query]);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <FlashList
         data={rows}
         keyExtractor={(pr) => String(pr.exerciseId)}

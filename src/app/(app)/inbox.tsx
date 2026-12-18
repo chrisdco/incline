@@ -122,7 +122,7 @@ export default function InboxScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <FlashList
         data={shown}
         keyExtractor={(i) => i.id}

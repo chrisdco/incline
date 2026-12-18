@@ -25,7 +25,7 @@ export default function GymsScreen() {
   const add = () => router.push('/(app)/gym/new' as Href);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         {loading && data == null ? (
           <ListSkeleton />

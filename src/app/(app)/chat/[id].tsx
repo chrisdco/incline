@@ -44,7 +44,7 @@ export default function ChatPage() {
     ]);
 
   return (
-    <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
+    <SafeAreaView edges={[]} className="flex-1 bg-background">
       <Stack.Screen
         options={{
           title: thread?.title || 'Ask',

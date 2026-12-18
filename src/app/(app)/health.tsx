@@ -106,7 +106,7 @@ export default function HealthScreen() {
 
   if (availability && availability !== 'available') {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+      <SafeAreaView className="flex-1 bg-background" edges={[]}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT}>
           <EmptyState
             mood="concerned"
@@ -126,7 +126,7 @@ export default function HealthScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <Section title="Health Connect" className="mt-4">
           <ListGroup>

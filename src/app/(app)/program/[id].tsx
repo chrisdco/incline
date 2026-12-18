@@ -209,7 +209,7 @@ export default function ProgramDetailScreen() {
   const todaySlot = live && live.today.status === 'session' ? (grouped[live.week] ?? []).find((w) => w.day === todayDay) : undefined;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1">

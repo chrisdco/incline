@@ -157,10 +157,10 @@ export default function ProgressionScreen() {
     );
   };
 
-  if (!review) return <SafeAreaView className="flex-1 bg-background" edges={['bottom']} />;
+  if (!review) return <SafeAreaView className="flex-1 bg-background" edges={[]} />;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Text className="text-2xl font-bold text-foreground">{name}</Text>
         {/* Tilt has the idea: the bulb flicks on beside the fix it's about (the one face here). */}

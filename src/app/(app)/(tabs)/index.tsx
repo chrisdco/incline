@@ -230,7 +230,7 @@ export default function HomeScreen() {
           One face per screen: on a rest day it sleeps on the Today card instead,
           and before the first workout it sits on the empty state below. */}
       <View className="mt-1 flex-row items-center gap-3">
-        <Hero className="flex-1">Let&apos;s train, {name.split(' ')[0]}</Hero>
+        <Hero className="flex-1 text-2xl">Let&apos;s train, {name.split(' ')[0]}</Hero>
         {todaySlot?.isRestDay || todaySlot?.finished || showEmpty ? null : (
           <Mascot mood={greetingMood({ streakWeeks: streak, weekSessions, weeklyGoal: weeklyWorkoutGoal })} size={28} tappable />
         )}

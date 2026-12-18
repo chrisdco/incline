@@ -200,7 +200,7 @@ export default function ProgramEditScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+      <SafeAreaView className="flex-1 bg-background" edges={[]}>
         <View className="flex-1 items-center justify-center">
           <Caption>Loading…</Caption>
         </View>
@@ -209,7 +209,7 @@ export default function ProgramEditScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView
         contentContainerStyle={SCREEN_CONTENT_CTA}
         showsVerticalScrollIndicator={false}

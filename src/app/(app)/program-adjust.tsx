@@ -90,7 +90,7 @@ export default function ProgramAdjustScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title={activeKind ? KIND_COPY[activeKind].screenTitle : 'Adjust this week'} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>

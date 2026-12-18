@@ -35,7 +35,7 @@ export default function AppearanceScreen() {
   ] as const;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <Section title="Mode" className="mt-4">
           <ListGroup>

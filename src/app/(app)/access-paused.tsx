@@ -11,7 +11,7 @@ import { ScreenHeader } from '@/components/layout/screen-header';
 export default function AccessPausedScreen() {
   const router = useRouter();
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Access paused" />
       <EmptyState
         mood="sleep"
