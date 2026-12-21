@@ -1,8 +1,8 @@
-# Home screen widgets: design proposal
+# Home screen widgets
 
-17 Dec 2026. Nothing here is built. Mocks: [widgets.html](widgets.html), images in `img/widgets-*.png`. All values in the mocks are samples.
+17 Dec 2026, updated 21 Dec. **Step 1 is in code**, not yet checked on a phone. Step 2 waits for a native build. Mocks: [widgets.html](widgets.html), images in `img/widgets-*.png`. All values in the mocks are samples.
 
-Checked by reading our code, expo-widgets 58.0.22 and the Expo v58 docs. Nothing was run on a phone.
+Researched by reading our code, expo-widgets 58.0.22 and the Expo v58 docs. To see the real layouts without a phone, run the layout test with `WIDGET_PREVIEW=<file.html>` (`src/widgets/__tests__/layouts.test.ts`).
 
 ## The proposal
 
@@ -28,20 +28,23 @@ The rest timer stays a notification.
 | Rest day | Rest day, next workout | The plan. "Train anyway" is quiet |
 | Day one | One invitation, no zeros | Start, or pick a plan |
 
-## Decisions for you
+## Decisions
 
-1. **Style for Today: C, set strip.** Decided 21 Dec 2026. One mark per set shows the size of the session, then fills as you log.
-2. **Seven down to five?** My pick: **yes**. Sessions, volume, streak and trained days each show up in two or three widgets now.
-3. **Show weights on the home screen?** My pick: **yes, with a "hide weights" setting**. Never body weight or photos. Keep all widgets off the lock screen at first.
-4. **How much in Month?** You like the calm look and the extra info. My pick: **a blend**. Workouts stay the main number, time and volume become quiet gray lines, the up and down marks go. See `img/widgets-month.png`.
-5. **Ship in two steps?** My pick: **yes**. Restyle what we can by app update, then one native build after 1 January.
+All agreed 21 Dec 2026.
+
+1. **Style for Today: C, set strip.** One mark per set shows the size of the session, then fills as you log.
+2. **Seven down to five.** Sessions, volume, streak and trained days each show up in two or three widgets now.
+3. **Weights show, with a "Hide weights on widgets" setting** (Settings, Basics, this phone only). Never body weight or photos. Keep all widgets off the lock screen at first.
+4. **Month is a blend.** Workouts are the main number, time and volume are quiet gray lines, the up and down marks are gone. See `img/widgets-month.png`.
+5. **Ship in two steps.** Restyle what we can by app update, then one native build after 1 January.
 
 ## Ship order
 
-**Step 1, app update**
+**Step 1, app update: built**
 - Today in the Next workout slot (4x2, stretches to 4x3) and in the Quick start slot (2x1).
 - Week in the This week slot (2x2, stretches to 4x2). Month and Routines restyled.
-- Fix the bugs below.
+- Bugs 1 to 6 and 8 below fixed.
+- Different from the mocks: the next session is named by weekday ("Friday", never "tomorrow"), because widgets don't redraw at midnight.
 - The picker keeps the old names and previews until step 2. Streak and Volume stay as they are.
 
 **Step 2, one native build**
@@ -64,7 +67,9 @@ The rest timer stays a notification.
 | Volume 2x2 | Volume, seven bars, delta | Reads as a big drop early in the week |
 | Routines 4x3 | Six routines | Fine. Today's isn't marked |
 
-### Bugs found (not fixed)
+### Bugs found
+
+Fixed in step 1, except 7 (picker previews, step 2). 5 is fixed where it was shown on Next workout; the Volume widget keeps it until step 2 removes it.
 
 1. Quick start names today's workout but `src/app/start.tsx` starts an empty one.
 2. On a rest day, Next workout suggests the last trained routine. `refresh.android.ts` treats a rest day as "no plan".
@@ -74,7 +79,7 @@ The rest timer stays a notification.
 6. If one widget fails to refresh, the ones after it don't refresh either.
 7. Picker previews are out of date.
 8. `SYSTEM.md` says the renderer can't draw images or progress bars. It can now.
-9. Worth checking on a phone: whether widgets clear straight away on sign-out. No code does it directly.
+9. Sign-out: wiping the data triggers a refresh like any other change, so widgets go back to day one. Read from the code, not checked on a phone.
 
 ## Real limits
 

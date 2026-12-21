@@ -1,10 +1,10 @@
 /**
- * Routines (4x3, resizable): up to six routines, most recently trained
- * first; a tap opens that routine ready to start. Reference: Hevy "Last
- * routines".
+ * Routines (4x3, resizable): up to six routines, today's first (accent tile),
+ * then the plan's next ones, then most recently trained; a tap opens that
+ * routine ready to start. Reference: Hevy "Last routines".
  *
  * Adapts to size: two columns from ~200 dp wide, one below; as many rows as
- * the height fits (title + 48 dp tiles, 8 dp apart). Tiles are `tile`
+ * the height fits (title + 48-72 dp tiles, 8 dp apart). Tiles are `tile`
  * (surface-2) fills, no outline (SYSTEM.md: borders are for inputs).
  *
  * Layout rules: see this-week.tsx header (explicit tile widths, `props.ui`).
@@ -44,6 +44,9 @@ const RoutinesWidget = (
   const title = t.title * 1.2 + u.gap;
   const fitRows = Math.max(1, Math.floor((innerH - title + u.gap) / (u.tileHeight + u.gap)));
   const items = props.items.slice(0, fitRows * cols);
+  // Fill the height with the rows there are, up to a comfortable 72 dp.
+  const rowCount = Math.max(1, Math.ceil(items.length / cols));
+  const tileH = Math.min(72, Math.max(u.tileHeight, Math.floor((innerH - title + u.gap) / rowCount) - u.gap));
   const rows: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += cols) rows.push(items.slice(i, i + cols));
   return (
@@ -68,17 +71,27 @@ const RoutinesWidget = (
                   {i > 0 ? <Spacer modifiers={[width(u.gap)]} /> : null}
                   <Button
                     {...({ target: `open:${item.url}` } as object)}
-                    colors={{ containerColor: c.tile }}
-                    modifiers={[width(tileW), height(u.tileHeight), cornerRadius(u.tileRadius)]}>
+                    colors={{ containerColor: item.isToday ? c.primary : c.tile }}
+                    modifiers={[width(tileW), height(tileH), cornerRadius(u.tileRadius)]}>
                     <Box
                       contentAlignment="centerStart"
                       modifiers={[fillMaxSize(), padding(u.gapLg, 0, u.gapLg, 0)]}>
-                      <Text
-                        color={c.foreground}
-                        maxLines={1}
-                        style={{ fontSize: t.body, fontWeight: '600' }}>
-                        {item.name}
-                      </Text>
+                      <Column modifiers={[width(tileW - u.gapLg * 2)]}>
+                        <Text
+                          color={item.isToday ? c.onPrimary : c.foreground}
+                          maxLines={1}
+                          style={{ fontSize: t.body, fontWeight: '700' }}>
+                          {item.name}
+                        </Text>
+                        {item.caption ? (
+                          <Text
+                            color={item.isToday ? c.onPrimary : c.muted}
+                            maxLines={1}
+                            style={{ fontSize: t.micro }}>
+                            {item.caption}
+                          </Text>
+                        ) : null}
+                      </Column>
                     </Box>
                   </Button>
                 </Row>

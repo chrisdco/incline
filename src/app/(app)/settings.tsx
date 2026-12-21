@@ -3,7 +3,7 @@ import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
+  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, EyeOff, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
   Dumbbell, MessageSquare, UserRound } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
@@ -164,7 +164,7 @@ export default function SettingsScreen() {
     progressionAutonomy,
     aiExplanationsEnabled,
     healthConnectEnabled: healthOn,
-    calendarHeatMetric, weekStartsOn, keepScreenAwake, weeklyWorkoutGoal,
+    calendarHeatMetric, weekStartsOn, keepScreenAwake, widgetHideWeights, weeklyWorkoutGoal,
     workoutRemindersEnabled, weeklyDigestEnabled,
     monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled,
     exerciseMediaStyle, exerciseMediaAnimation, devExerciseMediaOverride,
@@ -172,7 +172,7 @@ export default function SettingsScreen() {
     setUnit, setThemeMode, setHaptics, setRestSound, setAutoStartRest, setDefaultRestSeconds, setShowWarmUpSets, setShowRpe,
     setShowSessionGhost,
     setProgressionAutonomy,
-    setCalendarHeatMetric, setWeekStartsOn, setKeepScreenAwake, setWeeklyWorkoutGoal,
+    setCalendarHeatMetric, setWeekStartsOn, setKeepScreenAwake, setWidgetHideWeights, setWeeklyWorkoutGoal,
     setExerciseMediaStyle, setExerciseMediaAnimation, setDevExerciseMediaOverride,
   } = useSettings();
   const router = useRouter();
@@ -318,7 +318,7 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['units', 'weekly-goal', 'week-start', 'calendar-color', 'gyms']) ? (
+        {showAny(['units', 'weekly-goal', 'week-start', 'calendar-color', 'widget-weights', 'gyms']) ? (
           <Section title="Basics">
             <ListGroup>
               {show('units') ? (
@@ -366,6 +366,14 @@ export default function SettingsScreen() {
                       <Chip key={opt.id} size="sm" label={opt.label} selected={calendarHeatMetric === opt.id} onPress={() => setCalendarHeatMetric(opt.id)} />
                     ))}
                   </View>
+                </ListRow>
+              ) : null}
+              {Platform.OS === 'android' && show('widget-weights') ? (
+                <ListRow
+                  icon={<Icon icon={EyeOff} size={18} color="muted-foreground" />}
+                  title="Hide weights on widgets"
+                  subtitle="Home screen widgets show sets and reps only">
+                  <Switch value={widgetHideWeights} onValueChange={setWidgetHideWeights} accessibilityLabel="Hide weights on widgets" />
                 </ListRow>
               ) : null}
               {show('gyms') ? (

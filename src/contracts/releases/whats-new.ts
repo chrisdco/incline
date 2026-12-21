@@ -67,6 +67,15 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'widgets-today',
+    kind: 'improved',
+    addedAt: '2026-12-21',
+    icon: 'widget',
+    title: 'Widgets that know your day',
+    body: 'Next workout and Quick start now show today’s session, your next set or a rest day, and start the right workout.',
+    bullets: ['One mark per set, filled as you log', 'Make This week wider to see your plan', 'Hide weights in Settings → Basics'],
+  },
+  {
     id: 'coach-link',
     addedAt: '2026-12-17',
     icon: 'shield',

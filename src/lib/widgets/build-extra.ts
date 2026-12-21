@@ -1,6 +1,6 @@
 /**
- * Snapshot builders for the secondary widgets: Quick start, Streak, Month,
- * Volume chart and Routines. Pure and unit-tested, like build-next-up —
+ * Snapshot builders for the secondary widgets: Streak, Month, Volume chart
+ * and Routines. Pure and unit-tested, like build-today —
  * the widget runtime only receives these props.
  *
  * Every widget carries the deep link its tap opens (`open:` targets are
@@ -10,7 +10,14 @@ import { plural, themeOf, type WidgetTheme } from './types';
 
 export const WIDGET_LINKS = {
   home: 'incline:///',
+  /** Resume the running workout, else start an empty one. */
   start: 'incline:///start',
+  /** Resume the running workout, else start this routine. */
+  startRoutine: (id: number) => `incline:///start?routine=${id}`,
+  workouts: 'incline:///workouts',
+  planBuilder: 'incline:///plan-builder',
+  program: (id: number) => `incline:///program/${id}`,
+  summary: (id: number) => `incline:///summary/${id}`,
   calendar: 'incline:///calendar',
   progress: 'incline:///progress',
   session: (id: number) => `incline:///session/${id}`,
@@ -51,43 +58,6 @@ export function formatWidgetDuration(sec: number): string {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 }
 
-// ---------- Quick start (2x1) ----------
-
-export interface QuickStartProps extends WidgetTheme {
-  eyebrow: string;
-  title: string;
-  /** Title once the widget is too narrow for `title` beside the action. */
-  shortTitle: string;
-  url: string;
-  resume: boolean;
-}
-
-export function buildQuickStartProps(
-  input: {
-    activeSessionId: number | null;
-    todayName: string | null;
-  } & WidgetTheme,
-): QuickStartProps {
-  if (input.activeSessionId != null) {
-    return {
-      eyebrow: 'In progress',
-      title: 'Resume workout',
-      shortTitle: 'Resume',
-      url: WIDGET_LINKS.session(input.activeSessionId),
-      resume: true,
-      ...themeOf(input),
-    };
-  }
-  return {
-    eyebrow: input.todayName ? `Today · ${input.todayName}` : 'Quick start',
-    title: 'Start workout',
-    shortTitle: 'Start',
-    url: WIDGET_LINKS.start,
-    resume: false,
-    ...themeOf(input),
-  };
-}
-
 // ---------- Streak (2x1) ----------
 
 export interface StreakProps extends WidgetTheme {
@@ -118,29 +88,30 @@ export function buildStreakProps(
   };
 }
 
-// ---------- Month calendar + stats (4x2) ----------
+// ---------- Month calendar (4x2) ----------
+
+/** Bump when props change shape: the layout ignores snapshots of another version. */
+export const MONTH_PROPS_VERSION = 2;
 
 export interface MonthCell {
   /** Empty string for a leading/trailing blank. */
   label: string;
   trained: boolean;
   isToday: boolean;
-}
-
-export interface MonthStat {
-  value: string;
-  label: string;
-  /** '' = no comparison. */
-  delta: string;
-  up: boolean;
+  future: boolean;
 }
 
 export interface MonthProps extends WidgetTheme {
+  v: number;
   title: string;
+  count: string;
+  /** "workouts". */
+  countLabel: string;
+  /** Quiet extra lines: time trained, then volume. Empty before the first workout. */
+  facts: string[];
   weekdayLetters: string[];
   /** Rows of 7, Monday first. */
   weeks: MonthCell[][];
-  stats: MonthStat[];
 }
 
 export function buildMonthProps(
@@ -150,10 +121,8 @@ export function buildMonthProps(
     workouts: number;
     durationSec: number;
     volume: number;
-    prevWorkouts: number;
-    prevDurationSec: number;
-    prevVolume: number;
     now: number;
+    hideWeights: boolean;
     formatVolume: (kg: number) => string;
   } & WidgetTheme,
 ): MonthProps {
@@ -164,60 +133,33 @@ export function buildMonthProps(
   const sameMonth =
     today.getFullYear() === start.getFullYear() && today.getMonth() === start.getMonth();
   const trained = new Set(input.trainedDates);
+  const blank: MonthCell = { label: '', trained: false, isToday: false, future: false };
 
   const cells: MonthCell[] = [];
-  for (let i = 0; i < lead; i++) cells.push({ label: '', trained: false, isToday: false });
+  for (let i = 0; i < lead; i++) cells.push(blank);
   for (let d = 1; d <= daysInMonth; d++) {
     cells.push({
       label: String(d),
       trained: trained.has(d),
       isToday: sameMonth && today.getDate() === d,
+      future: sameMonth && d > today.getDate(),
     });
   }
-  while (cells.length % 7 !== 0) cells.push({ label: '', trained: false, isToday: false });
+  while (cells.length % 7 !== 0) cells.push(blank);
   const weeks: MonthCell[][] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
-  const stat = (
-    cur: number,
-    prev: number,
-    value: string,
-    label: string,
-    fmt: (v: number) => string,
-  ): MonthStat => ({
-    value,
-    label,
-    delta: formatDelta(cur, prev, fmt),
-    up: cur >= prev,
-  });
-
   return {
+    v: MONTH_PROPS_VERSION,
     title: MONTHS[start.getMonth()],
+    count: String(input.workouts),
+    countLabel: plural(input.workouts, 'workout'),
+    facts: [
+      ...(input.durationSec > 0 ? [formatWidgetDuration(input.durationSec)] : []),
+      ...(input.volume > 0 && !input.hideWeights ? [input.formatVolume(input.volume)] : []),
+    ],
     weekdayLetters: [...WEEK_LETTERS],
     weeks,
-    stats: [
-      stat(
-        input.workouts,
-        input.prevWorkouts,
-        String(input.workouts),
-        plural(input.workouts, 'Workout'),
-        String,
-      ),
-      stat(
-        input.durationSec,
-        input.prevDurationSec,
-        formatWidgetDuration(input.durationSec),
-        'Duration',
-        formatWidgetDuration,
-      ),
-      stat(
-        input.volume,
-        input.prevVolume,
-        input.formatVolume(input.volume),
-        'Volume',
-        input.formatVolume,
-      ),
-    ],
     ...themeOf(input),
   };
 }
@@ -255,15 +197,16 @@ export function buildVolumeChartProps(
     todayIndex: number;
     /** Last week's volume up to the same weekday and time. */
     lastWeekToDate: number;
+    hideWeights: boolean;
     formatVolume: (kg: number) => string;
   } & WidgetTheme,
 ): VolumeChartProps {
   const max = Math.max(0, ...input.dailyVolume);
   const total = input.dailyVolume.reduce((a, b) => a + b, 0);
   return {
-    total: input.formatVolume(total),
+    total: input.hideWeights ? 'Volume' : input.formatVolume(total),
     caption: 'This week',
-    delta: formatDelta(total, input.lastWeekToDate, input.formatVolume),
+    delta: input.hideWeights ? '' : formatDelta(total, input.lastWeekToDate, input.formatVolume),
     up: total >= input.lastWeekToDate,
     bars: input.dailyVolume.map((v, i) => ({
       ratio: max > 0 && v > 0 ? Math.max(0.08, v / max) : 0,
@@ -279,25 +222,49 @@ export function buildVolumeChartProps(
 
 export interface RoutineTile {
   name: string;
+  /** "Today", "Friday", "Last 4 Dec" or ''. */
+  caption: string;
+  isToday: boolean;
   url: string;
 }
 
 export interface RoutinesProps extends WidgetTheme {
   title: string;
-  /** Most recently trained first; the layout picks columns and rows by size. */
+  /** Today's routine, then the plan's next ones, then most recently trained. */
   items: RoutineTile[];
   empty: string | null;
 }
 
 export function buildRoutinesProps(
-  input: { routines: { id: number; name: string }[] } & WidgetTheme,
+  input: {
+    routines: { id: number; name: string; lastAt: number | null }[];
+    /** The plan's sessions from today on, soonest first. */
+    upcoming: { at: number; templateId: number | null; name: string }[];
+    now: number;
+    /** "today", "Friday", "4 Dec". */
+    dayLabel: (at: number, now: number) => string;
+  } & WidgetTheme,
 ): RoutinesProps {
-  const items = input.routines
-    .slice(0, 6)
-    .map((r) => ({ name: r.name, url: WIDGET_LINKS.routine(r.id) }));
+  const { now, dayLabel } = input;
+  const items: RoutineTile[] = [];
+  const seen = new Set<number>();
+  const add = (id: number, name: string, caption: string, isToday: boolean) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    items.push({ name, caption, isToday, url: WIDGET_LINKS.routine(id) });
+  };
+  for (const u of input.upcoming) {
+    if (u.templateId == null) continue;
+    const day = dayLabel(u.at, now);
+    add(u.templateId, u.name, day.charAt(0).toUpperCase() + day.slice(1), day === 'today');
+  }
+  for (const r of input.routines) {
+    const day = r.lastAt != null ? dayLabel(r.lastAt, now) : '';
+    add(r.id, r.name, day === 'today' ? 'Done today' : day ? `Last ${day}` : '', false);
+  }
   return {
     title: 'Routines',
-    items,
+    items: items.slice(0, 6),
     empty: items.length === 0 ? 'Create a routine in Incline' : null,
     ...themeOf(input),
   };

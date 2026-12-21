@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildMonthProps,
-  buildQuickStartProps,
   buildRoutinesProps,
   buildStreakProps,
   buildVolumeChartProps,
   formatDelta,
   formatWidgetDuration,
 } from '@/lib/widgets/build-extra';
+import { buildThisWeekProps } from '@/lib/widgets/build-this-week';
+import { buildTodayProps, dayLabel } from '@/lib/widgets/build-today';
 import { PLACEHOLDER_THEME } from '@/lib/widgets/placeholder';
 
 const palettes = PLACEHOLDER_THEME;
@@ -16,15 +17,6 @@ const NOW = new Date(2026, 9, 22, 18, 40).getTime(); // Thu 22 Oct 2026
 const kg = (v: number) => `${v} kg`;
 
 describe('widget extras', () => {
-  it('quick start resumes a running session instead of starting another', () => {
-    const resume = buildQuickStartProps({ activeSessionId: 7, todayName: 'Push', ...palettes });
-    expect(resume.url).toBe('incline:///session/7');
-    expect(resume.resume).toBe(true);
-    const start = buildQuickStartProps({ activeSessionId: null, todayName: 'Push', ...palettes });
-    expect(start.url).toBe('incline:///start');
-    expect(start.eyebrow).toBe('Today · Push');
-  });
-
   it('streak caption says what keeps it alive', () => {
     expect(buildStreakProps({ streak: 0, best: 3, trainedThisWeek: false, ...palettes }).caption).toBe(
       'Train this week to start one',
@@ -43,10 +35,8 @@ describe('widget extras', () => {
       workouts: 2,
       durationSec: 5400,
       volume: 1000,
-      prevWorkouts: 1,
-      prevDurationSec: 7200,
-      prevVolume: 0,
       now: NOW,
+      hideWeights: false,
       formatVolume: kg,
       ...palettes,
     });
@@ -54,8 +44,9 @@ describe('widget extras', () => {
     expect(props.weeks[0].slice(0, 4).map((c) => c.label)).toEqual(['', '', '', '1']);
     expect(props.weeks.every((w) => w.length === 7)).toBe(true);
     const flat = props.weeks.flat();
-    expect(flat.find((c) => c.label === '22')).toEqual({ label: '22', trained: true, isToday: true });
-    expect(props.stats.map((s) => s.delta)).toEqual(['▲ 1', '▼ 30m', '']);
+    expect(flat.find((c) => c.label === '22')).toEqual({ label: '22', trained: true, isToday: true, future: false });
+    expect(flat.find((c) => c.label === '23')?.future).toBe(true);
+    expect([props.count, props.countLabel, props.facts]).toEqual(['2', 'workouts', ['1h 30m', '1000 kg']]);
   });
 
   it('volume bars cover this week Monday first, with a to-date delta', () => {
@@ -64,6 +55,7 @@ describe('widget extras', () => {
       dailyVolume: [0, 100, 0, 200, 0, 0, 0],
       todayIndex: 3,
       lastWeekToDate: 250,
+      hideWeights: false,
       formatVolume: kg,
       ...palettes,
     });
@@ -76,24 +68,33 @@ describe('widget extras', () => {
     expect(props.bars[1].ratio).toBe(0.5);
     expect(props.bars.map((b) => b.future)).toEqual([false, false, false, false, true, true, true]);
     expect(
-      buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 0, lastWeekToDate: 0, formatVolume: kg, ...palettes }).delta,
+      buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 0, lastWeekToDate: 0, hideWeights: false, formatVolume: kg, ...palettes }).delta,
     ).toBe('');
   });
 
-  it('routines stay a flat list, newest-trained first, capped at six', () => {
-    const many = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `R${i + 1}` }));
-    const props = buildRoutinesProps({ routines: many, ...palettes });
-    expect(props.items).toHaveLength(6);
-    expect(props.items[0]).toEqual({ name: 'R1', url: 'incline:///workout/1' });
-    expect(props.empty).toBeNull();
-    expect(buildRoutinesProps({ routines: [], ...palettes }).empty).toBe('Create a routine in Incline');
+  it('hidden weights leave volume off the month and volume widgets', () => {
+    const month = buildMonthProps({
+      monthStart: new Date(2026, 9, 1).getTime(), trainedDates: [1], workouts: 1, durationSec: 5400, volume: 1000,
+      now: NOW, hideWeights: true, formatVolume: kg, ...palettes,
+    });
+    expect(month.facts).toEqual(['1h 30m']);
+    const bars = buildVolumeChartProps({ dailyVolume: [9, 0, 0, 0, 0, 0, 0], todayIndex: 1, lastWeekToDate: 5, hideWeights: true, formatVolume: kg, ...palettes });
+    expect([bars.total, bars.delta]).toEqual(['Volume', '']);
   });
 
-  it('quick start falls back to a short title', () => {
-    const start = buildQuickStartProps({ activeSessionId: null, todayName: null, ...palettes });
-    expect([start.title, start.shortTitle]).toEqual(['Start workout', 'Start']);
-    const resume = buildQuickStartProps({ activeSessionId: 3, todayName: null, ...palettes });
-    expect([resume.title, resume.shortTitle]).toEqual(['Resume workout', 'Resume']);
+  it("routines put today's first, then the plan's next, then the last trained, capped at six", () => {
+    const routines = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `R${i + 1}`, lastAt: i === 0 ? new Date(2026, 9, 4).getTime() : null }));
+    const upcoming = [
+      { at: new Date(2026, 9, 22).getTime(), templateId: 3, name: 'R3' },
+      { at: new Date(2026, 9, 24).getTime(), templateId: 9, name: 'R9' },
+      { at: new Date(2026, 9, 26).getTime(), templateId: 3, name: 'R3' },
+    ];
+    const props = buildRoutinesProps({ routines, upcoming, now: NOW, dayLabel, ...palettes });
+    expect(props.items.map((i) => i.name)).toEqual(['R3', 'R9', 'R1', 'R2', 'R4', 'R5']);
+    expect(props.items[0]).toEqual({ name: 'R3', caption: 'Today', isToday: true, url: 'incline:///workout/3' });
+    expect(props.items.slice(1, 4).map((i) => i.caption)).toEqual(['Saturday', 'Last 4 Oct', '']);
+    expect(props.empty).toBeNull();
+    expect(buildRoutinesProps({ routines: [], upcoming: [], now: NOW, dayLabel, ...palettes }).empty).toBe('Create a routine in Incline');
   });
 
   it('formats deltas and durations compactly', () => {
@@ -124,16 +125,23 @@ describe('widget props are safe for the native bridge', () => {
       workouts: 0,
       durationSec: 0,
       volume: 0,
-      prevWorkouts: 0,
-      prevDurationSec: 0,
-      prevVolume: 0,
       now: NOW,
+      hideWeights: false,
       formatVolume: kg,
       ...palettes,
     });
-    const routines = buildRoutinesProps({ routines: [{ id: 1, name: 'A' }], ...palettes });
-    const bars = buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 2, lastWeekToDate: 0, formatVolume: kg, ...palettes });
-    expect([month, routines, bars].flatMap((p) => nestedNullPaths(p))).toEqual([]);
+    const routines = buildRoutinesProps({ routines: [{ id: 1, name: 'A', lastAt: null }], upcoming: [], now: NOW, dayLabel, ...palettes });
+    const today = buildTodayProps({
+      now: NOW, active: null, plan: null, done: null, next: null, suggested: null, hasHistory: true, hideWeights: false,
+      today: { id: 1, name: 'A', minutes: 0, lifts: [{ name: 'Dips', sets: 3, weightKg: 0, reps: 0, unit: 'metric' }] },
+      unitFor: () => 'metric', showTilt: false, formatTime: () => '', ...palettes,
+    });
+    const week = buildThisWeekProps({
+      sessionsThisWeek: 0, weeklyGoal: 0, goalMet: false, trainedDays: [], plannedDays: null, todayIndex: 0, streak: 0,
+      plan: { name: 'P', week: 1, phases: ['base'] }, ...palettes,
+    });
+    const bars = buildVolumeChartProps({ dailyVolume: [0, 0, 0, 0, 0, 0, 0], todayIndex: 2, lastWeekToDate: 0, hideWeights: false, formatVolume: kg, ...palettes });
+    expect([month, routines, bars, today, week].flatMap((p) => nestedNullPaths(p))).toEqual([]);
   });
 });
 

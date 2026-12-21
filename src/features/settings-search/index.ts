@@ -36,6 +36,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'weekly-goal', title: 'Weekly workout goal', section: 'Basics', keywords: ['target', 'sessions per week', 'frequency', 'consistency'] },
   { id: 'week-start', title: 'Week starts on', section: 'Basics', keywords: ['monday', 'sunday', 'first day', 'calendar'] },
   { id: 'calendar-color', title: 'Calendar day color', section: 'Basics', keywords: ['colour', 'heatmap', 'tint', 'volume', 'intensity'] },
+  { id: 'widget-weights', title: 'Hide weights on widgets', section: 'Basics', keywords: ['home screen', 'widget', 'private', 'loads', 'lock screen'] },
   { id: 'gyms', title: 'Gyms', section: 'Basics', keywords: ['location', 'equipment', 'home gym'] },
   { id: 'auto-rest', title: 'Auto-start rest timer', section: 'Rest timer', keywords: ['rest', 'timer', 'automatic', 'countdown'] },
   { id: 'default-rest', title: 'Default rest', section: 'Rest timer', keywords: ['rest time', 'seconds', 'break'] },

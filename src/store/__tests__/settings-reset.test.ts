@@ -39,6 +39,7 @@ describe('resetAccountPreferences', () => {
     s.setUnit('imperial');
     s.setHaptics(false);
     s.setKeepScreenAwake(false);
+    s.setWidgetHideWeights(true);
     s.setWorkoutRemindersEnabled(true);
     s.setWorkoutReminderDays([0]);
     s.setWorkoutReminderTime(7, 30);
@@ -59,6 +60,7 @@ describe('resetAccountPreferences', () => {
     expect(after.unit).toBe('metric');
     expect(after.hapticsEnabled).toBe(true);
     expect(after.keepScreenAwake).toBe(true);
+    expect(after.widgetHideWeights).toBe(false);
     expect(after.workoutRemindersEnabled).toBe(false);
     expect(after.workoutReminderDays).toEqual([1, 3, 5]);
     expect(after.workoutReminderHour).toBe(18);

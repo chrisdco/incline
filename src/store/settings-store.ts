@@ -60,6 +60,7 @@ interface SettingsState extends Settings {
   setCalendarHeatMetric: (metric: CalendarHeatMetric) => void;
   setWeekStartsOn: (day: WeekStartsOn) => void;
   setKeepScreenAwake: (enabled: boolean) => void;
+  setWidgetHideWeights: (hide: boolean) => void;
   setWorkoutRemindersEnabled: (enabled: boolean) => void;
   setWorkoutReminderDays: (days: number[]) => void;
   setWorkoutReminderTime: (hour: number, minute: number) => void;
@@ -185,6 +186,7 @@ export const useSettings = create<SettingsState>()(
       calendarHeatMetric: 'volume',
       weekStartsOn: 'monday',
       keepScreenAwake: true,
+      widgetHideWeights: false,
       workoutRemindersEnabled: false,
       workoutReminderDays: [...DEFAULT_WORKOUT_REMINDER_DAYS],
       workoutReminderHour: 18,
@@ -264,6 +266,7 @@ export const useSettings = create<SettingsState>()(
       setCalendarHeatMetric: (calendarHeatMetric) => set({ calendarHeatMetric }),
       setWeekStartsOn: (weekStartsOn) => set({ weekStartsOn }),
       setKeepScreenAwake: (keepScreenAwake) => set({ keepScreenAwake }),
+      setWidgetHideWeights: (widgetHideWeights) => set({ widgetHideWeights }),
       setWorkoutRemindersEnabled: (workoutRemindersEnabled) => set({ workoutRemindersEnabled }),
       setWorkoutReminderDays: (days) => set({ workoutReminderDays: sanitizeReminderDays(days) }),
       setWorkoutReminderTime: (hour, minute) =>
@@ -345,6 +348,7 @@ export const useSettings = create<SettingsState>()(
         calendarHeatMetric: s.calendarHeatMetric,
         weekStartsOn: s.weekStartsOn,
         keepScreenAwake: s.keepScreenAwake,
+        widgetHideWeights: s.widgetHideWeights,
         workoutRemindersEnabled: s.workoutRemindersEnabled,
         workoutReminderDays: s.workoutReminderDays,
         workoutReminderHour: s.workoutReminderHour,
@@ -399,6 +403,7 @@ export const useSettings = create<SettingsState>()(
             : 'volume',
           weekStartsOn: isWeekStartsOn(p.weekStartsOn) ? p.weekStartsOn : 'monday',
           keepScreenAwake: typeof p.keepScreenAwake === 'boolean' ? p.keepScreenAwake : true,
+          widgetHideWeights: typeof p.widgetHideWeights === 'boolean' ? p.widgetHideWeights : false,
           showRpe: typeof p.showRpe === 'boolean' ? p.showRpe : true,
           aiExplanationsEnabled:
             typeof p.aiExplanationsEnabled === 'boolean' ? p.aiExplanationsEnabled : false,
@@ -507,6 +512,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
     hapticsEnabled: true,
     restSoundEnabled: true,
     keepScreenAwake: true,
+    widgetHideWeights: false,
     workoutRemindersEnabled: false,
     workoutReminderDays: [...DEFAULT_WORKOUT_REMINDER_DAYS],
     workoutReminderHour: 18,
