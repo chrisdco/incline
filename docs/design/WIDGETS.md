@@ -13,7 +13,7 @@ Seven widgets become five. Each one answers one question.
 | **Today** | What do I do now? | 2x1, 2x2, 4x2, 4x3 | Next workout, Quick start |
 | **Week** | Am I on track? | 2x2, 4x2 | This week, Streak |
 | **Key lift** | Am I getting stronger? | 2x2, 4x2 | Volume |
-| **Month** | When did I train? | 4x2, 4x3 | Month, with fewer numbers |
+| **Month** | When did I train? | 4x2, 4x3 | Month, same facts but quieter |
 | **Routines** | Start a specific one | 4x3 | Routines, today's first |
 
 The rest timer stays a notification.
@@ -30,10 +30,11 @@ The rest timer stays a notification.
 
 ## Decisions for you
 
-1. **Which style for Today?** A plain, B big number, C set strip. My pick: **C**. One mark per set shows the size of the session, then fills as you log.
+1. **Style for Today: C, set strip.** Decided 21 Dec 2026. One mark per set shows the size of the session, then fills as you log.
 2. **Seven down to five?** My pick: **yes**. Sessions, volume, streak and trained days each show up in two or three widgets now.
 3. **Show weights on the home screen?** My pick: **yes, with a "hide weights" setting**. Never body weight or photos. Keep all widgets off the lock screen at first.
-4. **Ship in two steps?** My pick: **yes**. Restyle what we can by app update, then one native build after 1 January.
+4. **How much in Month?** You like the calm look and the extra info. My pick: **a blend**. Workouts stay the main number, time and volume become quiet gray lines, the up and down marks go. See `img/widgets-month.png`.
+5. **Ship in two steps?** My pick: **yes**. Restyle what we can by app update, then one native build after 1 January.
 
 ## Ship order
 
