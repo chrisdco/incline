@@ -3,7 +3,7 @@ import { IntentLink } from "@/components/intent-link";
 
 import { getWorkingVolumesForLogs, getWorkouts } from "@/lib/queries";
 import { formatDateTime, formatDuration, formatVolume, toDisplayWeight } from "@/lib/format";
-import { Card, EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader, ROW_LINK, ROWS } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -24,26 +24,22 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-extrabold tracking-tight">Workouts</h1>
+      <PageHeader title="Workouts" context="Every finished workout, newest first." />
       {visible.length === 0 ? (
         <EmptyState title="No workouts yet" description="Finished sessions sync here from the mobile app." />
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className={ROWS}>
           {visible.map((log) => (
-            <IntentLink key={log.id} href={`/workouts/${log.id}`}>
-              <Card className="transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
-                <div className="flex items-center justify-between gap-3">
+            <IntentLink key={log.id} href={`/workouts/${log.id}`} className={ROW_LINK}>
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{log.name}</p>
                     <p className="text-sm text-zinc-500">{formatDateTime(log.started_at)}</p>
                     {log.notes ? <p className="mt-1 truncate text-sm text-zinc-500">{log.notes}</p> : null}
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-semibold">{formatVolume(workingByLog.get(log.id) ?? toDisplayWeight(log.total_volume, log.unit, pageUnit), pageUnit)}</p>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="text-sm font-semibold">{formatVolume(workingByLog.get(log.id) ?? toDisplayWeight(log.total_volume, log.unit, pageUnit), pageUnit)}</p>
                     <p className="text-xs text-zinc-500">{log.duration_seconds > 0 ? formatDuration(log.duration_seconds) : ""}</p>
                   </div>
-                </div>
-              </Card>
             </IntentLink>
           ))}
         </div>

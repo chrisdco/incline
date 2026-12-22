@@ -6,7 +6,9 @@ import { notFound } from "next/navigation";
 import { getCatalogExercise, getCustomExercise, getExerciseHistory, getPrefs, getProfile } from "@/lib/queries";
 import { dumbbellLabel, dumbbellPrefKey } from "@/lib/dumbbell-load";
 import { formatDate, formatWeight, kgToDisplay } from "@/lib/format";
-import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
+import { Badge, Card, EmptyState, SectionTitle, StatRow } from "@/components/ui";
+import { Mascot } from "@/components/mascot";
+import { liftFace } from "../../../../../src/contracts/visual/mascot";
 import { resolveSections, sanitizeSectionLayouts, SECTION_SCREENS } from "../../../../../src/contracts/layout/sections";
 import { EXERCISE_PROGRESS_SECTIONS, exerciseProgress, PREVIOUS_SPAN } from "../../../../../src/contracts/progress/exercise-progress";
 
@@ -84,11 +86,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         {weightIs ? <p className="mt-2 text-sm text-zinc-500">Weights are {weightIs}. Change this in the app: the exercise&rsquo;s ⋯ menu in a workout, or Settings.</p> : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Card><p className="text-xs text-zinc-500">Heaviest</p><p className="mt-0.5 text-xl font-bold">{heaviest > 0 ? formatWeight(heaviest, unit) : "—"}</p></Card>
-        <Card><p className="text-xs text-zinc-500">Best e1RM</p><p className="mt-0.5 text-xl font-bold">{bestE1rm > 0 ? formatWeight(bestE1rm, unit) : "—"}</p></Card>
-        <Card><p className="text-xs text-zinc-500">Sessions</p><p className="mt-0.5 text-xl font-bold">{new Set(history.map((h) => h.logId)).size}</p></Card>
-      </div>
+      {history.length > 0 ? (
+        <StatRow
+          stats={[
+            ...(heaviest > 0 ? [{ label: "Heaviest", value: formatWeight(heaviest, unit) }] : []),
+            ...(bestE1rm > 0 ? [{ label: "Best e1RM", value: formatWeight(bestE1rm, unit) }] : []),
+            { label: "Sessions", value: String(new Set(history.map((h) => h.logId)).size) },
+          ]}
+        />
+      ) : null}
 
       {history.length > 0 && webSections.length > 0 ? (
         <div>
@@ -96,10 +102,13 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           <Card className="flex flex-col gap-5">
             {webSections.map((id) =>
               id === "overview" ? (
-                <p key={id} className="text-sm text-zinc-600 dark:text-zinc-400">
+                <p key={id} className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                  <span className="shrink-0"><Mascot {...liftFace({ hasFix: false, latestIsRecord: false, changeKg: o.changeKg })} gaze="down" size={20} /></span>
+                  <span>
                   {o.sessions} session{o.sessions === 1 ? "" : "s"}, {o.sets} sets
                   {o.bestE1rm > 0 ? <>, best e1RM <span className="font-semibold text-zinc-900 dark:text-zinc-100">{fmtKg(o.bestE1rm)}</span></> : null}
                   {o.changeKg != null && o.changeKg !== 0 ? `, ${o.changeKg > 0 ? "up" : "down"} ${fmtKg(Math.abs(o.changeKg))} ${PREVIOUS_SPAN["3m"]}` : null}.
+                  </span>
                 </p>
               ) : id === "repBests" ? (
                 <div key={id}>

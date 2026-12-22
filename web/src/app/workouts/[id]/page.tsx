@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getPrefs, getWorkout, isWorkingSetRow } from "@/lib/queries";
 import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
 import { formatDateTime, formatDuration, formatVolume, formatWeight } from "@/lib/format";
-import { Badge, Card, SectionTitle, Stat } from "@/components/ui";
+import { Badge, Card, SectionTitle, StatRow } from "@/components/ui";
 import type { SetEntryRow } from "@/lib/types";
 import { bestSet, displayE1rm } from "../../../../../src/contracts/coaching/best-set";
 
@@ -43,11 +43,13 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
         {log.notes ? <p className="mt-2 text-sm">{log.notes}</p> : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Card><Stat label="Volume" value={formatVolume(workingVolume, log.unit)} /></Card>
-        <Card><Stat label="Duration" value={log.duration_seconds > 0 ? formatDuration(log.duration_seconds) : "—"} /></Card>
-        <Card><Stat label="Sets" value={`${completed}/${sets.length}`} /></Card>
-      </div>
+      <StatRow
+        stats={[
+          { label: "Volume", value: formatVolume(workingVolume, log.unit) },
+          ...(log.duration_seconds > 0 ? [{ label: "Duration", value: formatDuration(log.duration_seconds) }] : []),
+          { label: "Sets", value: completed === sets.length ? String(completed) : `${completed} of ${sets.length}` },
+        ]}
+      />
 
       <div>
         <SectionTitle>Exercises ({groups.size})</SectionTitle>
@@ -81,10 +83,10 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
                     return (
                     <tr key={s.id} className={`border-t border-zinc-100 tabular-nums dark:border-zinc-800${isBest ? " font-semibold" : ""}`}>
                       <td className="py-1.5 text-zinc-500">{i + 1}</td>
-                      <td>{s.weight > 0 ? formatWeight(s.weight, log.unit) : "—"}</td>
+                      <td>{s.weight > 0 ? formatWeight(s.weight, log.unit) : <span className="text-zinc-500">Body</span>}</td>
                       <td>{s.reps}</td>
                       <td className="text-zinc-500">{s.set_type}{s.completed ? "" : " · open"}</td>
-                      <td>{s.rpe ?? "—"}{s.rep_quality === "dirty" ? <span className="ml-1 text-amber-600">dirty</span> : null}</td>
+                      <td>{s.rpe}{s.rep_quality === "dirty" ? <span className="ml-1 text-amber-600">dirty</span> : null}</td>
                       <td className="text-right">
                         {e1rm != null ? formatWeight(e1rm, log.unit) : ""}
                         {isBest ? <span className="ml-1 text-xs font-medium text-zinc-500">best</span> : null}
