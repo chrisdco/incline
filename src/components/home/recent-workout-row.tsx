@@ -5,7 +5,7 @@ import { MoreVertical, Trophy } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Caption, Text } from '@/components/common/text';
-import { formatDuration, formatVolume, relativeTime } from '@/db/calc';
+import { formatWorkoutTime, formatVolume, relativeTime } from '@/db/calc';
 import type { FeedWorkoutLog, Unit } from '@/db/types';
 
 /**
@@ -23,7 +23,7 @@ export const RecentWorkoutRow = memo(function RecentWorkoutRow({
   onMenuPress: () => void;
 }) {
   const router = useRouter();
-  const meta = [relativeTime(log.startedAt), formatDuration(log.durationSeconds), formatVolume(log.totalVolume, unit)];
+  const meta = [relativeTime(log.startedAt), formatWorkoutTime(log.durationSeconds), formatVolume(log.totalVolume, unit)];
   return (
     <Pressable
       onPress={() => router.push(`/summary/${log.id}` as Href)}

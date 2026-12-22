@@ -205,7 +205,7 @@ export default function ProgressionScreen() {
               disabled={assessment?.verdict === 'unsafe'}
             />
             {assessment?.verdict === 'unsafe' ? (
-              <Caption className="mt-2 px-1 text-destructive">{assessment.problems.join('; ')}</Caption>
+              <Caption className="mt-2 text-destructive">{assessment.problems.join('; ')}</Caption>
             ) : null}
           </Section>
         ) : null}
@@ -246,7 +246,7 @@ export default function ProgressionScreen() {
 
         {selectedPlan && !applied ? (
           <Section title="What changes">
-            <Caption className="px-1">{effectLine(selectedPlan, routines?.map((r) => r.name) ?? [], noRoutine)}</Caption>
+            <Caption>{effectLine(selectedPlan, routines?.map((r) => r.name) ?? [], noRoutine)}</Caption>
             <View className="mt-4 gap-3">
               <Button onPress={onApply} disabled={busy || noRoutine || (needsSub && !substitute) || (assessment?.verdict === 'unsafe' && choice === 'pending')}>
                 {selectedPlan.remedy === 'deload' ? 'Plan a deload week' : 'Apply'}
@@ -260,7 +260,7 @@ export default function ProgressionScreen() {
 
         {!finding && !pending && !applied ? (
           <Section title="Status">
-            <Caption className="px-1">This lift is moving again, or there is not enough recent training to judge it.</Caption>
+            <Caption>This lift is moving again, or there is not enough recent training to judge it.</Caption>
           </Section>
         ) : null}
 
@@ -278,7 +278,7 @@ export default function ProgressionScreen() {
         ) : null}
 
         <Section title="About this rule">
-          <Caption className="px-1">
+          <Caption>
             {`A plateau is ${PLATEAU_SESSIONS} sessions in a row with no better estimated 1RM, no more reps at the same weight and no cleaner sets. Incline's pick is a default from the evidence, not a rule: you, Ask or a connected AI can choose another fix. Changes past the safe range (more than a 30% cut, more than 10 sets) are made by hand. Rules ${finding?.ruleVersion ?? PROGRESSION_RULE_VERSION}.`}
           </Caption>
           <View className="mt-2 px-1">

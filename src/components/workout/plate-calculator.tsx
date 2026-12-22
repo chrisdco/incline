@@ -108,7 +108,7 @@ export function PlateCalculator({ targetWeight: initialTarget, className }: Plat
                 : `${result.totalPerSide.toFixed(1)}${unit} per side · no bar`}
             </Caption>
             {result.plates.length === 0 ? (
-              <Caption className="text-primary-text">Bar only — no plates needed</Caption>
+              <Caption className="text-primary-text">Bar only, no plates needed</Caption>
             ) : (
               <View className="flex-row flex-wrap gap-2">
                 {result.plates.map((plate) => (
@@ -118,7 +118,7 @@ export function PlateCalculator({ targetWeight: initialTarget, className }: Plat
             )}
             {result.remainderPerSide > 0 ? (
               <Caption className="text-warning">
-                {formatPlate(result.remainderPerSide * 2)}{unit} short — {gym ? `${gym.name}’s plates` : 'these plates'} can’t make it exactly
+                {formatPlate(result.remainderPerSide * 2)}{unit} short: {gym ? `${gym.name}’s plates` : 'these plates'} can’t make it exactly
               </Caption>
             ) : null}
           </View>

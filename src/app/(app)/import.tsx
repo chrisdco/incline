@@ -157,7 +157,7 @@ export default function ImportScreen() {
             onPress={() => void pick()}
           />
         </Card>
-        {parsed && 'error' in parsed ? <Caption className="mt-2 px-1">{parsed.error}</Caption> : null}
+        {parsed && 'error' in parsed ? <Caption className="mt-2">{parsed.error}</Caption> : null}
       </Section>
 
       {result?.source === 'strong' ? (
@@ -187,7 +187,7 @@ export default function ImportScreen() {
             </Caption>
           </Card>
           {result.errors.length + result.warnings.length > 0 ? (
-            <Caption className="mt-2 px-1">
+            <Caption className="mt-2">
               {plural(result.errors.length, 'row')} unreadable, {plural(result.warnings.length, 'row')} adjusted or skipped.
             </Caption>
           ) : null}
@@ -216,7 +216,7 @@ export default function ImportScreen() {
           {busy ? 'Importing…' : `Import ${plural(stats.workouts, 'workout')}`}
         </Button>
       )}
-      <Caption className="px-1">
+      <Caption>
         Re-importing the same file skips workouts already here (same start minute and name). Weights are stored in kg.
       </Caption>
     </View>
@@ -234,7 +234,7 @@ export default function ImportScreen() {
         ListHeaderComponent={header}
         ListFooterComponent={footer}
         renderItem={({ item }) => {
-          if (item.kind === 'label') return <Caption className="px-1 pb-1 pt-3">{item.label}</Caption>;
+          if (item.kind === 'label') return <Caption className="pb-1 pt-3">{item.label}</Caption>;
           if (item.kind === 'toggle') {
             return (
               <ListRow

@@ -78,7 +78,7 @@ export default function AppearanceScreen() {
               );
             })}
           </ListGroup>
-          <Caption className="mt-2 px-1 text-xs">
+          <Caption className="mt-2 text-xs">
             Aurora skins restyle the dark base and add an ambient glow. Light mode stays Classic.
           </Caption>
         </Section>
@@ -155,7 +155,7 @@ export default function AppearanceScreen() {
               ))}
             </View>
           ) : null}
-          <Caption className="mt-2 px-1 text-xs">{MASCOT_ABOUT}</Caption>
+          <Caption className="mt-2 text-xs">{MASCOT_ABOUT}</Caption>
         </Section>
       </ScrollView>
     </SafeAreaView>

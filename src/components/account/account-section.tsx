@@ -86,7 +86,7 @@ export function AccountSection({ show }: { show: (id: string) => boolean }) {
         open={deleteOpen}
         onOpenChange={(open) => { if (!deleting) setDeleteOpen(open); }}
         title="Delete your account?"
-        description="This schedules deletion of all workouts, measurements, routines and photos in 30 days. This device is wiped now; signing back in before the purge cancels it and restores everything. Export first — purged data cannot be recovered."
+        description="This schedules deletion of all workouts, measurements, routines and photos in 30 days. This device is wiped now; signing back in before the purge cancels it and restores everything. Export first: purged data cannot be recovered."
         footer={
           <>
             <Button variant="outline" onPress={() => setDeleteOpen(false)} disabled={deleting}>Keep</Button>

@@ -52,7 +52,7 @@ export default function GymsScreen() {
                   />
                 ))}
               </ListGroup>
-              <Caption className="mt-2 px-1">
+              <Caption className="mt-2">
                 New workouts are tagged with your current gym. Switch it from the workout screen.
               </Caption>
             </Section>

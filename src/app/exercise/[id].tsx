@@ -43,7 +43,7 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { MOVEMENT_LABELS, MUSCLE_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
-import { estimated1RM, formatWeight, relativeTime } from '@/db/calc';
+import { estimated1RM, formatVolume, formatWeight, relativeTime } from '@/db/calc';
 import { weightLabel } from '@/lib/units';
 import { RULE_LABEL, type CoachingSignal } from '@/coaching/reason';
 import type { Exercise, ExerciseHistoryRow, Unit } from '@/db/types';
@@ -323,8 +323,8 @@ function SummaryTab({
               <StatBlock align="start" label="Best e1RM" value={formatWeight(prSummary.best1RM, unit)} />
             </View>
             <View className="mt-4 flex-row">
-              <StatBlock align="start" label="Best set" value={formatWeight(prSummary.bestSetVolume, unit)} />
-              <StatBlock align="start" label="Best session" value={formatWeight(prSummary.bestSessionVolume, unit)} />
+              <StatBlock align="start" label="Best set volume" value={formatVolume(prSummary.bestSetVolume, unit)} />
+              <StatBlock align="start" label="Best session volume" value={formatVolume(prSummary.bestSessionVolume, unit)} />
             </View>
           </Card>
         </Section>

@@ -145,7 +145,7 @@ export default function HealthScreen() {
               />
             ) : null}
           </ListGroup>
-          <Caption className="mt-2 px-1">
+          <Caption className="mt-2">
             {on
               ? 'What Incline reads stays on this phone. It writes only workouts, and only if you turn that on below. '
               : 'What Incline reads stays on this phone. '}

@@ -52,7 +52,7 @@ import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
 import { useDbQuery } from '@/hooks/use-data';
 import { TABLES } from '@/lib/query-keys';
-import { formatDuration, formatVolume, formatWeight, formatFullDateTime } from '@/db/calc';
+import { formatWorkoutTime, formatVolume, formatWeight, formatFullDateTime } from '@/db/calc';
 import { formatCelebrationKinds } from '@/coaching/pr';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { workingSetVolume } from '@/lib/session-ghost';
@@ -344,7 +344,7 @@ export default function SummaryScreen() {
         ) : null}
 
         <View className="flex-row">
-          <StatBlock align="start" label="Duration" value={formatDuration(log.durationSeconds)} />
+          <StatBlock align="start" label="Duration" value={formatWorkoutTime(log.durationSeconds)} />
           <StatBlock
             align="start"
             label="Volume"

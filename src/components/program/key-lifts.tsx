@@ -57,7 +57,7 @@ export function KeyLiftsSection({ lifts, endsOn }: { lifts: readonly Row[]; ends
           </Pressable>
         ))}
       </FlushGroup>
-      <Caption className="mt-2 px-1">Estimated 1RM from your best working set. On track means at or above a straight line from where you started to the target.</Caption>
+      <Caption className="mt-2">Estimated 1RM from your best working set. On track means at or above a straight line from where you started to the target.</Caption>
     </Section>
   );
 }

@@ -159,6 +159,29 @@ export function StatBlock({
 }
 
 /**
+ * Totals for a period, straight on the page: numbers in a line, no box and no
+ * icon each (SYSTEM.md "Content treatment"). "138.3k kg" keeps its unit small.
+ */
+export function StatRow({ stats, className }: { stats: readonly { label: string; value: string | number; sub?: ReactNode }[]; className?: string }) {
+  return (
+    <View className={cn('flex-row', className)}>
+      {stats.map((s) => {
+        const [value, unit] = typeof s.value === 'string' ? splitUnit(s.value) : [s.value, undefined];
+        return (
+          <StatBlock
+            key={s.label}
+            align="start"
+            label={s.label}
+            value={<Num value={value} unit={unit} className="text-lg font-semibold" />}
+            sub={s.sub}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/**
  * One container for a run of rows (iOS inset-grouped list): rows sit flat
  * inside a single card, separated by hairlines inset to the text. Use this
  * instead of a card per row (SYSTEM.md §2).

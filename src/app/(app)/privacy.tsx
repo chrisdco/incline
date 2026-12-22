@@ -107,7 +107,7 @@ export default function PrivacyScreen() {
           </ListGroup>
         </Section>
 
-        <Caption className="mt-3 px-1">
+        <Caption className="mt-3">
           A private account shows Everyone settings to followers only. Coaches see only what you grant them. You, Ask and
           your connected AI always see all of your own data. Nobody else can see your profile until following ships.
         </Caption>

@@ -181,7 +181,7 @@ export function buildHomeContextCards(input: HomeContextInput, maxCards = 2): Ho
       kind: 'pr_nudge',
       priority: 30,
       title: `${exerciseName} PR?`,
-      subtitle: `Last time ${weight} × ${reps} — ready to push?`,
+      subtitle: `Last time ${weight} × ${reps}. Ready to push?`,
       href: templateId ? `/workout/${templateId}` : undefined,
       icon: 'trophy',
     });

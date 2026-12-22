@@ -48,7 +48,7 @@ export function muscleBalanceInsights(muscles: MuscleDistribution[]): CoachingIn
       kind: 'muscle_balance',
       severity: 'info',
       title: 'Exposure balance',
-      body: `${muscleLabel(gap.low)} volume is lower than ${muscleLabel(gap.high)} — consider adding work`,
+      body: `${muscleLabel(gap.low)} volume is lower than ${muscleLabel(gap.high)}. Consider adding work`,
       href: '/(app)/muscle-distribution',
       ruleVersion: COACHING_RULE_VERSION,
     },

@@ -244,7 +244,7 @@ export default function WorkoutsScreen() {
                   <View className="mb-3">
                     <SearchBar value={routineQuery} onChangeText={setRoutineQuery} placeholder="Search routines" />
                     {routineFiltering ? (
-                      <Caption className="mt-2 px-1">{visibleRoutines.length} match{visibleRoutines.length === 1 ? '' : 'es'}</Caption>
+                      <Caption className="mt-2">{visibleRoutines.length} match{visibleRoutines.length === 1 ? '' : 'es'}</Caption>
                     ) : null}
                   </View>
                 ) : null}
@@ -312,7 +312,7 @@ export default function WorkoutsScreen() {
                   <Caption className="font-medium text-primary-text">New</Caption>
                 </Pressable>
               }>
-              <Caption className="mb-2 px-1">Weeks of your routines with a phase for each. The active plan drives Home.</Caption>
+              <Caption className="mb-2">Weeks of your routines with a phase for each. The active plan drives Home.</Caption>
               {aiPlans ? (
                 <Card className="mb-2">
                   <ListRow

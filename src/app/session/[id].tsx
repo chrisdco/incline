@@ -43,7 +43,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
 import { useToast } from '@/components/ui/toast';
-import { formatClock, formatDuration, formatVolume } from '@/db/calc';
+import { formatClock, formatWorkoutTime, formatVolume } from '@/db/calc';
 import { workingSetVolume } from '@/lib/session-ghost';
 import { catalogQuery, dropCachedSession, getCachedSession, setCachedSession } from '@/lib/query-keys';
 import { useQuery } from '@tanstack/react-query';
@@ -514,7 +514,7 @@ export default function SessionScreen() {
             <Caption className="mt-0.5 text-amber-500">Paused</Caption>
           ) : null}
           {ghost && showSessionGhost ? (
-            <Caption className="mt-0.5 text-xs">Last {formatDuration(ghost.durationSeconds)}</Caption>
+            <Caption className="mt-0.5 text-xs">Last {formatWorkoutTime(ghost.durationSeconds)}</Caption>
           ) : null}
         </Pressable>
         <View className="flex-1 items-center">
@@ -711,7 +711,7 @@ export default function SessionScreen() {
         open={removeTarget != null}
         onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}
         title={removeTarget ? `Remove ${removeTarget.name}?` : 'Remove exercise?'}
-        description="Its sets leave this session. Your routine is untouched — finishing saves what you actually did as history."
+        description="Its sets leave this session. Your routine stays as it is; finishing saves what you did."
         footer={
           <>
             <Button variant="outline" onPress={() => setRemoveTarget(null)}>Keep</Button>
@@ -728,7 +728,7 @@ export default function SessionScreen() {
           block
             ? block.message
             : completedSets < totalSets
-              ? `You completed ${completedSets} of ${totalSets} sets — ${totalSets - completedSets} still open. Save this session to your history?`
+              ? `You completed ${completedSets} of ${totalSets} sets, ${totalSets - completedSets} still open. Save this session to your history?`
               : `You completed ${completedSets} of ${totalSets} sets. Save this session to your history.`
         }
         footer={

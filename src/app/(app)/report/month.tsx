@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import type { ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Award, ChevronRight, Share2 } from 'lucide-react-native';
+import { Share2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { Body, Caption, Hero } from '@/components/common/text';
+import { Caption, Hero } from '@/components/common/text';
+import { FlushGroup, ListRow, Section, StatRow } from '@/components/layout';
 import { PrimaryActivityIndicator } from
 '@/components/common/primary-activity-indicator';
 import { ErrorState } from '@/components/common/states';
@@ -17,7 +17,7 @@ import { MonthDayGrid } from '@/components/report/month-day-grid';
 import { MonthSparkBars } from '@/components/report/month-spark-bars';
 import { MuscleSetBars } from '@/components/report/muscle-set-bars';
 import {
-  formatDuration,
+  formatWorkoutTime,
   formatMonthLabel,
   formatVolume,
   formatWeight,
@@ -27,8 +27,6 @@ import { useMonthlyRecap, useProfile } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
-import { METRIC_ICONS } from '@/lib/metric-icons';
-import { cn } from '@/lib/cn';
 import { shareHandleFromName } from '@/lib/share-chrome';
 import type { MonthSeriesPoint, Unit } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
@@ -51,48 +49,14 @@ function sparkValue(p: MonthSeriesPoint, metric: SparkMetric): number {
 
 function formatSparkValue(metric: SparkMetric, n: number, unit: Unit): string {
   if (metric === 'sessions' || metric === 'sets') return String(n);
-  if (metric === 'duration') return formatDuration(n);
+  if (metric === 'duration') return formatWorkoutTime(n);
   return formatVolume(n, unit);
 }
 
-function DeltaLine({
-  current,
-  previous,
-  format,
-}: {
-  current: number;
-  previous: number;
-  format: (n: number) => string;
-}) {
+/** "9 more than Oct"; the month it's against is always named. */
+function deltaText(current: number, previous: number, format: (n: number) => string, prev: string): string {
   const d = current - previous;
-  const up = d >= 0;
-  return (
-    <Caption className={cn('text-sm font-semibold', up ? 'text-success' : 'text-muted-foreground')}>
-      {up ? '↑' : '↓'} {format(Math.abs(d))}
-    </Caption>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  delta,
-}: {
-  label: string;
-  value: string;
-  delta: ReactNode;
-}) {
-  return (
-    <View className="min-h-[108px] flex-1 rounded-2xl border border-divider bg-surface1 px-4 py-4">
-      <Caption className="text-sm">{label}</Caption>
-      <Hero className="mt-2 text-3xl">{value}</Hero>
-      <View className="mt-1">{delta}</View>
-    </View>
-  );
-}
-
-function SectionLabel({ children }: { children: string }) {
-  return <Caption className="mb-3 mt-10 text-base">{children}</Caption>;
+  return d === 0 ? `same as ${prev}` : `${format(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${prev}`;
 }
 
 export default function MonthReportScreen() {
@@ -129,6 +93,7 @@ export default function MonthReportScreen() {
 
   const label = formatMonthLabel(recap.monthStartMs);
   const prevLabel = formatMonthLabel(previousMonthStart(recap.monthStartMs));
+  const prevShort = new Date(previousMonthStart(recap.monthStartMs)).toLocaleDateString(undefined, { month: 'short' });
   const shareHref = `/share/month?monthStartMs=${recap.monthStartMs}` as Href;
   const handle = shareHandleFromName(profile?.name?.trim() || '');
   const displayName = profile?.name?.trim() || handle.replace('@', '');
@@ -142,28 +107,27 @@ export default function MonthReportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScreenHeader title={`${label.replace(/ \d+$/, '')} report`} />
+      <ScreenHeader title="Monthly report" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT_CTA} showsVerticalScrollIndicator={false}>
         <Hero className="text-display">{label}</Hero>
         {currentPoint ? (
           <View className="mt-2 flex-row items-end gap-2">
             <Hero className="text-display">{formatSparkValue(sparkMetric, sparkValue(currentPoint, sparkMetric), unit)}</Hero>
-            <View className="mb-1">
-              <DeltaLine
-                current={sparkValue(currentPoint, sparkMetric)}
-                previous={
-                  sparkMetric === 'sessions'
-                    ? recap.previousSessions
-                    : sparkMetric === 'duration'
-                      ? recap.previousDurationSeconds
-                      : sparkMetric === 'volume'
-                        ? recap.previousVolume
-                        : recap.previousSets
-                }
-                format={(n) => formatSparkValue(sparkMetric, n, unit)}
-              />
-            </View>
+            <Caption className="mb-1.5 flex-1">
+              {deltaText(
+                sparkValue(currentPoint, sparkMetric),
+                sparkMetric === 'sessions'
+                  ? recap.previousSessions
+                  : sparkMetric === 'duration'
+                    ? recap.previousDurationSeconds
+                    : sparkMetric === 'volume'
+                      ? recap.previousVolume
+                      : recap.previousSets,
+                (n) => formatSparkValue(sparkMetric, n, unit),
+                prevShort,
+              )}
+            </Caption>
           </View>
         ) : null}
 
@@ -174,143 +138,83 @@ export default function MonthReportScreen() {
           <SegmentedControl values={SPARK_TABS} value={sparkMetric} onChange={setSparkMetric} />
         </View>
 
-        <SectionLabel>Summary</SectionLabel>
-        <View className="gap-3">
-          <View className="flex-row gap-3">
-            <Kpi
-              label="Workouts"
-              value={String(recap.sessions)}
-              delta={<DeltaLine current={recap.sessions} previous={recap.previousSessions} format={(n) => String(n)} />}
+        <Section title="Summary">
+          <View className="gap-4">
+            <StatRow
+              stats={[
+                { label: 'Workouts', value: recap.sessions, sub: deltaText(recap.sessions, recap.previousSessions, String, prevShort) },
+                { label: 'Duration', value: formatWorkoutTime(recap.durationSeconds), sub: deltaText(recap.durationSeconds, recap.previousDurationSeconds, formatWorkoutTime, prevShort) },
+              ]}
             />
-            <Kpi
-              label="Duration"
-              value={formatDuration(recap.durationSeconds)}
-              delta={
-                <DeltaLine
-                  current={recap.durationSeconds}
-                  previous={recap.previousDurationSeconds}
-                  format={(n) => formatDuration(n)}
-                />
-              }
+            <StatRow
+              stats={[
+                { label: 'Volume', value: formatVolume(recap.totalVolume, unit), sub: deltaText(recap.totalVolume, recap.previousVolume, (n) => formatVolume(n, unit), prevShort) },
+                { label: 'Sets', value: recap.totalSets, sub: deltaText(recap.totalSets, recap.previousSets, String, prevShort) },
+              ]}
             />
           </View>
-          <View className="flex-row gap-3">
-            <Kpi
-              label="Volume"
-              value={formatVolume(recap.totalVolume, unit)}
-              delta={
-                <DeltaLine
-                  current={recap.totalVolume}
-                  previous={recap.previousVolume}
-                  format={(n) => formatVolume(n, unit)}
-                />
-              }
-            />
-            <Kpi
-              label="Sets"
-              value={String(recap.totalSets)}
-              delta={<DeltaLine current={recap.totalSets} previous={recap.previousSets} format={(n) => String(n)} />}
-            />
-          </View>
-        </View>
+        </Section>
 
-        <SectionLabel>Personal Records</SectionLabel>
-        <View className="flex-row items-center gap-3">
-          <Icon icon={Award} size={28} color="warning" />
-          <Hero className="text-2xl">
-            {recap.prs.length} new PR{recap.prs.length === 1 ? '' : 's'}
-          </Hero>
-        </View>
-        {recap.prs.length > 0 ? (
-          <View className="mt-4 gap-4">
-            {recap.prs.slice(0, 6).map((pr) => (
-              <Pressable
-                key={pr.exerciseId}
-                onPress={() => router.push(`/exercise/${pr.exerciseId}` as Href)}
-                accessibilityRole="button"
-                accessibilityLabel={pr.exerciseName}
-                className="gap-2">
-                <View className="flex-row items-center justify-between">
-                  <Body className="flex-1 text-base font-semibold text-foreground" numberOfLines={1}>
-                    {pr.exerciseName}
-                  </Body>
-                  <Icon icon={ChevronRight} size={18} color="muted-foreground" />
-                </View>
-                <View className="flex-row items-center gap-2">
-                  <Icon icon={Award} size={14} color="warning" />
-                  <Caption className="text-foreground">1RM · {formatWeight(pr.estimated1RM, unit)}</Caption>
-                </View>
-                <View className="flex-row items-center gap-2">
-                  <Icon icon={Award} size={14} color="warning" />
-                  <Caption className="text-foreground">Volume · {formatWeight(pr.bestSetVolume, unit)}</Caption>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <Caption className="mt-2">No new records this month.</Caption>
-        )}
+        <Section
+          title="Records"
+          action={recap.prs.length > 0 ? <Caption className="tabular-nums">{recap.prs.length} new</Caption> : null}>
+          {recap.prs.length > 0 ? (
+            <FlushGroup>
+              {recap.prs.slice(0, 6).map((pr) => (
+                <ListRow
+                  key={pr.exerciseId}
+                  title={pr.exerciseName}
+                  subtitle={`e1RM ${formatWeight(pr.estimated1RM, unit)} · best set ${formatVolume(pr.bestSetVolume, unit)}`}
+                  onPress={() => router.push(`/exercise/${pr.exerciseId}` as Href)}
+                />
+              ))}
+            </FlushGroup>
+          ) : (
+            <Caption>No new records this month.</Caption>
+          )}
+        </Section>
 
-        <SectionLabel>Workout Days Log</SectionLabel>
-        <View className="mb-4 flex-row items-center gap-3">
-          <Icon icon={METRIC_ICONS.streak} size={22} color="destructive" />
-          <Hero className="text-2xl">{recap.streak} week streak</Hero>
-        </View>
-        <MonthDayGrid
-          monthStartMs={recap.monthStartMs}
-          trainedDayMs={recap.trainedDayMs}
-          weekStartsOn={weekStartsOn}
-        />
+        <Section title="Days trained" action={<Caption className="tabular-nums">{recap.streak} week{recap.streak === 1 ? '' : 's'} in a row</Caption>}>
+          <MonthDayGrid
+            monthStartMs={recap.monthStartMs}
+            trainedDayMs={recap.trainedDayMs}
+            weekStartsOn={weekStartsOn}
+          />
+        </Section>
 
         {recap.muscles.some((m) => m.sets > 0) ? (
           <>
-            <SectionLabel>Muscle Distribution</SectionLabel>
-            <MuscleRadar
-              current={recap.muscles}
-              previous={recap.previousMuscles}
-              currentLabel={label}
-              previousLabel={prevLabel}
-            />
-            <SectionLabel>Main Muscle Groups</SectionLabel>
-            <MuscleSetBars muscles={recap.muscles} />
+            <Section title="Muscle balance">
+              <MuscleRadar
+                current={recap.muscles}
+                previous={recap.previousMuscles}
+                currentLabel={label}
+                previousLabel={prevLabel}
+              />
+            </Section>
+            <Section title="Sets per muscle">
+              <MuscleSetBars muscles={recap.muscles} />
+            </Section>
           </>
         ) : null}
 
         {recap.topExercises.length > 0 ? (
-          <>
-            <SectionLabel>Top Exercises</SectionLabel>
-            <View>
-              {recap.topExercises.map((ex, i) => (
-                <Pressable
+          <Section title="Most done">
+            <FlushGroup>
+              {recap.topExercises.map((ex) => (
+                <ListRow
                   key={ex.exerciseId}
+                  title={ex.exerciseName}
+                  subtitle={`${ex.sets} set${ex.sets === 1 ? '' : 's'}`}
                   onPress={() => router.push(`/exercise/${ex.exerciseId}` as Href)}
-                  accessibilityRole="button"
-                  accessibilityLabel={ex.exerciseName}
-                  className={cn('flex-row items-center gap-3 py-3.5', i > 0 && 'border-t border-border/70')}>
-                  <View className="min-w-0 flex-1">
-                    <Body className="text-base font-semibold text-foreground" numberOfLines={1}>
-                      {ex.exerciseName}
-                    </Body>
-                    <Caption className="mt-0.5">
-                      {ex.sets} time{ex.sets === 1 ? '' : 's'}
-                    </Caption>
-                  </View>
-                  <Icon icon={ChevronRight} size={20} color="muted-foreground" />
-                </Pressable>
+                />
               ))}
-            </View>
-          </>
+            </FlushGroup>
+          </Section>
         ) : null}
-
-        <Hero className="mt-12 text-center text-2xl">
-          Congrats on a great month {displayName}! 👏
-        </Hero>
-        <Caption className="mt-2 text-center text-base">
-          Celebrate your achievements and motivate others by sharing your journey!
-        </Caption>
       </ScrollView>
 
-      <View className="border-t border-border/60 bg-background px-4 pb-8 pt-3">
+      <View className="border-t border-divider bg-background px-4 pb-4 pt-3">
         <Button
           size="lg"
           leftIcon={<Icon icon={Share2} size={18} color="primary-foreground" />}

@@ -111,7 +111,7 @@ export default function DeloadScreen() {
               </Card>
             </Section>
             <Section title="Rule">
-              <Caption className="px-1">{detail.rule}</Caption>
+              <Caption>{detail.rule}</Caption>
             </Section>
           </View>
         ) : null}

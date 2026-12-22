@@ -37,7 +37,7 @@ function Bubble({ message, signedIn }: { message: MessageRow; signedIn: boolean 
       <View className={cn('rounded-2xl px-3.5 py-2.5', mine ? 'bg-muted' : 'border border-hairline bg-surface1')}>
         <Text selectable>{body}</Text>
       </View>
-      <Caption className="mt-1 px-1 text-xs">{note}</Caption>
+      <Caption className="mt-1 text-xs">{note}</Caption>
     </View>
   );
 }

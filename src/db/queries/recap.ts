@@ -123,7 +123,7 @@ function weekInsightLine(input: {
   if (input.prCount > 0) {
     parts.push(`${input.prCount} PR${input.prCount === 1 ? '' : 's'}`);
   }
-  if (input.sessions === 0) return 'Quiet week — a short session still counts.';
+  if (input.sessions === 0) return 'Quiet week. A short session still counts.';
   if (input.sessions >= 4) return `Strong week · ${parts.join(' · ')}`;
   if (input.prCount > 0) return `New records · ${parts.join(' · ')}`;
   return `Your week · ${parts.join(' · ')}`;
@@ -147,7 +147,7 @@ function monthInsightLine(input: {
   if (input.prCount > 0) {
     parts.push(`${input.prCount} PR${input.prCount === 1 ? '' : 's'}`);
   }
-  if (input.sessions === 0) return 'Quiet month — reset and build again.';
+  if (input.sessions === 0) return 'Quiet month. The next workout starts the new one.';
   if (input.sessions >= 12) return `Big month · ${parts.join(' · ')}`;
   if (input.prCount > 0) return `New records · ${parts.join(' · ')}`;
   return `Your month · ${parts.join(' · ')}`;
@@ -258,7 +258,7 @@ export async function getWeeklyRecap(
 /** Short notification body for the Sunday digest. */
 export function weeklyDigestNotificationBody(recap: WeeklyRecap, unit: Unit): string {
   if (recap.sessions === 0) {
-    return 'Quiet week so far — a short session still counts.';
+    return 'Quiet week so far. A short session still counts.';
   }
   const volumeLabel = formatVolume(recap.totalVolume, unit);
   return `${recap.sessions} session${recap.sessions === 1 ? '' : 's'} · ${volumeLabel}. ${recap.insightLine}`;

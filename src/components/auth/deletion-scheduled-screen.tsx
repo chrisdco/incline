@@ -52,7 +52,7 @@ export function DeletionScheduledScreen({
         <Button variant="ghost" className="mt-2 w-full" onPress={onSignOut}>
           Sign out
         </Button>
-        <Caption className="mt-4 text-center">Export first from the web app — purged data cannot be recovered.</Caption>
+        <Caption className="mt-4 text-center">Export first from the web app: purged data cannot be recovered.</Caption>
       </View>
     </SafeAreaView>
   );
