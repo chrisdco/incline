@@ -84,7 +84,7 @@ line), `inboxDigest(...).act`. Add new ones there, not in a screen.
 | focused | heads down | not placed yet (live session is off limits for now) |
 | wink | tap reaction | any `tappable` placement |
 | concerned | something went wrong, or needs care | Ask error lines, every ErrorState (app), the error page (web), sign-in/up errors; deload screen ("Tilt noticed several hard weeks"); inbox digest when an AI limit warning is unread (app + web); Health Connect unavailable |
-| sleep | rest | Home rest-day card (app + web dashboard), Ask header on rest days (app) |
+| sleep | rest | Home rest-day card (app + web dashboard), Ask header on rest days (app); a weekly or monthly report with no workouts (app) |
 
 ![Tilt in context: Home greeting, Progress headline, Milestones, deload, inbox, Ask (Eyes and Pill, light and dark)](img/tilt-in-context.png)
 
@@ -94,11 +94,27 @@ visitors. Inside the product it stays 16–28 px.
 
 MCP has no visual surface; Claude doesn't see the character.
 
+## The 2026-12-22 pass: where it was added, and where it stays out
+
+Every app screen was checked for one question: does the face say something the
+words don't? Added:
+
+- **Exercise → Progress**: beside the sentence about the lift, looking down at
+  the numbers. Bulb when a fix waits, excited on a new record, happy when up.
+- **Weekly and monthly report**: beside the title, with the period's mood.
+- **Drafting a plan or routine with AI**: the pencil taps while it writes.
+- **A finished plan on Home**: raises the flag.
+- **What Incline knows**, empty: holds the pencil.
+
+Left out on purpose: logging and pickers (gym loop), settings lists, export,
+import, calendar, calculators, records, the routine and plan pages (dense, and
+their own first line already says it).
+
 ## Adding a place
 
 Pick the mood by meaning, then a pose if it adds something (a prop for
 what the screen is about, a gaze toward the thing it comments on). Shared mood helpers in the contract: `greetingMood`,
-`periodMood`, `milestonesMood`; `inboxDigest` in `contracts/inbox/items.ts`. Keep the size within 16–28 px, and pass the old
+`periodMood`, `reportMood`, `liftFace`, `milestonesMood`; `inboxDigest` in `contracts/inbox/items.ts`. Keep the size within 16–28 px, and pass the old
 icon as `fallback` so Off still looks right. **One face per screen**: if a
 screen already shows it (Home on a rest day shows it on the Today card), the
 other spot stays plain. Progress carries it on the headline, so its records

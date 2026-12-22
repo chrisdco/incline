@@ -154,10 +154,8 @@ change:
   muscle yet (same sentence, fewer facts); a weekly goal on web falls back to
   none when the pref is unset.
 - Whether `surprised` and `focused` earn a place or get cut.
-- Props still to place: the pencil on AI plan drafting outside Ask (the
-  Plans flow was being rebuilt in parallel), the flag on program
-  completion, the bulb on the exercise detail Progress tab (rebuilt in
-  parallel; see WORK-QUEUE `tilt-exercise-progress`), and web parity for the
+- Props placed 2026-12-22: the pencil on AI drafting, the flag on a finished
+  plan, the bulb on the exercise Progress tab. Still open: web parity for the
   places that have no web screen yet (photos, milestones, deload,
   progression detail).
 - Squiggle could point with its own tail instead of an arm.
