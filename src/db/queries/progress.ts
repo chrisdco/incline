@@ -1,3 +1,4 @@
+import { compareLast7, compareSoFar, type SoFarPeriod } from '@/contracts/progress/so-far';
 import { openDatabase } from '../client';
 import { getPeriodPrs, getProgressPrStats } from './coaching/prs';
 import { estimated1RM, isoDate, startOfWeek } from '../calc';
@@ -11,7 +12,7 @@ import type {
   PeriodStats,
   ProgressRange,
   ProgressStats,
-  Trend,
+  VolumeSoFar,
   WeeklyVolume,
   WorkoutLog,
 } from '../types';
@@ -258,10 +259,6 @@ export async function getPeriodStats(range: ProgressRange): Promise<PeriodStats>
   // Celebration PRs in the window (all-time leaderboard when range is `all`)
   const prs = await getPeriodPrs(since, range === 'all' ? null : now);
 
-  // Trend: short ranges compare week-over-week; longer ranges compare month-over-month
-  const bucketLen = range === '1w' || range === '30d' || range === '3m' ? 7 * DAY_MS : 30 * DAY_MS;
-  const trend = computeTrend(trendLogs, now, bucketLen);
-
   return {
     range,
     sessions,
@@ -274,7 +271,7 @@ export async function getPeriodStats(range: ProgressRange): Promise<PeriodStats>
     muscleDistribution,
     previousMuscleDistribution,
     prs,
-    trend,
+    volumeSoFar: await getVolumeSoFar(range, now),
   };
 }
 
@@ -318,19 +315,45 @@ export function lastDays(logs: { started_at: number; volume: number }[], now: nu
   return out;
 }
 
-function computeTrend(logs: { started_at: number; volume: number }[], now: number, bucketLen: number): Trend | null {
-  const currentStart = now - bucketLen;
-  const prevStart = now - 2 * bucketLen;
-  let curVol = 0, prevVol = 0, curSes = 0, prevSes = 0;
+const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
+const addDays = (ts: number, n: number) => {
+  const d = new Date(ts);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+};
+
+/** Volume of the running week (month for 1Y and All, seven days for 7d) against the same days before. */
+async function getVolumeSoFar(range: ProgressRange, now: number): Promise<VolumeSoFar> {
+  const period: SoFarPeriod = range === '1w' ? 'last7' : range === '1y' || range === 'all' ? 'month' : 'week';
+  const today = midnight(now);
+  const monthStart = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1);
+  const start = period === 'last7' ? addDays(today, -6) : period === 'week' ? startOfWeek(now) : monthStart.getTime();
+  const prevStart =
+    period === 'month' ? new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1).getTime() : addDays(start, -7);
+
+  const db = await openDatabase();
+  const logs = await db.getAllAsync<{ id: number; started_at: number }>(
+    'SELECT id, started_at FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at <= ?',
+    prevStart,
+    now,
+  );
+  const working = await getWorkingVolumes(logs.map((l) => l.id));
+  const current: number[] = [];
+  const previous: number[] = [];
   for (const l of logs) {
-    if (l.started_at >= currentStart) { curVol += l.volume; curSes += 1; }
-    else if (l.started_at >= prevStart) { prevVol += l.volume; prevSes += 1; }
+    const [days, from] = l.started_at >= start ? [current, start] : [previous, prevStart];
+    // Rounded: a day across a clock change is 23 or 25 hours.
+    const i = Math.round((midnight(l.started_at) - from) / DAY_MS);
+    days[i] = (days[i] ?? 0) + (working.get(l.id) ?? 0);
   }
-  if (prevVol <= 0 && prevSes <= 0) return null;
-  return {
-    volumeDelta: prevVol > 0 ? Math.round(((curVol - prevVol) / prevVol) * 100) : (curVol > 0 ? 100 : 0),
-    sessionsDelta: prevSes > 0 ? Math.round(((curSes - prevSes) / prevSes) * 100) : (curSes > 0 ? 100 : 0),
-  };
+  if (period === 'last7') {
+    const sum = (d: number[]) => d.reduce((a, v) => a + v, 0);
+    return { ...compareLast7(sum(current), sum(previous)), period, byDay: '' };
+  }
+  const soFar = compareSoFar(current, previous, Math.round((today - start) / DAY_MS));
+  const day = new Date(addDays(prevStart, Math.max(0, soFar.through)));
+  const byDay = day.toLocaleDateString(undefined, period === 'week' ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
+  return { ...soFar, period, byDay };
 }
 
 /** Returns timestamps of local-midnight for each distinct day with completed workouts. */
