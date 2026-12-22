@@ -15,15 +15,16 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, MessageSquarePlus, Pause, Play, Plus, X } from 'lucide-react-native';
+import { Check, ChevronDown, MessageSquarePlus, Pause, Play, Plus } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import type { TargetSet } from '@/coaching/types';
 
-import { Body, Caption } from '@/components/common/text';
+import { Body, Caption, Text } from '@/components/common/text';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { Num, splitUnit } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { IconButton } from '@/components/ui/icon-button';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
 import { ExerciseBlock } from '@/components/workout/exercise-block';
@@ -403,6 +404,11 @@ export default function SessionScreen() {
     void engine.removeExercise(target.exerciseId, target.name);
   };
 
+  const minimise = () => {
+    commitOpenNumber();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(app)/(tabs)');
+  };
   const openFinish = () => {
     commitOpenNumber();
     setRoutinePlan(null);
@@ -483,9 +489,9 @@ export default function SessionScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <Pressable accessibilityRole="button" accessibilityLabel="Discard workout" onPress={() => { commitOpenNumber(); setDiscardOpen(true); }} className="p-1">
-          <Icon icon={X} size={24} color="muted-foreground" />
-        </Pressable>
+        {/* Leaves, never deletes: the workout keeps running in the bar above the
+            tabs (Hevy's down arrow). Discard is at the end of the page. */}
+        <IconButton icon={ChevronDown} accessibilityLabel="Minimise workout, it keeps running" onPress={minimise} className="-ml-2" />
         <View className="items-center">
           <Body className="font-semibold text-foreground">{session.name}</Body>
           {pausedAt ? <Caption className="text-amber-500">Paused</Caption> : null}
@@ -670,6 +676,14 @@ export default function SessionScreen() {
           <Icon icon={METRIC_ICONS.equipment} size={16} color="primary" />
           <Body className="text-sm text-foreground">Plate calculator</Body>
         </Pressable>
+
+        <Button
+          variant="ghost"
+          className="mb-3"
+          onPress={() => { commitOpenNumber(); setDiscardOpen(true); }}
+          disabled={finishing || discarding}>
+          <Text className="font-medium text-destructive">Discard workout</Text>
+        </Button>
 
         {/* Last, because it appears with the first completed set: anywhere
             higher it would push the rows down under the next tap. */}
