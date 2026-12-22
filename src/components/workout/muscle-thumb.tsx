@@ -4,7 +4,7 @@ import Body from 'react-native-body-highlighter';
 import { Dumbbell } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { bodyPartsForMuscles } from '@/lib/muscle-body-map';
+import { bodyPartsForMuscles, withRestingFill } from '@/lib/muscle-body-map';
 import { muscleThumbView } from '@/lib/muscle-thumb';
 import { useThemeHex } from '@/lib/theme';
 import type { MuscleGroup } from '@/db/types';
@@ -27,7 +27,7 @@ export const MuscleThumb = memo(function MuscleThumb({ muscles }: { muscles: rea
   const view = muscleThumbView(muscles);
   return (
     <View
-      className="items-center justify-center overflow-hidden rounded-xl bg-surface2"
+      className="items-center justify-center overflow-hidden rounded-xl bg-card"
       style={{ width: SIZE, height: SIZE }}
       pointerEvents="none"
       accessibilityElementsHidden
@@ -40,12 +40,12 @@ export const MuscleThumb = memo(function MuscleThumb({ muscles }: { muscles: rea
             top: SIZE / 2 - CENTRE_Y[view.half] * PT_PER_UNIT,
           }}>
           <Body
-            data={bodyPartsForMuscles([...muscles]).map((p) => ({ ...p, color: theme.primary }))}
+            data={withRestingFill(bodyPartsForMuscles([...muscles]).map((p) => ({ ...p, color: theme.primary })), theme.muted)}
             side={view.side}
             gender="male"
             scale={SCALE}
             border="none"
-            defaultFill={theme.border}
+            defaultFill={theme.muted}
             colors={[theme.primary, theme.primary, theme.primary]}
           />
         </View>
