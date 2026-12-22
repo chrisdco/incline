@@ -75,7 +75,7 @@ export const getShellData = cache(async (): Promise<ShellData> => {
   else if (next?.routine)
     today = {
       title: next.routine.name,
-      sub: weekLine ?? `About ${next.routine.minutes} min`,
+      sub: weekLine ?? (next.routine.minutes ? `About ${next.routine.minutes} min` : "Ready when you are"),
       href: `/routines/${next.routine.id}`,
       state: "session",
     };

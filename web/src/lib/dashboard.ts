@@ -18,6 +18,8 @@ export interface NextWorkout {
     name: string;
     /** Muscles, usual time and when it was last done: the app's Home sentence. */
     sentence: string;
+    /** Your usual time, else the routine's estimate. The sidebar shows it on its own. */
+    minutes: number | null;
     exercises: { name: string; sets: number; reps: string }[];
     more: number;
     muscles: string[];
@@ -92,6 +94,7 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
         return {
           id: detail.routine.id,
           name: detail.routine.name,
+          minutes: facts?.minutes ?? detail.routine.estimated_minutes ?? null,
           sentence: workoutSentence({
             muscles: muscleLabels(rows.map((r) => r.muscle)),
             minutes: facts?.minutes ?? detail.routine.estimated_minutes ?? null,
