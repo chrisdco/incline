@@ -2,6 +2,8 @@
 
   python scripts/design-history.py               check, then write index.html
   python scripts/design-history.py web <folder>  copy the web catalogue shots
+  python scripts/design-history.py commits       after a rebase merge: point each
+                                                 pass at its commits on origin/main
 """
 import html, json, subprocess, sys
 from pathlib import Path
@@ -60,18 +62,38 @@ def main():
             if not m.get('now') or m['now'].isupper():
                 problems.append(f"{p['id']}: \"{m['what']}\" has no new home")
         for r in p.get('refs', []):
-            if f'| {r} |' not in refs:
+            if f"| {r.split(' (')[0]}" not in refs:
                 problems.append(f"{p['id']}: reference {r} is not in REFERENCES.md")
-    latest = next((p['after'] for p in reversed(passes) if p.get('after') and p.get('surface') == 'app'), None)
-    if latest:
-        for s in load('screens.json')['app']:
-            for scheme in SCHEMES:
-                if not (SHOTS / latest / f"{s['slug']}_{scheme}.webp").exists():
-                    problems.append(f"{latest}: {s['slug']} has no {scheme} picture")
+    # A pass may photograph only what it touched: a screen counts as covered
+    # when any app pass has an after picture of it.
+    sets = [p['after'] for p in passes if p.get('after') and p.get('surface') == 'app']
+    for x in load('screens.json')['app'] if sets else []:
+        for scheme in SCHEMES:
+            if not any((SHOTS / a / f"{x['slug']}_{scheme}.webp").exists() for a in sets):
+                problems.append(f"{x['slug']} has no {scheme} picture")
     (HIST / 'index.html').write_text(page(passes), 'utf8', newline='\n')
     print(f"{len(passes)} passes, {sum(len(pairs_of(p)) for p in passes)} comparisons, {sum(len(p['moved']) for p in passes)} moved items")
     if problems:
         sys.exit('\n'.join(problems))
+
+
+def relink_commits():
+    """A rebase merge gives every commit a new id: find each one again by its subject."""
+    git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True, encoding='utf8').stdout
+    on_main = {}
+    for line in git('log', 'origin/main', '--format=%h%x09%s', '-n', '1000').splitlines():
+        sha, subject = line.split('\t', 1)
+        on_main.setdefault(subject, sha)
+    path = HIST / 'passes.json'
+    text = path.read_text('utf8')
+    for p in load('passes.json'):
+        for c in p['commits']:
+            if subprocess.run(['git', 'merge-base', '--is-ancestor', c, 'origin/main'], cwd=ROOT, capture_output=True).returncode:
+                new = on_main.get(git('log', '-1', '--format=%s', c).strip())
+                print(p['id'], c, '->', new or 'not on main yet')
+                if new:
+                    text = text.replace(f'"{c}"', f'"{new}"')
+    path.write_text(text, 'utf8', newline='\n')
 
 
 def page(passes):
@@ -109,5 +131,7 @@ const d=document.querySelector('dialog'),big=d.firstChild;let set=[],i=0;documen
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == 'web':
         import_web(sys.argv[2])
+    elif sys.argv[1:] == ['commits']:
+        relink_commits()
     else:
         main()

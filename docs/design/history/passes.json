@@ -92,7 +92,7 @@
   },
   {
     "id": "app-polish", "title": "The rest of the app", "date": "2026-12-22", "surface": "app",
-    "commits": ["4a56874", "970a925", "4ce75de", "8b3d4a8", "023a3cc", "2d9f480", "4ded4a3", "8116223", "9606b03", "fb79b0c", "1819fa9", "9f5d8df", "03740bc", "359689a", "f5e71c9", "b5c39dd", "135dd9d"],
+    "commits": ["4a56874", "970a925", "4ce75de", "8b3d4a8", "023a3cc", "2d9f480", "4ded4a3", "8116223", "9606b03", "fb79b0c", "1819fa9", "9f5d8df", "03740bc", "359689a", "f5e71c9", "b5c39dd", "135dd9d", "c506658", "9055bed", "c58c907", "fc91982"],
     "why": "The earlier passes covered four screens; the others still had rows of boxes, badges and buttons that said things twice.",
     "changed": ["Routine and plan pages read top to bottom, with one Start", "Totals are a row of numbers, not boxes", "Home says today's workout in one sentence", "Milestones show what is next", "Exercise pictures are visible in light mode", "The last week of a month sits under the right weekdays"],
     "refs": ["Nodge", "Fold (the sentence)", "Hevy, Strong"],
