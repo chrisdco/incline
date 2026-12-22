@@ -207,7 +207,7 @@ export function ProgramEditor({ initial, routines }: { initial: ProgramEditorIni
 
       {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => (
         <section key={week} aria-labelledby={`week-${week}`}>
-          <h2 id={`week-${week}`} className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">
+          <h2 id={`week-${week}`} className="mb-2 text-base font-semibold tracking-tight">
             Week {week}
           </h2>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">

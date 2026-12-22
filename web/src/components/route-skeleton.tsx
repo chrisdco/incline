@@ -17,9 +17,9 @@ export function RouteSkeleton({ path }: { path: string }) {
     case "messages":
       return <ListSkeleton />;
     case "workouts":
-      return <ListSkeleton rows={8} />;
+      return <ListSkeleton rows={8} plain />;
     case "exercises":
-      return <ListSkeleton rows={10} />;
+      return <ListSkeleton rows={10} plain />;
     case "progress":
       return <DetailSkeleton stats={4} sections={3} />;
     case "settings":

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { getBodyweight, getMeasurementMetrics, getMeasurements } from "@/lib/queries";
 import { Mascot } from "@/components/mascot";
-import { Card, SectionTitle } from "@/components/ui";
+import { Card, PageHeader, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-extrabold tracking-tight">Measurements</h1>
+      <PageHeader title="Measurements" context="Bodyweight and tape, logged on your phone." />
 
       <Card>
         <SectionTitle>Bodyweight ({bodyweight.length})</SectionTitle>
@@ -30,17 +30,17 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
             />
           </Suspense>
         ) : (
-          <p className="text-sm text-zinc-500">Log bodyweight on mobile to see the trend.</p>
+          <p className="text-sm text-zinc-500">Log your bodyweight in the app to see the trend.</p>
         )}
       </Card>
 
       <div>
-        <SectionTitle>Circumference & more</SectionTitle>
+        <SectionTitle>Tape measurements</SectionTitle>
         {metrics.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-zinc-500">
             {/* Same ruler as the app's empty Measurements screen. */}
             <Mascot mood="idle" prop="ruler" size={20} />
-            No tape measurements yet — log them under Measures on mobile.
+            No tape measurements yet. Log them under Measures in the app.
           </p>
         ) : (
           <>
