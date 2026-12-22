@@ -4,7 +4,9 @@ import { supabaseForUser } from "./supabase";
 import { localToday, zoneOffsetMs } from "./viewer-day";
 import { getActivePlanInputs, getRoutine, muscleLabels, routineFacts } from "./queries";
 import { workoutSentence } from "../../../src/contracts/templates/last-done";
-import { dayNumberOf, pickNextWorkout } from "../../../src/contracts/plans/next-workout";
+import { dayNumberOf, pickNextWorkout, restDayCopy } from "../../../src/contracts/plans/next-workout";
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /** What the dashboard leads with: the same pick as the app's Home "Today" card. */
 export interface NextWorkout {
@@ -13,6 +15,8 @@ export interface NextWorkout {
   program: { name: string; week: number; finished?: boolean; startsOn?: string; movedFrom?: string } | null;
   /** Active program says today is a rest day. */
   restDay: boolean;
+  /** The words for a day with nothing left; `routine` is then the plan's next session. */
+  rest: { title: string; line: string } | null;
   routine: {
     id: string;
     name: string;
@@ -79,7 +83,7 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
     ? { name: pick.program.name, week: pick.program.week, finished: pick.program.finished, startsOn: pick.program.startsOn, movedFrom: pick.program.movedFrom }
     : null;
   const restDay = pick.restDay;
-  const routineId = pick.routineId;
+  const routineId = pick.routineId ?? pick.upNext?.routineId ?? null;
 
   const detail = routineId ? await getRoutine(routineId) : null;
   const facts = routineId ? routineFacts(logs).get(routineId) : undefined;
@@ -109,5 +113,11 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
       })()
     : null;
 
-  return { source: pick.source, program, restDay, routine };
+  const ahead = pick.upNext;
+  const rest = restDay
+    ? restDayCopy(!!pick.doneToday, ahead && routine
+        ? { name: routine.name, inDays: ahead.inDays, weekday: WEEKDAYS[(today.weekdayMon1 - 1 + ahead.inDays) % 7]! }
+        : null)
+    : null;
+  return { source: pick.source, program, restDay, rest, routine };
 });

@@ -71,7 +71,7 @@ export const getShellData = cache(async (): Promise<ShellData> => {
 
   let today: ShellData["today"];
   if (next?.program?.finished) today = { title: "Plan complete", sub: next.program.name, href: planHref, state: "finished" };
-  else if (next?.restDay) today = { title: "Rest day", sub: weekLine, href: planHref, state: "rest" };
+  else if (next?.restDay) today = { title: next.rest?.title ?? "Rest day", sub: weekLine, href: planHref, state: "rest" };
   else if (next?.routine)
     today = {
       title: next.routine.name,

@@ -61,6 +61,8 @@ export interface TodayProgramSlot {
   muscles: MuscleGroup[];
   /** True when this calendar day has no programmed session. */
   isRestDay: boolean;
+  /** Today had a session and it's done (isRestDay is then true too: nothing is left). */
+  doneToday: boolean;
   /** The plan's last week is over: it schedules nothing until run again. */
   finished: boolean;
   /** Sessions still to do from today on, soonest first (local midnight each), after shifting. */
@@ -563,7 +565,7 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
     .sort((a, b) => a.date! - b.date!)
     .slice(0, 8)
     .map((x) => ({ at: localMidnight(x.date!), templateId: x.routineIds[0] ?? null, name: x.name ?? 'Workout' }));
-  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null, upcoming };
+  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null, doneToday: false, upcoming };
   if (!progress.started) {
     return { ...base, workout: null, muscles: [], isRestDay: false, finished: false, startsOn: progress.startsOn };
   }
@@ -578,6 +580,7 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
     workout,
     muscles: templateId !== null ? inputs.musclesOf(templateId) ?? [] : [],
     isRestDay: !s,
+    doneToday: !s && progress.calendar.sessions.some((x) => x.date === today && x.status === 'done'),
     finished: false,
     sessionKey: s?.key ?? null,
     movedFrom: s?.movedFrom != null ? localMidnight(s.movedFrom) : null,
