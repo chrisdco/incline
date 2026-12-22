@@ -5,7 +5,8 @@ import { Caption } from '@/components/common/text';
 import { Mascot } from '@/components/common/mascot';
 import { milestonesMood } from '@/contracts/visual/mascot';
 import { EmptyState } from '@/components/common/states';
-import { AchievementTile } from '@/components/profile/achievement-tile';
+import { FlushGroup, Section } from '@/components/layout';
+import { AchievementRow } from '@/components/profile/achievement-row';
 import { useProgressStats } from '@/hooks/use-data';
 import { evaluateAchievements } from '@/lib/achievements';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -16,7 +17,10 @@ export default function MilestonesScreen() {
   const { data: stats } = useProgressStats();
   const unit = useSettings((s) => s.unit);
   const achievements = evaluateAchievements(stats, unit);
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  const done = achievements.filter((a) => a.unlocked);
+  // Closest first: the one a next workout can finish is on top.
+  const next = achievements.filter((a) => !a.unlocked).sort((a, b) => b.progress - a.progress);
+  const unlockedCount = done.length;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
@@ -34,17 +38,32 @@ export default function MilestonesScreen() {
             />
           ) : null}
           <Caption>
-            {unlockedCount}/{achievements.length} unlocked
+            {unlockedCount} of {achievements.length} done
           </Caption>
         </View>
         {achievements.length === 0 ? (
           <EmptyState mood="idle" title="No milestones yet" description="Log workouts to unlock badges." />
         ) : (
-          <View className="flex-row flex-wrap gap-3">
-            {achievements.map((a) => (
-              <AchievementTile key={a.id} achievement={a} />
-            ))}
-          </View>
+          <>
+            {next.length > 0 ? (
+              <Section title="Next" first>
+                <FlushGroup>
+                  {next.map((a) => (
+                    <AchievementRow key={a.id} achievement={a} />
+                  ))}
+                </FlushGroup>
+              </Section>
+            ) : null}
+            {done.length > 0 ? (
+              <Section title="Done" first={next.length === 0}>
+                <FlushGroup>
+                  {done.map((a) => (
+                    <AchievementRow key={a.id} achievement={a} />
+                  ))}
+                </FlushGroup>
+              </Section>
+            ) : null}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
