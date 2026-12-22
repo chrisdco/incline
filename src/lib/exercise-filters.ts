@@ -81,13 +81,14 @@ export function filterRoutineSummaries(items: TemplateSummary[], query: string):
   });
 }
 
-/** In-memory routine sort. `recent` = last modified (updated_at bumps on any edit). */
+/** In-memory routine sort. `recent` = last done or last changed, whichever is newer, so a routine you just made is on top too. */
 export function sortRoutineSummaries(items: TemplateSummary[], sort: RoutineSort): TemplateSummary[] {
   const next = [...items];
   if (sort === 'name') {
     next.sort((a, b) => a.template.name.localeCompare(b.template.name));
   } else {
-    next.sort((a, b) => (b.template.updatedAt ?? 0) - (a.template.updatedAt ?? 0));
+    const recency = (s: TemplateSummary) => Math.max(s.lastDoneAt ?? 0, s.template.updatedAt ?? 0);
+    next.sort((a, b) => recency(b) - recency(a));
   }
   return next;
 }
