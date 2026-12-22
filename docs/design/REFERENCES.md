@@ -20,16 +20,16 @@ Status: `new` (stored, not used) · `planned` (picked for a named pass) ·
 | Claude app | clean UI | Quiet start page, drawer for history, composer at the bottom, hold to talk | Ask | used: ASK-UI.md |
 | Zomato AI | design, copy | A headline that knows the time, one main card, then a few more | Ask, Home | used: ASK-UI.md |
 | UI Stacks (uistacks.dev) | components | Stat card, timeline, compare bars, ring stats, copy box, changelog entry | Web, landing | look here first for a new web block |
-| Nodge | competitor, clean UI | Routine rows with a muscle picture and play button; "2,760 to go" wording; a square per plan day | Workouts list, steps, plans | planned: now |
-| Rilke sticky header | design, motion | Exercise header sticks with a dot per set; done exercises fold to "next session" | Logging | built, with "Set 2 of 3" in words: the dots weren't understood |
-| Fold (tobiadonadon_) | clean UI, motion | One sentence built from chips says what is next | Home, coach, widget | planned: hybrid |
-| arene mascot | motion, inspiration | A small character that peeks over the search box and watches you type | Tilt in web search, Ask | planned: web pass |
-| Transitions.dev | motion | Named transitions, one motion rule set, a motion score | Web, motion tokens | planned: hybrid |
+| Nodge | competitor, clean UI | Routine rows with a muscle picture and play button; "2,760 to go" wording; a square per plan day | Workouts list, steps, plans | used: routine rows (2026-12-22); "to go" wording and plan squares still open (`nodge-steps`) |
+| Rilke sticky header | design, motion | Exercise header sticks with a dot per set; done exercises fold to "next session" | Logging | used: with "Set 2 of 3" in words: the dots weren't understood |
+| Fold (tobiadonadon_) | clean UI, motion | One sentence built from chips says what is next | Home, coach, widget | used: the sentence on Home, app and web (`workoutSentence`), without chips: title and picture already open the workout |
+| arene mascot | motion, inspiration | A small character that peeks over the search box and watches you type | Tilt in web search, Ask | used: `MascotPeek` over web search and Ask's box |
+| Transitions.dev | motion | Named transitions, one motion rule set, a motion score | Web, motion tokens | rules used (WEB-PASS §3 Motion); the scoring run waits for the owner's yes |
 | Repzy Duo and Crew | competitor | Two rows of days side by side; crew grid and ranking | Friends, Spaces | later: Spaces |
 | Rivals gym chat | competitor, design | The group chat is the feed; a workout is a card in it | Spaces, messages | later: Spaces |
 | NOOP (Ankur) | competitor | One plain coach line above the numbers; number with its normal range | Home, recovery | later: advice, recovery |
 | Gym3D | design, tool | One drawn style for all equipment, from code | Equipment pictures, landing | later: trial |
-| MoveKit | competitor, data | Other names and languages for exercises, id mapping | Search, `duplicate-lifts` | data: now; videos: owner decides |
+| MoveKit | competitor, data | Other names and languages for exercises, id mapping | Search, `duplicate-lifts` | data: queued as `exercise-names`; videos: owner decides |
 | Caramel-2 | tool, voice | Human-sounding clips made once, not on the phone | Voice cues, landing | later: trial |
 | cuddle-1 | inspiration, voice | How a good voice talk behaves: interrupting, "yeah", pauses | `voice-live` | later: as the bar to meet |
 | TLA-ts | tool | Tries every order of events in small state code | Sync, logging, rest timer | trial: checks step |
