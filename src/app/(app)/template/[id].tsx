@@ -40,6 +40,8 @@ import {
 import { captureError } from '@/lib/error-sink';
 import { DIFFICULTY_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
+import { TABLES } from '@/lib/query-keys';
+import { RecordUnavailable } from '@/components/common/record-unavailable';
 import type { Difficulty, TemplateExercise, WorkoutTemplate } from '@/db/types';
 
 type Exercise = TemplateExercise & { exercise?: { id: number; name: string; primaryMuscle: string; equipment: string } };
@@ -130,9 +132,12 @@ export default function TemplateEditorScreen() {
     navigation.setOptions({ headerShown: true, title: isNew ? 'New routine' : 'Edit routine' });
   }, [navigation, isNew]);
 
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!templateId) return;
     getTemplate(templateId).then((t) => {
+      setLoadError(null);
       if (t) {
         setTemplate(t);
         setName(t.name);
@@ -142,8 +147,11 @@ export default function TemplateEditorScreen() {
         setExercises((t.exercises ?? []) as Exercise[]);
       }
       setLoading(false);
+    }).catch((e: unknown) => {
+      setLoadError(e);
+      setLoading(false);
     });
-  }, [templateId]);
+  }, [templateId, attempt]);
 
   // After an AI apply or undo: the DB moved, so re-read name + rows.
   const reloadFromDb = async () => {
@@ -270,6 +278,11 @@ export default function TemplateEditorScreen() {
     );
   }
 
+  // No row: an empty form with live Save and Delete buttons would be a lie.
+  if (!isNew && !template) {
+    return <RecordUnavailable noun="Routine" error={loadError} tables={TABLES.templates} onRetry={() => setAttempt((n) => n + 1)} />;
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <Animated.ScrollView
@@ -347,7 +360,7 @@ export default function TemplateEditorScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${te.exercise?.name ?? 'exercise'}`}
                       className="p-1">
-                      <Icon icon={Trash2} size={16} color="destructive" />
+                      <Icon icon={Trash2} size={16} color="muted-foreground" />
                     </Pressable>
                   </Card>
                 </Pressable>
@@ -368,6 +381,15 @@ export default function TemplateEditorScreen() {
             onPress={() => setHistoryOpen(true)}
           />
         ) : null}
+        {template ? (
+          <ListRow
+            icon={<Icon icon={Trash2} size={18} color="destructive" />}
+            title="Delete routine"
+            subtitle="Past workouts keep their history"
+            tone="destructive"
+            onPress={() => setDeleteOpen(true)}
+          />
+        ) : null}
 
         {template && !suggested ? (
           <>
@@ -386,15 +408,10 @@ export default function TemplateEditorScreen() {
 
       {/* Hidden while typing so it never sits on the field being edited (#186). */}
       {keyboardOpen ? null : (
-      <View className="absolute inset-x-0 bottom-0 border-t border-border bg-background p-5 pb-8">
+      <View className="absolute inset-x-0 bottom-0 border-t border-divider bg-background px-4 pb-4 pt-3">
         <Button size="lg" onPress={save} disabled={saving}>
           {saving ? 'Saving...' : isNew ? 'Create routine' : 'Save changes'}
         </Button>
-        {!isNew && (
-          <Button variant="destructiveTonal" className="mt-2" onPress={() => setDeleteOpen(true)}>
-            Delete routine
-          </Button>
-        )}
       </View>
       )}
 

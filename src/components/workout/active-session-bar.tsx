@@ -118,7 +118,7 @@ export function ActiveSessionBar({
           hitSlop={8}
           pressedOpacity={0.6}
           className={cn('items-center justify-center rounded-full bg-muted', embedded ? 'h-9 w-9' : 'h-14 w-14')}>
-          <Icon icon={Trash2} size={embedded ? 18 : 28} color="destructive" />
+          <Icon icon={Trash2} size={embedded ? 18 : 20} color="muted-foreground" />
         </Tappable>
       ) : null}
     </View>
