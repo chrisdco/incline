@@ -8,6 +8,7 @@ import {
   DUMBBELL_LOADS,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { formatRest } from '@/lib/format-rest';
 import { cn } from '@/lib/cn';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
@@ -308,8 +309,12 @@ function ExerciseBlockImpl({
                 </Pressable>
               ) : null}
               {hasAssist ? (
-                <Pressable onPress={() => setAssistOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Exercise targets and records">
-                  <Icon icon={CircleHelp} size={14} color="muted-foreground" />
+                <Pressable onPress={() => setAssistOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={alreadyBeating ? 'On pace for a record. Exercise targets and records' : 'Exercise targets and records'}>
+                  {alreadyBeating ? (
+                    <Text className="text-sm font-medium text-primary-text">Record pace</Text>
+                  ) : (
+                    <Icon icon={CircleHelp} size={14} color="muted-foreground" />
+                  )}
                 </Pressable>
               ) : null}
             </View>
@@ -805,12 +810,3 @@ export const ExerciseBlock = memo(ExerciseBlockImpl, (prev: ExerciseBlockProps, 
   }
   return sameRows(prev.sets, next.sets) && sameRows(prev.lastSets, next.lastSets);
 });
-
-
-/** 90 → "1:30", 45 → "45s": the rest pill in the exercise header. */
-function formatRest(sec: number): string {
-  if (sec < 60) return `${sec}s`;
-  const m = Math.floor(sec / 60);
-  const r = sec % 60;
-  return r ? `${m}:${String(r).padStart(2, '0')}` : `${m} min`;
-}
