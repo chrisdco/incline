@@ -8,12 +8,12 @@ import { getActiveProgramId, getKeyLiftProgress, getPlanBodyTrend, getPlanOvervi
 import { BODY_TREND_COPY, bandLine, sanitizeStepsGoal, type BodyTrend } from "../../../../../src/contracts/plans/arcs";
 import { formatWeight, kgToDisplay } from "@/lib/format";
 import { BODY_GOAL_COPY, KEY_LIFT_STATUS_COPY, PLAN_GOAL_COPY, isBodyGoal, isPlanGoal, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress } from "../../../../../src/contracts/plans/plan-goal";
-import { PHASE_COPY, planPhases, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
+import { PHASE_COPY, planPhases, scheduleBlocks, type PlanOverview } from "../../../../../src/contracts/plans/plan-overview";
 import type { PlanReport } from "../../../../../src/contracts/plans/plan-report";
 import type { PlanSuggestion } from "../../../../../src/contracts/plans/plan-adapt";
 import { nextPlanOffer } from "../../../../../src/contracts/plans/crowds";
 import { ActiveProgramButton } from "@/components/active-program-button";
-import { Card, SectionTitle } from "@/components/ui";
+import { Card, ROWS, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,10 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       program.program.weeks,
       program.slots.map((s) => ({ week: s.week, name: s.user_template_id ? program.routineNames.get(s.user_template_id) ?? null : null })),
     );
+  const slotName = (s: (typeof program.slots)[number]) =>
+    (s.user_template_id && program.routineNames.get(s.user_template_id)) || (s.ref_type === "seed" ? `Template #${s.seed_template_id}` : "Routine");
+  // Weeks that repeat are said once, like the app's plan page.
+  const blocks = scheduleBlocks(phases, program.slots, (s) => s.user_template_id ?? `${s.ref_type}:${s.seed_template_id}`);
 
   return (
     <div className="flex flex-col gap-6">
@@ -77,35 +81,36 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       {report?.ready ? <ReportBlock r={report} unit={unit} /> : null}
       {report ? <WhatNext r={report} programId={id} /> : null}
       {weeks.length === 0 ? <p className="text-sm text-zinc-500">No workouts yet. Edit the plan to add routines to days.</p> : null}
-      {weeks.map((week) => (
-        <div key={week}>
-          <SectionTitle>
-            Week {week}
-            {phases[week - 1] ? ` · ${PHASE_COPY[phases[week - 1]!.phase].label}` : ""}
-            {overview && !overview.finished && overview.week === week ? " · this week" : ""}
-          </SectionTitle>
-          <div className="grid gap-2 md:grid-cols-2">
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-              const slots = program.slots.filter((s) => s.week === week && s.day === day);
-              if (slots.length === 0) return null;
+      {blocks.length && weeks.length ? (
+        <div>
+          <SectionTitle>Schedule</SectionTitle>
+          <div className="flex flex-col gap-5">
+            {blocks.map((b) => {
+              const now = !!overview?.started && !overview.finished && overview.week >= b.from && overview.week <= b.to;
               return (
-                <Card key={day} className="py-3">
-                  <p className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{DAYS[day - 1]}</p>
-                  {slots.map((s) => (
-                    <p key={s.id} className="text-sm font-medium">
-                      {s.user_template_id && program.routineNames.get(s.user_template_id)
-                        ? program.routineNames.get(s.user_template_id)
-                        : s.ref_type === "seed"
-                          ? `Template #${s.seed_template_id}`
-                          : "Routine"}
-                    </p>
-                  ))}
-                </Card>
+                <div key={b.from}>
+                  <p className={`mb-1 text-sm font-medium ${now ? "text-teal-700 dark:text-teal-300" : "text-zinc-500"}`}>
+                    {b.from === b.to ? `Week ${b.from}` : `Weeks ${b.from}–${b.to}`} · {PHASE_COPY[b.phase].label}
+                    {now ? (b.from === b.to ? " · this week" : ` · now in week ${overview.week}`) : ""}
+                  </p>
+                  {b.slots.length === 0 ? (
+                    <p className="text-sm text-zinc-500">Rest week</p>
+                  ) : (
+                    <ul className={ROWS}>
+                      {b.slots.map((s) => (
+                        <li key={s.id} className="flex gap-3 py-2.5 text-sm">
+                          <span className="w-10 shrink-0 text-zinc-500">{DAYS[s.day - 1]}</span>
+                          <span className="min-w-0 truncate font-medium">{slotName(s)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               );
             })}
           </div>
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }
@@ -219,7 +224,7 @@ function ReportBlock({ r, unit }: { r: PlanReport; unit: string }) {
     ...r.adherence.byPhase.map((p) => ({
       k: `${p.phase}-${p.from}`,
       title: `${PHASE_LABEL[p.phase]} · week${p.from === p.to ? ` ${p.from}` : `s ${p.from}–${p.to}`}`,
-      value: p.due ? `${p.done} of ${p.due}` : "—",
+      value: p.due ? `${p.done} of ${p.due}` : "Not yet",
       detail: [p.moved ? `${p.moved} moved` : null, p.skipped ? `${p.skipped} skipped` : null, p.missed ? `${p.missed} missed` : null].filter(Boolean).join(" · ") || null,
     })),
     ...r.lifts
