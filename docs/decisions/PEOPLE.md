@@ -207,8 +207,8 @@ the tables directly.
 
 ## Ideas to fold in (owner references, X, 2026-12-10)
 
-_Waiting for the links or screenshots. Each idea gets a line here: what it
-is, where it lands (coach, friends, social, plans), and which slice takes it._
+Repzy, Rivals and the growth table: [REFERENCES.md](../design/REFERENCES.md)
+and SPACES.md "How it grows". New ideas are stored there first.
 
 ## Decisions taken (owner can revisit)
 
