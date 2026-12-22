@@ -109,7 +109,7 @@ export default async function ProfilePage({
       <Card className="p-0">
         <div className="relative h-28 overflow-hidden rounded-t-2xl bg-surface-2" aria-hidden />
         <div className="px-5 pb-5">
-          <div className="-mt-10 flex h-20 w-20 items-center justify-center rounded-full border-4 border-surface-1 bg-zinc-500 text-2xl font-bold text-white">
+          <div className="relative -mt-10 flex h-20 w-20 items-center justify-center rounded-full border-4 border-surface-1 bg-zinc-500 text-2xl font-bold text-white">
             {name.slice(0, 1).toUpperCase()}
           </div>
           <div className="mt-2 flex items-center gap-1.5">
