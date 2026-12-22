@@ -68,6 +68,7 @@ import {
   updateSet,
   retimeWorkoutLog,
 } from '../queries/sessions';
+import { getTypicalDurations } from '../queries/templates';
 import { enqueueSync } from '../../sync/outbox';
 import { volatileKey } from '../../lib/session-volatile';
 
@@ -727,5 +728,37 @@ describe('routine warm-ups (WORK-QUEUE 7)', () => {
     const r = await rows(await startWorkout(1, 'Push'));
     expect(r[0]).toMatchObject({ set_type: 'warmup', weight: 60, reps: 8 });
     expect(r[1]).toMatchObject({ weight: 100, reps: 5 });
+  });
+});
+
+describe('getTypicalDurations', () => {
+  const log = (template: number, startedAt: number, seconds: number, ended: number | null = startedAt + 1) =>
+    db().runAsync(
+      `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, created_at, updated_at)
+       VALUES (?, 'Push', ?, ?, ?, 0, 'metric', '', 1, 1)`,
+      template,
+      startedAt,
+      ended,
+      seconds,
+    );
+
+  it('uses the last five finished workouts of each routine', async () => {
+    for (const id of [1, 2, 3]) {
+      await db().runAsync(
+        `INSERT INTO workout_templates (id, name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+         VALUES (?, ?, '', 'strength', 'beginner', 45, 1, ?, 1, 1)`,
+        id,
+        `R${id}`,
+        `r-${id}`,
+      );
+    }
+    await log(1, 10, 9000); // sixth newest: left out
+    for (let i = 0; i < 5; i++) await log(1, 20 + i, (40 + i) * 60);
+    await log(1, 99, 60, null); // still running: left out
+    await log(2, 50, 30 * 60);
+    const typical = await getTypicalDurations([1, 2, 3]);
+    expect(typical.get(1)).toEqual({ minutes: 42, sessions: 5 });
+    expect(typical.get(2)).toEqual({ minutes: 30, sessions: 1 });
+    expect(typical.has(3)).toBe(false);
   });
 });
