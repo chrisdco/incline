@@ -33,6 +33,7 @@ import { RestTimerBar } from '@/components/workout/rest-timer';
 import { RpeChips } from '@/components/workout/rpe-chips';
 import { setNumbers } from '@/lib/set-marker';
 import { RestPresetBar } from '@/components/workout/rest-preset-bar';
+import { StickyExerciseBar } from '@/components/workout/sticky-exercise-bar';
 import { SessionDock } from '@/components/workout/session-dock';
 import { useRestTimer } from '@/hooks/use-rest-timer';
 import { useRestTimerSound } from '@/hooks/use-rest-timer-sound';
@@ -48,6 +49,7 @@ import { useQuery } from '@tanstack/react-query';
 import { finishBlock, pausedMsAt, sessionEngine, useSessionEngine, type RoutineChoice, type RoutinePlan } from '@/features/session';
 import { describeRoutineChange } from '@/contracts/templates/session-changes';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
+import { stickyExerciseAt, type BlockSpan } from '@/lib/session-focus';
 import { motionDuration } from '@/styles/motion';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { METRIC_ICONS } from '@/lib/metric-icons';
@@ -177,6 +179,10 @@ export default function SessionScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const groupRefs = useRef<(ViewInstance | null)[]>([]);
   const prevActiveGroupRef = useRef<number | null>(null);
+  // Where each exercise sits, for the bar that keeps its name in view. State
+  // changes only when a different exercise takes the top, not on every scroll.
+  const spansRef = useRef(new Map<number, BlockSpan>());
+  const [stickyId, setStickyId] = useState<number | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ exerciseId: number; name: string } | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   // How the workout differs from its routine; read when the dialog opens.
@@ -317,6 +323,12 @@ export default function SessionScreen() {
     }, 120);
     return () => clearTimeout(t);
   }, [session, activeGroupIndex, loading]);
+
+  const scrollToGroup = (exerciseId: number) => {
+    const y = spansRef.current.get(exerciseId)?.y;
+    if (y != null) scrollRef.current?.scrollTo({ y, animated: true });
+  };
+  const stickyGroup = stickyId == null ? null : groups.find((g) => g.exerciseId === stickyId && !skipped.includes(g.exerciseId)) ?? null;
 
   // Id-keyed handlers: stable references, so an ExerciseBlock only re-renders
   // when its own data changes. Completion haptics live in SetRow.
@@ -496,8 +508,11 @@ export default function SessionScreen() {
         </View>
       </View>
 
+      <View className="flex-1">
       <ScrollView
         ref={scrollRef}
+        scrollEventThrottle={32}
+        onScroll={(e) => setStickyId(stickyExerciseAt(e.nativeEvent.contentOffset.y, groups.map((g) => g.exerciseId), spansRef.current))}
         contentContainerStyle={{ ...SCREEN_CONTENT_CTA, paddingTop: 4 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -523,6 +538,10 @@ export default function SessionScreen() {
               // blocks below instead of snapping them.
               <Animated.View
                 key={g.exerciseId}
+                onLayout={(e) => {
+                  const { y, height } = e.nativeEvent.layout;
+                  spansRef.current.set(g.exerciseId, { y, height });
+                }}
                 layout={LinearTransition.duration(motionDuration.enter)}>
               <View
                 ref={(el) => { groupRefs.current[i] = el; }}
@@ -636,6 +655,10 @@ export default function SessionScreen() {
         {muscleKey ? <SessionMuscleMap muscleKey={muscleKey} /> : null}
 
       </ScrollView>
+      {stickyGroup ? (
+        <StickyExerciseBar name={stickyGroup.exerciseName} sets={stickyGroup.sets} onPress={() => scrollToGroup(stickyGroup.exerciseId)} />
+      ) : null}
+      </View>
 
       <SessionDock>
         {rest.visible ? (
