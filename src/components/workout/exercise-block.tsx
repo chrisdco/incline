@@ -22,8 +22,10 @@ import { ReasonSheet } from './reason-sheet';
 import { estimated1RM, formatWeight, repsToBeat1RM } from '@/db/calc';
 import type { SetEntry, SetType, Unit } from '@/db/types';
 import type { ExercisePRSummary } from '@/db/queries';
-import type { TrainingSuggestion } from '@/coaching/types';
+import type { TargetSet, TrainingSuggestion } from '@/coaching/types';
 import { detectSetFatigue } from '@/coaching/fatigue';
+import { describeTargets } from '@/coaching/targets-text';
+import { targetAt } from '@/contracts/coaching/set-targets';
 import { Plus, Check, Clock, Flame, CircleHelp, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
@@ -109,7 +111,7 @@ function ExerciseBlockImpl({
   /** Prefill the next incomplete set with a weight/reps suggestion. */
   onApplyLoad?: (exerciseId: number, weight: number, reps?: number) => void;
   /** Fill every unfinished working set with the suggestion (Undo via snackbar). */
-  onApplySuggestion?: (exerciseId: number, weight: number, reps?: number) => void;
+  onApplySuggestion?: (exerciseId: number, targets: readonly TargetSet[]) => void;
   onChangeRpe?: (setId: number, rpe: number | null) => void;
   /** Mark/unmark "dirty reps" (form broke; WORKOUT-SETS.md). */
   onChangeRepQuality?: (setId: number, quality: 'dirty' | null) => void;
@@ -159,12 +161,17 @@ function ExerciseBlockImpl({
     ? lastSets.reduce((best, s) => (s.weight > best.weight ? s : best), lastSets[0])
     : null;
 
+  // Every set has its own target: show the one for the set up next.
+  const targets: readonly TargetSet[] = loadSuggestion?.sets ?? [];
+  const isWorking = (s: SetEntry) => (s.setType ?? 'working') === 'working';
+  const workingRows = sets.filter(isWorking);
+  const nextOpen = workingRows.findIndex((s) => !s.completed);
   const aim =
-    loadSuggestion && loadSuggestion.weight > 0
-      ? { weight: loadSuggestion.weight, reps: loadSuggestion.reps }
-      : lastTop && lastTop.weight > 0
+    targetAt(targets, nextOpen < 0 ? Math.max(0, workingRows.length - 1) : nextOpen) ??
+      (lastTop && lastTop.weight > 0
         ? { weight: lastTop.weight, reps: lastTop.reps }
-        : null;
+        : null);
+  const fillTargets = targets.length > 0 ? targets : aim ? [aim] : [];
 
   const prWeight = prSummary && prSummary.heaviestWeight > 0 ? prSummary.heaviestWeight : null;
   const best1RM = prSummary && prSummary.best1RM > 0 ? prSummary.best1RM : null;
@@ -186,7 +193,12 @@ function ExerciseBlockImpl({
   const hasAssist =
     lastSets.length > 0 || prWeight != null || best1RM != null;
 
-  const fatigue = useMemo(() => detectSetFatigue(sets, unit), [sets, unit]);
+  const repsMin = loadSuggestion?.reason?.inputs?.targetRepsMin;
+  const repsMax = loadSuggestion?.reason?.inputs?.targetRepsMax;
+  const fatigue = useMemo(
+    () => detectSetFatigue(sets, unit, repsMin != null && repsMax != null ? { min: repsMin, max: repsMax } : null),
+    [sets, unit, repsMin, repsMax],
+  );
 
   // Shown set numbers: drops ride on the set above and don't take one.
   const numbers = useMemo(() => setNumbers(sets), [sets]);
@@ -223,10 +235,10 @@ function ExerciseBlockImpl({
   // than the suggestion. How often, and by how much, tunes the progression rules.
   const noteOverride = (s: SetEntry) => {
     if (s.completed || !loadSuggestion || !(loadSuggestion.weight > 0)) return;
-    const working = (x: SetEntry) => (x.setType ?? 'working') === 'working';
-    if (!working(s) || sets.some((x) => x.completed && working(x))) return;
-    if (Math.abs(s.weight - loadSuggestion.weight) < 0.01) return;
-    track('suggestion_override', { lift: name, suggested: loadSuggestion.weight, used: s.weight });
+    if (!isWorking(s) || sets.some((x) => x.completed && isWorking(x))) return;
+    const suggested = targets[0]?.weight ?? loadSuggestion.weight;
+    if (Math.abs(s.weight - suggested) < 0.01) return;
+    track('suggestion_override', { lift: name, suggested, used: s.weight });
   };
 
   return (
@@ -251,7 +263,7 @@ function ExerciseBlockImpl({
               <Pressable
                 onPress={() =>
                   onApplySuggestion
-                    ? onApplySuggestion(exerciseId, aim.weight, aim.reps)
+                    ? onApplySuggestion(exerciseId, fillTargets)
                     : setAssistOpen(true)
                 }
                 hitSlop={8}
@@ -310,7 +322,7 @@ function ExerciseBlockImpl({
         <View className="mx-1 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2">
           <Caption className="font-medium text-warning">{fatigue.title}</Caption>
           <Caption className="mt-0.5">{fatigue.body}</Caption>
-          {onApplyLoad ? (
+          {onApplyLoad && nextOpen >= 0 ? (
             <Pressable
               onPress={() => onApplyLoad(exerciseId, fatigue.suggestedWeight, fatigue.suggestedReps)}
               accessibilityRole="button"
@@ -687,23 +699,23 @@ function ExerciseBlockImpl({
                 <Button
                   onPress={() => {
                     if (onApplySuggestion) {
-                      onApplySuggestion(exerciseId, loadSuggestion.weight, loadSuggestion.reps);
+                      onApplySuggestion(exerciseId, fillTargets);
                       setAssistOpen(false);
                     } else applyAndClose(loadSuggestion.weight, loadSuggestion.reps);
                   }}>
-                  {`Use suggestion on remaining sets — ${formatWeight(loadSuggestion.weight, unit)} × ${loadSuggestion.reps}`}
+                  {`Use the targets: ${describeTargets(fillTargets, unit)}`}
                 </Button>
               ) : null}
               {lastTop && lastTop.weight > 0 ? (
                 <Button
                   variant="outline"
                   onPress={() => applyAndClose(lastTop.weight, lastTop.reps)}>
-                  {`Use last session — ${formatWeight(lastTop.weight, unit)} × ${lastTop.reps}`}
+                  {`Use last session: ${formatWeight(lastTop.weight, unit)} × ${lastTop.reps}`}
                 </Button>
               ) : null}
               {prWeight != null ? (
                 <Button onPress={() => applyAndClose(prWeight)}>
-                  {`Use PR weight — ${formatWeight(prWeight, unit)}`}
+                  {`Use PR weight: ${formatWeight(prWeight, unit)}`}
                 </Button>
               ) : null}
             </View>

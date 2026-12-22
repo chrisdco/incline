@@ -1,3 +1,4 @@
+import { TRAINING } from '@/contracts/coaching/training-rules';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
 import type { WeeklyVolume } from '@/db/types';
 
@@ -27,7 +28,7 @@ export function deloadSnoozeUntil(now = Date.now()): number {
 
 /**
  * Suggest a deload after 4+ consecutive training weeks.
- * Skips if last week already looks like a cut, or the user snoozed / just applied one.
+ * Skips if one of the last three weeks was easy anyway, last week already looks like a cut, or the user snoozed / just applied one.
  */
 export function detectDeload(input: {
   weeklyStreak: number;
@@ -41,6 +42,9 @@ export function detectDeload(input: {
   if (input.snoozeUntil != null && input.snoozeUntil > now) return null;
   if (input.lastAppliedAt != null && now - input.lastAppliedAt < COOLDOWN_MS) return null;
 
+  // A week with one workout (or none) was already a rest; this week may just not be over.
+  if (input.weeklyVolumes.slice(-4, -1).some((w) => w.sessions <= TRAINING.easyWeekSessions)) return null;
+
   const weeks = input.weeklyVolumes.filter((w) => w.sessions > 0);
   if (weeks.length >= 2) {
     const last = weeks[weeks.length - 1];
@@ -53,7 +57,7 @@ export function detectDeload(input: {
   return {
     weeksTrained: input.weeklyStreak,
     volumeScale: VOLUME_SCALE,
-    reasonText: `${input.weeklyStreak} weeks hard — cut sets to ~${Math.round(VOLUME_SCALE * 100)}% for a week. Your main routine stays unchanged until you confirm.`,
+    reasonText: `${input.weeklyStreak} training weeks in a row. Cut sets to about ${Math.round(VOLUME_SCALE * 100)}% for a week. Your routine stays the same until you confirm.`,
   };
 }
 

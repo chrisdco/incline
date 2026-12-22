@@ -71,12 +71,13 @@ describe('explainSuggestion', () => {
   it('repeat when a set missed the bottom', () => {
     const { reason } = run([set(80, 7), set(80, 5)]);
     expect(reason.rule).toBe('repeat');
-    expect(reason.sentence).toContain('80 kg × 6');
+    expect(reason.sentence).toContain('80 kg × 7, 80 kg × 6');
   });
 
-  it('match-top-set for mixed loads', () => {
-    const { reason } = run([set(70, 8), set(80, 6)]);
-    expect(reason.rule).toBe('match-top-set');
+  it('mixed loads: each weight keeps its own target', () => {
+    const { s, reason } = run([set(80, 6), set(70, 7)]);
+    expect(s.sets).toEqual([{ weight: 80, reps: 7 }, { weight: 70, reps: 8 }, { weight: 70, reps: 8 }]);
+    expect(reason.sentence).toContain('Each weight moves up on its own.');
   });
 
   it('rpe-hold cites the RPE', () => {
@@ -107,7 +108,7 @@ describe('explainSuggestion', () => {
           [
             ...i.lastSets.flatMap((x) => [x.weight, x.reps, x.rpe ?? '']),
             i.lastSets.length, i.targetRepsMin, i.targetRepsMax, i.increment,
-            reason.output.kind === 'load' ? `${reason.output.weight} ${reason.output.reps}` : '',
+            ...(reason.output.kind === 'load' ? reason.output.targets.flatMap((t) => [t.weight, t.reps]) : []),
           ].join(' '),
         ),
       );

@@ -279,7 +279,7 @@ export default function ProgressionScreen() {
 
         <Section title="About this rule">
           <Caption className="px-1">
-            {`A plateau is ${PLATEAU_SESSIONS} sessions in a row without beating your best estimated 1RM. Incline's pick is a default from the evidence, not a rule: you, Ask or a connected AI can choose another fix. Changes past the safe range (more than a 30% cut, more than 10 sets) are made by hand. Rules ${finding?.ruleVersion ?? PROGRESSION_RULE_VERSION}.`}
+            {`A plateau is ${PLATEAU_SESSIONS} sessions in a row with no better estimated 1RM, no more reps at the same weight and no cleaner sets. Incline's pick is a default from the evidence, not a rule: you, Ask or a connected AI can choose another fix. Changes past the safe range (more than a 30% cut, more than 10 sets) are made by hand. Rules ${finding?.ruleVersion ?? PROGRESSION_RULE_VERSION}.`}
           </Caption>
           <View className="mt-2 px-1">
             <AskAboutLink about={{ kind: 'insight', label: `Plateau: ${name}`.slice(0, 80) }} question={`What should I do about my ${name} plateau?`} />

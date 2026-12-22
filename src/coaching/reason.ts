@@ -18,9 +18,11 @@ import {
   PLATEAU_HISTORY,
   type LiftSession,
 } from '@/contracts/coaching/progression';
+import { trainingRule, type TrainingRule } from '@/contracts/coaching/training-rules';
 import { formatWeight } from '@/db/calc';
 import type { Unit } from '@/db/types';
 import { smallestIncrement } from './plates';
+import { describeTargets } from './targets-text';
 import {
   ALREADY_DELOADED_RATIO,
   COOLDOWN_DAYS,
@@ -28,7 +30,7 @@ import {
   MIN_STREAK_WEEKS,
   type DeloadSuggestion,
 } from './deload';
-import type { LastWorkingSet, ReadinessLevel, ReasonCode, TrainingSuggestion } from './types';
+import type { LastWorkingSet, ReadinessLevel, ReasonCode, TargetSet, TrainingSuggestion } from './types';
 
 export const REASON_SCHEMA_VERSION = 1;
 
@@ -46,7 +48,8 @@ export type CoachingRule =
   | 'progress'
   | 'add-reps'
   | 'repeat'
-  | 'match-top-set'
+  | 'clean-up'
+  | 'comeback'
   | 'rpe-hold'
   | 'readiness'
   | 'deload'
@@ -59,7 +62,8 @@ export const RULE_LABEL: Record<CoachingRule | CoachingSignalRule, string> = {
   progress: 'Add weight',
   'add-reps': 'Add a rep',
   repeat: 'Repeat weight',
-  'match-top-set': 'Match top set',
+  'clean-up': 'Same again, clean',
+  comeback: 'Back from a break: lighter',
   'rpe-hold': 'Hard last set: hold',
   readiness: 'Tired check-in: lighter',
   deload: 'Deload',
@@ -68,11 +72,29 @@ export const RULE_LABEL: Record<CoachingRule | CoachingSignalRule, string> = {
   'return-after-break': 'Back from a break',
 };
 
+/** Where each rule is written down (docs/decisions/TRAINING-RULES.md); null = no entry. */
+const REGISTER_ID: Partial<Record<CoachingRule, string>> = {
+  progress: 'reps-then-load',
+  'add-reps': 'reps-then-load',
+  repeat: 'reps-then-load',
+  'clean-up': 'dirty-repeat',
+  comeback: 'comeback',
+  'rpe-hold': 'hard-last-set',
+};
+
+export function registeredRule(rule: CoachingRule): TrainingRule | null {
+  const id = REGISTER_ID[rule];
+  return id ? trainingRule(id) : null;
+}
+
 /** One session's heaviest working set (newest first in arrays). */
 export interface TopSetSample {
   startedAt: number;
   weight: number;
   reps: number;
+  /** Total reps and dirty sets at that weight in the session, when known. */
+  topReps?: number;
+  topDirty?: number;
 }
 
 export interface CoachingSignal {
@@ -86,6 +108,8 @@ export interface CoachingReasonInputs {
   daysSinceLast: number | null;
   targetRepsMin: number;
   targetRepsMax: number;
+  /** The routine's range, or the reps this person usually does. */
+  rangeSource: 'routine' | 'usual';
   targetSets: number;
   /** Sets last session at or above the top of the rep range. */
   setsAtTarget: number;
@@ -108,7 +132,7 @@ export interface CoachingReason {
   ruleVersion: string;
   inputs: CoachingReasonInputs | null;
   output:
-    | { kind: 'load'; weight: number; reps: number; sets: number }
+    | { kind: 'load'; weight: number; reps: number; sets: number; targets: TargetSet[] }
     | { kind: 'volume'; scale: number; weeksTrained: number };
   sentence: string;
   signals: CoachingSignal[];
@@ -117,16 +141,16 @@ export interface CoachingReason {
 const RULE_BY_CODE: Record<ReasonCode, CoachingRule> = {
   no_history: 'first-time',
   hit_rep_range_increase_load: 'progress',
-  all_sets_maxed: 'progress',
   hold_weight_add_reps: 'add-reps',
   partial_miss_hold: 'repeat',
+  clean_up: 'clean-up',
+  comeback: 'comeback',
   high_rpe_hold: 'rpe-hold',
   readiness_hold: 'readiness',
   plateau_reset: 'plateau-reset',
 };
 
-export function ruleForCode(code: ReasonCode, lastSets: LastWorkingSet[]): CoachingRule {
-  if (code === 'partial_miss_hold' && !sameWeight(lastSets)) return 'match-top-set';
+export function ruleForCode(code: ReasonCode): CoachingRule {
   return RULE_BY_CODE[code];
 }
 
@@ -168,29 +192,33 @@ export function describeSets(sets: LastWorkingSet[], unit: Unit): string {
 export function reasonSentence(
   rule: CoachingRule,
   inputs: CoachingReasonInputs,
-  output: { weight: number; reps: number },
+  output: { weight: number; reps: number; sets?: readonly TargetSet[] },
   now: number,
 ): string {
   const { unit } = inputs;
   const last = describeSets(inputs.lastSets, unit);
   const when = whenPhrase(inputs.lastSessionAt, now);
-  const next = `${formatWeight(output.weight, unit)} × ${output.reps}`;
+  const next = describeTargets(output.sets?.length ? output.sets : [output], unit);
+  // Each weight moves on its own; say so when the last session mixed them.
+  const mixed = sameWeight(inputs.lastSets) ? '' : ' Each weight moves up on its own.';
   const range = `${inputs.targetRepsMin}–${inputs.targetRepsMax}`;
   const topWeight = inputs.lastSets.reduce((m, s) => Math.max(m, s.weight), 0);
   const delta = output.weight - topWeight;
   switch (rule) {
     case 'first-time':
-      return `No working sets logged yet, so start at your target of ${inputs.targetRepsMin} reps and pick a weight that feels solid.`;
+      return `No working sets logged yet, so aim for ${inputs.targetRepsMin} reps with a weight you can control.`;
     case 'progress':
-      return `You did ${last} ${when}, reaching the top of your ${range} range, so add ${formatWeight(delta, unit)}: ${next}.`;
+      return `You did ${last} ${when}, reaching the top of your ${range} range, so add ${formatWeight(delta, unit)}: ${next}.${mixed}`;
     case 'add-reps':
-      return `You did ${last} ${when}, inside your ${range} range, so keep the weight and add a rep: ${next}.`;
+      return `You did ${last} ${when}, inside your ${range} range, so keep the weight and add a rep: ${next}.${mixed}`;
     case 'repeat':
-      return `You did ${last} ${when}; not every set reached ${inputs.targetRepsMin} reps, so repeat the weight: ${next}.`;
-    case 'match-top-set':
-      return `You used mixed loads ${when} (${last}), so match your heaviest working set: ${next}.`;
+      return `You did ${last} ${when}; not every set reached ${inputs.targetRepsMin} reps, so keep the weight and build the reps: ${next}.${mixed}`;
+    case 'clean-up':
+      return `You did ${last} ${when} with some dirty reps, so do the same again, clean: ${next}.`;
+    case 'comeback':
+      return `You did ${last} ${when}. After a break that long, start a little lighter: ${next}.`;
     case 'rpe-hold':
-      return `You did ${last} ${when} and rated the last set RPE ${inputs.lastSetRpe}, so hold the weight: ${next}.`;
+      return `You did ${last} ${when} and rated the last set RPE ${inputs.lastSetRpe}, so do the same again before adding weight: ${next}.`;
     case 'readiness':
       return `You did ${last} ${when}, but checked in tired today, so go a little lighter: ${next}.`;
     case 'deload':
@@ -201,7 +229,7 @@ export function reasonSentence(
 }
 
 function toLift(history: TopSetSample[]): LiftSession[] {
-  return history.map((h) => ({ at: h.startedAt, weightKg: h.weight, reps: h.reps }));
+  return history.map((h) => ({ at: h.startedAt, weightKg: h.weight, reps: h.reps, topReps: h.topReps, topDirty: h.topDirty }));
 }
 
 /** Consecutive sessions (newest first) without beating the best before them. */
@@ -236,6 +264,8 @@ export interface ExplainContext {
   history: TopSetSample[];
   targetRepsMin: number;
   targetRepsMax: number;
+  /** Omitted = the routine's. */
+  rangeSource?: 'routine' | 'usual';
   unit: Unit;
   unitSource: 'exercise' | 'global';
   readiness: ReadinessLevel | null | undefined;
@@ -250,13 +280,16 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
   const lastSessionAt = ctx.history[0]?.startedAt ?? null;
   const daysSinceLast =
     lastSessionAt == null ? null : Math.max(0, Math.floor((ctx.now - lastSessionAt) / DAY_MS));
-  const lastRpe = lastSets.length > 0 ? lastSets[lastSets.length - 1].rpe ?? null : null;
+  // A dirty set only counts as a 10; nobody rated it, so never show one.
+  const lastSet = lastSets.at(-1);
+  const lastRpe = lastSet && !lastSet.dirty ? lastSet.rpe ?? null : null;
   const inputs: CoachingReasonInputs = {
     lastSets,
     lastSessionAt,
     daysSinceLast,
     targetRepsMin: ctx.targetRepsMin,
     targetRepsMax: ctx.targetRepsMax,
+    rangeSource: ctx.rangeSource ?? 'routine',
     targetSets: s.targetSets,
     setsAtTarget: lastSets.filter((x) => x.reps >= ctx.targetRepsMax).length,
     sessionsAtTarget: sessionsAtTarget(ctx.history, ctx.targetRepsMax),
@@ -267,12 +300,12 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
     readiness: ctx.readiness ?? null,
     lastSetRpe: lastRpe,
   };
-  const rule = ruleForCode(s.reasonCode, lastSets);
+  const rule = ruleForCode(s.reasonCode);
   const signals: CoachingSignal[] = [];
-  if (daysSinceLast != null && daysSinceLast >= RETURN_AFTER_BREAK_DAYS) {
+  if (rule !== 'comeback' && daysSinceLast != null && daysSinceLast >= RETURN_AFTER_BREAK_DAYS) {
     signals.push({
       rule: 'return-after-break',
-      sentence: `Your last session was ${daysSinceLast} days ago. The suggestion doesn't adjust for breaks, so start lighter if it feels heavy.`,
+      sentence: `Your last session was ${daysSinceLast} days ago. Start lighter if it feels heavy.`,
     });
   }
   const plateau = rule === 'progress' ? null : plateauSignal(ctx.history);
@@ -283,7 +316,7 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
     sourceCode: s.reasonCode,
     ruleVersion: s.ruleVersion,
     inputs,
-    output: { kind: 'load', weight: s.weight, reps: s.reps, sets: s.targetSets },
+    output: { kind: 'load', weight: s.weight, reps: s.reps, sets: s.targetSets, targets: s.sets },
     sentence: reasonSentence(rule, inputs, s, ctx.now),
     signals,
   };
@@ -327,6 +360,6 @@ export function deloadReasonDetail(d: DeloadSuggestion, ruleVersion: string): De
       { label: 'Suggested from', value: `${MIN_STREAK_WEEKS} weeks` },
       { label: 'Working sets for one week', value: `About ${pct}%` },
     ],
-    rule: `${RULE_LABEL.deload} (rules ${ruleVersion}): suggested after ${MIN_STREAK_WEEKS} or more training weeks in a row, unless last week was already at or under ${Math.round(ALREADY_DELOADED_RATIO * 100)}% of your recent volume or you applied a deload in the last ${COOLDOWN_DAYS} days.`,
+    rule: `${RULE_LABEL.deload} (rules ${ruleVersion}): suggested after ${MIN_STREAK_WEEKS} or more training weeks in a row, unless one of the last three weeks had only one workout, last week was already at or under ${Math.round(ALREADY_DELOADED_RATIO * 100)}% of your recent volume or you applied a deload in the last ${COOLDOWN_DAYS} days.`,
   };
 }

@@ -1,4 +1,6 @@
 import { openDatabase } from '../client';
+import { usualRepRange } from '@/contracts/coaching/set-targets';
+import { countsAsRoutineSet } from '@/contracts/templates/session-changes';
 import { clampWarmups } from '@/contracts/templates/warmups';
 import { newUuid } from '@/lib/uuid';
 import { enqueueSync } from '@/sync/outbox';
@@ -601,7 +603,8 @@ export async function createDeloadTemplate(sourceId: number): Promise<number> {
 
 /**
  * Create a custom template from a finished workout's completed exercises.
- * Target sets/reps come from what was logged (avg reps, set count).
+ * Sets, warm-ups and reps come from what was logged; drops don't count, and
+ * one odd set doesn't move the rep range (TRAINING-RULES.md "Your usual reps").
  */
 export async function createTemplateFromWorkoutLog(logId: number): Promise<number> {
   const db = await openDatabase();
@@ -611,22 +614,26 @@ export async function createTemplateFromWorkoutLog(logId: number): Promise<numbe
   );
   if (!log) throw new Error('Workout not found');
 
-  const rows = await db.getAllAsync<{
+  const logged = await db.getAllAsync<{
     exercise_id: number;
-    set_count: number;
-    avg_reps: number;
+    reps: number;
+    set_type: string | null;
     rest_seconds: number | null;
   }>(
-    `SELECT s.exercise_id,
-            COUNT(*) as set_count,
-            CAST(ROUND(AVG(s.reps)) AS INTEGER) as avg_reps,
-            MAX(s.rest_seconds) as rest_seconds
-     FROM set_entries s
-     WHERE s.workout_log_id = ? AND s.completed = 1 AND s.deleted_at IS NULL
-     GROUP BY s.exercise_id
-     ORDER BY MIN(s.id)`,
+    `SELECT exercise_id, reps, set_type, rest_seconds FROM set_entries
+     WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL
+     ORDER BY id`,
     logId,
   );
+  const byExercise = new Map<number, { reps: number[]; warmups: number; rest: number | null }>();
+  for (const s of logged) {
+    const row = byExercise.get(s.exercise_id) ?? { reps: [], warmups: 0, rest: null };
+    if (countsAsRoutineSet(s.set_type)) row.reps.push(s.reps);
+    else if (s.set_type === 'warmup') row.warmups += 1;
+    if (s.rest_seconds != null) row.rest = Math.max(row.rest ?? 0, s.rest_seconds);
+    byExercise.set(s.exercise_id, row);
+  }
+  const rows = [...byExercise].map(([exerciseId, r]) => ({ exerciseId, ...r }));
   if (rows.length === 0) throw new Error('No completed sets to save');
 
   const name = log.name?.trim() ? `${log.name} template` : 'Saved workout';
@@ -638,15 +645,16 @@ export async function createTemplateFromWorkoutLog(logId: number): Promise<numbe
   );
 
   for (const row of rows) {
-    const reps = Math.max(1, row.avg_reps || 8);
-    await addExerciseToTemplate(
+    const range = usualRepRange(row.reps) ?? usualRepRange([8])!;
+    const teId = await addExerciseToTemplate(
       templateId,
-      row.exercise_id,
-      Math.max(1, row.set_count),
-      Math.max(1, reps - 2),
-      reps + 2,
-      row.rest_seconds ?? 90,
+      row.exerciseId,
+      Math.max(1, row.reps.length),
+      range.min,
+      range.max,
+      row.rest ?? 90,
     );
+    if (row.warmups > 0) await updateTemplateExercise(teId, { warmupSets: row.warmups });
   }
   return templateId;
 }

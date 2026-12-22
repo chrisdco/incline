@@ -1062,6 +1062,7 @@ function normSets(sets: (SetRow & { startedAt: string })[], meta: Map<string, Ex
       primaryMuscle: m?.primaryMuscle ?? null,
       secondaryMuscles: m?.secondaryMuscles ?? [],
       rpe: effectiveRpe(s.rpe, asRepQuality(s.rep_quality)),
+      dirty: asRepQuality(s.rep_quality) === 'dirty',
       setType: s.set_type ?? null,
     });
   }

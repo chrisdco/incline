@@ -1,3 +1,5 @@
+import { TRAINING } from '@/contracts/coaching/training-rules';
+
 /** Integer RPE 1–10, or null if missing/invalid. Never invent a rating. */
 export function normalizeRpe(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -31,4 +33,4 @@ export function lastSetRpe(sets: { rpe?: number | null }[]): number | null {
 }
 
 /** Hold instead of adding load when last session was already very hard. */
-export const HIGH_RPE_HOLD_THRESHOLD = 9;
+export const HIGH_RPE_HOLD_THRESHOLD = TRAINING.hardSetRpe;

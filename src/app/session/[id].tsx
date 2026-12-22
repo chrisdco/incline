@@ -17,6 +17,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, MessageSquarePlus, Pause, Play, Plus, X } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
+import type { TargetSet } from '@/coaching/types';
 
 import { Body, Caption } from '@/components/common/text';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -328,9 +329,9 @@ export default function SessionScreen() {
     impact();
     void engine.applyLoad(exerciseId, weight, reps);
   }, [impact]);
-  const onApplySuggestion = useCallback((exerciseId: number, weight: number, reps?: number) => {
+  const onApplySuggestion = useCallback((exerciseId: number, targets: readonly TargetSet[]) => {
     impact();
-    void engine.applyLoadToRemaining(exerciseId, weight, reps);
+    void engine.applyTargets(exerciseId, targets);
   }, [impact]);
   const openExercise = useCallback((exerciseId: number) => {
     router.push(`/exercise/${exerciseId}` as Href);

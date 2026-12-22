@@ -152,6 +152,15 @@ MCP), facts in the Ask prompt, "Saved to memory · Undo", What Incline knows.
 - `memory-feedback`: rejecting the same exercise twice suggests "avoids X".
 - `memory-decay`: "still true?" for goals/constraints after 8 weeks.
 
+## Training rules — remaining (2026-12-22)
+
+Rules, reasons and sources: `src/contracts/coaching/training-rules.ts` → [TRAINING-RULES.md](decisions/TRAINING-RULES.md).
+
+- `effort-without-rest`: the effort question sits in the rest bar, so someone with rest off is never asked. Give it another spot, or drop it for them.
+- `rules-in-ask`: let Ask and MCP quote a rule with its grade and source (`trainingRule(id)`), and show the list on the web.
+- `rule-sources`: read the papers marked "summary only" and confirm or change their grades.
+- `suggestion-tuning`: once there is data, compare suggested and used weight (`suggestion_override`) per rule.
+
 ## Dumbbell weight — remaining
 
 Shipped: per-exercise "Each / Total" (session ⋯ menu), account default in

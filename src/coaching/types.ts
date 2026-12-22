@@ -1,14 +1,17 @@
 import type { Unit } from '@/db/types';
 import type { CoachingReason } from './reason';
 
-export const COACHING_RULE_VERSION = '1.3.0';
+export const COACHING_RULE_VERSION = '1.4.0';
 
 export type ReasonCode =
   | 'no_history'
   | 'hold_weight_add_reps'
   | 'hit_rep_range_increase_load'
   | 'partial_miss_hold'
-  | 'all_sets_maxed'
+  /** A dirty set last time: same weight and reps, clean. */
+  | 'clean_up'
+  /** Weeks away from the lift: start lighter. */
+  | 'comeback'
   | 'high_rpe_hold'
   | 'readiness_hold'
   /** An applied plateau reset (PROGRESSION.md §3): this session only. */
@@ -28,11 +31,19 @@ export type CoachingInsightKind =
   | 'program_plan'
   | 'plateau';
 
+export interface TargetSet {
+  weight: number;
+  reps: number;
+}
+
 export interface TrainingSuggestion {
   exerciseId: number;
   exerciseName: string;
+  /** The heaviest target set; `sets` has them all. */
   weight: number;
   reps: number;
+  /** One target per planned working set, in order. Empty with no history. */
+  sets: TargetSet[];
   targetSets: number;
   reasonCode: ReasonCode;
   reasonText: string;
@@ -74,4 +85,7 @@ export interface OverloadInput {
   readiness?: ReadinessLevel | null;
   /** Load step in the display unit from the workout's gym (#243); omitted = standard plates. */
   increment?: number;
+  /** When the last session was, and now: weeks away start lighter. */
+  lastAt?: number | null;
+  now?: number;
 }

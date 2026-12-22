@@ -1,11 +1,11 @@
+import { expectedReps, type RepRange } from '@/contracts/coaching/set-targets';
+import { TRAINING } from '@/contracts/coaching/training-rules';
 import type { Unit } from '@/db/types';
 import { formatWeight } from '@/db/calc';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
 import { decreaseLoad } from './plates';
 
-const REPS_DROP_THRESHOLD = 3;
-
-export type FatigueKind = 'reps_drop' | 'load_drop';
+export type FatigueKind = 'reps_drop';
 
 export interface FatigueSet {
   weight: number;
@@ -23,49 +23,31 @@ export interface FatigueCue {
   suggestedReps: number;
 }
 
-function workingSets(sets: FatigueSet[]): { weight: number; reps: number; dirty: boolean }[] {
-  return sets
-    .filter((s) => s.completed && (s.setType ?? 'working') === 'working' && s.weight > 0 && s.reps > 0)
-    .map((s) => ({ weight: s.weight, reps: s.reps, dirty: s.repQuality === 'dirty' }));
-}
-
 /**
- * In-session fatigue: working-set performance dropped vs the first working set.
- * Suggestions only — never blocks logging.
+ * Reps falling off during a workout (TRAINING-RULES.md "During a workout").
+ * Lowering the weight is never a problem by itself; only reps that collapse
+ * against an earlier set at the same or a heavier weight are. A set still in
+ * the rep range is fine too. Suggestions only, never blocks logging.
  */
-export function detectSetFatigue(sets: FatigueSet[], unit: Unit): FatigueCue | null {
-  const working = workingSets(sets);
-  if (working.length < 2) return null;
-  const first = working[0];
-  const last = working[working.length - 1];
+export function detectSetFatigue(sets: readonly FatigueSet[], unit: Unit, range?: RepRange | null): FatigueCue | null {
+  const working = sets.filter((s) => s.completed && (s.setType ?? 'working') === 'working' && s.weight > 0 && s.reps > 0);
+  const last = working.at(-1);
+  if (!last || working.length < 2) return null;
+  if (range && last.reps >= range.min) return null;
+  const before = working.slice(0, -1).find((s) => s.weight >= last.weight - 0.01);
+  if (!before) return null;
+  const lost = before.reps - last.reps;
+  if (lost < TRAINING.repsLost || lost < before.reps * TRAINING.repsLostShare) return null;
 
-  // A set marked "dirty reps" earlier explains a lighter set after it: that
-  // is the right call (WORKOUT-SETS.md), not junk volume.
-  const brokeEarlier = working.slice(0, -1).some((s) => s.dirty);
-  if (last.weight + 0.01 < first.weight) {
-    if (brokeEarlier) return null;
-    return {
-      kind: 'load_drop',
-      title: 'Load dropped',
-      body: `You left ${formatWeight(first.weight, unit)} — consider wrapping this exercise instead of grinding lighter junk volume.`,
-      suggestedWeight: last.weight,
-      suggestedReps: last.reps,
-    };
-  }
-
-  const repsLost = first.reps - last.reps;
-  if (Math.abs(last.weight - first.weight) < 0.01 && repsLost >= REPS_DROP_THRESHOLD) {
-    const lighter = decreaseLoad(first.weight, unit);
-    return {
-      kind: 'reps_drop',
-      title: 'Reps falling off',
-      body: `Down ${repsLost} reps from your first working set. Drop to ${formatWeight(lighter, unit)} or end this exercise.`,
-      suggestedWeight: lighter,
-      suggestedReps: Math.max(1, last.reps),
-    };
-  }
-
-  return null;
+  const lighter = decreaseLoad(last.weight, unit);
+  const weight = lighter > 0 ? lighter : last.weight;
+  return {
+    kind: 'reps_drop',
+    title: 'Reps falling off',
+    body: `${before.reps} reps became ${last.reps}. Go down to ${formatWeight(weight, unit)}, rest longer, or stop here.`,
+    suggestedWeight: weight,
+    suggestedReps: Math.max(last.reps, expectedReps({ weightKg: last.weight, reps: last.reps }, weight)),
+  };
 }
 
 export function fatigueInsight(cue: FatigueCue, exerciseName: string): CoachingInsight {

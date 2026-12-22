@@ -121,8 +121,8 @@ export function collectCoachingInsights(input: CoachingInsightInput): CoachingIn
       id: 'overload-ready',
       kind: 'overload_ready',
       severity: 'success',
-      title: 'Progression window',
-      body: 'Recent PRs — check suggested loads on your next routine',
+      title: 'You’re getting stronger',
+      body: 'You set records in the last two weeks. Your next workout has new targets.',
       href: '/(app)/(tabs)/workouts',
       ruleVersion: COACHING_RULE_VERSION,
     });
@@ -175,7 +175,7 @@ export function buildPostSessionInsights(input: PostSessionInsightInput): PostSe
     lines.push({
       id: 'pr',
       kind: 'pr',
-      text: `${input.prCount} PR${input.prCount === 1 ? '' : 's'} today — strong work.`,
+      text: `${input.prCount} PR${input.prCount === 1 ? '' : 's'} today.`,
       evidence: { prCount: input.prCount },
     });
   }

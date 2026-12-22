@@ -23,6 +23,8 @@ export interface PrSetInput {
 
 export interface ExerciseBests {
   heaviestWeight: number;
+  /** Most reps done at that weight. */
+  heaviestReps: number;
   estimated1RM: number;
   bestSetVolume: number;
   /** Heaviest load at each rep count (rep records). */
@@ -43,7 +45,7 @@ export interface DetectedPr {
 }
 
 export function emptyExerciseBests(): ExerciseBests {
-  return { heaviestWeight: 0, estimated1RM: 0, bestSetVolume: 0, heaviestByReps: {} };
+  return { heaviestWeight: 0, heaviestReps: 0, estimated1RM: 0, bestSetVolume: 0, heaviestByReps: {} };
 }
 
 export function hasPriorPrHistory(bests: ExerciseBests): boolean {
@@ -57,6 +59,7 @@ export function bestsFromPrSummary(pr: {
 }): ExerciseBests {
   return {
     heaviestWeight: pr.heaviestWeight,
+    heaviestReps: 0,
     estimated1RM: pr.best1RM,
     bestSetVolume: pr.bestSetVolume ?? 0,
     heaviestByReps: {},
@@ -97,6 +100,12 @@ export function applySetToBests(prior: ExerciseBests, set: PrSetInput): Exercise
   if (set.weight > (heaviestByReps[set.reps] ?? 0)) heaviestByReps[set.reps] = set.weight;
   return {
     heaviestWeight: Math.max(prior.heaviestWeight, set.weight),
+    heaviestReps:
+      set.weight > prior.heaviestWeight
+        ? set.reps
+        : set.weight === prior.heaviestWeight
+          ? Math.max(prior.heaviestReps, set.reps)
+          : prior.heaviestReps,
     estimated1RM: Math.max(prior.estimated1RM, e1rm),
     bestSetVolume: Math.max(prior.bestSetVolume, vol),
     heaviestByReps,
@@ -236,12 +245,12 @@ export function allTimeLeaderboard(
     const exRecords = records.filter((r) => r.exerciseId === exerciseId);
     const heavy = [...exRecords].reverse().find((r) => r.kinds.includes('heaviest_weight'));
     const e1 = [...exRecords].reverse().find((r) => r.kinds.includes('estimated_1rm'));
-    const display = e1 ?? heavy ?? exRecords.at(-1);
     out.push({
       exerciseId,
       exerciseName: nameOf(exerciseId, names),
       maxWeight: b.heaviestWeight,
-      maxReps: display?.reps ?? 0,
+      // A set that was really done, never two sets mixed (TRAINING-RULES.md "Records").
+      maxReps: b.heaviestReps,
       estimated1RM: b.estimated1RM,
       bestSetVolume: b.bestSetVolume,
       achievedAt: Math.max(heavy?.createdAt ?? 0, e1?.createdAt ?? 0),

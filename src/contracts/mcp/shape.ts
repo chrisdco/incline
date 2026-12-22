@@ -18,6 +18,7 @@ import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, week
 import { reviewMuscleSets } from '../coaching/muscle-review';
 import { exerciseProgress } from '../progress/exercise-progress';
 import { asRepQuality } from '../coaching/rep-quality';
+import { TRAINING } from '../coaching/training-rules';
 import {
   assessProposal,
   findPlateaus,
@@ -51,6 +52,8 @@ export interface NormSet {
   secondaryMuscles: readonly string[];
   /** Logged RPE, when the source has it. */
   rpe?: number | null;
+  /** Marked "dirty reps" (form broke). */
+  dirty?: boolean;
   /** `working` / `warmup` / …; missing = working. */
   setType?: string | null;
 }
@@ -73,7 +76,8 @@ export function shapePersonalRecords(sets: readonly NormSet[], unit: Unit, limit
     const e = estimate1rm(s.weightKg, s.reps) ?? 0;
     const cur = best.get(s.exerciseKey) ?? { name: s.exercise, e1rm: 0, e1rmDate: s.startedAt, heaviest: 0, heaviestReps: 0, heaviestDate: s.startedAt };
     if (e > cur.e1rm) Object.assign(cur, { e1rm: e, e1rmDate: s.startedAt });
-    if (s.weightKg > cur.heaviest) Object.assign(cur, { heaviest: s.weightKg, heaviestReps: s.reps, heaviestDate: s.startedAt });
+    // Same weight again: keep the set with more reps (TRAINING-RULES.md "A record is a set you did").
+    if (s.weightKg > cur.heaviest || (s.weightKg === cur.heaviest && s.reps > cur.heaviestReps)) Object.assign(cur, { heaviest: s.weightKg, heaviestReps: s.reps, heaviestDate: s.startedAt });
     best.set(s.exerciseKey, cur);
   }
   const list = [...best.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, limit);
@@ -269,11 +273,15 @@ export function liftHistories(sets: readonly NormSet[], perLift = PROGRESSION_HI
     const acc = lifts.get(key) ?? { name: s.exercise, muscle: s.primaryMuscle, logs: new Map() };
     const at = Date.parse(s.startedAt);
     const cur = acc.logs.get(s.logId);
-    if (!cur) acc.logs.set(s.logId, { at, weightKg: s.weightKg, reps: s.reps, rpe: s.rpe ?? null, sets: 1 });
+    if (!cur) acc.logs.set(s.logId, { at, weightKg: s.weightKg, reps: s.reps, rpe: s.rpe ?? null, topReps: s.reps, topDirty: s.dirty ? 1 : 0, sets: 1 });
     else {
       cur.sets = (cur.sets ?? 0) + 1;
-      if (s.weightKg > cur.weightKg || (s.weightKg === cur.weightKg && s.reps > cur.reps)) {
-        Object.assign(cur, { weightKg: s.weightKg, reps: s.reps, rpe: s.rpe ?? null });
+      if (s.weightKg > cur.weightKg) {
+        Object.assign(cur, { weightKg: s.weightKg, reps: s.reps, rpe: s.rpe ?? null, topReps: s.reps, topDirty: s.dirty ? 1 : 0 });
+      } else if (s.weightKg === cur.weightKg) {
+        cur.topReps = (cur.topReps ?? 0) + s.reps;
+        cur.topDirty = (cur.topDirty ?? 0) + (s.dirty ? 1 : 0);
+        if (s.reps > cur.reps) Object.assign(cur, { reps: s.reps, rpe: s.rpe ?? null });
       }
     }
     lifts.set(key, acc);
@@ -297,6 +305,18 @@ export function trainingStreakWeeks(sets: readonly NormSet[], now: number): numb
     w++;
   }
   return n;
+}
+
+/** Longest run of days without a workout that touches the last 4 weeks (up to now). */
+export function longestBreakDays(sets: readonly NormSet[], now: number): number {
+  const from = now - TRAINING.breakWindowDays * 86_400_000;
+  const at = [...new Set(sets.map((s) => Date.parse(s.startedAt)))].filter((t) => t <= now).sort((a, b) => a - b);
+  let longest = 0;
+  for (let i = 0; i < at.length; i++) {
+    const end = at[i + 1] ?? now;
+    if (end >= from) longest = Math.max(longest, end - at[i]!);
+  }
+  return Math.floor(longest / 86_400_000);
 }
 
 /** Average weekly fractional sets per muscle over the last `weeks` weeks (working sets). */
@@ -331,6 +351,7 @@ export function progressionFindings(sets: readonly NormSet[], inp: ProgressionIn
     experience: inp.experience,
     weeklyMuscleSets: averageMuscleSets(sets, 4, inp.now),
     trainingStreakWeeks: trainingStreakWeeks(sets, inp.now),
+    longestBreakDays: longestBreakDays(sets, inp.now),
     lastDeloadAt,
     decisions,
   });

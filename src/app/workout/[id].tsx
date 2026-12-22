@@ -21,7 +21,8 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { startWorkout, discardWorkout, getTemplateSuggestions, getSessionGhost } from '@/db/queries';
-import { formatWeight, formatVolume } from '@/db/calc';
+import { formatVolume } from '@/db/calc';
+import { describeTargets } from '@/coaching/targets-text';
 import { DIFFICULTY_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { MuscleGroup } from '@/db/types';
@@ -139,14 +140,12 @@ export default function WorkoutPreviewScreen() {
             <Icon icon={ArrowUpRight} size={16} color="primary" />
             <Body className="font-semibold text-foreground">Suggested targets</Body>
           </View>
-          <Caption className="mt-2">From your last session — offline, explainable coaching.</Caption>
+          <Caption className="mt-2">From your last session of each lift.</Caption>
           <View className="mt-3 gap-2">
             {actionableSuggestions.slice(0, 4).map((s) => (
               <View key={s.exerciseId}>
                 <Body className="text-sm font-medium text-foreground">{s.exerciseName}</Body>
-                <Caption>
-                  {formatWeight(s.weight, unit)} × {s.reps} — {s.reasonText}
-                </Caption>
+                <Caption>{s.reasonText}</Caption>
               </View>
             ))}
           </View>
@@ -178,7 +177,7 @@ export default function WorkoutPreviewScreen() {
             </View>
             {sug && sug.weight > 0 ? (
               <Caption className="mt-1 text-primary-text">
-                Try {formatWeight(sug.weight, unit)} × {sug.reps}
+                Aim for {describeTargets(sug.sets, unit)}
               </Caption>
             ) : null}
             <View className="mt-2 flex-row items-center gap-4">
