@@ -49,7 +49,7 @@ import { useQuery } from '@tanstack/react-query';
 import { finishBlock, pausedMsAt, sessionEngine, useSessionEngine, type RoutineChoice, type RoutinePlan } from '@/features/session';
 import { describeRoutineChange } from '@/contracts/templates/session-changes';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
-import { stickyExerciseAt, type BlockSpan } from '@/lib/session-focus';
+import { finishedExercises, stickyExerciseAt, type BlockSpan } from '@/lib/session-focus';
 import { motionDuration } from '@/styles/motion';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { METRIC_ICONS } from '@/lib/metric-icons';
@@ -179,9 +179,14 @@ export default function SessionScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const groupRefs = useRef<(ViewInstance | null)[]>([]);
   const prevActiveGroupRef = useRef<number | null>(null);
+  // Not cleared when sets change: a save landing mid-wait must not drop the scroll.
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Where each exercise sits, for the bar that keeps its name in view. State
   // changes only when a different exercise takes the top, not on every scroll.
   const spansRef = useRef(new Map<number, BlockSpan>());
+  // Finished exercises shown as one row. Set only when the next exercise comes
+  // up, together with the scroll, so rows never move under a tap.
+  const [foldedIds, setFoldedIds] = useState<number[]>(NO_IDS);
   const [stickyId, setStickyId] = useState<number | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ exerciseId: number; name: string } | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
@@ -305,12 +310,14 @@ export default function SessionScreen() {
     return idx === -1 ? groups.length - 1 : idx;
   })();
 
-  // Auto-scroll to the current exercise when the active group advances.
+  const activeExerciseId = groups[activeGroupIndex]?.exerciseId ?? null;
+
+  // When the next exercise comes up: fold the finished ones, then scroll to it.
   useEffect(() => {
     if (loading || !session || activeGroupIndex < 0) return;
     if (prevActiveGroupRef.current === activeGroupIndex) return;
     prevActiveGroupRef.current = activeGroupIndex;
-    const t = setTimeout(() => {
+    const scrollToActive = () => {
       const target = groupRefs.current[activeGroupIndex];
       const scroller = scrollRef.current;
       const node = scroller?.getNativeScrollRef?.();
@@ -320,9 +327,21 @@ export default function SessionScreen() {
         (x, y) => scroller.scrollTo({ y: Math.max(0, y - 140), animated: true }),
         () => {},
       );
+    };
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    advanceTimer.current = setTimeout(() => {
+      commitOpenNumber();
+      setFoldedIds(finishedExercises(engine.store.getState().session?.sets ?? [], activeExerciseId));
+      // Measured after the fold has laid out, so it lands on the new positions.
+      advanceTimer.current = setTimeout(scrollToActive, 80);
     }, 120);
-    return () => clearTimeout(t);
-  }, [session, activeGroupIndex, loading]);
+  }, [session, activeGroupIndex, activeExerciseId, loading]);
+  useEffect(() => () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+  }, []);
+  const unfold = useCallback((exerciseId: number) => {
+    setFoldedIds((ids) => ids.filter((x) => x !== exerciseId));
+  }, []);
 
   const scrollToGroup = (exerciseId: number) => {
     const y = spansRef.current.get(exerciseId)?.y;
@@ -375,7 +394,7 @@ export default function SessionScreen() {
   }, [logId, router]);
   const askRemoveExercise = useCallback((exerciseId: number, name: string) => {
     setRemoveTarget({ exerciseId, name });
-  }, []);
+  }, [setRemoveTarget]);
   const removeTargetExercise = () => {
     if (!removeTarget) return;
     const target = removeTarget;
@@ -580,6 +599,8 @@ export default function SessionScreen() {
                   onRemoveExercise={askRemoveExercise}
                   onReorderExercises={openReorder}
                   skipped={skipped.includes(g.exerciseId)}
+                  folded={foldedIds.includes(g.exerciseId)}
+                  onUnfold={unfold}
                   onSkipExercise={engine.skipExercise}
                   onRestoreExercise={engine.unskipExercise}
                   showWarmUpSets={showWarmUpSets}

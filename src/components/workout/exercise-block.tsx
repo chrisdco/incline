@@ -26,7 +26,7 @@ import type { TargetSet, TrainingSuggestion } from '@/coaching/types';
 import { detectSetFatigue } from '@/coaching/fatigue';
 import { describeTargets } from '@/coaching/targets-text';
 import { targetAt } from '@/contracts/coaching/set-targets';
-import { Plus, Check, Clock, Flame, CircleHelp, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
+import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
 import { SET_TYPE_BADGE, setNumbers } from '@/lib/set-marker';
@@ -80,6 +80,8 @@ function ExerciseBlockImpl({
   skipped = false,
   onSkipExercise,
   onRestoreExercise,
+  folded = false,
+  onUnfold,
   onChangeUnit,
   showWarmUpSets = true,
   showRpe = true,
@@ -130,6 +132,9 @@ function ExerciseBlockImpl({
   skipped?: boolean;
   onSkipExercise?: (exerciseId: number) => void;
   onRestoreExercise?: (exerciseId: number) => void;
+  /** Every set done and the next exercise is up: one row, tap to open again. */
+  folded?: boolean;
+  onUnfold?: (exerciseId: number) => void;
   /** Switch this exercise's display unit (stored values stay kg). */
   onChangeUnit?: (exerciseId: number, unit: Unit) => void;
   showWarmUpSets?: boolean;
@@ -228,6 +233,30 @@ function ExerciseBlockImpl({
           </Button>
         ) : null}
       </View>
+    );
+  }
+
+  // Finished: one quiet row with what was lifted. Checked against the sets
+  // too, so an open set can never hide behind a fold.
+  if (folded && sets.length > 0 && completedCount === sets.length) {
+    const lifted = (workingRows.length > 0 ? workingRows : sets)
+      .map((s) => (s.weight > 0 ? `${formatWeight(s.weight, unit)} × ${s.reps}` : `${s.reps} reps`))
+      .join(', ');
+    return (
+      <Tappable
+        onPress={() => onUnfold?.(exerciseId)}
+        pressedOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: false }}
+        accessibilityLabel={`${name}, done. ${lifted}. Open to change its sets`}
+        className={cn('min-h-11 flex-row items-center gap-3 px-2 py-1', className)}>
+        <Icon icon={Check} size={18} color="success" />
+        <View className="min-w-0 flex-1">
+          <Text className="text-base font-semibold text-foreground" numberOfLines={1}>{name}</Text>
+          <Caption className="tabular-nums" numberOfLines={1}>{lifted}</Caption>
+        </View>
+        <Icon icon={ChevronDown} size={18} color="muted-foreground" />
+      </Tappable>
     );
   }
 
