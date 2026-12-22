@@ -14,12 +14,14 @@ import { View } from 'react-native';
 import { Caption, Text } from '@/components/common/text';
 import { EmptyState } from '@/components/common/states';
 import { SegmentedControl } from '@/components/common/segmented-control';
-import { StatBlock } from '@/components/layout';
+import { StatRow } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { CustomizeButton, SectionCustomizer, useSectionLayout } from '@/components/layout/section-customizer';
+import { Mascot } from '@/components/common/mascot';
 import { SeriesAreaChart } from '@/components/progress/series-area-chart';
 import { VolumeChart, type VolumeBar } from '@/components/progress/volume-chart';
 import { SECTION_SCREENS } from '@/contracts/layout/sections';
+import { liftFace } from '@/contracts/visual/mascot';
 import {
   DEFAULT_PROGRESS_RANGE,
   EXERCISE_PROGRESS_SECTIONS,
@@ -60,7 +62,7 @@ function monthLabel(iso: string): string {
   return MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7);
 }
 
-export function ExerciseProgress({ exerciseId, unit }: { exerciseId: number; unit: Unit }) {
+export function ExerciseProgress({ exerciseId, unit, hasFix = false }: { exerciseId: number; unit: Unit; /** A stalled-lift fix is waiting on the Summary tab. */ hasFix?: boolean }) {
   const { data, loading } = useExerciseLiftSets(exerciseId);
   const sets = data ?? NO_SETS;
   const weekStartsOn = useSettings((s) => s.weekStartsOn);
@@ -87,7 +89,7 @@ export function ExerciseProgress({ exerciseId, unit }: { exerciseId: number; uni
   const render = (id: string): ReactNode => {
     switch (id) {
       case 'overview':
-        return <OverviewSection days={days} range={range} today={today} fmtW={fmtW} />;
+        return <OverviewSection days={days} range={range} today={today} fmtW={fmtW} hasFix={hasFix} />;
       case 'e1rm':
         return <TrendSection title="Estimated 1RM" days={shownDays} pick={(d) => kgToDisplay(d.bestE1rm, unit)} format={(v) => formatDisplayWeight(v, unit)} />;
       case 'volume':
@@ -141,8 +143,8 @@ function SectionHead({ title, note, right }: { title: string; note?: string; rig
 }
 
 function OverviewSection({
-  days, range, today, fmtW,
-}: { days: LiftDay[]; range: ProgressRange; today: string; fmtW: (kg: number) => string }) {
+  days, range, today, fmtW, hasFix,
+}: { days: LiftDay[]; range: ProgressRange; today: string; fmtW: (kg: number) => string; hasFix: boolean }) {
   const o = progressOverview(days, range, today);
   const loaded = o.bestE1rm > 0;
   const change =
@@ -151,23 +153,30 @@ function OverviewSection({
       : o.changeKg === 0
         ? `Level ${PREVIOUS_SPAN[range]}`
         : `${o.changeKg > 0 ? 'Up' : 'Down'} ${fmtW(Math.abs(o.changeKg))} (${o.changePct! > 0 ? '+' : ''}${o.changePct}%) ${PREVIOUS_SPAN[range]}`;
+  const latest = days[days.length - 1];
+  const face = liftFace({
+    hasFix,
+    latestIsRecord: recordTimeline(days, 'all', today).some((r) => r.date === latest?.date),
+    changeKg: o.changeKg,
+  });
+  const line = o.sessions === 0 ? 'No sessions in this range. Try a longer one.' : change;
   return (
-    <Card>
-      <View className="flex-row">
-        {loaded ? (
-          <StatBlock label="Best e1RM" value={fmtW(o.bestE1rm)} tone="primary" />
-        ) : (
-          <StatBlock label="Most reps" value={o.mostReps || '—'} tone="primary" />
-        )}
-        <StatBlock label="Sessions" value={o.sessions} sub={o.sessions ? `${o.perWeek} a week` : undefined} />
-        <StatBlock label="Sets" value={o.sets} />
-      </View>
-      {o.sessions === 0 ? (
-        <Caption className="mt-3 text-center">No sessions in this range. Try a longer one.</Caption>
-      ) : change ? (
-        <Caption className="mt-3 text-center">{change}</Caption>
+    <View className="gap-3 pt-1">
+      {/* The answer first, then the numbers behind it. Tilt looks down at them. */}
+      {line ? (
+        <View className="flex-row items-center gap-2">
+          <Mascot mood={face.mood} act={face.act} gaze={face.act ? undefined : 'down'} size={20} />
+          <Text className="flex-1 text-base font-medium text-foreground">{line}</Text>
+        </View>
       ) : null}
-    </Card>
+      <StatRow
+        stats={[
+          loaded ? { label: 'Best e1RM', value: fmtW(o.bestE1rm) } : { label: 'Most reps', value: o.mostReps || '0' },
+          { label: 'Sessions', value: o.sessions, sub: o.sessions ? `${o.perWeek} a week` : undefined },
+          { label: 'Sets', value: o.sets },
+        ]}
+      />
+    </View>
   );
 }
 

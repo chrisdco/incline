@@ -6,6 +6,8 @@ import { Share2 } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Caption, Hero } from '@/components/common/text';
+import { Mascot } from '@/components/common/mascot';
+import { reportMood } from '@/contracts/visual/mascot';
 import { FlushGroup, ListRow, Section, StatRow } from '@/components/layout';
 import { PrimaryActivityIndicator } from
 '@/components/common/primary-activity-indicator';
@@ -110,7 +112,13 @@ export default function MonthReportScreen() {
       <ScreenHeader title="Monthly report" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT_CTA} showsVerticalScrollIndicator={false}>
-        <Hero className="text-display">{label}</Hero>
+        <View className="flex-row items-center gap-3">
+          <Hero className="flex-1 text-display">{label}</Hero>
+          <Mascot
+            mood={reportMood({ sessions: recap.sessions, records: recap.prs.length, volumeDeltaPct: recap.volumeDeltaPct })}
+            size={28}
+          />
+        </View>
         {currentPoint ? (
           <View className="mt-2 flex-row items-end gap-2">
             <Hero className="text-display">{formatSparkValue(sparkMetric, sparkValue(currentPoint, sparkMetric), unit)}</Hero>

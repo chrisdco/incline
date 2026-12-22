@@ -7,6 +7,8 @@ import { Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Hero } from '@/components/common/text';
+import { Mascot } from '@/components/common/mascot';
+import { reportMood } from '@/contracts/visual/mascot';
 import { FlushGroup, SectionLabel, StatRow } from '@/components/layout';
 import { PrimaryActivityIndicator } from
 '@/components/common/primary-activity-indicator';
@@ -69,7 +71,13 @@ export default function WeekReportScreen() {
       <ScreenHeader title="Weekly report" right={recap.sessions > 0 ? <IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} /> : undefined} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Hero>{rangeLabel}</Hero>
+        <View className="flex-row items-center gap-3">
+          <Hero className="flex-1">{rangeLabel}</Hero>
+          <Mascot
+            mood={running && recap.sessions === 0 ? 'idle' : reportMood({ sessions: recap.sessions, records: recap.prs.length, volumeDeltaPct: running ? null : recap.volumeDeltaPct })}
+            size={28}
+          />
+        </View>
         {recap.sessions === 0 ? <Body className="mt-1 text-muted-foreground">{recap.insightLine}</Body> : null}
         {delta ? <Caption className="mt-1 text-foreground/80">{delta}</Caption> : null}
 

@@ -11,7 +11,9 @@ import {
   MASCOT_NAME,
   mascotLabel,
   milestonesMood,
+  liftFace,
   periodMood,
+  reportMood,
   isMascotPref,
   MASCOT_MOOD_COPY,
   MASCOT_MOODS,
@@ -283,5 +285,18 @@ describe('mascot poses', () => {
     expect(askWorkingAct('remember')).toBe('draft');
     expect(askWorkingAct('get_profile')).toBeNull();
     expect(askWorkingAct(null)).toBeNull();
+  });
+});
+
+describe('faces for a lift and a report', () => {
+  it('puts the fix first, then a new record, then a rise', () => {
+    expect(liftFace({ hasFix: true, latestIsRecord: true, changeKg: 5 })).toEqual({ mood: 'idle', act: 'idea' });
+    expect(liftFace({ hasFix: false, latestIsRecord: true, changeKg: null })).toEqual({ mood: 'excited' });
+    expect(liftFace({ hasFix: false, latestIsRecord: false, changeKg: 2.5 })).toEqual({ mood: 'happy' });
+    expect(liftFace({ hasFix: false, latestIsRecord: false, changeKg: -5 })).toEqual({ mood: 'idle' });
+  });
+  it('sleeps beside an empty report only', () => {
+    expect(reportMood({ sessions: 0, records: 0 })).toBe('sleep');
+    expect(reportMood({ sessions: 3, records: 1 })).toBe('excited');
   });
 });

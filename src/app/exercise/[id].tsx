@@ -277,7 +277,7 @@ export default function ExerciseDetailScreen() {
           />
         )}
         {tab === 'Progress' && (
-          <ExerciseProgress exerciseId={exerciseId} unit={unit} />
+          <ExerciseProgress exerciseId={exerciseId} unit={unit} hasFix={plateau != null} />
         )}
         {tab === 'History' && (
           <HistoryTab sessions={sessions} unit={unit} maxWeight={maxWeight} max1RM={max1RM} />
