@@ -23,6 +23,7 @@ import { ExercisePickerSheet } from '@/components/workout/exercise-picker-sheet'
 import { RoutineHistorySheet } from '@/components/workout/routine-history-sheet';
 import { ListRow } from '@/components/layout';
 import { NumberStepper } from '@/components/workout/number-stepper';
+import { commitOpenNumber } from '@/lib/open-number';
 import { useToast } from '@/components/ui/toast';
 import {
   getTemplate,
@@ -407,8 +408,8 @@ export default function TemplateEditorScreen() {
         />
       ) : null}
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen} title={editingExercise?.exercise?.name ?? 'Edit exercise'}
-        footer={<Button onPress={() => setEditOpen(false)}>Done</Button>}>
+      <Dialog open={editOpen} onOpenChange={(open) => { commitOpenNumber(); setEditOpen(open); }} title={editingExercise?.exercise?.name ?? 'Edit exercise'}
+        footer={<Button onPress={() => { commitOpenNumber(); setEditOpen(false); }}>Done</Button>}>
         {editingExercise && (
           <View className="gap-4 py-2">
             <View className="flex-row items-center justify-between">

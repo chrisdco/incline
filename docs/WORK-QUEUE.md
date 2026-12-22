@@ -23,6 +23,35 @@ Deferred verification (Tier 3, later): Maestro E2E on an emulator in CI
 `pnpm run test:integration` in CI only. Hardware behaviors (haptics,
 notifications, camera) stay manual gym-smoke.
 
+## Now: finish, then one pass at a time (owner, 2026-12-22)
+
+In this order; nothing new starts before 1 is done. Tick a line in the PR
+that finishes it.
+
+1. **Finish what is open**
+   - [ ] Training rules (#543) and widgets (#542) merged; MCP and Ask redeployed.
+   - [ ] Design pass left: Workouts list; Progress and workout summary (and the
+     finish message when volume is far down); coach plan screens; web.
+2. **Checks that save time**
+   - [x] `pnpm build:emulator -- --js-only`: new app code in the last APK, no full build.
+   - [ ] `dev-app`: live development app, so an edit shows in seconds.
+   - [ ] `replay-check`: made-up lifters (beginner, back from a break, trains to
+     failure) as a test; a rule change shows which suggestions and warnings moved.
+   - [ ] `maestro-few`: 3 or 4 flows (log, add an exercise, finish, reopen halfway),
+     run before a phone update, not per PR.
+3. [ ] **One week as the user**: start, log, add, skip, finish, summary, next day.
+4. [ ] **Advice**: every tip, warning and insight: true, useful, worth its space?
+   Built on [TRAINING-RULES.md](decisions/TRAINING-RULES.md).
+5. [ ] **Phone speed**: app start, opening a workout, long lists; measured.
+6. [ ] **Security and privacy**, before other people join.
+
+Then the arc below continues (coach plans, feed, profiles).
+
+Also open:
+- `smaller-apk` (from #404): `useLegacyPackaging` for a smaller download, with
+  Build 4. The rest of #404 is already on main.
+- `duplicate-lifts`: lookalike exercises keep separate histories; offer to merge.
+
 ## Next arc: plans that pull you in, then friends, then social (owner, 2026-12-10)
 
 Order agreed with the owner. Worked in one session, one slice at a time

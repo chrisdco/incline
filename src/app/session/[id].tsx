@@ -51,6 +51,8 @@ import { SCREEN_CONTENT_CTA } from '@/lib/layout';
 import { motionDuration } from '@/styles/motion';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { METRIC_ICONS } from '@/lib/metric-icons';
+import { commitOpenNumber } from '@/lib/open-number';
+import { useCommitNumberOnLeave } from '@/hooks/use-commit-number-on-leave';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
 
 import type { MuscleGroup, SetEntry, Unit } from '@/db/types';
@@ -114,8 +116,9 @@ export default function SessionScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const { impact, notify } = useHaptics();
+  useCommitNumberOnLeave();
   const clear = useActiveWorkout((s) => s.clear);
-  const { unit, setUnit, restSoundEnabled, keepScreenAwake, showWarmUpSets, showRpe, showSessionGhost, exerciseWeightUnits, setExerciseWeightUnit } = useSettings(useShallow((s) => ({ unit: s.unit, setUnit: s.setUnit, restSoundEnabled: s.restSoundEnabled, keepScreenAwake: s.keepScreenAwake, showWarmUpSets: s.showWarmUpSets, showRpe: s.showRpe, showSessionGhost: s.showSessionGhost, exerciseWeightUnits: s.exerciseWeightUnits, setExerciseWeightUnit: s.setExerciseWeightUnit })));
+  const { unit, restSoundEnabled, keepScreenAwake, showWarmUpSets, showRpe, showSessionGhost, exerciseWeightUnits, setExerciseWeightUnit } = useSettings(useShallow((s) => ({ unit: s.unit, restSoundEnabled: s.restSoundEnabled, keepScreenAwake: s.keepScreenAwake, showWarmUpSets: s.showWarmUpSets, showRpe: s.showRpe, showSessionGhost: s.showSessionGhost, exerciseWeightUnits: s.exerciseWeightUnits, setExerciseWeightUnit: s.setExerciseWeightUnit })));
   const { dumbbellLoadDefault, exerciseDumbbellLoads, setExerciseDumbbellLoad } = useSettings(useShallow((s) => ({ dumbbellLoadDefault: s.dumbbellLoadDefault, exerciseDumbbellLoads: s.exerciseDumbbellLoads, setExerciseDumbbellLoad: s.setExerciseDumbbellLoad })));
 
   // Until open() claims this id (first effect), paint the reopen cache (§7)
@@ -318,18 +321,22 @@ export default function SessionScreen() {
   // Id-keyed handlers: stable references, so an ExerciseBlock only re-renders
   // when its own data changes. Completion haptics live in SetRow.
   const onAddSet = useCallback((exerciseId: number) => {
+    commitOpenNumber();
     impact();
     void engine.addSet(exerciseId);
   }, [impact]);
   const onAddWarmUp = useCallback((exerciseId: number) => {
+    commitOpenNumber();
     impact();
     void engine.addWarmUp(exerciseId);
   }, [impact]);
   const onApplyLoad = useCallback((exerciseId: number, weight: number, reps?: number) => {
+    commitOpenNumber();
     impact();
     void engine.applyLoad(exerciseId, weight, reps);
   }, [impact]);
   const onApplySuggestion = useCallback((exerciseId: number, targets: readonly TargetSet[]) => {
+    commitOpenNumber();
     impact();
     void engine.applyTargets(exerciseId, targets);
   }, [impact]);
@@ -366,6 +373,7 @@ export default function SessionScreen() {
   };
 
   const openFinish = () => {
+    commitOpenNumber();
     setRoutinePlan(null);
     setPlanReady(false);
     setFinishOpen(true);
@@ -444,7 +452,7 @@ export default function SessionScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <Pressable accessibilityRole="button" accessibilityLabel="Discard workout" onPress={() => setDiscardOpen(true)} className="p-1">
+        <Pressable accessibilityRole="button" accessibilityLabel="Discard workout" onPress={() => { commitOpenNumber(); setDiscardOpen(true); }} className="p-1">
           <Icon icon={X} size={24} color="muted-foreground" />
         </Pressable>
         <View className="items-center">
@@ -472,21 +480,13 @@ export default function SessionScreen() {
             <Caption className="mt-0.5 text-xs">Last {formatDuration(ghost.durationSeconds)}</Caption>
           ) : null}
         </Pressable>
-        <Pressable
-          onPress={() => {
-            const next = unit === 'metric' ? 'imperial' : 'metric';
-            setUnit(next);
-            toast({ title: `Units: ${next === 'metric' ? 'kg' : 'lb'}`, description: 'Weight display updated for this workout.' });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Toggle units, currently ${unit === 'metric' ? 'kg' : 'lb'}`}
-          className="flex-1 items-center">
+        <View className="flex-1 items-center">
           <Caption>Volume</Caption>
           <Num value={volumeValue} unit={volumeUnit} className="mt-0.5 text-base font-semibold" />
           {ghost && showSessionGhost ? (
             <Caption className="mt-0.5 text-xs">Last {formatVolume(ghost.workingVolume, unit)}</Caption>
           ) : null}
-        </Pressable>
+        </View>
         <View className="flex-1 items-center">
           <Caption>Sets</Caption>
           <Body className="mt-0.5 font-semibold text-foreground">{completedSets}/{totalSets}</Body>
@@ -503,8 +503,6 @@ export default function SessionScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets>
-        {muscleKey ? <SessionMuscleMap muscleKey={muscleKey} /> : null}
-
         {groups.length === 0 ? (
           <View className="items-center py-16">
             <Body className="font-semibold text-foreground">No exercises yet</Body>
@@ -632,6 +630,10 @@ export default function SessionScreen() {
           <Icon icon={METRIC_ICONS.equipment} size={16} color="primary" />
           <Body className="text-sm text-foreground">Plate calculator</Body>
         </Pressable>
+
+        {/* Last, because it appears with the first completed set: anywhere
+            higher it would push the rows down under the next tap. */}
+        {muscleKey ? <SessionMuscleMap muscleKey={muscleKey} /> : null}
 
       </ScrollView>
 
