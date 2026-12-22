@@ -1,4 +1,5 @@
 import { openDatabase } from '../../client';
+import { estimated1RM } from '../../calc';
 import { isSetType } from '../../types';
 import {
   allTimeLeaderboard,
@@ -113,12 +114,25 @@ export type WorkoutPr = {
   kinds: PrKind[];
   /** The set that made the record (summary marks that row). */
   setId: number | null;
+  /** Best set of the lift before this workout; null the first time. */
+  previous: { weight: number; reps: number } | null;
 };
 
 export async function getWorkoutPrs(logId: number): Promise<WorkoutPr[]> {
   const rows = await loadWorkingPrSets();
   const { records } = foldRecords(rows);
   const names = nameMap(rows);
+  // Rows come oldest first, so "before" is everything up to this workout's first set.
+  const firstOfLog = rows.findIndex((r) => r.workoutLogId === logId);
+  const previous = new Map<number, PrSetInput>();
+  for (const r of rows.slice(0, Math.max(0, firstOfLog))) {
+    const best = previous.get(r.exerciseId);
+    if (!best || estimated1RM(r.weight, r.reps) > estimated1RM(best.weight, best.reps)) previous.set(r.exerciseId, r);
+  }
+  const before = (id: number) => {
+    const p = previous.get(id);
+    return p ? { weight: p.weight, reps: p.reps } : null;
+  };
   return collapseRecordsByExercise(records.filter((r) => r.workoutLogId === logId))
     .map((r) => ({
       exerciseId: r.exerciseId,
@@ -128,6 +142,7 @@ export async function getWorkoutPrs(logId: number): Promise<WorkoutPr[]> {
       estimated1RM: r.estimated1RM,
       kinds: r.kinds,
       setId: r.setId ?? null,
+      previous: before(r.exerciseId),
     }))
     .sort((a, b) => b.weight - a.weight);
 }

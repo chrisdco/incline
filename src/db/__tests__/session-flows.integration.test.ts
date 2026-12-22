@@ -58,7 +58,9 @@ import {
   clearWorkoutHistory,
   discardWorkout,
   finishWorkout,
+  getPreviousTemplateVolume,
   getWorkoutLog,
+  isLatestOfRoutine,
   removeExerciseFromWorkout,
   removeSet,
   reorderWorkoutExercises,
@@ -68,6 +70,7 @@ import {
   updateSet,
   retimeWorkoutLog,
 } from '../queries/sessions';
+import { getWorkoutPrs } from '../queries/coaching/prs';
 import { getTypicalDurations } from '../queries/templates';
 import { enqueueSync } from '../../sync/outbox';
 import { volatileKey } from '../../lib/session-volatile';
@@ -760,5 +763,42 @@ describe('getTypicalDurations', () => {
     expect(typical.get(1)).toEqual({ minutes: 42, sessions: 5 });
     expect(typical.get(2)).toEqual({ minutes: 30, sessions: 1 });
     expect(typical.has(3)).toBe(false);
+  });
+});
+
+describe('summary against last time', () => {
+  it('knows the best earlier set, a short session, and when next time has passed', async () => {
+    await db().runAsync(
+      `INSERT INTO workout_templates (id, name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+       VALUES (1, 'Push', '', 'strength', 'beginner', 45, 1, 'r-1', 1, 1)`,
+    );
+    await seedExercise(1, 'Bench');
+    const finished = async (at: number, reps: number[]) => {
+      const { lastInsertRowId: id } = await db().runAsync(
+        `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, created_at, updated_at)
+         VALUES (1, 'Push', ?, ?, 60, 0, 'metric', '', 1, 1)`,
+        at,
+        at + 1,
+      );
+      for (const [i, r] of reps.entries()) {
+        await db().runAsync(
+          `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, created_at, updated_at)
+           VALUES (?, 1, ?, 77.5, ?, 1, ?, 1)`,
+          id,
+          i,
+          r,
+          at + i,
+        );
+      }
+      return Number(id);
+    };
+    const first = await finished(1000, [6, 6, 5, 5, 5]);
+    const second = await finished(2000, [8]);
+
+    expect((await getWorkoutPrs(first))[0].previous).toBeNull();
+    expect((await getWorkoutPrs(second))[0]).toMatchObject({ weight: 77.5, reps: 8, previous: { weight: 77.5, reps: 6 } });
+    expect(await getPreviousTemplateVolume(second)).toMatchObject({ sets: 1, previousSets: 5 });
+    expect(await isLatestOfRoutine(1, 1000)).toBe(false);
+    expect(await isLatestOfRoutine(1, 2000)).toBe(true);
   });
 });

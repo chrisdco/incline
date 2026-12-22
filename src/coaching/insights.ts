@@ -148,7 +148,7 @@ export function pickHomeCoachingInsight(
 
 export interface PostSessionInsightLine {
   id: string;
-  kind: 'fatigue' | 'pr' | 'volume_delta' | 'suggestion';
+  kind: 'fatigue' | 'pr' | 'volume_delta' | 'suggestion' | 'short';
   text: string;
   evidence?: Record<string, string | number | null>;
 }
@@ -158,6 +158,8 @@ export interface PostSessionInsightInput {
   volumeDeltaPct: number | null;
   suggestions: { exerciseName: string; reasonText: string }[];
   fatigueLine?: string | null;
+  /** Cut short against last time (session-result.ts): volume isn't compared. */
+  shortSession?: { sets: number; lastSets: number } | null;
 }
 
 /** Structured post-workout coaching lines with stable ids. */
@@ -175,11 +177,19 @@ export function buildPostSessionInsights(input: PostSessionInsightInput): PostSe
     lines.push({
       id: 'pr',
       kind: 'pr',
-      text: `${input.prCount} PR${input.prCount === 1 ? '' : 's'} today.`,
+      text: `${input.prCount} record${input.prCount === 1 ? '' : 's'} today.`,
       evidence: { prCount: input.prCount },
     });
   }
-  if (input.volumeDeltaPct != null) {
+  if (input.shortSession) {
+    const { sets, lastSets } = input.shortSession;
+    lines.push({
+      id: 'short',
+      kind: 'short',
+      text: `Short session, saved. ${sets} set${sets === 1 ? '' : 's'}, ${lastSets} last time.`,
+      evidence: { sets, lastSets },
+    });
+  } else if (input.volumeDeltaPct != null) {
     const sign = input.volumeDeltaPct >= 0 ? '+' : '';
     lines.push({
       id: 'volume-delta',
