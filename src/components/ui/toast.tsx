@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Pressable, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react-native';
 import { create } from 'zustand';
@@ -64,6 +65,9 @@ const DEFAULT_DURATION: Record<ToastVariant, number | null> = {
   // Destructive carries the fix; it stays until tapped.
   destructive: null,
 };
+
+/** A sticky toast is read by now; the next screen change clears it. */
+const STICKY_MIN_MS = 2500;
 
 /** An action (Undo) needs time to reach with a thumb: never under 6s. */
 const ACTION_MIN_MS = 6000;
@@ -148,6 +152,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [current, dismiss]);
+
+  // An error stays until tapped, but only where it happened: walking on to
+  // another screen has seen it. A toast fired together with a navigation
+  // (error + back) is younger than this and survives it.
+  const pathname = usePathname();
+  const shownAt = useRef(0);
+  const currentId = current?.id;
+  useEffect(() => {
+    if (currentId != null) shownAt.current = Date.now();
+  }, [currentId]);
+  const sticky = useRef(false);
+  useEffect(() => {
+    sticky.current = current != null && current.durationMs == null;
+  }, [current]);
+  useEffect(() => {
+    if (sticky.current && Date.now() - shownAt.current > STICKY_MIN_MS) dismiss();
+  }, [pathname, dismiss]);
 
   const IconGlyph = current ? variantIcon[current.variant] : null;
 

@@ -73,7 +73,7 @@ export default function ProgramEditScreen() {
   const reload = useCallback(async (idToLoad: number) => {
     const p = await getProgram(idToLoad);
     if (!p || !p.isCustom) {
-      toast({ title: 'Plan not found', variant: 'destructive' });
+      toast({ title: 'That plan can’t be edited', variant: 'warning' });
       router.back();
       return;
     }
