@@ -20,7 +20,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
-import { startWorkout, discardWorkout, getTemplateSuggestions, getSessionGhost } from '@/db/queries';
+import { startWorkout, discardWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurations } from '@/db/queries';
 import { formatVolume } from '@/db/calc';
 import { describeTargets } from '@/coaching/targets-text';
 import { DIFFICULTY_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
@@ -44,15 +44,17 @@ export default function WorkoutPreviewScreen() {
     TABLES.coaching,
     ['templateAssist', templateId, unit, exerciseWeightUnits, showSessionGhost],
     async () => {
-      const [suggestions, ghost] = await Promise.all([
+      const [suggestions, ghost, typical] = await Promise.all([
         getTemplateSuggestions(templateId, unit, exerciseWeightUnits),
         showSessionGhost ? getSessionGhost({ templateId }) : Promise.resolve(null),
+        getTypicalDurations([templateId]),
       ]);
-      return { suggestions, ghost };
+      return { suggestions, ghost, typical: typical.get(templateId) ?? null };
     },
   );
   const suggestions = assist?.suggestions ?? [];
   const ghost = assist?.ghost ?? null;
+  const typical = assist?.typical ?? null;
   const { session } = useActiveSession();
   const clear = useActiveWorkout((s) => s.clear);
   const [starting, setStarting] = useState(false);
@@ -118,7 +120,11 @@ export default function WorkoutPreviewScreen() {
 
       <View className="mt-4 flex-row flex-wrap gap-2">
         <Badge variant="outline">{DIFFICULTY_LABELS[template.difficulty]}</Badge>
-        <Badge variant="outline">{template.estimatedMinutes} min</Badge>
+        <Badge variant="outline">
+          {typical
+            ? `Usually ${typical.minutes} min${typical.sessions > 1 ? ` · last ${typical.sessions}` : ''}`
+            : `About ${template.estimatedMinutes} min`}
+        </Badge>
         <Badge variant="outline">{template.exercises?.length ?? 0} exercises</Badge>
       </View>
 

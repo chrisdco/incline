@@ -1,3 +1,4 @@
+import { typicalDuration, type TypicalDuration } from '@/lib/last-done';
 import { openDatabase } from '../client';
 import { usualRepRange } from '@/contracts/coaching/set-targets';
 import { countsAsRoutineSet } from '@/contracts/templates/session-changes';
@@ -69,6 +70,35 @@ export interface TemplateSummary {
   exerciseNames: string[];
   /** Start of the last finished workout from this routine; null when never done. */
   lastDoneAt: number | null;
+  /** From the last few finished workouts; null until there is one. */
+  typical: TypicalDuration | null;
+}
+
+/** Workouts the usual time is taken from: recent enough to follow a changed routine. */
+const TYPICAL_FROM = 5;
+
+/** Usual time per routine, in one query for any number of routines. */
+export async function getTypicalDurations(templateIds: readonly number[]): Promise<Map<number, TypicalDuration>> {
+  const out = new Map<number, TypicalDuration>();
+  if (templateIds.length === 0) return out;
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ template_id: number; s: number }>(
+    `SELECT template_id, s FROM (
+       SELECT template_id, duration_seconds AS s,
+              ROW_NUMBER() OVER (PARTITION BY template_id ORDER BY started_at DESC) AS rn
+       FROM workout_logs
+       WHERE template_id IN (${templateIds.map(() => '?').join(',')})
+         AND ended_at IS NOT NULL AND deleted_at IS NULL AND duration_seconds > 0
+     ) WHERE rn <= ${TYPICAL_FROM}`,
+    ...templateIds,
+  );
+  const byId = new Map<number, number[]>();
+  for (const r of rows) byId.set(r.template_id, [...(byId.get(r.template_id) ?? []), r.s]);
+  for (const [id, seconds] of byId) {
+    const t = typicalDuration(seconds);
+    if (t) out.set(id, t);
+  }
+  return out;
 }
 
 export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
@@ -77,7 +107,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     'SELECT * FROM workout_templates WHERE deleted_at IS NULL ORDER BY name',
   );
   if (rows.length === 0) return [];
-  // Four batched queries total (was three per template). Rows arrive in
+  // Five batched queries total (was three per template). Rows arrive in
   // template sort order so per-template muscles/names keep their order.
   const ids = rows.map((t) => t.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -99,6 +129,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
      GROUP BY template_id`,
     ...ids,
   );
+  const typicalById = await getTypicalDurations(ids);
   const lastById = new Map(lastRows.map((r) => [r.template_id, r.at]));
   const countById = new Map(countRows.map((r) => [r.template_id, r.c]));
   const musclesById = new Map<number, Set<MuscleGroup>>();
@@ -116,6 +147,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     muscleFocus: [...(musclesById.get(t.id) ?? [])],
     exerciseNames: namesById.get(t.id) ?? [],
     lastDoneAt: lastById.get(t.id) ?? null,
+    typical: typicalById.get(t.id) ?? null,
   }));
   return out;
 }
