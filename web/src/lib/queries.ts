@@ -6,6 +6,7 @@ import { toDisplayWeight, weekStart } from "./format";
 import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
 import { gymAliasMatches, twinOf } from "../../../src/contracts/catalog/same-lift";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
+import { typicalDuration } from "../../../src/contracts/templates/last-done";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
 import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
 import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
@@ -142,6 +143,8 @@ export interface DashboardData {
   last30Sessions: number;
   /** Volume per day, Monday first: this week (null for days still to come) and last week. */
   weekByDay: { current: (number | null)[]; previous: number[] };
+  /** Workouts per day, Monday first, for the same two weeks. */
+  weekSessionsByDay: { current: number[]; previous: number[] };
 }
 
 export interface WindowTotals {
@@ -275,11 +278,14 @@ export async function getDashboard(): Promise<DashboardData> {
   // This Monday-week and the one before, per day, from the same logs (no extra query).
   const current: (number | null)[] = new Array(7).fill(0);
   const previous: number[] = new Array(7).fill(0);
+  const currentCount = new Array<number>(7).fill(0);
+  const previousCount = new Array<number>(7).fill(0);
   const prevStart = ws - 7 * DAY;
   for (const l of logs) {
     const t = new Date(l.started_at).getTime();
     if (t < prevStart) continue;
     const d = Math.min(6, Math.floor((t - (t >= ws ? ws : prevStart)) / DAY));
+    (t >= ws ? currentCount : previousCount)[d] += 1;
     if (t >= ws) current[d] = (current[d] ?? 0) + vol(l);
     else previous[d] += vol(l);
   }
@@ -293,6 +299,7 @@ export async function getDashboard(): Promise<DashboardData> {
     prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
     last30Sessions: logs.filter((l) => new Date(l.started_at).getTime() >= now - 30 * DAY).length,
     weekByDay: { current, previous },
+    weekSessionsByDay: { current: currentCount, previous: previousCount },
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
     streakWeeks,
@@ -344,6 +351,80 @@ export async function getWorkout(id: string): Promise<{ log: WorkoutLogRow; sets
   const setRows = (setsRes.data ?? []) as SetEntryRow[];
   const names = await resolveExercises(setRows);
   return { log: log as WorkoutLogRow, sets: setRows, names };
+}
+
+export interface RoutineFacts {
+  /** Usual minutes from the last five workouts; null until there is one. */
+  minutes: number | null;
+  /** Start of the last finished workout, ms; null when never done. */
+  lastDoneAt: number | null;
+}
+
+/** Usual time and last done per routine, from finished workouts newest first (same rule as the app). */
+export function routineFacts(logs: readonly { template_id: string | null; started_at: string; duration_seconds: number }[]): Map<string, RoutineFacts> {
+  const seconds = new Map<string, number[]>();
+  const last = new Map<string, number>();
+  for (const l of logs) {
+    if (!l.template_id) continue;
+    if (!last.has(l.template_id)) last.set(l.template_id, Date.parse(l.started_at));
+    const list = seconds.get(l.template_id) ?? [];
+    if (list.length < 5 && l.duration_seconds > 0) seconds.set(l.template_id, [...list, l.duration_seconds]);
+  }
+  return new Map([...last].map(([id, at]) => [id, { lastDoneAt: at, minutes: typicalDuration(seconds.get(id) ?? [])?.minutes ?? null }]));
+}
+
+/** App muscle names, as people read them: "Upper back", "Hamstrings". */
+export function muscleLabels(muscles: readonly (string | null | undefined)[]): string[] {
+  const seen = new Set(muscles.filter((m): m is string => !!m).map((m) => catalogMuscle(m)));
+  return [...seen].map((m) => m.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+}
+
+export interface RoutineListItem extends RoutineFacts {
+  routine: RoutineRow;
+  exerciseNames: string[];
+  muscles: string[];
+}
+
+/** The routines page: what each one trains, how long it takes, when it was last done. Two round trips for any number. */
+export async function getRoutineList(): Promise<RoutineListItem[]> {
+  const { supabase, userId } = await authed();
+  const [routines, exercisesRes, logsRes] = await Promise.all([
+    getRoutines(),
+    supabase
+      .from("user_template_exercises")
+      .select("template_id,ref_type,catalog_external_id,user_exercise_id,sort_order")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("sort_order")
+      .limit(5000),
+    supabase
+      .from("workout_logs")
+      .select("template_id,started_at,duration_seconds")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .not("template_id", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(1000),
+  ]);
+  const rows = (exercisesRes.data ?? []) as Pick<RoutineExerciseRow, "template_id" | "ref_type" | "catalog_external_id" | "user_exercise_id">[];
+  const names = await resolveExercises(rows);
+  const facts = routineFacts((logsRes.data ?? []) as { template_id: string; started_at: string; duration_seconds: number }[]);
+  const byRoutine = new Map<string, ResolvedExercise[]>();
+  for (const r of rows) {
+    const ex = names.get(`${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`);
+    if (ex) byRoutine.set(r.template_id, [...(byRoutine.get(r.template_id) ?? []), ex]);
+  }
+  return routines.map((routine) => {
+    const list = byRoutine.get(routine.id) ?? [];
+    return {
+      routine,
+      exerciseNames: list.map((e) => e.name),
+      muscles: muscleLabels(list.map((e) => e.muscle)),
+      minutes: facts.get(routine.id)?.minutes ?? null,
+      lastDoneAt: facts.get(routine.id)?.lastDoneAt ?? null,
+    };
+  });
 }
 
 export async function getRoutines(): Promise<RoutineRow[]> {
@@ -570,51 +651,6 @@ export interface WeekBucket {
   weekStart: string;
   sessions: number;
   volume: number;
-}
-
-export interface TwoWeekData {
-  week: WorkoutLogRow[];
-  prev: WorkoutLogRow[];
-  sets: SetEntryRow[];
-  displayUnit: string;
-}
-
-/** Week vs previous-week logs plus their completed sets in two queries. */
-export async function getTwoWeekData(): Promise<TwoWeekData> {
-  const { supabase, userId } = await authed();
-  const since = new Date();
-  since.setDate(since.getDate() - 14);
-  const [{ data: profile }, { data: logs }] = await Promise.all([
-    supabase.from("profiles").select("unit").eq("user_id", userId).maybeSingle(),
-    supabase
-      .from("workout_logs")
-      .select("id,name,started_at,ended_at,duration_seconds,total_volume,unit,notes,template_id,user_id")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .gte("started_at", since.toISOString())
-      .order("started_at", { ascending: false })
-      .limit(60),
-  ]);
-  const displayUnit = ((profile as { unit: string } | null)?.unit ?? "metric");
-  const rows = (logs ?? []) as WorkoutLogRow[];
-  const ws = weekStart().getTime();
-  const week = rows.filter((l) => new Date(l.started_at).getTime() >= ws);
-  const prev = rows.filter((l) => new Date(l.started_at).getTime() < ws);
-  const ids = rows.map((l) => l.id);
-  let sets: SetEntryRow[] = [];
-  if (ids.length > 0) {
-    const { data } = await supabase
-      .from("set_entries")
-      .select("id,workout_log_id,weight,reps,completed,set_type")
-      .in("workout_log_id", ids)
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .eq("completed", true)
-      .limit(5000);
-    sets = (data ?? []) as SetEntryRow[];
-  }
-  return { week, prev, sets, displayUnit };
 }
 
 export async function getVolumeSeries(weeks = 12): Promise<WeekBucket[]> {

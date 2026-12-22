@@ -1,8 +1,9 @@
 import { cache } from "react";
 
 import { supabaseForUser } from "./supabase";
-import { localToday } from "./viewer-day";
-import { getActivePlanInputs, getRoutine } from "./queries";
+import { localToday, zoneOffsetMs } from "./viewer-day";
+import { getActivePlanInputs, getRoutine, muscleLabels, routineFacts } from "./queries";
+import { workoutSentence } from "../../../src/contracts/templates/last-done";
 import { dayNumberOf, pickNextWorkout } from "../../../src/contracts/plans/next-workout";
 
 /** What the dashboard leads with: the same pick as the app's Home "Today" card. */
@@ -15,7 +16,8 @@ export interface NextWorkout {
   routine: {
     id: string;
     name: string;
-    minutes: number;
+    /** Muscles, usual time and when it was last done: the app's Home sentence. */
+    sentence: string;
     exercises: { name: string; sets: number; reps: string }[];
     more: number;
     muscles: string[];
@@ -37,18 +39,18 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
     getActivePlanInputs(),
     supabase
       .from("workout_logs")
-      .select("template_id,started_at")
+      .select("template_id,started_at,duration_seconds")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .not("ended_at", "is", null)
       .not("template_id", "is", null)
       .order("started_at", { ascending: false })
-      .limit(60),
+      .limit(1000),
     // Every live routine id (small): the fallback pick, and which trained ones still exist, without a second trip.
     supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1000),
   ]);
 
-  const logs = (lastRes.data ?? []) as { template_id: string; started_at: string }[];
+  const logs = (lastRes.data ?? []) as { template_id: string; started_at: string; duration_seconds: number }[];
   const routineIds = ((routinesRes.data ?? []) as { id: string }[]).map((r) => r.id);
   const alive = new Set(routineIds);
 
@@ -66,7 +68,7 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
         }
       : null,
     today: { day: dayNumberOf(today.ymd), weekdayMon1: today.weekdayMon1 },
-    recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
+    recent: logs.slice(0, 60).map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
     fallbackRoutineId: routineIds[0] ?? null,
     now: Date.now(),
     alive: (id) => alive.has(id),
@@ -78,6 +80,8 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
   const routineId = pick.routineId;
 
   const detail = routineId ? await getRoutine(routineId) : null;
+  const facts = routineId ? routineFacts(logs).get(routineId) : undefined;
+  const zone = zoneOffsetMs(today.tz);
   const routine: NextWorkout["routine"] = detail
     ? (() => {
         const rows = detail.exercises.map((e) => {
@@ -88,7 +92,13 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
         return {
           id: detail.routine.id,
           name: detail.routine.name,
-          minutes: detail.routine.estimated_minutes,
+          sentence: workoutSentence({
+            muscles: muscleLabels(rows.map((r) => r.muscle)),
+            minutes: facts?.minutes ?? detail.routine.estimated_minutes ?? null,
+            // Both in the viewer's calendar, so "yesterday" is their yesterday.
+            lastDoneAt: facts?.lastDoneAt != null ? facts.lastDoneAt + zone : null,
+            now: Date.now() + zone,
+          }),
           exercises: rows.slice(0, 5).map(({ name, sets, reps }) => ({ name, sets, reps })),
           more: Math.max(0, rows.length - 5),
           muscles: [...new Set(rows.map((r) => r.muscle).filter((m): m is string => !!m))],
