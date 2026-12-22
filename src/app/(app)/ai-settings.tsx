@@ -181,7 +181,7 @@ export default function AiSettingsScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={AiMark} size={18} color="muted-foreground" />}
             title="AI coaching"
@@ -191,7 +191,7 @@ export default function AiSettingsScreen() {
         </Card>
 
         <SectionLabel className="mt-6">Where AI runs</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <View className="flex-row gap-2 py-3">
             <Chip label="Incline cloud" selected={where === 'cloud'} onPress={() => void switchToCloud()} />
             <Chip label="My own key / local" selected={where === 'byok'} onPress={() => setWhere('byok')} />
@@ -206,7 +206,7 @@ export default function AiSettingsScreen() {
         {where === 'byok' ? (
           <>
             <SectionLabel className="mt-6">Provider</SectionLabel>
-            <Card>
+            <Card className="py-0">
               <View className="flex-row flex-wrap gap-1.5 py-3">
                 {BYOK_PRESETS.map((p) => (
                   <Chip key={p.id} size="sm" label={p.label} selected={presetId === p.id} onPress={() => pickPreset(p.id)} />
@@ -297,7 +297,7 @@ export default function AiSettingsScreen() {
         ) : null}
 
         <SectionLabel className="mt-6">Usage</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={Gauge} size={18} color="muted-foreground" />}
             title="AI limits"
@@ -307,7 +307,7 @@ export default function AiSettingsScreen() {
         </Card>
 
         <SectionLabel className="mt-6">Privacy</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={ShieldCheck} size={18} color="muted-foreground" />}
             title="Data sharing"
@@ -351,7 +351,7 @@ export default function AiSettingsScreen() {
         {mcp ? (
           <>
             <SectionLabel className="mt-6">Connected AI apps</SectionLabel>
-            <Card>
+            <Card className="py-0">
               <ListRow
                 icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
                 title="Connect Claude and others"

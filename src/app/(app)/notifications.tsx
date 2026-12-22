@@ -201,7 +201,7 @@ export default function NotificationsScreen() {
             <ListRow
               icon={<Icon icon={Zap} size={18} color="muted-foreground" />}
               title="Milestones"
-              subtitle="Congrats ping for newly unlocked achievements">
+              subtitle="One ping when you reach a new one">
               <Switch
                 value={milestoneNudgeEnabled}
                 onValueChange={(v) => digestGate(v, setMilestoneNudgeEnabled, 'Milestone nudges')}
