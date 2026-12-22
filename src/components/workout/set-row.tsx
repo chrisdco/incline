@@ -195,7 +195,7 @@ export function SetRow({
             minimumFontScale={0.8}
             style={{ textAlign: 'center', fontSize: 12 }}
             className="text-muted-foreground">
-            {formatWeight(previousWeight!, unit)}×{previousReps}
+            {formatWeight(previousWeight!, unit)} × {previousReps}
           </Text>
         ) : (
           <Text className="text-xs text-muted-foreground">—</Text>
