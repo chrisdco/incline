@@ -32,11 +32,19 @@ that finishes it.
    - [x] Training rules (#543) and widgets (#542) merged; `incline-mcp` and `people` redeployed.
    - [ ] Design pass left: Workouts list; Progress and workout summary (and the
      finish message when volume is far down); coach plan screens; web.
+     Picks from the owner's references ([REFERENCES.md](design/REFERENCES.md)):
+     - Workouts list: routine row with muscle picture, last done and play (Nodge).
+     - Logging: sticky exercise header with a dot per set; finished exercises
+       fold to their next target (Rilke).
+     - Home and summary: one sentence with tappable chips (Fold).
+     - Web: Tilt peeks over search and Ask (arene).
 2. **Checks that save time**
    - [x] `pnpm build:emulator -- --js-only`: new app code in the last APK, no full build.
    - [ ] `dev-app`: live development app, so an edit shows in seconds.
    - [ ] `replay-check`: made-up lifters (beginner, back from a break, trains to
      failure) as a test; a rule change shows which suggestions and warnings moved.
+   - [ ] `order-check`: trial of TLA-ts on the sync queue: "a saved set is never
+     lost", in any order of events. Keep it only if it finds something real.
    - [ ] `maestro-few`: 3 or 4 flows (log, add an exercise, finish, reopen halfway),
      run before a phone update, not per PR.
 3. [ ] **One week as the user**: start, log, add, skip, finish, summary, next day.
@@ -53,6 +61,11 @@ Also open:
 - `mcp-config`: add `incline-mcp` and `send-push` with `verify_jwt = false` to
   `supabase/config.toml`, so a plain deploy can't change how they check logins.
 - `duplicate-lifts`: lookalike exercises keep separate histories; offer to merge.
+- `exercise-names`: other names and languages from MoveKit's open data
+  (CC BY 4.0, credit needed), for search and `duplicate-lifts`.
+- `voice-cues`: optional spoken cues with the phone's own voice; Caramel-2 clips
+  as a later trial.
+- `equipment-stills`: trial of Gym3D stills in our colours.
 
 ## Next arc: plans that pull you in, then friends, then social (owner, 2026-12-10)
 

@@ -13,6 +13,12 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 - **Phone updates go out only when the owner asks** (or says yes to an urgent fix), never per merge. See [RELEASES.md](docs/decisions/RELEASES.md) "Shipping to alpha".
 - **Merge only on green.** `gh pr checks <n> --watch`, then merge. A red PR merged makes main red and every later PR inherits it.
 
+## Work folders (keep Projects clean)
+
+- Extra checkouts (git worktrees) go in `.claude/worktrees/` inside this repo, never next to it in `Projects/`.
+- Screenshots, logs and unpacked packages go in the session's scratch folder, not in `Projects/`.
+- When the branch is merged, remove its folder in the same turn: check for unsaved changes first, then `git worktree remove`.
+
 ## Data-loading rules (non-negotiable)
 
 - **Never query per row in a loop.** Batch with `WHERE id IN (...)` + assemble maps (see `mapExerciseRows`). One list screen once cost 1200+ queries; don't regress it.

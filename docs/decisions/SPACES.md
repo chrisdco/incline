@@ -92,6 +92,25 @@ progress score.
 
 More references go in this table as the owner adds them.
 
+### How it grows: one friend to many (proposed 2026-12-22)
+
+From Repzy and Rivals ([REFERENCES.md](../design/REFERENCES.md)), tailored to
+Incline. The same space, shown differently by size:
+
+| Who | What they see | Compared by |
+|---|---|---|
+| One friend | A duo: two rows of days, this week, next shared session | Sessions done out of each person's own plan |
+| 3 to about 10 | A crew: members with this week's ring, one shared goal, chat with workouts as cards | Share of own plan; the crew's total |
+| Several groups | A list of groups with one line each ("4 of 6 trained today"); a workout is shared per group, off by default | Each group keeps its own goal |
+| A creator or coach with many | A public page with one-way follow: plans to copy, updates; followers don't see each other | Nothing by default; opt-in challenges |
+
+- Raw weight never ranks people; a beginner must be able to lead the week.
+- A rest day in the plan counts as kept, not missed.
+- Sharing stays as in PROFILE.md and PEOPLE.md: a bigger group never sees more
+  than each person allowed.
+- Order: duo and crew with `group` spaces, then several groups, then creators,
+  who also need block, report and moderation at scale.
+
 ## 5. What could be its own tool (reuse across projects)
 
 Extract only once a second project needs it. Until then, keep it as a
