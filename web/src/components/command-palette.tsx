@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
+import { Mascot } from "@/components/mascot";
 import { useNav } from "@/components/access-provider";
 import { isTyping } from "@/lib/nav";
 import { paletteExercisesAction, paletteIndexAction, type PaletteEntry } from "@/lib/palette-actions";
@@ -199,8 +200,14 @@ export function CommandPalette() {
         if (e.target === dialogRef.current) close();
       }}
       aria-label="Command palette"
-      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] max-w-none rounded-2xl border border-hairline bg-surface-1 p-0 text-foreground backdrop:bg-black/40"
+      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] max-w-none overflow-visible rounded-2xl border border-hairline bg-surface-1 p-0 text-foreground backdrop:bg-black/40"
     >
+      {/* Tilt looks over the edge at what you type; it searches when nothing matches. Behind the panel, so only the top shows. */}
+      {open ? (
+        <span className="pointer-events-none absolute -top-[22px] right-6" aria-hidden="true">
+          <Mascot mood="idle" {...(items.length === 0 ? { act: "search" as const } : { gaze: "down" as const })} size={24} />
+        </span>
+      ) : null}
       <div className="flex items-center gap-2 border-b border-hairline px-4">
         <Search size={16} className="shrink-0 text-zinc-500" aria-hidden="true" />
         <input
@@ -225,12 +232,12 @@ export function CommandPalette() {
       </div>
       <ul id={listId} role="listbox" aria-label="Results" className="max-h-[min(24rem,60vh)] overflow-y-auto p-2">
         {items.length === 0 ? (
-          <li className="px-3 py-6 text-center text-sm text-zinc-500">No matches</li>
+          <li className="px-3 py-6 text-center text-sm text-zinc-500">Nothing matches “{query}”</li>
         ) : (
           items.map((item, i) => (
             <li key={item.id} role="presentation">
               {i === 0 || items[i - 1].group !== item.group ? (
-                <p className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase" aria-hidden="true">
+                <p className="px-3 pt-2 pb-1 text-xs font-medium text-zinc-500" aria-hidden="true">
                   {item.group}
                 </p>
               ) : null}
