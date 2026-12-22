@@ -76,7 +76,7 @@ async function DashboardPage() {
       ) : (
         <>
           <Card>
-            <SectionTitle action={<Link href="/progress" className={LINK}>Progress</Link>}>Muscles · last 7 days</SectionTitle>
+            <SectionTitle action={<Link href="/progress" className={LINK}>Progress</Link>}>Muscles, last 7 days</SectionTitle>
             <Suspense fallback={<SectionSkeleton className="h-64" />}>
               <MusclesSection />
             </Suspense>
@@ -128,7 +128,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
   if (next.restDay) {
     return (
       <Card className={className}>
-        <SectionTitle>{eyebrow}</SectionTitle>
+        <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
         <p className="flex items-center gap-2 text-lg font-semibold">
           Rest day <Mascot look={look} mood="sleep" size={24} />
         </p>
@@ -148,13 +148,11 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
   const r = next.routine;
   return (
     <Card className={cn("flex flex-col", className)}>
-      <SectionTitle>{eyebrow}</SectionTitle>
+      <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
       <div className="flex flex-1 gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate text-lg font-semibold">{r.name}</p>
-            {r.minutes > 0 ? <p className="shrink-0 text-sm text-zinc-500 tabular-nums">~{r.minutes} min</p> : null}
-          </div>
+          <p className="truncate text-lg font-semibold">{r.name}</p>
+          <p className="mt-0.5 text-sm">{r.sentence}</p>
           <ul className="mt-3 flex flex-col gap-1.5">
             {r.exercises.map((e, i) => (
               <li key={i} className="flex gap-3 text-sm">
@@ -185,7 +183,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
 }
 
 function Delta({ now, before, format }: { now: number; before: number; format: (n: number) => string }) {
-  if (before === 0 && now === 0) return <span className="text-xs text-zinc-500">—</span>;
+  if (before === 0 && now === 0) return null;
   const diff = now - before;
   if (diff === 0) return <span className="text-xs text-zinc-500">same as the week before</span>;
   const up = diff > 0;
