@@ -9,7 +9,6 @@ import { Mascot } from "@/components/mascot";
 import { EmptyState } from "@/components/ui";
 import {
   filterInbox,
-  inboxAge,
   inboxDigest,
   inboxFilters,
   inboxGroupLabel,
@@ -24,8 +23,11 @@ const btn =
 
 type Op = { ids: string[]; action: "read" | "unread" | "delete" | "restore" };
 
-/** Filter chips, open-to-read, delete with Undo, mark all read. Updates show at once and settle on the server. */
-export default function InboxClient({ items }: { items: InboxItem[] }) {
+/**
+ * Filter chips, open-to-read, delete with Undo, mark all read. Updates show at once and settle on the server.
+ * `ages` ("5 h", "Dec 14") come from the server in the viewer's timezone: worked out here too, the two could disagree.
+ */
+export default function InboxClient({ items, ages }: { items: InboxItem[]; ages: Record<string, string> }) {
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [undo, setUndo] = useState<string[] | null>(null);
   const [error, setError] = useState(false);
@@ -94,7 +96,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
                 <span className="flex items-baseline justify-between gap-2 text-xs text-zinc-500">
                   <span>{inboxGroupLabel(inboxGroupOf(item.kind))}</span>
                   <time dateTime={item.created_at} className="tabular-nums">
-                    {inboxAge(item.created_at)}
+                    {ages[item.id]}
                   </time>
                 </span>
                 <span className={`block text-sm ${unreadItem ? "font-semibold" : "font-medium"}`}>{item.title}</span>

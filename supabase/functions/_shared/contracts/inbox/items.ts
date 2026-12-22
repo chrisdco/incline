@@ -149,7 +149,7 @@ export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
 }
 
 /** "Just now", "3 h", "2 d", then a date: short enough for a row. */
-export function inboxAge(iso: string, now: number = Date.now(), locale?: string): string {
+export function inboxAge(iso: string, now: number = Date.now(), locale?: string, timeZone?: string): string {
   const ms = now - Date.parse(iso);
   if (!Number.isFinite(ms) || ms < 60_000) return 'Just now';
   const min = Math.floor(ms / 60_000);
@@ -158,5 +158,5 @@ export function inboxAge(iso: string, now: number = Date.now(), locale?: string)
   if (h < 24) return `${h} h`;
   const d = Math.floor(h / 24);
   if (d < 7) return `${d} d`;
-  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone });
 }
