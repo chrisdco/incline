@@ -58,7 +58,7 @@ export const VolumeChart = memo(function VolumeChart({
   formatValue?: (value: number) => string;
   chartLabel?: string;
   /** The screen's one big number, shown until a bar is picked. */
-  lead?: { label: string; value: number; note: SoFarNote | null };
+  lead?: { label: string; value: number; note: SoFarNote | null; sessions?: string | null };
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [width, setWidth] = useState(0);
@@ -96,7 +96,7 @@ export const VolumeChart = memo(function VolumeChart({
   return (
     <View className="gap-3">
       {lead ? (
-        // Same three lines either way, so picking a bar moves nothing.
+        // Same lines either way, so picking a bar moves nothing.
         <View>
           <Caption>{picked == null ? lead.label : sel.detail}</Caption>
           <Num
@@ -117,6 +117,9 @@ export const VolumeChart = memo(function VolumeChart({
               </>
             )}
           </Caption>
+          {lead.sessions ? (
+            <Caption className="mt-0.5" numberOfLines={1}>{picked == null ? lead.sessions : " "}</Caption>
+          ) : null}
         </View>
       ) : (
         <View className="flex-row items-end justify-between">

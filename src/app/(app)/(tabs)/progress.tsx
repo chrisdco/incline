@@ -37,7 +37,7 @@ import { formatMonthLabel, formatVolume, previousMonthStart } from '@/db/calc';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { periodHeadline } from '@/coaching/period-headline';
 import { Mascot } from '@/components/common/mascot';
-import { SO_FAR_LABEL, soFarNote } from '@/contracts/progress/so-far';
+import { SO_FAR_LABEL, sessionsSoFarNote, soFarNote } from '@/contracts/progress/so-far';
 import { periodMood } from '@/contracts/visual/mascot';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import type { PeriodStats, ProgressRange } from '@/db/types';
@@ -200,6 +200,7 @@ export default function ProgressScreen() {
                       label: SO_FAR_LABEL[stats.volumeSoFar.period],
                       value: stats.volumeSoFar.volume,
                       note: soFarNote(stats.volumeSoFar, stats.volumeSoFar.period, stats.volumeSoFar.byDay),
+                      sessions: sessionsSoFarNote(stats.volumeSoFar, stats.volumeSoFar.period),
                     }}
                   />
                 </Card>
