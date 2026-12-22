@@ -38,7 +38,7 @@ export default async function RoutinesPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {routines.map(({ routine: r, exerciseNames, muscles, minutes, lastDoneAt }) => (
-            <IntentLink idle="outline" key={r.id} href={`/routines/${r.id}`}>
+            <IntentLink idle="outline" key={r.id} href={`/routines/${r.id}`} className="min-w-0">
               <Card className="h-full transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                 <p className="font-semibold">{r.name}</p>
                 {r.description ? <p className="mt-1 line-clamp-2 text-sm text-zinc-500">{r.description}</p> : null}
