@@ -170,6 +170,7 @@ export default function WorkoutsScreen() {
   // nothing to start, so the card stays away instead of offering a dead button.
   const upcoming = planSlot && !planSlot.finished ? planSlot.upcoming[0] : undefined;
   const next = upcoming?.templateId != null ? { ...upcoming, templateId: upcoming.templateId } : null;
+  const nextRunning = next != null && session?.templateId === next.templateId;
   const nextDay = next ? formatPlannedDay(next.at, nowMs) : '';
 
   const openNewRoutine = () => router.push({ pathname: '/(app)/template/[id]', params: { id: 'new' } } as Href);
@@ -222,17 +223,17 @@ export default function WorkoutsScreen() {
                     className="min-w-0 flex-1 active:opacity-70"
                     onPress={() => router.push(`/workout/${next.templateId}` as Href)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Next in your plan: ${next.name}, ${nextDay}. Open it`}>
-                    <Caption numberOfLines={1}>Next in your plan · {nextDay}</Caption>
+                    accessibilityLabel={nextRunning ? `${next.name}, in progress. Open the routine` : `Next in your plan: ${next.name}, ${nextDay}. Open it`}>
+                    <Caption numberOfLines={1}>{nextRunning ? 'In progress' : `Next in your plan · ${nextDay}`}</Caption>
                     <Title className="mt-0.5" numberOfLines={1}>{next.name}</Title>
                   </Pressable>
                   <Button
                     size="sm"
                     leftIcon={<Icon icon={Play} size={14} color="primary-foreground" />}
-                    onPress={() => handleStart(next.templateId, next.name)}
+                    onPress={nextRunning ? resumeActive : () => handleStart(next.templateId, next.name)}
                     disabled={starting}
-                    accessibilityLabel={`Start ${next.name}`}>
-                    Start
+                    accessibilityLabel={`${nextRunning ? 'Resume' : 'Start'} ${next.name}`}>
+                    {nextRunning ? 'Resume' : 'Start'}
                   </Button>
                 </Card>
               ) : null}

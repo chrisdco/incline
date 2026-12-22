@@ -32,9 +32,8 @@ export const RoutineRow = memo(function RoutineRow({
 }) {
   const router = useRouter();
   const { name, id } = item.template;
-  const more = item.exerciseCount - Math.min(2, item.exerciseNames.length);
-  const exercises = item.exerciseNames.slice(0, 2).join(', ');
-  const contents = item.exerciseCount === 0 ? 'No exercises yet' : more > 0 ? `${exercises}, ${more} more` : exercises;
+  // As many names as fit; the row ends in dots by itself, so a count never gets cut.
+  const contents = item.exerciseCount === 0 ? 'No exercises yet' : item.exerciseNames.join(', ');
   const last = formatLastDone(item.lastDoneAt, now);
   return (
     <View className="flex-row items-center gap-3">
@@ -43,7 +42,7 @@ export const RoutineRow = memo(function RoutineRow({
         onLongPress={() => onMenu(item)}
         pressedOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={`${name}. ${last}. ${contents}`}
+        accessibilityLabel={`${name}. ${last}. ${item.exerciseCount} exercises: ${contents}`}
         accessibilityActions={[{ name: 'longpress', label: 'Edit, duplicate or delete' }]}
         onAccessibilityAction={() => onMenu(item)}
         className="min-w-0 flex-1 flex-row items-center gap-3 py-3">

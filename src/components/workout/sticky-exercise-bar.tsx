@@ -23,7 +23,7 @@ export function StickyExerciseBar({ name, sets, onPress }: { name: string; sets:
       pressedOpacity={0.9}
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${done} of ${sets.length} sets done. Go to the top of this exercise`}
-      className="absolute left-0 right-0 top-0 h-11 flex-row items-center gap-3 border-b border-divider bg-background px-5">
+      className="absolute left-0 right-0 top-0 h-11 flex-row items-center gap-3 border-b border-divider bg-background px-6">
       <Text className="min-w-0 flex-1 text-sm font-semibold text-foreground" numberOfLines={1}>{name}</Text>
       {sets.length <= MAX_DOTS ? (
         <View className="flex-row items-center gap-1.5">
