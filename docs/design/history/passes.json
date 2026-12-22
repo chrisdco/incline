@@ -1,0 +1,93 @@
+[
+  {
+    "id": "refresh-2026-11", "title": "Neutral colours and grouped lists", "date": "2026-11-04",
+    "commits": ["08e05e4", "3878930", "fa9db7b", "964fa1b", "65fd4e8", "ed169b9"],
+    "why": "Teal was everywhere and every row was its own box, so nothing stood out.",
+    "changed": ["Neutral greys with four visible steps", "One filled button per screen", "Rows grouped in one container", "Exercise filters fold away"],
+    "refs": ["Hevy, Strong"],
+    "pairs": [
+      ["before/_sheet_dark.png", "after-pr2/_sheet_dark.png", "Main screens, dark"],
+      ["before/_sheet_light.png", "after-pr2/_sheet_light.png", "Main screens, light"],
+      ["before/workouts_dark.png", "after-pr2/workouts_dark.png", "Workouts"],
+      ["before/exercises_dark.png", "after-pr2/exercises_dark.png", "Exercises"],
+      ["before-pr3/session_dark.png", "after-pr3/session_dark.png", "Logging"],
+      ["before-pr3/picker_dark.png", "after-pr3/picker_dark.png", "Add an exercise"],
+      ["before-pr6/profile_light.png", "after-pr6/profile_light.png", "Profile"],
+      ["before-pr5/settings_light.png", "after-pr5/settings_chips_rows_light.png", "Settings"]
+    ],
+    "moved": [
+      { "what": "Unit, theme and account rows on Profile", "now": "Settings, opened by the gear on Profile" }
+    ]
+  },
+  {
+    "id": "workout-page", "title": "Finished workout and feed card", "date": "2026-12-08",
+    "commits": ["f9f0625"],
+    "why": "The page explained the workout before showing it.",
+    "changed": ["Photos and totals first", "Sets in columns with the record set marked", "Feed card shows best sets and a cover photo"],
+    "refs": ["Hevy, Strong"],
+    "pairs": [
+      ["before-pr487/summary.png", "after-pr487/summary.png", "Finished workout"],
+      ["before-pr487/feed.png", "after-pr487/feed_photo.png", "Feed card"]
+    ],
+    "moved": []
+  },
+  {
+    "id": "home-logging", "title": "Calmer Home, tidier logging", "date": "2026-12-18",
+    "commits": ["a09ffc6", "8a8a3d9"],
+    "why": "Home said \"0 sessions this week\" four ways, and rating a set pushed the next set down under your thumb.",
+    "changed": ["The week is one strip of days", "Recent workouts are short rows", "One \"Aim for\" line per exercise, and sets start there", "Effort is asked in the rest bar"],
+    "refs": ["Hevy, Strong", "Pulso Q4 2026 (below)"],
+    "pairs": [
+      ["../img/ui-pass/home2.jpg", "before-polish/home_dark.webp", "Home"],
+      ["../img/ui-pass/s3.jpg", "before-workouts/session_dark.png", "Logging"]
+    ],
+    "moved": [
+      { "what": "Sessions, volume and streak boxes on Home", "now": "Sessions and weeks in a row are in the week strip; volume is the big number on Progress" },
+      { "what": "Weekly goal card", "now": "The week strip: \"N of goal this week\"" },
+      { "what": "Quick start", "now": "\"Something else\" under Start workout" },
+      { "what": "Big workout cards on Home", "now": "The workout's own page, and your profile" },
+      { "what": "\"Last: 77.5 × 5\" badge while logging", "now": "The Previous column in each set row" },
+      { "what": "\"PR pace\" next to the exercise", "now": "\"Record pace\" beside the \"Aim for\" line. It was missing from Dec 18 to 22" },
+      { "what": "Note and plates above the sets", "now": "The exercise's ⋯ menu; a saved note stays under the name" },
+      { "what": "Dirty reps and + Drop chips", "now": "The set's menu, and a long press on its tick" }
+    ]
+  },
+  {
+    "id": "workouts-tab", "title": "Workouts tab and logging header", "date": "2026-12-22",
+    "commits": ["94b57a4", "5d642f6", "5b34d3b", "102ceba", "4a72dd4", "494b371", "947baa9", "c55e230"],
+    "why": "Each routine was a tall card with its own button, so few fitted on a screen.",
+    "changed": ["Routine rows with a muscle picture, last done, usual time and play", "Exercises is a third tab", "The exercise name stays in view while you log", "Finished exercises fold to one row", "The top-left arrow leaves the workout running"],
+    "refs": ["Nodge", "Rilke sticky header"],
+    "pairs": [
+      ["before-workouts/workouts_dark.png", "after-workouts/workouts_v2_dark.png", "Workouts"],
+      ["before-workouts/session_dark.png", "after-workouts/session_v2_dark.png", "Logging"]
+    ],
+    "moved": [
+      { "what": "Start empty workout button", "now": "A row in the top card" },
+      { "what": "New routine button", "now": "\"+ New\" beside My routines" },
+      { "what": "Exercises button", "now": "The Exercises tab, with search and filters" },
+      { "what": "⋯ on every routine (edit, duplicate, delete)", "now": "The ⋯ on the routine's page, and a long press in the list. Between Dec 22's two passes only the long press was left" },
+      { "what": "Routine description and level", "now": "The routine's page" },
+      { "what": "Discard as the X at the top of logging", "now": "\"Discard workout\" at the end of the list; it still asks first" },
+      { "what": "A dot per set in the top bar", "now": "The words \"Set 2 of 3\"" }
+    ]
+  },
+  {
+    "id": "progress-summary", "title": "Progress and workout summary", "date": "2026-12-22",
+    "commits": ["cd87cd9", "43bd1e6"],
+    "why": "Half a week was compared with a full one, and a one-set workout got \"You crushed it\".",
+    "changed": ["One big number, compared with the same days before", "The summary leads with the best result", "Short sessions aren't compared"],
+    "refs": ["Nodge", "NOOP (Ankur)"],
+    "pairs": [
+      ["before-progress/progress_dark.png", "after-progress/progress_dark.png", "Progress, dark"],
+      ["before-progress/progress_light.png", "after-progress/progress_light.png", "Progress, light"],
+      ["before-progress/summary_dark.png", "after-progress/summary_dark.png", "Workout summary"]
+    ],
+    "moved": [
+      { "what": "Volume against the period before", "now": "The line under the big number" },
+      { "what": "Sessions against the period before", "now": "The second line under the big number: \"9 workouts, 13 by then\". It was missing in the first version" },
+      { "what": "\"By day / by week / by month\" under the chart title", "now": "The chart's heading names the period; the axis names each bar" },
+      { "what": "\"You crushed it\"", "now": "Gone on purpose: the summary states what happened instead" }
+    ]
+  }
+]
