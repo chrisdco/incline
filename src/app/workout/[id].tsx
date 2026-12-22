@@ -1,16 +1,19 @@
 import { useLayoutEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation, type Href } from 'expo-router';
-import { Clock, Play, ArrowUpRight } from 'lucide-react-native';
+import { MoreVertical, Play } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Body, Caption } from '@/components/common/text';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { IconButton } from '@/components/ui/icon-button';
+import { Tappable } from '@/components/ui/tappable';
+import { FlushGroup, Section } from '@/components/layout';
+import { ExerciseThumb } from '@/components/exercise/exercise-media';
+import { RoutineMenu } from '@/components/workout/routine-menu';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { ListSkeleton } from '@/components/common/skeleton';
-import { MuscleBadge } from '@/components/exercise/muscle-badge';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { useDbQuery, useTemplate } from '@/hooks/use-data';
@@ -22,9 +25,9 @@ import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { startWorkout, discardWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurations } from '@/db/queries';
 import { formatVolume } from '@/db/calc';
+import { formatRest } from '@/lib/format-rest';
 import { describeTargets } from '@/coaching/targets-text';
-import { DIFFICULTY_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
-import { METRIC_ICONS } from '@/lib/metric-icons';
+import { DIFFICULTY_LABELS, EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels';
 import type { MuscleGroup } from '@/db/types';
 
 export default function WorkoutPreviewScreen() {
@@ -59,9 +62,16 @@ export default function WorkoutPreviewScreen() {
   const clear = useActiveWorkout((s) => s.clear);
   const [starting, setStarting] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: true, title: 'Workout' });
+    navigation.setOptions({
+      headerShown: true,
+      title: 'Routine',
+      headerRight: () => (
+        <IconButton icon={MoreVertical} size={20} accessibilityLabel="Edit, duplicate or delete this routine" onPress={() => setMenuOpen(true)} />
+      ),
+    });
   }, [navigation]);
 
   const doStart = async () => {
@@ -109,109 +119,89 @@ export default function WorkoutPreviewScreen() {
     .filter((m, i, arr): m is MuscleGroup => !!m && arr.indexOf(m) === i);
 
   const suggestionByExercise = new Map(suggestions.map((s) => [s.exerciseId, s]));
-  const actionableSuggestions = suggestions.filter((s) => s.weight > 0);
+  const exercises = template.exercises ?? [];
+  const facts = [
+    `${exercises.length} exercise${exercises.length === 1 ? '' : 's'}`,
+    typical
+      ? `usually ${typical.minutes} min${typical.sessions > 1 ? ` (last ${typical.sessions})` : ''}`
+      : `about ${template.estimatedMinutes} min`,
+    DIFFICULTY_LABELS[template.difficulty],
+  ];
 
   return (
     <View className="flex-1 bg-background">
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <Caption>Workout routine</Caption>
-      <Heading className="mt-1">{template.name}</Heading>
-      <Body className="mt-2 text-muted-foreground">{template.description}</Body>
+      <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <Heading>{template.name}</Heading>
+        {template.description ? <Body className="mt-1 text-muted-foreground">{template.description}</Body> : null}
+        <Caption className="mt-2">{facts.join(' · ')}</Caption>
 
-      <View className="mt-4 flex-row flex-wrap gap-2">
-        <Badge variant="outline">{DIFFICULTY_LABELS[template.difficulty]}</Badge>
-        <Badge variant="outline">
-          {typical
-            ? `Usually ${typical.minutes} min${typical.sessions > 1 ? ` · last ${typical.sessions}` : ''}`
-            : `About ${template.estimatedMinutes} min`}
-        </Badge>
-        <Badge variant="outline">{template.exercises?.length ?? 0} exercises</Badge>
-      </View>
-
-      {muscles.length > 0 ? (
-        <Card className="mt-4">
-          <Caption className="mb-2">Targets</Caption>
-          <MuscleBodyMap muscles={muscles} pair scale={0.6} />
-          <View className="mt-3 flex-row flex-wrap gap-2">
-            {muscles.map((m) => (
-              <MuscleBadge key={m} muscle={m} />
-            ))}
-          </View>
-        </Card>
-      ) : null}
-
-      {actionableSuggestions.length > 0 ? (
-        <Card className="mt-4 border-primary/20 bg-primary/5">
-          <View className="flex-row items-center gap-2">
-            <Icon icon={ArrowUpRight} size={16} color="primary" />
-            <Body className="font-semibold text-foreground">Suggested targets</Body>
-          </View>
-          <Caption className="mt-2">From your last session of each lift.</Caption>
-          <View className="mt-3 gap-2">
-            {actionableSuggestions.slice(0, 4).map((s) => (
-              <View key={s.exerciseId}>
-                <Body className="text-sm font-medium text-foreground">{s.exerciseName}</Body>
-                <Caption>{s.reasonText}</Caption>
-              </View>
-            ))}
-          </View>
-        </Card>
-      ) : null}
-
-      {ghost ? (
-        <Card className="mt-4">
-          <Caption>Last time</Caption>
-          <Body className="mt-1 text-foreground">
-            {formatVolume(ghost.workingVolume, unit)} · {ghost.workingSetCount} working sets ·{' '}
-            {Math.max(1, Math.round(ghost.durationSeconds / 60))} min
-          </Body>
-        </Card>
-      ) : null}
-
-      <View className="mt-6 gap-3">
-        {(template.exercises ?? []).map((te) => {
-          const sug = suggestionByExercise.get(te.exerciseId);
-          return (
-          <Card key={te.id}>
-            <View className="flex-row items-center justify-between">
-              <Body className="flex-1 font-semibold text-foreground">{te.exercise?.name ?? 'Exercise'}</Body>
-              <Badge variant="secondary">
-                {te.warmupSets > 0 ? `${te.warmupSets}W + ` : ''}
-                {te.targetSets} × {te.targetRepsMin}
-                {te.targetRepsMax !== te.targetRepsMin ? `–${te.targetRepsMax}` : ''}
-              </Badge>
-            </View>
-            {sug && sug.weight > 0 ? (
-              <Caption className="mt-1 text-primary-text">
-                Aim for {describeTargets(sug.sets, unit)}
-              </Caption>
-            ) : null}
-            <View className="mt-2 flex-row items-center gap-4">
-              <View className="flex-row items-center gap-1.5">
-                <Icon icon={METRIC_ICONS.equipment} size={13} color="muted-foreground" />
-                <Caption>{te.exercise?.equipment ? EQUIPMENT_LABELS[te.exercise.equipment] : ''}</Caption>
-              </View>
-              <View className="flex-row items-center gap-1.5">
-                <Icon icon={Clock} size={13} color="muted-foreground" />
-                <Caption>{te.restSeconds}s rest</Caption>
-              </View>
-            </View>
+        {muscles.length > 0 ? (
+          <Card className="mt-4">
+            <MuscleBodyMap muscles={muscles} pair scale={0.6} />
+            <Caption className="mt-3 text-center">{muscles.map((m) => MUSCLE_LABELS[m]).join(', ')}</Caption>
           </Card>
-          );
-        })}
-      </View>
-    </ScrollView>
+        ) : null}
+
+        <Section
+          title="Exercises"
+          action={ghost ? (
+            <Caption className="tabular-nums">
+              Last time {formatVolume(ghost.workingVolume, unit)}, {ghost.workingSetCount} set{ghost.workingSetCount === 1 ? '' : 's'}
+            </Caption>
+          ) : null}>
+          <FlushGroup>
+            {exercises.map((te) => {
+              const sug = suggestionByExercise.get(te.exerciseId);
+              const aim = sug && sug.weight > 0 ? describeTargets(sug.sets, unit) : null;
+              // The reason ends with the same target ("…: 65 kg × 10."), said once here.
+              const why = aim ? sug?.reasonText.replace(`: ${aim}.`, '.') : null;
+              const reps = te.targetRepsMax !== te.targetRepsMin ? `${te.targetRepsMin}–${te.targetRepsMax}` : `${te.targetRepsMin}`;
+              const plan = [
+                `${te.warmupSets > 0 ? `${te.warmupSets} warm-up + ` : ''}${te.targetSets} × ${reps}`,
+                te.restSeconds > 0 ? `${formatRest(te.restSeconds)} rest` : null,
+                te.exercise?.equipment ? EQUIPMENT_LABELS[te.exercise.equipment] : null,
+              ].filter(Boolean).join(' · ');
+              return (
+                <Tappable
+                  key={te.id}
+                  onPress={() => router.push(`/exercise/${te.exerciseId}` as Href)}
+                  pressedOpacity={0.7}
+                  accessibilityRole="button"
+                  className="flex-row gap-3 py-3">
+                  <ExerciseThumb name={te.exercise?.name ?? ''} aliases={te.exercise?.aliases} imageUrl={te.exercise?.imageUrl} />
+                  <View className="min-w-0 flex-1">
+                    <Body className="font-medium text-foreground" numberOfLines={2}>{te.exercise?.name ?? 'Exercise'}</Body>
+                    <Caption className="mt-0.5 tabular-nums">{plan}</Caption>
+                    {aim ? (
+                      // The target and its reason stay together: the reason alone in a box above said it twice.
+                      <Caption className="mt-0.5">
+                        <Caption className="font-medium text-primary-text">Aim for {aim}</Caption>
+                        {why ? `. ${why}` : ''}
+                      </Caption>
+                    ) : null}
+                  </View>
+                </Tappable>
+              );
+            })}
+          </FlushGroup>
+        </Section>
+      </ScrollView>
 
       {/* Footer sits outside the scroll so Start stays put on long routines (#159). */}
-      <View className="border-t border-border bg-background p-5 pb-8">
-        <Button size="lg" leftIcon={<Icon icon={Play} size={18} color="primary-foreground" />} onPress={start} disabled={starting}>
-          {starting ? 'Starting…' : 'Start workout'}
+      <View className="flex-row gap-3 border-t border-divider bg-background px-4 pb-4 pt-3">
+        <Button size="lg" variant="secondary" onPress={() => router.push({ pathname: '/(app)/template/[id]', params: { id: String(templateId) } } as Href)}>
+          Edit
         </Button>
-        <Button variant="outline" className="mt-2" onPress={() => router.push({ pathname: '/(app)/template/[id]', params: { id: String(templateId) } } as Href)}>
-          Edit routine
+        <Button size="lg" className="flex-1" leftIcon={<Icon icon={Play} size={18} color="primary-foreground" />} onPress={start} disabled={starting}>
+          {starting ? 'Starting…' : 'Start workout'}
         </Button>
       </View>
 
+      <RoutineMenu
+        target={menuOpen ? { id: template.id, name: template.name } : null}
+        onClose={() => setMenuOpen(false)}
+        onDeleted={() => router.back()}
+      />
       <ActiveSessionConflictDialog
         open={conflictOpen}
         onOpenChange={setConflictOpen}

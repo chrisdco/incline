@@ -3,14 +3,12 @@ import { Pressable, View } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight, Dumbbell, Plus, Search, Play, Pencil, Trash2, Copy, ArrowUpDown } from 'lucide-react-native';
+import { ChevronRight, Dumbbell, Plus, Search, Play, ArrowUpDown } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Body, Caption, Title } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
-import { Sheet } from '@/components/ui/sheet';
 import { SearchBar } from '@/components/common/search-bar';
 import { ListRow, Section } from '@/components/layout';
 import { Card } from '@/components/ui/card';
@@ -18,6 +16,7 @@ import { SegmentedControl } from '@/components/common/segmented-control';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ExerciseLibrary } from '@/components/exercise/exercise-library';
+import { RoutineMenu } from '@/components/workout/routine-menu';
 import { RoutineRow } from '@/components/workout/routine-row';
 import { ProgramCard } from '@/components/workout/program-card';
 import { HeroGlow } from '@/components/common/hero-glow';
@@ -28,7 +27,7 @@ import { useActiveSession } from '@/hooks/use-active-session';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
-import { startWorkout, discardWorkout, deleteTemplate, duplicateTemplate } from '@/db/queries';
+import { startWorkout, discardWorkout } from '@/db/queries';
 import { useFeature } from '@/lib/access';
 import { setCachedSession } from '@/lib/query-keys';
 import { useSettings } from '@/store/settings-store';
@@ -65,8 +64,6 @@ export default function WorkoutsScreen() {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [pendingStart, setPendingStart] = useState<{ templateId: number | null; name: string } | null>(null);
   const [menuTarget, setMenuTarget] = useState<TemplateSummary | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<TemplateSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const { data: planSlot } = useTodayProgramSlot();
   // One clock for the screen; a new day arrives with the next focus.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -129,37 +126,6 @@ export default function WorkoutsScreen() {
       await doStart(pendingStart.templateId, pendingStart.name);
     }
     setPendingStart(null);
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await deleteTemplate(deleteTarget.template.id);
-      impact();
-      toast({ title: 'Routine deleted', variant: 'info' });
-      templates.refetch();
-    } catch {
-      toast({ title: 'Could not delete routine', variant: 'destructive' });
-    }
-    setDeleting(false);
-    setDeleteTarget(null);
-    setMenuTarget(null);
-  };
-
-  const handleDuplicate = async () => {
-    if (!menuTarget) return;
-    const source = menuTarget;
-    setMenuTarget(null);
-    try {
-      const newId = await duplicateTemplate(source.template.id);
-      impact();
-      toast({ title: 'Routine duplicated', variant: 'success' });
-      templates.refetch();
-      router.push({ pathname: '/(app)/template/[id]', params: { id: String(newId) } } as Href);
-    } catch {
-      toast({ title: 'Could not duplicate routine', variant: 'destructive' });
-    }
   };
 
   const startEmpty = () => handleStart(null, 'Empty Workout');
@@ -379,55 +345,11 @@ export default function WorkoutsScreen() {
         />
       ) : null}
 
-      <Sheet
-        open={menuTarget !== null}
-        onOpenChange={(open) => { if (!open) setMenuTarget(null); }}
-        title={menuTarget?.template.name ?? ''}
-        mode="fit">
-        <View className="gap-1">
-          <Pressable
-            onPress={() => {
-              if (menuTarget) handleStart(menuTarget.template.id, menuTarget.template.name);
-              setMenuTarget(null);
-            }}
-            className="flex-row items-center gap-3 rounded-xl p-3"
-            accessibilityRole="button"
-            android_ripple={{ color: 'rgba(0,0,0,0.04)' }}>
-            <Icon icon={Play} size={18} color="primary" />
-            <Body className="text-foreground">Start routine</Body>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              if (menuTarget) router.push({ pathname: '/(app)/template/[id]', params: { id: String(menuTarget.template.id) } } as Href);
-              setMenuTarget(null);
-            }}
-            className="flex-row items-center gap-3 rounded-xl p-3"
-            accessibilityRole="button"
-            android_ripple={{ color: 'rgba(0,0,0,0.04)' }}>
-            <Icon icon={Pencil} size={18} color="muted-foreground" />
-            <Body className="text-foreground">Edit routine</Body>
-          </Pressable>
-          <Pressable
-            onPress={handleDuplicate}
-            className="flex-row items-center gap-3 rounded-xl p-3"
-            accessibilityRole="button"
-            android_ripple={{ color: 'rgba(0,0,0,0.04)' }}>
-            <Icon icon={Copy} size={18} color="muted-foreground" />
-            <Body className="text-foreground">Duplicate routine</Body>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setDeleteTarget(menuTarget);
-              setMenuTarget(null);
-            }}
-            className="flex-row items-center gap-3 rounded-xl p-3"
-            accessibilityRole="button"
-            android_ripple={{ color: 'rgba(0,0,0,0.04)' }}>
-            <Icon icon={Trash2} size={18} color="destructive" />
-            <Body className="text-destructive">Delete routine</Body>
-          </Pressable>
-        </View>
-      </Sheet>
+      <RoutineMenu
+        target={menuTarget ? { id: menuTarget.template.id, name: menuTarget.template.name } : null}
+        onClose={() => setMenuTarget(null)}
+        onStart={(t) => handleStart(t.id, t.name)}
+      />
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
@@ -435,21 +357,6 @@ export default function WorkoutsScreen() {
         onResume={resumeActive}
         onStartNew={startNewAndDiscard}
         onCancel={() => setPendingStart(null)}
-      />
-
-      <Dialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
-        title="Delete routine?"
-        description={`"${deleteTarget?.template.name ?? ''}" will be permanently deleted. Past workouts keep their history.`}
-        footer={
-          <>
-            <Button variant="outline" onPress={() => setDeleteTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onPress={confirmDelete} disabled={deleting}>
-              {deleting ? 'Deleting…' : 'Delete'}
-            </Button>
-          </>
-        }
       />
     </SafeAreaView>
   );
