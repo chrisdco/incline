@@ -1,3 +1,4 @@
+import { formatRest } from '@/lib/format-rest';
 import { useEffect, useState } from 'react';
 import { MAX_ROUTINE_WARMUPS } from '@/contracts/templates/warmups';
 import { Pressable, View } from 'react-native';
@@ -347,7 +348,8 @@ export default function TemplateEditorScreen() {
                       <Body className="font-medium text-foreground">{te.exercise?.name ?? 'Exercise'}</Body>
                       <Caption>
                         {te.warmupSets > 0 ? `${te.warmupSets}W + ` : ''}
-                        {te.targetSets} × {te.targetRepsMin}–{te.targetRepsMax} reps · {te.restSeconds}s rest
+                        {te.targetSets} × {te.targetRepsMin === te.targetRepsMax ? te.targetRepsMin : `${te.targetRepsMin}–${te.targetRepsMax}`} reps
+                        {te.restSeconds > 0 ? ` · ${formatRest(te.restSeconds)} rest` : ''}
                         {te.supersetGroup != null ? ' · Superset' : ''}
                       </Caption>
                       {te.notes?.trim() ? (

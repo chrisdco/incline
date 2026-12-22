@@ -63,6 +63,8 @@ def snap(path, scheme):
     """Waits for the app to have really switched: a busy PC can take seconds."""
     for _ in range(12):
         img = screen()
+        if sum(img.getpixel((540, 20))) < 6 and sum(img.getpixel((540, 80))) > 20:
+            sys.exit('A black strip covers the top (seen once, right after an install). Restart the app and run again.')
         r, g, b = img.getpixel((4, 150))
         if (r + g + b > 384) == (scheme == 'light'):
             break
@@ -81,7 +83,7 @@ def shoot(screen, out):
         # A tab keeps its scroll position: start every shot from the top.
         for _ in range(3):
             sh('input swipe 540 700 540 1700 150')
-        time.sleep(0.8)
+        time.sleep(1.5)
     for step in screen.get('do', []):
         kind, _, arg = step.partition(':')
         if kind == 'scroll':
