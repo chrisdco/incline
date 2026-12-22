@@ -72,7 +72,7 @@ export default async function ProgressPage() {
           </span>
           <span>
             {periodHeadlineText(facts, "30d")}
-            {sessions ? ` This week: ${sessions}${volume?.change ? `, volume ${volume.change} ${volume.text}` : ""}.` : null}
+            {volume?.change ? ` This week: volume ${volume.change} ${volume.text}${sessions ? `; ${sessions}` : ""}.` : sessions ? ` This week: ${sessions}.` : null}
           </span>
         </p>
       </div>

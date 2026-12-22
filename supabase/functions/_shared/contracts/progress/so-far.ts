@@ -62,12 +62,12 @@ export function soFarNote(soFar: SoFar, period: SoFarPeriod, byDay: string): SoF
   return { change: `${Math.abs(soFar.deltaPct)}% ${soFar.deltaPct > 0 ? 'more' : 'less'}`, text: `than ${than}` };
 }
 
-/** "3 workouts, 4 by then"; null when neither period has one. */
+/** "3 workouts, 4 by then" ("the same by then" when equal); null when neither period has one. */
 export function sessionsSoFarNote(soFar: SoFar, period: SoFarPeriod): string | null {
   const s = soFar.sessions;
   if (!s || (s.now === 0 && s.before === 0)) return null;
   const now = `${s.now} workout${s.now === 1 ? '' : 's'}`;
-  return `${now}, ${s.before} ${period === 'last7' ? 'the 7 days before' : 'by then'}`;
+  return `${now}, ${s.now === s.before ? 'the same' : s.before} ${period === 'last7' ? 'the 7 days before' : 'by then'}`;
 }
 
 export const SO_FAR_LABEL: Record<SoFarPeriod, string> = {
