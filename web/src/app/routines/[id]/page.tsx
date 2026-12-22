@@ -3,6 +3,7 @@ import { Pencil } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { getRoutine, muscleLabels } from "@/lib/queries";
+import { formatRest } from "../../../../../src/lib/format-rest";
 import { ROWS, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,7 @@ export default async function RoutineDetailPage({ params }: { params: Promise<{ 
                     <p className="truncate font-semibold">{resolved?.name ?? "Exercise"}</p>
                     <p className="text-sm text-zinc-500">
                       {ex.warmup_sets ? `${ex.warmup_sets} warm-up + ` : ""}
-                      {ex.target_sets} × {ex.target_reps_min === ex.target_reps_max ? ex.target_reps_min : `${ex.target_reps_min}–${ex.target_reps_max}`} · {ex.rest_seconds}s rest
+                      {ex.target_sets} × {ex.target_reps_min === ex.target_reps_max ? ex.target_reps_min : `${ex.target_reps_min}–${ex.target_reps_max}`} {ex.rest_seconds > 0 ? ` · ${formatRest(ex.rest_seconds)} rest` : ""}
                       {ex.superset_group != null ? " · Superset" : ""}
                     </p>
                     {ex.notes ? <p className="mt-0.5 truncate text-xs text-zinc-500">{ex.notes}</p> : null}
