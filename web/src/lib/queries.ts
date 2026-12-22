@@ -587,10 +587,16 @@ export async function getCatalogExercise(externalId: string): Promise<CatalogExe
   const { supabase } = await authed();
   const seed = SEED_BY_ID.get(seedIdFromExternal(externalId) ?? -1);
   const lookup = seed ? twinOf(externalId) : externalId;
-  if (!lookup) return null;
-  const { data } = await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle();
+  const { data } = lookup ? await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle() : { data: null };
   const row = (data as CatalogExerciseRow | null) ?? null;
-  return row && seed ? { ...row, external_id: externalId, name: seed[1] } : row;
+  if (!seed) return row;
+  if (row) return { ...row, external_id: externalId, name: seed[1] };
+  // A built-in exercise with no catalog twin still has a page: its own facts, your history.
+  const [, name, muscle, secondary, equipment] = seed;
+  return {
+    external_id: externalId, name, body_part: muscle, equipment, target_muscle: muscle, secondary_muscles: secondary,
+    movement_pattern: "", category: "strength", is_compound: secondary.length > 1, difficulty: "", instructions: [], gif_url: "", tips: "",
+  } as unknown as CatalogExerciseRow;
 }
 
 export async function getCustomExercise(id: string): Promise<CustomExerciseRow | null> {
