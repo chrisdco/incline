@@ -4,7 +4,7 @@
  * Stat card, from UI Stacks (https://uistacks.dev/components/stat-card), free tier.
  * MIT License, Copyright (c) UI Stacks. Kept as fetched from
  * https://uistacks.dev/r/stat-card.json except: its spring is a
- * plain tween (no springs in Incline).
+ * plain tween (no springs in Incline), and the number doesn't count up from 0.
  * Colours come from the --fg/--surface/--series-1 bridge in app/globals.css,
  * mapped onto our tokens. To update, re-fetch and re-apply the changes above.
  */
@@ -25,7 +25,7 @@ export type StatCardDirection = "up" | "down";
 
 export interface StatCardProps {
   label: string;
-  /** The headline number. It counts up once, on its first appearance in the viewport. */
+  /** The headline number. Shown at once; it counts when it changes. */
   value: number;
   /** Formats the value and the scrubber readout, e.g. as currency. */
   format?: (value: number) => string;
@@ -95,9 +95,10 @@ export function StatCard({
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { once: true, amount: 0.4 });
 
-  // Count up from the last shown number (0 on mount) whenever the card is in view.
-  const [shown, setShown] = useState(0);
-  const from = useRef(0);
+  // The real number is in the first HTML (AGENTS.md "Web speed": never "0" waiting for JS);
+  // it counts only when the value changes afterwards.
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
   useEffect(() => {
     if (!inView) return;
     const controls = animate(from.current, value, {

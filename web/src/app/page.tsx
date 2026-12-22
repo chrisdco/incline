@@ -160,7 +160,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
           <ul className="mt-3 flex flex-col gap-1.5">
             {r.exercises.map((e, i) => (
               <li key={i} className="flex gap-3 text-sm">
-                <span className="w-14 shrink-0 text-zinc-500 tabular-nums">{e.sets} × {e.reps}</span>
+                <span className="w-[4.5rem] shrink-0 whitespace-nowrap text-zinc-500 tabular-nums">{e.sets} × {e.reps}</span>
                 <span className="min-w-0 truncate">{e.name}</span>
               </li>
             ))}
@@ -178,7 +178,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
       </div>
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-hairline pt-3">
         <p className="text-xs text-zinc-500">{next.rest ? "Want to train today? Start any routine in the app." : "Start it from the app on your phone."}</p>
-        <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex items-center gap-0.5")}>
+        <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap")}>
           Open routine <ChevronRight size={15} aria-hidden="true" />
         </Link>
       </div>
