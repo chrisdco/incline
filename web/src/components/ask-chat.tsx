@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskMark, BrandAmbient } from "@/components/brand-ambient";
-import { Mascot } from "@/components/mascot";
+import { Mascot, MascotPeek } from "@/components/mascot";
 import { askWorkingAct, type MascotPref } from "../../../src/contracts/visual/mascot";
 import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
@@ -366,10 +366,7 @@ export function AskChat({ context }: { context: AskContext }) {
       {idle ? (
         <div className="relative flex flex-1 flex-col justify-end gap-6 pb-6">
           <div>
-            <div className="flex items-end justify-between">
-              <AskMark />
-              <Mascot look={context.mascot} mood="idle" size={24} tappable />
-            </div>
+            <AskMark />
             <p className="mt-4 text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
             <p className="mt-1 text-2xl font-bold tracking-tight text-balance">{context.headline ?? "What do you want to know about your training?"}</p>
           </div>
@@ -475,7 +472,9 @@ export function AskChat({ context }: { context: AskContext }) {
             {photoError}
           </p>
         ) : null}
-        <div className="flex items-end gap-2 rounded-3xl border border-hairline bg-surface-1 p-2 pl-4 shadow-sm focus-within:border-teal-600">
+        <div className="relative flex items-end gap-2 rounded-3xl border border-hairline bg-surface-1 p-2 pl-4 shadow-sm focus-within:border-teal-600">
+          {/* Only on the start page: in a conversation Tilt sits beside the answer (one face per screen). */}
+          {idle && !photo && !photoError ? <MascotPeek typing={draft.length > 0} /> : null}
           <input
             ref={fileRef}
             type="file"

@@ -73,6 +73,19 @@ export function MascotAmbient({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Tilt looking over the top edge of a field (after arene, REFERENCES.md): the
+ * lower part is cut off by the edge, and it looks at what you type. The parent
+ * is `relative`; nothing here can be clicked, so it never takes a tap.
+ */
+export function MascotPeek({ typing, act }: { typing: boolean; act?: MascotActName }) {
+  return (
+    <span className="pointer-events-none absolute bottom-full right-6 block h-4 overflow-hidden" aria-hidden="true">
+      <Mascot mood="idle" act={act} gaze={act ? undefined : typing ? "left" : "down"} size={24} />
+    </span>
+  );
+}
+
+/**
  * Incline's little character, same geometry as the app
  * (src/contracts/visual/mascot.ts, docs/design/MASCOT.md). Mood changes swap
  * the drawing outright; resting moods blink or glance unless motion is reduced.

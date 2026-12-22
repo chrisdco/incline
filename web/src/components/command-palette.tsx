@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
-import { Mascot } from "@/components/mascot";
+import { MascotPeek } from "@/components/mascot";
 import { useNav } from "@/components/access-provider";
 import { isTyping } from "@/lib/nav";
 import { paletteExercisesAction, paletteIndexAction, type PaletteEntry } from "@/lib/palette-actions";
@@ -202,12 +202,7 @@ export function CommandPalette() {
       aria-label="Command palette"
       className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] max-w-none overflow-visible rounded-2xl border border-hairline bg-surface-1 p-0 text-foreground backdrop:bg-black/40"
     >
-      {/* Tilt looks over the edge at what you type; it searches when nothing matches. Behind the panel, so only the top shows. */}
-      {open ? (
-        <span className="pointer-events-none absolute -top-[22px] right-6" aria-hidden="true">
-          <Mascot mood="idle" {...(items.length === 0 ? { act: "search" as const } : { gaze: "down" as const })} size={24} />
-        </span>
-      ) : null}
+      {open ? <MascotPeek typing={query.length > 0} act={items.length === 0 ? "search" : undefined} /> : null}
       <div className="flex items-center gap-2 border-b border-hairline px-4">
         <Search size={16} className="shrink-0 text-zinc-500" aria-hidden="true" />
         <input
