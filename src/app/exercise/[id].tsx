@@ -6,7 +6,7 @@ import { ChevronRight, Lightbulb, Minus, Plus, Play } from 'lucide-react-native'
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text, Title } from '@/components/common/text';
-import { BLEED_MARGIN, Bleed, ListGroup, ListRow, Section, splitUnit, StatBlock } from '@/components/layout';
+import { BLEED_MARGIN, Bleed, ListGroup, ListRow, Section, splitUnit, StatRow } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { Tappable } from '@/components/ui/tappable';
@@ -19,7 +19,6 @@ import { ExerciseMedia, ExerciseThumb } from '@/components/exercise/exercise-med
 import { progressionHref } from '@/components/progression/stalled-section';
 import { normalizeRefKey } from '@/contracts/mcp/shape';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { EmptyState } from '@/components/common/states';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
@@ -317,16 +316,20 @@ function SummaryTab({
       {prScopeControl ? <View className="mt-4">{prScopeControl}</View> : null}
       {prSummary && prSummary.heaviestWeight > 0 ? (
         <Section title="Personal records">
-          <Card>
-            <View className="flex-row">
-              <StatBlock align="start" label="Heaviest" value={formatWeight(prSummary.heaviestWeight, unit)} tone="primary" />
-              <StatBlock align="start" label="Best e1RM" value={formatWeight(prSummary.best1RM, unit)} />
-            </View>
-            <View className="mt-4 flex-row">
-              <StatBlock align="start" label="Best set volume" value={formatVolume(prSummary.bestSetVolume, unit)} />
-              <StatBlock align="start" label="Best session volume" value={formatVolume(prSummary.bestSessionVolume, unit)} />
-            </View>
-          </Card>
+          <View className="gap-4">
+            <StatRow
+              stats={[
+                { label: 'Heaviest', value: formatWeight(prSummary.heaviestWeight, unit) },
+                { label: 'Best e1RM', value: formatWeight(prSummary.best1RM, unit) },
+              ]}
+            />
+            <StatRow
+              stats={[
+                { label: 'Best set volume', value: formatVolume(prSummary.bestSetVolume, unit) },
+                { label: 'Best session volume', value: formatVolume(prSummary.bestSessionVolume, unit) },
+              ]}
+            />
+          </View>
         </Section>
       ) : null}
 
@@ -375,23 +378,21 @@ function SummaryTab({
       ) : null}
 
       <Section title="Muscles">
-        <Card>
-          <View className="flex-row flex-wrap gap-2">
-            <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
-            {exercise.secondaryMuscles.map((m) => (
-              <Badge key={m} variant="outline">
-                {MUSCLE_LABELS[m]}
-              </Badge>
-            ))}
-            {exercise.movementPattern ? <Badge variant="outline">{MOVEMENT_LABELS[exercise.movementPattern]}</Badge> : null}
-            <Badge variant="secondary">{exercise.isCompound ? 'Compound' : 'Isolation'}</Badge>
-          </View>
+        <View>
+          <Body className="font-medium text-foreground">{MUSCLE_LABELS[exercise.primaryMuscle]}</Body>
+          <Caption className="mt-0.5">
+            {[
+              exercise.secondaryMuscles.length > 0 ? `Also ${exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m].toLowerCase()).join(', ')}` : null,
+              exercise.isCompound ? 'Compound' : 'Isolation',
+              exercise.movementPattern ? MOVEMENT_LABELS[exercise.movementPattern] : null,
+            ].filter(Boolean).join(' · ')}
+          </Caption>
           <MuscleBodyMap
             muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}
             scale={0.9}
             className="mt-3"
           />
-        </Card>
+        </View>
       </Section>
 
       {/* Tips */}
