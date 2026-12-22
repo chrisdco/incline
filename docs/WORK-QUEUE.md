@@ -604,6 +604,10 @@ Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
   (needs signed Storage URLs), the records list, muscles, the recap line, and the app's order.
 - [x] `feed-thumbs-contrast` (2026-12-22, tinted in light mode): catalog thumbs are pale line drawings on a light disc, so they read as faded in light
   mode. Try a darker stroke or a `surface-2` disc at 32 px.
+- `web-local-dates`: Connected AI, account deletion and the usage pages write dates in the browser's own style and
+  timezone while the server wrote its own, so the two can differ (seen and fixed on the web Inbox, 2026-12-23).
+  Work the label out on the server with `localToday().tz`, as `web/src/app/inbox/page.tsx` does.
+- `seed-ppl-copy`: the built-in "Push / Pull / Legs" plan says "6-day split" but has 3 days (`src/db/seed.ts`).
 - `section-label-inset`: `SectionLabel` adds `px-1`, so labels sit 4 px further in than the cards and stat strips
   under them. This shows on every screen, so fix it app-wide and check each screen.
 - `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
