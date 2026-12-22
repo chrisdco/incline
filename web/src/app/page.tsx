@@ -45,7 +45,7 @@ async function DashboardPage() {
   const [dashboard, next, prefs] = await Promise.all([getDashboard(), getNextWorkout(), getPrefs().catch(() => ({}) as Record<string, unknown>)]);
   // One prefs read for both the look and the weekly goal (synced account prefs, src/sync/account-prefs.ts).
   const look: MascotPref = isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
-  const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 0;
+  const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 4;
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
   const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
