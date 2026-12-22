@@ -48,7 +48,7 @@ async function DashboardPage() {
   const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 4;
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
-  const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
+  const headline = next.rest ? (next.rest.title === "Rest day" ? "Rest day today" : next.rest.title) : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -125,14 +125,14 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
       : next.program
         ? `Next up · ${next.program.name}, week ${next.program.week}${next.program.movedFrom ? ` · moved from ${shortDay(next.program.movedFrom).split(" ")[0]}` : ""}`
         : "Next up · from your recent sessions";
-  if (next.restDay) {
+  if (next.rest && !next.routine) {
     return (
       <Card className={className}>
         <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
         <p className="flex items-center gap-2 text-lg font-semibold">
-          Rest day <Mascot look={look} mood="sleep" size={24} />
+          {next.rest.title} <Mascot look={look} mood="sleep" size={24} />
         </p>
-        <p className="mt-1 text-sm text-zinc-500">Nothing scheduled today. Start something else from the app when you&apos;re ready.</p>
+        <p className="mt-1 text-sm text-zinc-500">{next.rest.line}</p>
       </Card>
     );
   }
@@ -151,7 +151,11 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
       <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
       <div className="flex flex-1 gap-4">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold">{r.name}</p>
+          {/* Nothing left today: the card already shows what comes next, so the day off has something to look at. */}
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            <span className="min-w-0 truncate">{next.rest ? next.rest.line.replace(/\.$/, "") : r.name}</span>
+            {next.rest ? <Mascot look={look} mood="sleep" size={24} /> : null}
+          </p>
           <p className="mt-0.5 text-sm">{r.sentence}</p>
           <ul className="mt-3 flex flex-col gap-1.5">
             {r.exercises.map((e, i) => (
@@ -173,7 +177,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
         ) : null}
       </div>
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-hairline pt-3">
-        <p className="text-xs text-zinc-500">Start it from the app on your phone.</p>
+        <p className="text-xs text-zinc-500">{next.rest ? "Want to train today? Start any routine in the app." : "Start it from the app on your phone."}</p>
         <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex items-center gap-0.5")}>
           Open routine <ChevronRight size={15} aria-hidden="true" />
         </Link>

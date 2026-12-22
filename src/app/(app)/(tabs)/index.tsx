@@ -22,6 +22,7 @@ import { SectionLabel } from '@/components/layout';
 import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
+import { restDayCopy } from '@/contracts/plans/next-workout';
 import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress, useTemplateSummaries } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -214,6 +215,17 @@ export default function HomeScreen() {
     .filter((m, i, arr): m is MuscleGroup => !!m && arr.indexOf(m) === i);
 
   const programWorkout = todaySlot && !todaySlot.isRestDay ? todaySlot.workout : null;
+  const upNext = todaySlot?.upcoming[0];
+  const restCopy = restDayCopy(
+    !!todaySlot?.doneToday,
+    upNext
+      ? {
+          name: upNext.name,
+          inDays: Math.max(1, Math.round((upNext.at - new Date(nowMs).setHours(0, 0, 0, 0)) / 86_400_000)),
+          weekday: new Date(upNext.at).toLocaleDateString(undefined, { weekday: 'long' }),
+        }
+      : null,
+  );
   const todayMuscles = programWorkout ? todaySlot?.muscles ?? [] : suggestedMuscles;
   // The same facts as the Workouts row: your usual time once you've done it.
   const sentenceFor = (templateId: number, estimate: number | null | undefined) => {
@@ -290,9 +302,9 @@ export default function HomeScreen() {
         ) : todaySlot?.isRestDay ? (
           <TodayCard
             eyebrow={`Today · ${todaySlot.program.name}`}
-            title="Rest day"
+            title={restCopy.title}
             titleAccessory={<Mascot mood="sleep" size={24} />}
-            meta="No session scheduled. Start something else when you're ready."
+            meta={restCopy.line}
             footnote={planFootnote(todaySlot)}
             actionLabel="Quick start"
             actionVariant="outline"

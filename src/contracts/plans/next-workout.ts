@@ -1,4 +1,4 @@
-import { planCalendar, todaySession, ymdOfDay, type PlanAdjustments } from './plan-shift';
+import { nextSession, planCalendar, todaySession, ymdOfDay, type PlanAdjustments } from './plan-shift';
 
 /**
  * What to train next, one rule for every surface: the app's Home "Today"
@@ -74,8 +74,22 @@ export interface NextWorkoutPick<Id> {
     /** Weeks away in a row (2+ offers pick up / restart). */
     away?: number;
   } | null;
+  /** Nothing left to do today: a rest day, or today's session is done. */
   restDay: boolean;
+  /** Set with restDay when today's session is what was done. */
+  doneToday?: boolean;
   routineId: Id | null;
+  /** With restDay: the plan's next session. */
+  upNext?: { routineId: Id | null; inDays: number };
+}
+
+/** Home's words when nothing is left today. The same in the app and on the web. */
+export function restDayCopy(doneToday: boolean, next: { name: string; inDays: number; weekday: string } | null): { title: string; line: string } {
+  const when = next && (next.inDays <= 1 ? 'tomorrow' : next.inDays < 7 ? `on ${next.weekday}` : `in ${next.inDays} days`);
+  return {
+    title: doneToday ? 'Done for today' : 'Rest day',
+    line: next ? `${next.name} is next, ${when}.` : 'Nothing else is planned.',
+  };
 }
 
 /**
@@ -122,7 +136,17 @@ export function pickNextWorkout<Id>(input: NextWorkoutInput<Id>): NextWorkoutPic
     }
     const away = cal.away >= 2 && !cal.pickedUp ? { away: cal.away } : {};
     const s = todaySession(cal, input.today.day);
-    if (!s || s.status === 'done') return { source: 'program', program: { ...program, ...away }, restDay: true, routineId: null };
+    if (!s || s.status === 'done') {
+      const n = nextSession(cal, input.today.day);
+      return {
+        source: 'program',
+        program: { ...program, ...away },
+        restDay: true,
+        ...(s ? { doneToday: true } : {}),
+        routineId: null,
+        ...(n ? { upNext: { routineId: n.routineIds[0] ?? null, inDays: n.date! - input.today.day } } : {}),
+      };
+    }
     const moved = s.movedFrom !== null ? { movedFrom: ymdOfDay(s.movedFrom) } : {};
     const routineId = s.routineIds[0] ?? suggest();
     return { source: 'program', program: { ...program, ...moved, ...away }, restDay: false, routineId };
