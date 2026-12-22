@@ -13,6 +13,8 @@ export interface SoFar {
   deltaPct: number | null;
   /** Last day index compared: today once trained today, else yesterday. */
   through: number;
+  /** Workouts in the running period, and by the same day before. Absent when the surface can't count them. */
+  sessions?: { now: number; before: number };
 }
 
 const sum = (days: readonly (number | null)[]) => days.reduce<number>((a, d) => a + (d ?? 0), 0);
@@ -58,6 +60,14 @@ export function soFarNote(soFar: SoFar, period: SoFarPeriod, byDay: string): SoF
   const than = period === 'last7' ? 'the 7 days before' : period === 'week' ? `by ${byDay} last week` : `by ${byDay}`;
   if (soFar.deltaPct === 0) return { text: `Same as ${than}` };
   return { change: `${Math.abs(soFar.deltaPct)}% ${soFar.deltaPct > 0 ? 'more' : 'less'}`, text: `than ${than}` };
+}
+
+/** "3 workouts, 4 by then"; null when neither period has one. */
+export function sessionsSoFarNote(soFar: SoFar, period: SoFarPeriod): string | null {
+  const s = soFar.sessions;
+  if (!s || (s.now === 0 && s.before === 0)) return null;
+  const now = `${s.now} workout${s.now === 1 ? '' : 's'}`;
+  return `${now}, ${s.before} ${period === 'last7' ? 'the 7 days before' : 'by then'}`;
 }
 
 export const SO_FAR_LABEL: Record<SoFarPeriod, string> = {

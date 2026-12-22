@@ -340,20 +340,24 @@ async function getVolumeSoFar(range: ProgressRange, now: number): Promise<Volume
   const working = await getWorkingVolumes(logs.map((l) => l.id));
   const current: number[] = [];
   const previous: number[] = [];
+  const counts: [number[], number[]] = [[], []];
   for (const l of logs) {
     const [days, from] = l.started_at >= start ? [current, start] : [previous, prevStart];
     // Rounded: a day across a clock change is 23 or 25 hours.
     const i = Math.round((midnight(l.started_at) - from) / DAY_MS);
     days[i] = (days[i] ?? 0) + (working.get(l.id) ?? 0);
+    const count = counts[days === current ? 0 : 1];
+    count[i] = (count[i] ?? 0) + 1;
   }
+  const sum = (d: number[]) => d.reduce((a, v) => a + (v ?? 0), 0);
   if (period === 'last7') {
-    const sum = (d: number[]) => d.reduce((a, v) => a + v, 0);
-    return { ...compareLast7(sum(current), sum(previous)), period, byDay: '' };
+    return { ...compareLast7(sum(current), sum(previous)), sessions: { now: sum(counts[0]), before: sum(counts[1]) }, period, byDay: '' };
   }
   const soFar = compareSoFar(current, previous, Math.round((today - start) / DAY_MS));
   const day = new Date(addDays(prevStart, Math.max(0, soFar.through)));
   const byDay = day.toLocaleDateString(undefined, period === 'week' ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
-  return { ...soFar, period, byDay };
+  const sessions = { now: sum(counts[0]), before: sum(counts[1].slice(0, Math.max(0, soFar.through + 1))) };
+  return { ...soFar, sessions, period, byDay };
 }
 
 /** Returns timestamps of local-midnight for each distinct day with completed workouts. */
