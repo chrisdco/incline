@@ -16,6 +16,7 @@ describe('compareSoFar', () => {
   it('counts workouts against the same days', () => {
     const s = { ...compareSoFar([900], [1000], 0), sessions: { now: 1, before: 2 } };
     expect(sessionsSoFarNote(s, 'week')).toBe('1 workout, 2 by then');
+    expect(sessionsSoFarNote({ ...s, sessions: { now: 2, before: 2 } }, 'week')).toBe('2 workouts, the same by then');
     expect(sessionsSoFarNote({ ...s, sessions: { now: 0, before: 0 } }, 'week')).toBeNull();
     expect(sessionsSoFarNote(compareLast7(1, 1), 'last7')).toBeNull();
   });

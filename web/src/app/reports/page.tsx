@@ -35,8 +35,8 @@ export default async function ReportsPage() {
             <Mascot mood={periodMood({ sessions: dashboard.weekSessions, records: 0, volumeDeltaPct: soFar.deltaPct })} size={20} />
           </span>
           <span>
-            {sessions ? `${sessions}. ` : ""}
-            {volume ? (volume.change ? `Volume is ${volume.change} ${volume.text}.` : volume.text.replace(/\.?$/, ".")) : ""} Warm-ups don&apos;t count.
+            {volume ? (volume.change ? `Volume is ${volume.change} ${volume.text}. ` : volume.text.replace(/\.?$/, ". ")) : ""}
+            {sessions ? `${sessions}. ` : ""}Warm-ups don&apos;t count.
           </span>
         </p>
       </div>
