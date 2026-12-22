@@ -15,8 +15,7 @@ import {
 import { AI_DATA_CATEGORY_LABEL } from '@/contracts/ai/data-use';
 import { Icon } from '@/components/common/icon';
 import { Caption, Text } from '@/components/common/text';
-import { ListGroup, ListRow, SectionLabel, StatBlock } from '@/components/layout';
-import { Card } from '@/components/ui/card';
+import { ListGroup, ListRow, SectionLabel, StatRow } from '@/components/layout';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
 const when = (at: number) =>
@@ -88,11 +87,16 @@ export default function AiDataUseScreen() {
               Each time an AI feature asks a provider for an answer, it is listed here: the kind of data it carried, who
               received it, and when. Only on this phone; the content itself is never stored.
             </Caption>
-            <Card className="mt-4 flex-row py-4">
-              <StatBlock label="Requests" value={summary.requests} />
-              <StatBlock label="Tokens" value={tokens(summary.inputTokens + summary.outputTokens)} />
-              <StatBlock label="Providers" value={summary.providers.length} />
-            </Card>
+            {entries.length ? (
+              <StatRow
+                className="mt-4"
+                stats={[
+                  { label: 'Requests', value: summary.requests },
+                  { label: 'Tokens', value: tokens(summary.inputTokens + summary.outputTokens) },
+                  { label: 'Providers', value: summary.providers.length },
+                ]}
+              />
+            ) : null}
             {entries.length ? (
               <ListGroup className="mt-4">
                 <ListRow icon={<Icon icon={Download} size={18} color="muted-foreground" />} title="Export" onPress={onExport} />
