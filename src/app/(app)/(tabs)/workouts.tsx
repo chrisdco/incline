@@ -3,21 +3,21 @@ import { Pressable, View } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CalendarDays, Dumbbell, Plus, Search, ClipboardList, Play, Pencil, Trash2, Copy, ArrowUpDown } from 'lucide-react-native';
+import { ChevronRight, Dumbbell, Plus, Search, Play, Pencil, Trash2, Copy, ArrowUpDown } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Body, Caption, Title } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
 import { SearchBar } from '@/components/common/search-bar';
-import { FlushGroup, ListRow, Section } from '@/components/layout';
+import { ListRow, Section } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { ListSkeleton } from '@/components/common/skeleton';
+import { ExerciseLibrary } from '@/components/exercise/exercise-library';
 import { RoutineRow } from '@/components/workout/routine-row';
 import { ProgramCard } from '@/components/workout/program-card';
 import { HeroGlow } from '@/components/common/hero-glow';
@@ -40,7 +40,7 @@ import { formatPlannedDay } from '@/lib/last-done';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import { filterRoutineSummaries, sortRoutineSummaries, type RoutineSort } from '@/lib/exercise-filters';
 
-type Tab = 'routines' | 'programs';
+type Tab = 'routines' | 'programs' | 'exercises';
 
 const ROUTINE_SEARCH_MIN = 5;
 
@@ -67,7 +67,6 @@ export default function WorkoutsScreen() {
   const [menuTarget, setMenuTarget] = useState<TemplateSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TemplateSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
   const { data: planSlot } = useTodayProgramSlot();
   // One clock for the screen; a new day arrives with the next focus.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -188,10 +187,7 @@ export default function WorkoutsScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <View className={SCREEN_HEADER}>
         {aurora ? <HeroGlow hex={primaryHex} /> : null}
-        <View className="flex-row items-center justify-between">
-          <Heading>Workouts</Heading>
-          <IconButton icon={Plus} accessibilityLabel="Start or create" onPress={() => setAddOpen(true)} className="-mr-2" />
-        </View>
+        <Heading>Workouts</Heading>
         <SegmentedControl<Tab>
           className="mt-3"
           value={tab}
@@ -199,6 +195,7 @@ export default function WorkoutsScreen() {
           values={[
             { value: 'routines', label: 'Routines' },
             { value: 'programs', label: 'Plans' },
+            { value: 'exercises', label: 'Exercises' },
           ]}
         />
       </View>
@@ -217,42 +214,64 @@ export default function WorkoutsScreen() {
           onRefresh={onRefresh}
           ListHeaderComponent={
             <View>
-              {next ? (
-                <Card elevation="raised" className="flex-row items-center gap-3">
-                  <Pressable
-                    className="min-w-0 flex-1 active:opacity-70"
-                    onPress={() => router.push(`/workout/${next.templateId}` as Href)}
-                    accessibilityRole="button"
-                    accessibilityLabel={nextRunning ? `${next.name}, in progress. Open the routine` : `Next in your plan: ${next.name}, ${nextDay}. Open it`}>
-                    <Caption numberOfLines={1}>{nextRunning ? 'In progress' : `Next in your plan · ${nextDay}`}</Caption>
-                    <Title className="mt-0.5" numberOfLines={1}>{next.name}</Title>
-                  </Pressable>
-                  <Button
-                    size="sm"
-                    leftIcon={<Icon icon={Play} size={14} color="primary-foreground" />}
-                    onPress={nextRunning ? resumeActive : () => handleStart(next.templateId, next.name)}
-                    disabled={starting}
-                    accessibilityLabel={`${nextRunning ? 'Resume' : 'Start'} ${next.name}`}>
-                    {nextRunning ? 'Resume' : 'Start'}
-                  </Button>
-                </Card>
-              ) : null}
+              {/* Starting: the plan's next workout, and always an empty one. */}
+              <Card elevation="raised">
+                {next ? (
+                  <View className="mb-1 flex-row items-center gap-3 border-b border-divider pb-3">
+                    <Pressable
+                      className="min-w-0 flex-1 active:opacity-70"
+                      onPress={() => router.push(`/workout/${next.templateId}` as Href)}
+                      accessibilityRole="button"
+                      accessibilityLabel={nextRunning ? `${next.name}, in progress. Open the routine` : `Next in your plan: ${next.name}, ${nextDay}. Open it`}>
+                      <Caption numberOfLines={1}>{nextRunning ? 'In progress' : `Next in your plan · ${nextDay}`}</Caption>
+                      <Title className="mt-0.5" numberOfLines={1}>{next.name}</Title>
+                    </Pressable>
+                    <Button
+                      size="sm"
+                      leftIcon={<Icon icon={Play} size={14} color="primary-foreground" />}
+                      onPress={nextRunning ? resumeActive : () => handleStart(next.templateId, next.name)}
+                      disabled={starting}
+                      accessibilityLabel={`${nextRunning ? 'Resume' : 'Start'} ${next.name}`}>
+                      {nextRunning ? 'Resume' : 'Start'}
+                    </Button>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={startEmpty}
+                  accessibilityRole="button"
+                  accessibilityLabel="Start an empty workout"
+                  className="min-h-11 flex-row items-center gap-3 active:opacity-70">
+                  <Icon icon={Plus} size={18} color="foreground" />
+                  <Body className="flex-1 font-medium text-foreground">Start an empty workout</Body>
+                  <Icon icon={ChevronRight} size={16} color="muted-foreground" />
+                </Pressable>
+              </Card>
 
               <Section
-                first={!next}
                 title={templates.data?.length ? `My routines · ${templates.data.length}` : 'My routines'}
                 action={
-                  (templates.data?.length ?? 0) > 1 ? (
+                  <View className="flex-row items-center gap-5">
+                    {(templates.data?.length ?? 0) > 1 ? (
+                      <Pressable
+                        onPress={() => setRoutineSort(routineSort === 'recent' ? 'name' : 'recent')}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Sort routines, currently ${routineSort === 'recent' ? 'most recent' : 'A to Z'}`}
+                        hitSlop={8}
+                        className="flex-row items-center gap-1 active:opacity-70">
+                        <Icon icon={ArrowUpDown} size={14} color="muted-foreground" />
+                        <Caption className="font-medium">{routineSort === 'recent' ? 'Recent' : 'A–Z'}</Caption>
+                      </Pressable>
+                    ) : null}
                     <Pressable
-                      onPress={() => setRoutineSort(routineSort === 'recent' ? 'name' : 'recent')}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Sort routines, currently ${routineSort === 'recent' ? 'most recent' : 'A to Z'}`}
+                      onPress={openNewRoutine}
                       hitSlop={8}
-                      className="flex-row items-center gap-1">
-                      <Icon icon={ArrowUpDown} size={14} color="primary" />
-                      <Caption className="font-medium text-primary-text">{routineSort === 'recent' ? 'Recent' : 'A–Z'}</Caption>
+                      accessibilityRole="button"
+                      accessibilityLabel="New routine"
+                      className="flex-row items-center gap-1 active:opacity-70">
+                      <Icon icon={Plus} size={14} color="primary" />
+                      <Caption className="font-medium text-primary-text">New</Caption>
                     </Pressable>
-                  ) : null
+                  </View>
                 }>
                 {/* Search earns its space once the list is long enough to need it. */}
                 {(templates.data?.length ?? 0) > ROUTINE_SEARCH_MIN || routineFiltering ? (
@@ -264,13 +283,6 @@ export default function WorkoutsScreen() {
                   </View>
                 ) : null}
               </Section>
-            </View>
-          }
-          ListFooterComponent={
-            <View className="mt-4 border-t border-divider">
-              <ListRow title="Start an empty workout" subtitle="Add exercises as you go" onPress={startEmpty} />
-              <View className="h-px bg-hairline" />
-              <ListRow title="Browse exercises" onPress={() => router.push('/(app)/exercises')} />
             </View>
           }
           ListEmptyComponent={
@@ -295,6 +307,10 @@ export default function WorkoutsScreen() {
             )
           }
         />
+      ) : null}
+
+      {tab === 'exercises' ? (
+        <ExerciseLibrary {...tabBarScrollProps()} contentContainerStyle={screenContent} />
       ) : null}
 
       {tab === 'programs' ? (
@@ -362,14 +378,6 @@ export default function WorkoutsScreen() {
           }
         />
       ) : null}
-
-      <Sheet open={addOpen} onOpenChange={setAddOpen} title="Start or create" mode="fit">
-        <FlushGroup>
-          <ListRow icon={<Icon icon={Play} size={18} color="foreground" />} title="Start an empty workout" subtitle="Add exercises as you go" onPress={() => { setAddOpen(false); startEmpty(); }} />
-          <ListRow icon={<Icon icon={ClipboardList} size={18} color="foreground" />} title="New routine" subtitle="Pick exercises, sets and reps" onPress={() => { setAddOpen(false); openNewRoutine(); }} />
-          <ListRow icon={<Icon icon={CalendarDays} size={18} color="foreground" />} title="New plan" subtitle="Your routines on set days" onPress={() => { setAddOpen(false); router.push('/program/edit/new' as Href); }} />
-        </FlushGroup>
-      </Sheet>
 
       <Sheet
         open={menuTarget !== null}
