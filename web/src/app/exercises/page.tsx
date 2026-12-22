@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IntentLink } from "@/components/intent-link";
 
 import { searchExercises } from "@/lib/queries";
-import { Badge, Card, EmptyState } from "@/components/ui";
+import { EmptyState, PageHeader, ROW_LINK, ROWS, SectionTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-extrabold tracking-tight">Exercises</h1>
+      <PageHeader title="Exercises" context="How each one is done, and your history with it." />
       <form method="get" className="flex flex-col gap-2">
         <label htmlFor="exercise-search" className="sr-only">Search exercises</label>
         <input
@@ -55,16 +55,12 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
 
       {custom.length > 0 ? (
         <div>
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">Yours ({custom.length})</h2>
-          <div className="flex flex-col gap-2">
+          <SectionTitle>Yours ({custom.length})</SectionTitle>
+          <div className={ROWS}>
             {custom.map((ex) => (
-              <IntentLink key={ex.id} href={`/exercises/custom-${ex.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
-                <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-semibold">{ex.name}</p>
-                    <Badge>{ex.primary_muscle}</Badge>
-                  </div>
-                </Card>
+              <IntentLink key={ex.id} href={`/exercises/custom-${ex.id}`} className={ROW_LINK}>
+                <span className="font-semibold">{ex.name}</span>
+                <span className="shrink-0 text-sm text-zinc-500 capitalize">{ex.primary_muscle.replace(/_/g, " ")}</span>
               </IntentLink>
             ))}
           </div>
@@ -72,22 +68,18 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold tracking-wide text-zinc-500 uppercase">Catalog ({catalog.length})</h2>
+        <SectionTitle>Catalog ({catalog.length})</SectionTitle>
         {catalog.length === 0 ? (
           <EmptyState mood="idle" act="search" title="No exercises found" description="Try a different search." />
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className={ROWS}>
             {catalog.map((ex) => (
-              <IntentLink key={ex.external_id} href={`/exercises/${ex.external_id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_64px]">
-                <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{ex.name}</p>
-                      <p className="text-xs text-zinc-500">{ex.equipment}</p>
-                    </div>
-                    <Badge>{ex.target_muscle}</Badge>
-                  </div>
-                </Card>
+              <IntentLink key={ex.external_id} href={`/exercises/${ex.external_id}`} className={ROW_LINK}>
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{ex.name}</span>
+                  <span className="block text-xs text-zinc-500">{ex.equipment}</span>
+                </span>
+                <span className="shrink-0 text-sm text-zinc-500 capitalize">{ex.target_muscle.replace(/_/g, " ")}</span>
               </IntentLink>
             ))}
           </div>
