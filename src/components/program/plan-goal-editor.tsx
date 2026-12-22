@@ -4,7 +4,8 @@ import { Plus, X } from 'lucide-react-native';
 
 import { Chip } from '@/components/common/chip';
 import { Icon } from '@/components/common/icon';
-import { Body, Caption, Label } from '@/components/common/text';
+import { Body, Caption } from '@/components/common/text';
+import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { ExercisePickerSheet } from '@/components/workout/exercise-picker-sheet';
 import {
@@ -88,7 +89,7 @@ export function PlanGoalEditor({
         <Caption className="mt-1.5">Optional habit. Steps come from Health Connect when it&apos;s connected.</Caption>
       </View>
       <View>
-        <Label>{`Key lifts · up to ${MAX_KEY_LIFTS}`}</Label>
+        <Label>{`Key lifts, up to ${MAX_KEY_LIFTS}`}</Label>
         <Caption className="mt-1">The plan shows whether each is on track for its target by the last week.</Caption>
         <View className="mt-2 gap-2">
           {value.keyLifts.map((lift, i) => (

@@ -55,14 +55,25 @@ def scroll(up=False):
     time.sleep(0.9)
 
 
-def screen():
+def grab():
     return Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p'))).convert('RGB')
+
+
+def settle(old):
+    """Waits until the page differs from `old` and stops moving: a loading outline pulses, a loaded page is still."""
+    last = None
+    for _ in range(14):
+        small = grab().crop((0, 150, 1080, 1700)).resize((90, 130)).tobytes()
+        if last == small and small != old:
+            return
+        last = small
+        time.sleep(0.6)
 
 
 def snap(path, scheme):
     """Waits for the app to have really switched: a busy PC can take seconds."""
     for _ in range(12):
-        img = screen()
+        img = grab()
         if sum(img.getpixel((540, 20))) < 6 and sum(img.getpixel((540, 80))) > 20:
             sys.exit('A black strip covers the top (seen once, right after an install). Restart the app and run again.')
         r, g, b = img.getpixel((4, 150))
@@ -72,13 +83,15 @@ def snap(path, scheme):
     else:
         WRONG.append(path.name)
     time.sleep(0.4)
-    img = screen()
+    img = grab()
     img.resize((WIDTH, round(img.height * WIDTH / img.width)), Image.LANCZOS).save(path, 'WEBP', quality=80)
 
 
 def shoot(screen, out):
+    old = grab().crop((0, 150, 1080, 1700)).resize((90, 130)).tobytes()
     sh(f"am start -a android.intent.action.VIEW -d 'incline://{screen['route']}'")
-    time.sleep(2.2)
+    time.sleep(1.5)
+    settle(old)
     if screen['route'] in ('/', '/workouts', '/progress', '/profile'):
         # A tab keeps its scroll position: start every shot from the top.
         for _ in range(3):
