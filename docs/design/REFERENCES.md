@@ -16,6 +16,10 @@ Status: `new` (stored, not used) · `planned` (picked for a named pass) ·
 | Reference | Kind | Take | Fits | Status |
 |---|---|---|---|---|
 | Pulso Q4 2026 (below) | competitor, motion | Coach pill that grows into a card, recovery map | Ask, Home | see entry |
+| Hevy, Strong | competitor | Set row, previous values as plain text, full-width repeated blocks | Logging, exercise page | used: `set-row.tsx` header, SYSTEM.md "Content treatment"; check side by side on every logging PR |
+| Claude app | clean UI | Quiet start page, drawer for history, composer at the bottom, hold to talk | Ask | used: ASK-UI.md |
+| Zomato AI | design, copy | A headline that knows the time, one main card, then a few more | Ask, Home | used: ASK-UI.md |
+| UI Stacks (uistacks.dev) | components | Stat card, timeline, compare bars, ring stats, copy box, changelog entry | Web, landing | look here first for a new web block |
 | Nodge | competitor, clean UI | Routine rows with a muscle picture and play button; "2,760 to go" wording; a square per plan day | Workouts list, steps, plans | planned: now |
 | Rilke sticky header | design, motion | Exercise header sticks with a dot per set; done exercises fold to "next session" | Logging | planned: now |
 | Fold (tobiadonadon_) | clean UI, motion | One sentence built from chips says what is next | Home, coach, widget | planned: hybrid |
