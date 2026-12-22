@@ -21,7 +21,7 @@ Status: `new` (stored, not used) · `planned` (picked for a named pass) ·
 | Zomato AI | design, copy | A headline that knows the time, one main card, then a few more | Ask, Home | used: ASK-UI.md |
 | UI Stacks (uistacks.dev) | components | Stat card, timeline, compare bars, ring stats, copy box, changelog entry | Web, landing | look here first for a new web block |
 | Nodge | competitor, clean UI | Routine rows with a muscle picture and play button; "2,760 to go" wording; a square per plan day | Workouts list, steps, plans | planned: now |
-| Rilke sticky header | design, motion | Exercise header sticks with a dot per set; done exercises fold to "next session" | Logging | planned: now |
+| Rilke sticky header | design, motion | Exercise header sticks with a dot per set; done exercises fold to "next session" | Logging | built, with "Set 2 of 3" in words: the dots weren't understood |
 | Fold (tobiadonadon_) | clean UI, motion | One sentence built from chips says what is next | Home, coach, widget | planned: hybrid |
 | arene mascot | motion, inspiration | A small character that peeks over the search box and watches you type | Tilt in web search, Ask | planned: web pass |
 | Transitions.dev | motion | Named transitions, one motion rule set, a motion score | Web, motion tokens | planned: hybrid |

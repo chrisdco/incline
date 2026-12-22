@@ -30,14 +30,17 @@ that finishes it.
 
 1. **Finish what is open**
    - [x] Training rules (#543) and widgets (#542) merged; `incline-mcp` and `people` redeployed.
-   - [ ] Design pass left: Progress and workout summary (and the
-     finish message when volume is far down); coach plan screens; web.
+   - [x] Progress (one number, the running week against the same days last week)
+     and workout summary (best result first, short sessions not compared).
+   - [ ] Design pass left: coach plan screens; web.
+     - Light mode: dotted exercise pictures are nearly invisible in the
+       workout summary (`exercise-media.tsx`), older than this pass.
      Picks from the owner's references ([REFERENCES.md](design/REFERENCES.md)):
      - [x] Workouts list: routine row with muscle picture, last done and play (Nodge).
-     - [x] Logging: exercise name with a dot per set stays in view; a finished
+     - [x] Logging: exercise name and "Set 2 of 3" stay in view; a finished
        exercise folds to the sets you did (Rilke). Its next target is only
        known once the workout is saved, so that stays on the summary.
-     - Web routines list: "last done" on each row, same words as the app
+     - Web routines list: "last done" and usual time on each row, same words as the app
        (`src/lib/last-done.ts`; move it to `src/contracts` then).
      - Home and summary: one sentence with tappable chips (Fold).
      - Web: Tilt peeks over search and Ask (arene).
