@@ -20,7 +20,7 @@ export default function ExportClient() {
     setExported(null);
     try {
       const token = await getToken();
-      if (!token) throw new Error("Sign-in expired — reload and sign in again.");
+      if (!token) throw new Error("Your sign-in expired. Reload and sign in again.");
       const supabase = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

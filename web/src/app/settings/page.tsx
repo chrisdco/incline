@@ -39,7 +39,7 @@ export default async function SettingsPage() {
       <Card>
         <SectionTitle>Profile</SectionTitle>
         {!profile ? (
-          <p className="text-sm text-zinc-500">No profile yet — finish onboarding in the mobile app first.</p>
+          <p className="text-sm text-zinc-500">No profile yet. Finish setting up in the app first.</p>
         ) : (
           <form action={updateProfileAction} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm">

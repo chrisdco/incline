@@ -26,14 +26,12 @@ export function formatVolume(volume: number, unit: string): string {
   return `${Math.round(volume).toLocaleString()} ${suffix}`;
 }
 
+/** How long a workout took: "59 min", "1h 12m" (same words as the app). */
 export function formatDuration(totalSeconds: number): string {
-  if (totalSeconds < 3600) {
-    const m = Math.floor(totalSeconds / 60);
-    return `${m}m`;
-  }
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+  const min = Math.round(Math.max(0, totalSeconds) / 60);
+  if (min < 1) return "under 1 min";
+  if (min < 60) return `${min} min`;
+  return min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${Math.floor(min / 60)}h`;
 }
 
 /**

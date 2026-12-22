@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IntentLink } from "@/components/intent-link";
 
 import { getActiveProgramId, getPrograms } from "@/lib/queries";
-import { Card, EmptyState } from "@/components/ui";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -11,10 +11,7 @@ export default async function ProgramsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Plans</h1>
-          <p className="text-sm text-zinc-500">Weeks of your routines, with a phase for each. Changes sync to your phone.</p>
-        </div>
+        <PageHeader title="Plans" context="Weeks of your routines, with a phase for each. Changes sync to your phone." />
         <Link href="/programs/new" className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600">
           New plan
         </Link>

@@ -169,7 +169,7 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
 
       <section aria-labelledby="exercises-title">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 id="exercises-title" className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">
+          <h2 id="exercises-title" className="text-base font-semibold tracking-tight">
             Exercises ({rows.length})
           </h2>
           <p className="text-xs text-zinc-500 tabular-nums">{minutes > 0 ? `~${minutes} min` : ""}</p>

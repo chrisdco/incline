@@ -128,9 +128,9 @@ export default async function ProfilePage({
             ) : null}
           </div>
           <dl className="mt-5 grid grid-cols-3 border-y border-hairline py-3 text-center">
-            <div><dt className="text-xs text-zinc-500 uppercase">Workouts</dt><dd className="text-lg font-semibold tabular-nums">{page.totalWorkouts}</dd></div>
-            {can.stats ? <div><dt className="text-xs text-zinc-500 uppercase">This week</dt><dd className="text-lg font-semibold tabular-nums">{thisWeek}</dd></div> : null}
-            {can.stats ? <div><dt className="text-xs text-zinc-500 uppercase">Streak</dt><dd className="text-lg font-semibold tabular-nums">{page.streakWeeks} wk</dd></div> : null}
+            <div><dt className="text-xs text-zinc-500">Workouts</dt><dd className="text-lg font-semibold tabular-nums">{page.totalWorkouts}</dd></div>
+            {can.stats ? <div><dt className="text-xs text-zinc-500">This week</dt><dd className="text-lg font-semibold tabular-nums">{thisWeek}</dd></div> : null}
+            {can.stats ? <div><dt className="text-xs text-zinc-500">Streak</dt><dd className="text-lg font-semibold tabular-nums">{page.streakWeeks} wk</dd></div> : null}
           </dl>
         </div>
       </Card>
@@ -164,7 +164,7 @@ export default async function ProfilePage({
               >
                 Last 12 weeks
               </SectionTitle>
-              <p className="text-xl font-semibold tabular-nums">{latest ? fmt(bucketValue(latest, metric)) : "—"} <span className="text-sm font-normal text-zinc-500">this week</span></p>
+              <p className="text-xl font-semibold tabular-nums">{latest ? fmt(bucketValue(latest, metric)) : "0"} <span className="text-sm font-normal text-zinc-500">this week</span></p>
               <div className="mt-3 flex h-28 items-end gap-1" role="img" aria-label={`${metric} per week, last 12 weeks`}>
                 {page.weeks.map((w, i) => (
                   <div
