@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyReadinessToSuggestion } from '../readiness';
 import { suggestNextLoad } from '../overload';
 import { pickHomeCoachingInsight } from '../insights';
 import { detectProgramPlanDiff, programPlanInsight } from '../program-plan';
-import type { LastWorkingSet, OverloadInput, TrainingSuggestion } from '../types';
+import type { LastWorkingSet, OverloadInput } from '../types';
 
 function input(sets: LastWorkingSet[], readiness?: OverloadInput['readiness']): OverloadInput {
   return {
@@ -37,22 +36,6 @@ describe('readiness modulation', () => {
     const s = suggestNextLoad(input(maxed, 'tired'));
     expect(s?.reasonCode).toBe('readiness_hold');
     expect(s?.weight).toBe(77.5);
-  });
-
-  it('applyReadinessToSuggestion holds increases when tired', () => {
-    const sug: TrainingSuggestion = {
-      exerciseId: 1,
-      exerciseName: 'Bench',
-      weight: 82.5,
-      reps: 8,
-      targetSets: 3,
-      reasonCode: 'hit_rep_range_increase_load',
-      reasonText: 'up',
-      ruleVersion: 'test',
-    };
-    const next = applyReadinessToSuggestion(sug, 'tired', 'metric', 80);
-    expect(next.reasonCode).toBe('readiness_hold');
-    expect(next.weight).toBe(77.5);
   });
 });
 

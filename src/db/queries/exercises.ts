@@ -1,3 +1,4 @@
+import type { TopSetSample } from '@/coaching/reason';
 import { gymAliasMatches } from '@/contracts/catalog/same-lift';
 import { openDatabase } from '../client';
 import { newUuid } from '@/lib/uuid';
@@ -372,7 +373,7 @@ export async function getLastSetsForExercises(
          JOIN workout_logs w2 ON w2.id = s2.workout_log_id
          WHERE s2.exercise_id = s.exercise_id
            AND s2.completed = 1 AND s2.deleted_at IS NULL
-           ${kind === 'warmup' ? "AND s2.set_type = 'warmup'" : ''}
+           ${kind === 'warmup' ? "AND s2.set_type = 'warmup'" : "AND (s2.set_type IS NULL OR s2.set_type = 'working')"}
            AND w2.ended_at IS NOT NULL AND w2.deleted_at IS NULL
        )
      ORDER BY s.exercise_id, s.set_index`,
@@ -392,17 +393,26 @@ export async function getLastSetsForExercises(
 export async function getRecentTopSetsForExercises(
   exerciseIds: number[],
   sessions: number,
-): Promise<Record<number, { startedAt: number; weight: number; reps: number }[]>> {
-  const out: Record<number, { startedAt: number; weight: number; reps: number }[]> = {};
+): Promise<Record<number, TopSetSample[]>> {
+  const out: Record<number, TopSetSample[]> = {};
   const ids = [...new Set(exerciseIds.filter((id) => id > 0))];
   for (const id of ids) out[id] = [];
   if (ids.length === 0 || sessions <= 0) return out;
 
   const db = await openDatabase();
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await db.getAllAsync<{ exercise_id: number; started_at: number; weight: number; reps: number }>(
+  const rows = await db.getAllAsync<{
+    exercise_id: number;
+    started_at: number;
+    weight: number;
+    reps: number;
+    top_reps: number;
+    top_dirty: number;
+  }>(
     `WITH per AS (
        SELECT s.exercise_id, w.started_at, s.weight, s.reps,
+         SUM(s.reps) OVER (PARTITION BY s.exercise_id, w.id, s.weight) AS top_reps,
+         SUM(CASE WHEN s.rep_quality = 'dirty' THEN 1 ELSE 0 END) OVER (PARTITION BY s.exercise_id, w.id, s.weight) AS top_dirty,
          ROW_NUMBER() OVER (PARTITION BY s.exercise_id, w.id ORDER BY s.weight DESC, s.reps DESC) AS rn_set
        FROM set_entries s
        JOIN workout_logs w ON w.id = s.workout_log_id
@@ -411,18 +421,18 @@ export async function getRecentTopSetsForExercises(
          AND (s.set_type IS NULL OR s.set_type = 'working')
          AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
      ), tops AS (
-       SELECT exercise_id, started_at, weight, reps,
+       SELECT exercise_id, started_at, weight, reps, top_reps, top_dirty,
          ROW_NUMBER() OVER (PARTITION BY exercise_id ORDER BY started_at DESC) AS rn_sess
        FROM per WHERE rn_set = 1
      )
-     SELECT exercise_id, started_at, weight, reps FROM tops
+     SELECT exercise_id, started_at, weight, reps, top_reps, top_dirty FROM tops
      WHERE rn_sess <= ?
      ORDER BY exercise_id, started_at DESC`,
     ...ids,
     sessions,
   );
   for (const r of rows) {
-    (out[r.exercise_id] ??= []).push({ startedAt: r.started_at, weight: r.weight, reps: r.reps });
+    (out[r.exercise_id] ??= []).push({ startedAt: r.started_at, weight: r.weight, reps: r.reps, topReps: r.top_reps, topDirty: r.top_dirty });
   }
   return out;
 }

@@ -95,6 +95,7 @@ export async function loadProgressionSets(db?: Db): Promise<ProgressionSets> {
       primaryMuscle: r.primary_muscle,
       secondaryMuscles: secondary.get(r.exercise_id) ?? [],
       rpe: effectiveRpe(r.rpe, asRepQuality(r.rep_quality)),
+      dirty: asRepQuality(r.rep_quality) === 'dirty',
       setType: r.set_type,
     });
   }

@@ -13,6 +13,7 @@ import { Body, Caption } from '@/components/common/text';
 import { ListGroup, ListRow, SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { NumberStepper } from '@/components/workout/number-stepper';
+import { useCommitNumberOnLeave } from '@/hooks/use-commit-number-on-leave';
 import { SetRow } from '@/components/workout/set-row';
 import { SET_CELL, SET_COL } from '@/components/workout/set-layout';
 import { RpeChips } from '@/components/workout/rpe-chips';
@@ -91,6 +92,8 @@ export default function EditWorkoutScreen() {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     };
   }, []);
+
+  useCommitNumberOnLeave();
 
   // Build groups with image URLs
   const [groups, setGroups] = useState<ExerciseGroup[]>([]);

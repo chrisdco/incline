@@ -72,14 +72,6 @@ export default function TabsLayout() {
       router.push(`/session/${session.id}`);
     }
   };
-  const discardFromPrompt = async () => {
-    setOpen(false);
-    if (session) {
-      await discardWorkout(session.id);
-      clear();
-      refetch();
-    }
-  };
   const handleDiscard = async () => {
     setDiscardOpen(false);
     if (session) {
@@ -190,7 +182,6 @@ export default function TabsLayout() {
         open={open}
         onOpenChange={setOpen}
         onResume={resume}
-        onDiscard={discardFromPrompt}
       />
 
       <DiscardSessionDialog

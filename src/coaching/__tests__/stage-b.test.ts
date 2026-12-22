@@ -55,7 +55,7 @@ describe('detectSetFatigue', () => {
     expect(cue).toBeNull();
   });
 
-  it('flags a load drop across working sets', () => {
+  it('says nothing about a lighter second set', () => {
     const cue = detectSetFatigue(
       [
         { weight: 100, reps: 5, completed: true },
@@ -63,7 +63,7 @@ describe('detectSetFatigue', () => {
       ],
       'metric',
     );
-    expect(cue?.kind).toBe('load_drop');
+    expect(cue).toBeNull();
   });
 });
 

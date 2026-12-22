@@ -139,7 +139,7 @@ export {
 
 export {
   getTemplateSuggestions,
-  getExerciseSuggestion,
+  getSessionSuggestions,
   getMuscleExposureDays,
   getExerciseSubstitutes,
   getStalledLifts,

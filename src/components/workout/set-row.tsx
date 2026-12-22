@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { NumberStepper, type NumberStepperHandle } from './number-stepper';
 import { SET_CELL, SET_ROW_HEIGHT } from './set-layout';
 import { formatWeight } from '@/db/calc';
+import { commitOpenNumber } from '@/lib/open-number';
 import { createWeightEdit, kgToInput } from '@/lib/units';
 import type { SetType, Unit } from '@/db/types';
 
@@ -175,6 +176,7 @@ export function SetRow({
         className="flex-1 items-center justify-center"
         disabled={!hasPrevious || !onApplyPrevious}
         onPress={() => {
+          commitOpenNumber();
           selection();
           onApplyPrevious?.();
         }}
@@ -235,6 +237,7 @@ export function SetRow({
             onLongPress={
               onLongPressComplete
                 ? () => {
+                    commitOpenNumber();
                     notify(Haptics.NotificationFeedbackType.Warning);
                     onLongPressComplete();
                   }
@@ -242,6 +245,7 @@ export function SetRow({
             }
             delayLongPress={350}
             onPress={() => {
+              commitOpenNumber();
               if (completed) {
                 impact(Haptics.ImpactFeedbackStyle.Light);
               } else {

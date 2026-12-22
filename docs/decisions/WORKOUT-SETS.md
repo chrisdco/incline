@@ -10,10 +10,10 @@ forced the last reps.
 - **Stored:** `set_entries.rep_quality` is `'dirty'` or NULL (clean). The
   contract is `src/contracts/coaching/rep-quality.ts`.
 - **Coaching:** a dirty set counts as max effort (`effectiveRpe` gives 10).
-  - The next suggestion holds the weight: "Last set was a grind (dirty reps)".
+  - The next suggestion repeats the same weight and reps, clean
+    ([TRAINING-RULES.md](TRAINING-RULES.md)).
   - Plateau detection uses the same effective RPE on every surface.
-  - A lighter set after a dirty set is the right call, so the in-session
-    "Load dropped" cue stays quiet.
+  - Going lighter never triggers a warning, after a dirty set or a clean one.
 - **Records:** the lift still counts. Weight and reps are what happened, and
   the marker only explains them.
 - **How to mark it:**

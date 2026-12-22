@@ -32,8 +32,8 @@ describe('dropSetLoad', () => {
 
 describe('detectSetFatigue with dirty reps', () => {
   const set = (weight: number, reps: number, repQuality: string | null = null) => ({ weight, reps, completed: true, repQuality });
-  it('nags about a load drop on clean sets', () => {
-    expect(detectSetFatigue([set(100, 5), set(90, 5)], 'kg')?.kind).toBe('load_drop');
+  it('accepts a lighter set after a clean one too', () => {
+    expect(detectSetFatigue([set(100, 5), set(90, 5)], 'kg')).toBeNull();
   });
   it('accepts a lighter set after a dirty one', () => {
     expect(detectSetFatigue([set(100, 5, 'dirty'), set(90, 5)], 'kg')).toBeNull();

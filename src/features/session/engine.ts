@@ -8,6 +8,8 @@ import {
   formatCelebrationKinds,
   isCelebrationPrKind,
 } from '@/coaching/pr';
+import { describeTargets } from '@/coaching/targets-text';
+import { middleReps, targetAt } from '@/contracts/coaching/set-targets';
 import { formatWeight } from '@/db/calc';
 import { volatileKey } from '@/lib/session-volatile';
 import { shouldStartRestAfterComplete } from '@/lib/superset-rest';
@@ -106,8 +108,9 @@ export interface SessionEngineDeps {
   getRestDefaultsForSession: (logId: number) => Promise<Record<number, number>>;
   getLastSetsForExercises: (ids: number[]) => Promise<Record<number, SetEntry[]>>;
   getExercisePRSummaries: (ids: number[]) => Promise<Record<number, ExercisePRSummary>>;
-  getTemplateSuggestions: (
-    templateId: number,
+  getSessionSuggestions: (
+    exerciseIds: number[],
+    templateId: number | null,
     unit: Unit,
     unitOverrides?: Readonly<Record<string, Unit>>,
     opts?: { gymUuid?: string | null },
@@ -248,7 +251,7 @@ export function sessionSlots(
   restSeconds: Readonly<Record<number, number>>,
   skipped: readonly number[],
 ): SessionSlot[] {
-  const slots = new Map<number, SessionSlot & { repTotal: number }>();
+  const slots = new Map<number, SessionSlot & { reps: number[] }>();
   for (const set of session.sets) {
     let slot = slots.get(set.exerciseId);
     if (!slot) {
@@ -257,8 +260,8 @@ export function sessionSlots(
         name: set.exerciseName,
         workingSets: 0,
         warmupSets: 0,
-        avgReps: 0,
-        repTotal: 0,
+        usualReps: 0,
+        reps: [],
         restSeconds: restSeconds[set.exerciseId] ?? null,
         skipped: skipped.includes(set.exerciseId),
       };
@@ -266,14 +269,14 @@ export function sessionSlots(
     }
     if (countsAsRoutineSet(set.setType)) {
       slot.workingSets += 1;
-      slot.repTotal += set.reps;
+      slot.reps.push(set.reps);
     } else if (set.setType === 'warmup') {
       slot.warmupSets = (slot.warmupSets ?? 0) + 1;
     }
   }
-  return [...slots.values()].map(({ repTotal, ...slot }) => ({
+  return [...slots.values()].map(({ reps, ...slot }) => ({
     ...slot,
-    avgReps: slot.workingSets > 0 ? repTotal / slot.workingSets : 0,
+    usualReps: middleReps(reps),
   }));
 }
 
@@ -362,9 +365,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
       // The workout's own gym sets the load step (#243); untagged = standard plates.
-      s.templateId
-        ? deps.getTemplateSuggestions(s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null })
-        : Promise.resolve([]),
+      deps.getSessionSuggestions(ids, s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null }),
       showSessionGhost
         ? deps.getSessionGhost({
             templateId: s.templateId,
@@ -386,27 +387,37 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   }
 
   /**
-   * Rows start at the "Aim for" target (UI pass, logging A): once per
-   * workout, before anything is ticked, open working sets of each suggested
-   * lift take its weight and reps. A flag in kv keeps a reopen from
-   * overwriting what the user typed since.
+   * Rows start at the "Aim for" target (UI pass, logging A), each set at its
+   * own: once per exercise and workout, before any of its sets is ticked. The
+   * exercises already filled are kept in kv ('1' = all of them, from older
+   * versions), so a reopen never overwrites what the user typed since.
    */
-  async function prefillTargets(logId: number, sug: TrainingSuggestion[]): Promise<void> {
+  function prefillTargets(logId: number, sug: TrainingSuggestion[]): Promise<void> {
+    prefillQueue = prefillQueue.then(() => fillTargets(logId, sug)).catch(() => {});
+    return prefillQueue;
+  }
+
+  async function fillTargets(logId: number, sug: TrainingSuggestion[]): Promise<void> {
+    if (sug.length === 0) return;
     const key = `session-prefilled:${logId}`;
-    if (sug.length === 0 || (await deps.kvGet(key).catch(() => '1')) != null) return;
+    const stored = await deps.kvGet(key).catch(() => '1');
+    if (stored === '1') return;
+    const filled = new Set<number>(stored ? (JSON.parse(stored) as number[]) : []);
+    const fresh = sug.filter((t) => !filled.has(t.exerciseId));
     const sets = get().session?.sets ?? [];
-    if (get().logId !== logId || sets.some((x) => x.completed)) return;
-    await deps.kvSet(key, '1').catch(() => {});
+    if (get().logId !== logId || fresh.length === 0) return;
+    await deps.kvSet(key, JSON.stringify([...filled, ...fresh.map((t) => t.exerciseId)])).catch(() => {});
     const writes: Promise<unknown>[] = [];
-    for (const t of sug) {
-      if (!(t.weight > 0)) continue;
-      const patch = t.reps > 0 ? { weight: t.weight, reps: t.reps } : { weight: t.weight };
-      for (const x of sets) {
-        if (x.exerciseId !== t.exerciseId || x.completed || (x.setType ?? 'working') !== 'working') continue;
-        if (x.weight === patch.weight && (!('reps' in patch) || x.reps === patch.reps)) continue;
+    for (const t of fresh) {
+      const working = sets.filter((x) => x.exerciseId === t.exerciseId && (x.setType ?? 'working') === 'working');
+      if (sets.some((x) => x.exerciseId === t.exerciseId && x.completed)) continue;
+      working.forEach((x, i) => {
+        const aim = targetAt(t.sets, i);
+        if (!aim || (x.weight === aim.weight && x.reps === aim.reps)) return;
+        const patch = { weight: aim.weight, reps: aim.reps };
         engine.patchSet(x.id, patch);
         writes.push(engine.writeSet(x.id, patch, 'Could not fill the target'));
-      }
+      });
     }
     await Promise.all(writes);
   }
@@ -420,17 +431,27 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     return null;
   }
 
+  let prefillQueue: Promise<void> = Promise.resolve();
+
   /** #157: fetch assist only for exercises it has never seen, then merge. */
   async function loadAssistFor(gen: number, logId: number, ids: number[]): Promise<void> {
     if (ids.length === 0) return;
     for (const id of ids) assistKnown.add(id);
+    const { session } = get();
+    const { unit, exerciseWeightUnits } = deps.settings();
     const loaded = await Promise.all([
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
+      deps.getSessionSuggestions(ids, session?.templateId ?? null, unit, exerciseWeightUnits, { gymUuid: session?.gymUuid ?? null }),
     ]).catch(() => forget(ids));
     if (!loaded || !isCurrent(gen, logId)) return;
-    const [lastMap, prMap] = loaded;
-    set((s) => ({ lastSets: { ...s.lastSets, ...lastMap }, prs: { ...s.prs, ...prMap } }));
+    const [lastMap, prMap, sug] = loaded;
+    set((s) => ({
+      lastSets: { ...s.lastSets, ...lastMap },
+      prs: { ...s.prs, ...prMap },
+      suggestions: { ...s.suggestions, ...Object.fromEntries(sug.map((x) => [x.exerciseId, x])) },
+    }));
+    void prefillTargets(logId, sug);
   }
 
   async function loadRows(gen: number, logId: number): Promise<SessionWorkout | null> {
@@ -732,20 +753,24 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     },
 
     /**
-     * One-tap "use the suggestion": fills every unfinished working set of the
-     * exercise (warm-ups keep their lighter load) and offers Undo, which puts
-     * back exactly what each set held before.
+     * One-tap "use the suggestion": every unfinished working set takes its own
+     * target (warm-ups keep their lighter load) and Undo puts back exactly
+     * what each set held before.
      */
-    async applyLoadToRemaining(exerciseId: number, weight: number, reps?: number): Promise<number> {
-      const targets = (get().session?.sets ?? []).filter(
-        (s) => s.exerciseId === exerciseId && !s.completed && (s.setType ?? 'working') === 'working',
+    async applyTargets(exerciseId: number, targets: readonly { weight: number; reps: number }[]): Promise<number> {
+      const working = (get().session?.sets ?? []).filter(
+        (s) => s.exerciseId === exerciseId && (s.setType ?? 'working') === 'working',
       );
-      if (targets.length === 0) return 0;
-      const before = targets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps }));
-      const patch = reps != null && reps > 0 ? { weight, reps } : { weight };
-      for (const s of targets) engine.patchSet(s.id, patch);
+      const open = working.flatMap((s, i) => {
+        const aim = targetAt(targets, i);
+        return s.completed || !aim ? [] : [{ set: s, patch: { weight: aim.weight, reps: aim.reps } }];
+      });
+      if (open.length === 0) return 0;
+      const before = open.map(({ set: s }) => ({ id: s.id, weight: s.weight, reps: s.reps }));
+      for (const o of open) engine.patchSet(o.set.id, o.patch);
+      const aims = describeTargets(open.map((o) => o.patch), unitFor(open[0].set.exerciseRefKey));
       ui.toast({
-        title: `${targets.length} set${targets.length === 1 ? '' : 's'} set to ${formatWeight(weight, unitFor(targets[0].exerciseRefKey))}${reps ? ` × ${reps}` : ''}`,
+        title: `${open.length} set${open.length === 1 ? '' : 's'} set to ${aims}`,
         action: {
           label: 'Undo',
           onPress: () => {
@@ -757,8 +782,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
           },
         },
       });
-      await Promise.all(targets.map((s) => engine.writeSet(s.id, patch, 'Could not apply load')));
-      return targets.length;
+      await Promise.all(open.map((o) => engine.writeSet(o.set.id, o.patch, 'Could not apply load')));
+      return open.length;
     },
 
     setRest(exerciseId: number, seconds: number) {
@@ -778,9 +803,21 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (logId == null) return;
       // New rows copy the last set's values from SQLite: let typed edits land first.
       await writesSettled();
-      await deps.addSet(logId, exerciseId).then(reloadRows, () => {
-        ui.toast({ title: 'Could not add set', variant: 'destructive' });
-      });
+      const working = (get().session?.sets ?? []).filter(
+        (s) => s.exerciseId === exerciseId && (s.setType ?? 'working') === 'working',
+      );
+      const targets = get().suggestions[exerciseId]?.sets ?? [];
+      const prev = working.at(-1);
+      const aim = targets[working.length];
+      // Still following the targets: the new set takes its own, not a copy of the last.
+      const following = prev != null && Math.abs(prev.weight - (targets[working.length - 1]?.weight ?? -1)) < 0.01;
+      await deps.addSet(logId, exerciseId).then(
+        async (id) => {
+          if (aim && following) await deps.updateSet(id, { weight: aim.weight, reps: aim.reps }).catch(() => {});
+          reloadRows();
+        },
+        () => ui.toast({ title: 'Could not add set', variant: 'destructive' }),
+      );
     },
 
     /** A drop right under `setId`, ~20% lighter (WORKOUT-SETS.md "Drop sets"). */

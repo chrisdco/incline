@@ -2,6 +2,7 @@
  * Session engine logic against in-memory fakes: no RN, no SQLite. The real
  * query functions are covered by db/__tests__/session-flows.integration.
  */
+import type { TrainingSuggestion } from '@/coaching/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSessionEngine, UNDO_LIMIT, volatileKey, type SessionEngineDeps } from '../engine';
@@ -62,7 +63,7 @@ function harness(
       Object.fromEntries(ids.map((x) => [x, [set(900 + x, x, { weight: 40 })]])),
     ),
     getExercisePRSummaries: vi.fn(async () => ({})),
-    getTemplateSuggestions: vi.fn(async () => []),
+    getSessionSuggestions: vi.fn(async () => []),
     getSessionGhost: vi.fn(async () => null),
     updateSet: vi.fn(async (setId: number, patch: SetPatch) => {
       calls.push(`update:${setId}:${JSON.stringify(patch)}`);
@@ -460,7 +461,7 @@ describe('session engine: apply suggestion to remaining sets', () => {
       ]),
     });
     await h.engine.open(1);
-    const n = await h.engine.applyLoadToRemaining(10, 105, 5);
+    const n = await h.engine.applyTargets(10, [{ weight: 105, reps: 5 }]);
     expect(n).toBe(2);
     const byId = () => Object.fromEntries(h.engine.store.getState().session!.sets.map((s) => [s.id, [s.weight, s.reps]]));
     expect(byId()).toMatchObject({ 1: [50, 8], 2: [100, 5], 3: [105, 5], 4: [105, 5], 5: [60, 10] });
@@ -479,8 +480,46 @@ describe('session engine: apply suggestion to remaining sets', () => {
   it('does nothing when every working set is done', async () => {
     const h = harness({ 1: workout(1, [set(1, 10, { completed: true })]) });
     await h.engine.open(1);
-    expect(await h.engine.applyLoadToRemaining(10, 105, 5)).toBe(0);
+    expect(await h.engine.applyTargets(10, [{ weight: 105, reps: 5 }])).toBe(0);
     expect(h.ui.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('session engine: rows start at their targets', () => {
+  const sug = (exerciseId: number, sets: { weight: number; reps: number }[]): TrainingSuggestion => ({
+    exerciseId,
+    exerciseName: 'Lift',
+    weight: sets[0]!.weight,
+    reps: sets[0]!.reps,
+    sets,
+    targetSets: sets.length,
+    reasonCode: 'hold_weight_add_reps',
+    reasonText: '',
+    ruleVersion: 'test',
+  });
+  const rows = (h: ReturnType<typeof harness>) =>
+    h.engine.store.getState().session!.sets.map((s) => [s.weight, s.reps]);
+
+  it('gives each set its own target, once', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10, { weight: 75, reps: 6 }), set(2, 10, { weight: 70, reps: 7 })]) });
+    vi.mocked(h.deps.getSessionSuggestions).mockResolvedValue([sug(10, [{ weight: 75, reps: 7 }, { weight: 70, reps: 8 }])]);
+    await h.engine.open(1);
+    await vi.waitFor(() => expect(rows(h)).toEqual([[75, 7], [70, 8]]));
+    h.engine.patchSet(1, { weight: 60 });
+    await h.engine.refreshAssist();
+    await h.engine.flushWrites();
+    expect(h.calls.filter((c) => c.startsWith('update:1'))).toHaveLength(1);
+  });
+
+  it('fills an exercise added mid-workout, and leaves the others alone', async () => {
+    const logs = { 1: workout(1, [set(1, 10, { weight: 100, reps: 5, completed: true })]) };
+    const h = harness(logs);
+    await h.engine.open(1);
+    logs[1] = workout(1, [set(1, 10, { weight: 100, reps: 5, completed: true }), set(2, 20, { weight: 30, reps: 8 })]);
+    vi.mocked(h.deps.getSessionSuggestions).mockResolvedValue([sug(20, [{ weight: 30, reps: 9 }])]);
+    await h.engine.refresh();
+    await vi.waitFor(() => expect(rows(h)).toEqual([[100, 5], [30, 9]]));
+    expect(h.deps.getSessionSuggestions).toHaveBeenLastCalledWith([20], null, 'metric', undefined, { gymUuid: null });
   });
 });
 

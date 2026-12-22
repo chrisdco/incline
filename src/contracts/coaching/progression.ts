@@ -7,14 +7,15 @@
  * session's heaviest working set), newest first.
  */
 import { KG_PER_LB, type Unit } from '../mcp/tools';
+import { TRAINING } from './training-rules';
 import { MAJOR_MUSCLES, MAX_DIRECT_SETS_PER_SESSION, MAX_SETS_PER_ROW, WEEKLY_SETS, type PlanExperience } from '../plans/rules';
 
-export const PROGRESSION_RULE_VERSION = 'progression-1';
+export const PROGRESSION_RULE_VERSION = 'progression-2';
 
 /** Sessions in a row without beating the best before them. */
-export const PLATEAU_SESSIONS = 4;
+export const PLATEAU_SESSIONS = TRAINING.plateauSessions;
 /** e1RM gain (fraction) that counts as progress, so rounding noise doesn't. */
-export const PLATEAU_MIN_GAIN = 0.005;
+export const PLATEAU_MIN_GAIN = TRAINING.plateauMinGain;
 /** History needed for the check: the stalled run plus the session it failed to beat. */
 export const PLATEAU_HISTORY = PLATEAU_SESSIONS + 1;
 /** A stall this long is "long": a variation is worth trying. */
@@ -29,8 +30,8 @@ export const RESET_FRACTION = 0.9;
 /** RPE that counts as "very hard" for the fatigue check. */
 export const FATIGUE_RPE = 9;
 /** This many lifts stalled at once, after this many straight weeks, reads as program-wide fatigue. */
-export const FATIGUE_LIFTS = 3;
-export const FATIGUE_STREAK_WEEKS = 4;
+export const FATIGUE_LIFTS = TRAINING.fatigueLifts;
+export const FATIGUE_STREAK_WEEKS = TRAINING.fatigueWeeks;
 /** No second deload this soon after one. */
 export const DELOAD_COOLDOWN_DAYS = 21;
 /** A declined fix stays quiet for this many more sessions of the lift. */
@@ -49,7 +50,7 @@ const DAY_MS = 86_400_000;
 export type Remedy = 'reset' | 'add_set' | 'rep_range' | 'swap' | 'deload';
 export const REMEDIES: readonly Remedy[] = ['reset', 'add_set', 'rep_range', 'swap', 'deload'];
 
-export type Cause = 'fatigue_program' | 'fatigue_lift' | 'low_volume' | 'long_stall' | 'stuck';
+export type Cause = 'break' | 'fatigue_program' | 'fatigue_lift' | 'low_volume' | 'long_stall' | 'stuck';
 
 export type EvidenceGrade = 'A' | 'B' | 'C';
 export interface Evidence {
@@ -83,6 +84,10 @@ export interface LiftSession {
   reps: number;
   /** RPE of that set, when logged. */
   rpe?: number | null;
+  /** Total reps at that top weight, when the host knows them. */
+  topReps?: number | null;
+  /** Dirty sets at that top weight. */
+  topDirty?: number | null;
   /** Working sets of this lift in the session. */
   sets?: number | null;
 }
@@ -126,6 +131,8 @@ export interface ProgressionContext {
   weeklyMuscleSets: Readonly<Record<string, number>>;
   /** Consecutive weeks with at least one workout, ending this week. */
   trainingStreakWeeks: number;
+  /** Longest run of days without a workout in the last 4 weeks. */
+  longestBreakDays?: number | null;
   /** When the last deload week was applied, if any. */
   lastDeloadAt?: number | null;
   decisions?: readonly ProgressionDecision[];
@@ -162,14 +169,26 @@ export function e1rm(weightKg: number, reps: number): number {
   return Math.round(weightKg * (1 + reps / 30) * 100) / 100;
 }
 
+/** Progress over the sessions before it (TRAINING-RULES.md "What counts as progress"). */
+function improvedOn(cur: LiftSession, before: readonly LiftSession[]): boolean {
+  let best = before[0]!;
+  for (const s of before) if (e1rm(s.weightKg, s.reps) > e1rm(best.weightKg, best.reps)) best = s;
+  if (e1rm(cur.weightKg, cur.reps) > e1rm(best.weightKg, best.reps) * (1 + PLATEAU_MIN_GAIN)) return true;
+  // More work at the same weight counts, unless that weight is a step back from the best.
+  if (cur.topReps == null || cur.weightKg < best.weightKg - 0.01) return false;
+  const same = before.filter((s) => s.topReps != null && Math.abs(s.weightKg - cur.weightKg) < 0.01);
+  if (same.length === 0) return false;
+  const most = Math.max(...same.map((s) => s.topReps!));
+  if (cur.topReps !== most) return cur.topReps > most;
+  const cleanest = Math.min(...same.filter((s) => s.topReps === most).map((s) => s.topDirty ?? 0));
+  return (cur.topDirty ?? 0) < cleanest;
+}
+
 /** Sessions in a row (newest first) that didn't beat the best before them. */
 export function sessionsWithoutImprovement(history: readonly LiftSession[]): number {
   let count = 0;
   for (let i = 0; i < history.length - 1; i++) {
-    const cur = e1rm(history[i]!.weightKg, history[i]!.reps);
-    let before = 0;
-    for (let j = i + 1; j < history.length; j++) before = Math.max(before, e1rm(history[j]!.weightKg, history[j]!.reps));
-    if (cur > before * (1 + PLATEAU_MIN_GAIN)) break;
+    if (improvedOn(history[i]!, history.slice(i + 1))) break;
     count++;
   }
   return count;
@@ -184,7 +203,7 @@ export function detectPlateau(history: readonly LiftSession[]): { sessions: numb
 
 /** The app's one-line plateau note (exercise detail, "Why this weight?"). */
 export function plateauSentence(sessions: number): string {
-  return `Your top set hasn't improved in ${sessions} sessions. Consider a lighter week or a different rep range.`;
+  return `No more weight or reps in ${sessions} sessions.`;
 }
 
 // ---------- formatting ----------
@@ -199,6 +218,11 @@ function toDisplay(kg: number, unit: Unit): number {
 
 function fromDisplay(v: number, unit: Unit): number {
   return unit === 'imperial' ? v * KG_PER_LB : v;
+}
+
+/** One plate step up (1) or down (-1), landing on a real plate; never below zero. */
+export function stepLoadKg(kg: number, unit: Unit, dir: 1 | -1, increment?: number): number {
+  return Math.max(0, roundLoadKg(kg + dir * fromDisplay(stepDisplay(unit, increment), unit), unit, increment));
 }
 
 /** Round a kg load to the nearest plate step in the display unit. */
@@ -320,6 +344,7 @@ function candidates(lift: LiftHistory, ctx: ProgressionContext): Record<Remedy, 
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
+  break: 'You had a break from training recently, so this is more likely the missed sessions than fatigue. A slightly lighter restart and regular sessions usually get it moving again.',
   fatigue_program: 'Several lifts stalled together after weeks of straight training: that usually means fatigue, not this lift.',
   fatigue_lift: 'Your recent top sets were very hard (RPE 9+), so the load has run ahead of recovery.',
   low_volume: 'This muscle gets fewer weekly sets than your level needs to keep progressing.',
@@ -329,6 +354,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
 
 /** Order of fallbacks after the cause's own fix. */
 const ALT_ORDER: Record<Cause, Remedy[]> = {
+  break: ['reset', 'add_set', 'rep_range'],
   fatigue_program: ['deload', 'reset', 'rep_range'],
   fatigue_lift: ['reset', 'deload', 'rep_range'],
   low_volume: ['add_set', 'reset', 'rep_range'],
@@ -407,14 +433,17 @@ export function findPlateaus(lifts: readonly LiftHistory[], ctx: ProgressionCont
   const stalled = lifts
     .map((l) => stalledLift(l, ctx, decisions.get(l.key)))
     .filter((s): s is Stalled => s !== null);
+  const hadBreak = (ctx.longestBreakDays ?? 0) >= TRAINING.breakDays;
   const programFatigue =
+    !hadBreak &&
     stalled.filter((s) => s.decision?.status !== 'applied').length >= FATIGUE_LIFTS &&
     ctx.trainingStreakWeeks >= FATIGUE_STREAK_WEEKS;
 
   const out = stalled.map((s): PlateauFinding => {
     const c = candidates(s.lift, ctx);
     let cause: Cause = 'stuck';
-    if (programFatigue && c.deload) cause = 'fatigue_program';
+    if (hadBreak) cause = 'break';
+    else if (programFatigue && c.deload) cause = 'fatigue_program';
     else if (isFatigued(s.lift) && c.reset) cause = 'fatigue_lift';
     else if (belowFloor(s.lift, ctx) && c.add_set) cause = 'low_volume';
     else if (s.sessions >= LONG_STALL_SESSIONS) cause = 'long_stall';

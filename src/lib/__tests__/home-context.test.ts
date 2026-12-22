@@ -20,7 +20,8 @@ describe('suggestNextLoad', () => {
       unit: 'metric',
     });
     expect(s?.weight).toBe(82.5);
-    expect(s?.reps).toBe(8);
+    // What 80 × 12 predicts at 82.5, not the bottom of the range.
+    expect(s?.reps).toBe(10);
     expect(s?.reasonCode).toBe('hit_rep_range_increase_load');
   });
 

@@ -1,9 +1,13 @@
 import { effectiveRpe } from '@/contracts/coaching/rep-quality';
+import { usualRepRange, type RepRange } from '@/contracts/coaching/set-targets';
+import { TRAINING } from '@/contracts/coaching/training-rules';
 import { openDatabase } from '../../client';
 import { getLastSetsForExercises, getRecentTopSetsForExercises, listExercises, getExercise } from '../exercises';
 import { getTemplate } from '../templates';
 import { getResetOverrides } from '../progression';
 import { suggestNextLoad } from '@/coaching/overload';
+import { describeTargets } from '@/coaching/targets-text';
+import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
 import { gymIncrement } from '@/coaching/plates';
 import { getGymByUuid, readCurrentGymUuid } from '../gyms';
 import { explainSuggestion, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
@@ -14,12 +18,13 @@ import type { TrainingSuggestion } from '@/coaching/types';
 import type { Exercise, SetEntry, Unit } from '../../types';
 import { resolveWeightUnit } from '@/lib/units';
 
-/** An applied plateau reset sets this session's load (PROGRESSION.md §3); reps stay the rule's. */
-function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined): void {
-  if (resetKg == null || !(resetKg > 0)) return;
+/** An applied plateau reset caps this session's loads (PROGRESSION.md §3); reps stay the rule's. */
+function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined, unit: Unit): void {
+  if (resetKg == null || !(resetKg > 0) || s.sets.length === 0) return;
+  s.sets = s.sets.map((t) => ({ weight: Math.min(t.weight, resetKg), reps: t.reps }));
   s.weight = resetKg;
   s.reasonCode = 'plateau_reset';
-  s.reasonText = 'Plateau reset — lighter this session, then build back up.';
+  s.reasonText = `Plateau reset. Lighter this session, then build back up: ${describeTargets(s.sets, unit)}.`;
 }
 
 function workingSets(sets: SetEntry[]): { weight: number; reps: number; rpe: number | null; dirty: boolean }[] {
@@ -29,56 +34,68 @@ function workingSets(sets: SetEntry[]): { weight: number; reps: number; rpe: num
     .map((s) => ({ weight: s.weight, reps: s.reps, rpe: effectiveRpe(s.rpe, s.repQuality), dirty: s.repQuality === 'dirty' }));
 }
 
-/** Overload suggestions for every exercise in a template. */
-/**
- * `unit` is the global display unit; `unitOverrides` (settings
- * `exerciseWeightUnits`) lets an exercise progress in its own unit's plates.
- * `opts.gymUuid` picks the gym whose plates set the load step (#243): a
- * workout passes its own tag (null = none); omitted = the current gym.
- */
-export async function getTemplateSuggestions(
-  templateId: number,
-  unit: Unit,
-  unitOverrides: Readonly<Record<string, Unit>> = {},
-  opts: { gymUuid?: string | null } = {},
-): Promise<TrainingSuggestion[]> {
-  const template = await getTemplate(templateId);
-  if (!template?.exercises?.length) return [];
+/** One lift to suggest for; no `range` = the reps this person usually does. */
+interface SuggestionTarget {
+  exerciseId: number;
+  name: string;
+  refKey: string | null | undefined;
+  range: RepRange | null;
+  /** Null = as many sets as last time. */
+  sets: number | null;
+}
 
-  const exerciseIds = template.exercises.map((te) => te.exerciseId);
+interface SuggestionOptions {
+  /** The workout's gym tag (null = none); omitted = the current gym. */
+  gymUuid?: string | null;
+}
+
+/** Suggestions for these lifts: batched reads, then the shared rules. */
+async function buildSuggestions(
+  targets: readonly SuggestionTarget[],
+  unit: Unit,
+  unitOverrides: Readonly<Record<string, Unit>>,
+  opts: SuggestionOptions,
+): Promise<TrainingSuggestion[]> {
+  if (targets.length === 0) return [];
+  const ids = targets.map((t) => t.exerciseId);
   const [lastMap, historyMap, readiness, gym, resets] = await Promise.all([
-    getLastSetsForExercises(exerciseIds),
-    getRecentTopSetsForExercises(exerciseIds, REASON_HISTORY_SESSIONS),
+    getLastSetsForExercises(ids),
+    getRecentTopSetsForExercises(ids, REASON_HISTORY_SESSIONS),
     getTodayReadiness(),
     resolveGym(opts.gymUuid),
-    getResetOverrides(exerciseIds),
+    getResetOverrides(ids),
   ]);
   const now = Date.now();
   const out: TrainingSuggestion[] = [];
-
-  for (const te of template.exercises) {
-    const last = workingSets(lastMap[te.exerciseId] ?? []);
-    const exUnit = resolveWeightUnit(unitOverrides, te.exercise?.refKey, unit);
+  for (const t of targets) {
+    const last = workingSets(lastMap[t.exerciseId] ?? []);
+    const history = historyMap[t.exerciseId] ?? [];
+    const range = t.range ?? usualRepRange(history.slice(0, TRAINING.usualRangeSessions).map((h) => h.reps));
+    // Nothing planned and nothing logged: there is nothing to say yet.
+    if (!range) continue;
+    const exUnit = resolveWeightUnit(unitOverrides, t.refKey, unit);
     const increment = gymIncrement(gym, exUnit);
     const suggestion = suggestNextLoad({
-      exerciseId: te.exerciseId,
-      exerciseName: te.exercise?.name ?? 'Exercise',
+      exerciseId: t.exerciseId,
+      exerciseName: t.name,
       lastWorkingSets: last,
-      targetRepsMin: te.targetRepsMin,
-      targetRepsMax: te.targetRepsMax,
-      targetSets: te.targetSets,
+      targetRepsMin: range.min,
+      targetRepsMax: range.max,
+      targetSets: t.sets ?? Math.max(1, last.length),
       unit: exUnit,
       readiness,
       increment,
+      lastAt: history[0]?.startedAt ?? null,
+      now,
     });
-    if (!suggestion) continue;
-    applyResetOverride(suggestion, resets.get(te.exerciseId));
+    applyResetOverride(suggestion, resets.get(t.exerciseId), exUnit);
     // Numbers above are final; the reason only explains them.
     suggestion.reason = explainSuggestion(suggestion, {
       lastSets: last,
-      history: historyMap[te.exerciseId] ?? [],
-      targetRepsMin: te.targetRepsMin,
-      targetRepsMax: te.targetRepsMax,
+      history,
+      targetRepsMin: range.min,
+      targetRepsMax: range.max,
+      rangeSource: t.range ? 'routine' : 'usual',
       unit: exUnit,
       unitSource: exUnit === unit ? 'global' : 'exercise',
       readiness,
@@ -90,53 +107,67 @@ export async function getTemplateSuggestions(
   return out;
 }
 
+async function routineTargets(templateId: number): Promise<SuggestionTarget[]> {
+  const template = await getTemplate(templateId);
+  return (template?.exercises ?? []).map((te) => ({
+    exerciseId: te.exerciseId,
+    name: te.exercise?.name ?? 'Exercise',
+    refKey: te.exercise?.refKey,
+    range: { min: te.targetRepsMin, max: te.targetRepsMax },
+    sets: te.targetSets,
+  }));
+}
+
+/**
+ * Suggestions for every exercise in a routine. `unit` is the global display
+ * unit; `unitOverrides` (settings `exerciseWeightUnits`) lets an exercise
+ * progress in its own unit's plates. The gym's plates set the load step (#243).
+ */
+export async function getTemplateSuggestions(
+  templateId: number,
+  unit: Unit,
+  unitOverrides: Readonly<Record<string, Unit>> = {},
+  opts: SuggestionOptions = {},
+): Promise<TrainingSuggestion[]> {
+  return buildSuggestions(await routineTargets(templateId), unit, unitOverrides, opts);
+}
+
+/**
+ * Suggestions for the lifts of a live workout: the routine's rep range where
+ * it has one, else the person's usual reps. So an exercise added on the day,
+ * or a workout with no routine, is suggested for just the same.
+ */
+export async function getSessionSuggestions(
+  exerciseIds: number[],
+  templateId: number | null,
+  unit: Unit,
+  unitOverrides: Readonly<Record<string, Unit>> = {},
+  opts: SuggestionOptions = {},
+): Promise<TrainingSuggestion[]> {
+  const ids = [...new Set(exerciseIds.filter((id) => id > 0))];
+  if (ids.length === 0) return [];
+  const routine = new Map((templateId ? await routineTargets(templateId) : []).map((t) => [t.exerciseId, t]));
+  const extra = ids.filter((id) => !routine.has(id));
+  const named = new Map<number, SuggestionTarget>();
+  if (extra.length > 0) {
+    const db = await openDatabase();
+    const rows = await db.getAllAsync<{ id: number; name: string; is_custom: number; uuid: string | null; external_id: string | null }>(
+      `SELECT id, name, is_custom, uuid, external_id FROM exercises WHERE id IN (${extra.map(() => '?').join(',')})`,
+      ...extra,
+    );
+    for (const r of rows) {
+      named.set(r.id, { exerciseId: r.id, name: r.name, refKey: exerciseRefKeyFromRow(r.id, r), range: null, sets: null });
+    }
+  }
+  const targets = ids.flatMap((id) => routine.get(id) ?? named.get(id) ?? []);
+  return buildSuggestions(targets, unit, unitOverrides, opts);
+}
+
 /** The gym whose plates drive increments: explicit tag, or the current gym when omitted. */
 async function resolveGym(gymUuid: string | null | undefined) {
   if (gymUuid === null) return null;
   const uuid = gymUuid ?? (await readCurrentGymUuid(await openDatabase()));
   return uuid ? getGymByUuid(uuid) : null;
-}
-
-/** Single-exercise suggestion (active session assist). */
-export async function getExerciseSuggestion(
-  exerciseId: number,
-  exerciseName: string,
-  targetRepsMin: number,
-  targetRepsMax: number,
-  targetSets: number,
-  unit: Unit,
-): Promise<TrainingSuggestion | null> {
-  const [lastMap, historyMap, readiness, resets] = await Promise.all([
-    getLastSetsForExercises([exerciseId]),
-    getRecentTopSetsForExercises([exerciseId], REASON_HISTORY_SESSIONS),
-    getTodayReadiness(),
-    getResetOverrides([exerciseId]),
-  ]);
-  const last = workingSets(lastMap[exerciseId] ?? []);
-  const suggestion = suggestNextLoad({
-    exerciseId,
-    exerciseName,
-    lastWorkingSets: last,
-    targetRepsMin,
-    targetRepsMax,
-    targetSets,
-    unit,
-    readiness,
-  });
-  if (suggestion) {
-    applyResetOverride(suggestion, resets.get(exerciseId));
-    suggestion.reason = explainSuggestion(suggestion, {
-      lastSets: last,
-      history: historyMap[exerciseId] ?? [],
-      targetRepsMin,
-      targetRepsMax,
-      unit,
-      unitSource: 'global',
-      readiness,
-      now: Date.now(),
-    });
-  }
-  return suggestion;
 }
 
 /** Days since each primary muscle was last trained (exposure, not medical recovery). */

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
+import { Keyboard, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
 // Gesture-handler TextInput cooperates with the parent Swipeable: a swipe
 // starting on the input still drives the row instead of being eaten by focus.
 import { TextInput } from 'react-native-gesture-handler';
@@ -10,6 +10,7 @@ import { clamp } from '@/db/calc';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { SET_INPUT_HEIGHT } from './set-layout';
 import { cleanDecimalInput } from '@/lib/decimal-input';
+import { holdOpenNumber } from '@/lib/open-number';
 
 export interface NumberStepperHandle {
   /** Focus the input. */
@@ -77,12 +78,29 @@ export function NumberStepper({
     setFocused(false);
   };
 
+  // No deps on purpose: the held save must see the latest draft.
+  useEffect(() => {
+    if (!focused) return;
+    const save = () => {
+      commit();
+      inputRef.current?.blur();
+    };
+    const release = holdOpenNumber(save);
+    // Android's Back hides the keyboard but keeps the cursor in the field.
+    const hidden = Keyboard.addListener('keyboardDidHide', save);
+    return () => {
+      release();
+      hidden.remove();
+    };
+  });
+
   return (
     <View
       className={cn('flex-row items-center justify-center', className)}
       style={[{ height: SET_INPUT_HEIGHT }, style]}>
       <TextInput
-        ref={inputRef}        value={focused ? draft : value > 0 ? String(value) : ''}
+        ref={inputRef}
+        value={focused ? draft : value > 0 ? String(value) : ''}
         placeholder="—"
         placeholderTextColor={PLACEHOLDER_COLOR}
         onFocus={() => {
