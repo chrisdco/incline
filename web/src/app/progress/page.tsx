@@ -3,8 +3,8 @@ import { stallContext } from "../../../../src/contracts/plans/plan-adapt";
 import { VolumeChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 
-import { getActiveProgramId, getDashboard, getMuscleSplit, getPlanOverview, getRecords, getTrainingDays, getVolumeSeries } from "@/lib/queries";
-import { Card, SectionTitle, Stat } from "@/components/ui";
+import { getActiveProgramId, getDashboard, getMuscleSplit, getPlanOverview, getRecords, getTrainingDays, getVolumeSeries, muscleLabels } from "@/lib/queries";
+import { Card, SectionTitle, StatRow } from "@/components/ui";
 import { formatVolume, formatWeight } from "@/lib/format";
 import { StalledLifts } from "@/components/stalled-lifts";
 import { getProgression } from "@/lib/progression";
@@ -13,7 +13,7 @@ import { DonutChart } from "@/components/ui-stacks/donut-chart";
 import { WeekCompare } from "@/components/week-compare";
 import { Mascot } from "@/components/mascot";
 import { periodHeadlineText } from "../../../../src/contracts/progress/period-headline";
-import { compareSoFar, soFarNote } from "../../../../src/contracts/progress/so-far";
+import { weekSoFar } from "@/lib/week-so-far";
 import { periodMood } from "../../../../src/contracts/visual/mascot";
 
 export const dynamic = "force-dynamic";
@@ -52,19 +52,15 @@ function CalendarYear({ days, year }: { days: Map<string, number>; year: number 
   );
 }
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
 export default async function ProgressPage() {
   const year = new Date().getFullYear();
   // Stats paint first; each heavy section below streams in on its own.
-  const dashboard = await getDashboard();
+  const [dashboard, muscles30] = await Promise.all([getDashboard(), getMuscleSplit(30)]);
   const unit = dashboard.profile?.unit ?? "metric";
   // Same facts, words and face as the app's Progress: the running week against the same days last week.
-  const { current, previous } = dashboard.weekByDay;
-  const ahead = current.indexOf(null);
-  const soFar = compareSoFar(current, previous, ahead === -1 ? 6 : ahead - 1);
-  const note = soFarNote(soFar, "week", WEEKDAYS[Math.max(0, soFar.through)]!);
-  const facts = { sessions: dashboard.last30Sessions };
+  const { soFar, volume, sessions } = weekSoFar(dashboard);
+  const top = foldMuscles(muscles30).sort((a, b) => b.sets - a.sets)[0];
+  const facts = { sessions: dashboard.last30Sessions, topMuscle: top ? muscleLabels([top.muscle])[0] : null };
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,17 +70,21 @@ export default async function ProgressPage() {
           <span className="shrink-0">
             <Mascot mood={periodMood({ sessions: facts.sessions, records: 0, volumeDeltaPct: soFar.deltaPct })} size={20} />
           </span>
-          {periodHeadlineText(facts, "30d")}
-          {note?.change ? ` Volume this week: ${note.change} ${note.text}.` : null}
+          <span>
+            {periodHeadlineText(facts, "30d")}
+            {sessions ? ` This week: ${sessions}${volume?.change ? `, volume ${volume.change} ${volume.text}` : ""}.` : null}
+          </span>
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card><Stat label="Workouts" value={String(dashboard.totalSessions)} /></Card>
-        <Card><Stat label="Week streak" value={`${dashboard.streakWeeks}w`} /></Card>
-        <Card><Stat label="Week volume" value={formatVolume(dashboard.weekVolume, unit)} /></Card>
-        <Card><Stat label="All-time volume" value={formatVolume(dashboard.totalVolume, unit)} /></Card>
-      </div>
+      <StatRow
+        stats={[
+          { label: "Workouts", value: String(dashboard.totalSessions) },
+          { label: "In a row", value: `${dashboard.streakWeeks} week${dashboard.streakWeeks === 1 ? "" : "s"}` },
+          { label: "Volume this week", value: formatVolume(dashboard.weekVolume, unit) },
+          { label: "Volume, all time", value: formatVolume(dashboard.totalVolume, unit) },
+        ]}
+      />
 
       <WeekCompare current={dashboard.weekByDay.current} previous={dashboard.weekByDay.previous} unit={unit} />
 
@@ -96,25 +96,25 @@ export default async function ProgressPage() {
       </Card>
 
       <Card>
-        <SectionTitle>Volume — last 26 weeks</SectionTitle>
+        <SectionTitle>Volume, last 26 weeks</SectionTitle>
         <Suspense fallback={<ChartSkeleton />}>
           <VolumeSection unit={unit} />
         </Suspense>
       </Card>
 
       <Suspense fallback={<ChartSkeleton />}>
-        <MusclesSection />
+        <MusclesSection muscles30={muscles30} />
       </Suspense>
 
-      <Card>
-        <SectionTitle>Records — all-time bests</SectionTitle>
+      <div>
+        <SectionTitle>Records, all time</SectionTitle>
         <Suspense fallback={<ChartSkeleton />}>
           <RecordsSection unit={unit} />
         </Suspense>
-      </Card>
+      </div>
 
       <Card>
-        <SectionTitle>{year} consistency</SectionTitle>
+        <SectionTitle>Days trained in {year}</SectionTitle>
         <Suspense fallback={<ChartSkeleton />}>
           <CalendarSection year={year} />
         </Suspense>
@@ -165,8 +165,8 @@ const TONE_STYLE: Record<ReviewTone, string> = {
   good: "bg-teal-600",
 };
 
-async function MusclesSection() {
-  const [muscles30, muscles60] = await Promise.all([getMuscleSplit(30), getMuscleSplit(60)]);
+async function MusclesSection({ muscles30 }: { muscles30: Awaited<ReturnType<typeof getMuscleSplit>> }) {
+  const muscles60 = await getMuscleSplit(60);
   const current = foldMuscles(muscles30);
   const recent = new Map(current.map((m) => [m.muscle, m.sets]));
   const review = reviewMuscleSets({
@@ -179,7 +179,7 @@ async function MusclesSection() {
   if (muscles30.length === 0)
     return (
       <Card>
-        <SectionTitle>Muscles — last 30 days</SectionTitle>
+        <SectionTitle>Muscles, last 30 days</SectionTitle>
         <p className="text-sm text-zinc-500">No working sets in range.</p>
       </Card>
     );
@@ -196,7 +196,7 @@ async function MusclesSection() {
         <DonutChart title="Where your sets went" description="Working sets, last 30 days" totalLabel="Sets" slices={slices} />
       ) : null}
       <Card>
-      <SectionTitle>Muscles — last 30 days</SectionTitle>
+      <SectionTitle>Muscles, last 30 days</SectionTitle>
       <div className="flex flex-col gap-2">
         {muscles30.slice(0, 10).map((m) => (
           <div key={m.muscle} className="flex items-center gap-3" role="progressbar" aria-valuenow={m.sets} aria-valuemin={0} aria-valuemax={Math.max(1, muscles30[0].sets)} aria-label={`${m.muscle.replace(/_/g, " ")}: ${m.sets} sets`}>
