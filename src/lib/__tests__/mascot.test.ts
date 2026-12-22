@@ -123,7 +123,6 @@ describe('mascot contract', () => {
 
   it('words the Progress summary the same on every surface', () => {
     expect(periodHeadlineText({ sessions: 0 }, '30d')).toBe('No workouts in the last 30 days yet.');
-    expect(periodHeadlineText({ sessions: 4, volumeDeltaPct: -12.4 }, '30d')).toBe("4 sessions in the last 30 days, volume down 12% in the last 7 days vs the 7 before.");
     expect(periodHeadlineText({ sessions: 1, records: 2, topMuscle: 'Back' }, 'all')).toBe('1 session so far, 2 records. Most work went to back.');
   });
 

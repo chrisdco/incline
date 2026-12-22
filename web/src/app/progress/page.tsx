@@ -13,6 +13,7 @@ import { DonutChart } from "@/components/ui-stacks/donut-chart";
 import { WeekCompare } from "@/components/week-compare";
 import { Mascot } from "@/components/mascot";
 import { periodHeadlineText } from "../../../../src/contracts/progress/period-headline";
+import { compareSoFar, soFarNote } from "../../../../src/contracts/progress/so-far";
 import { periodMood } from "../../../../src/contracts/visual/mascot";
 
 export const dynamic = "force-dynamic";
@@ -51,17 +52,19 @@ function CalendarYear({ days, year }: { days: Map<string, number>; year: number 
   );
 }
 
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
 export default async function ProgressPage() {
   const year = new Date().getFullYear();
   // Stats paint first; each heavy section below streams in on its own.
   const dashboard = await getDashboard();
   const unit = dashboard.profile?.unit ?? "metric";
-  // Same sentence and face as the app's Progress headline (30 days, last 7 days vs the 7 before).
-  const { last7, prev7 } = dashboard;
-  const facts = {
-    sessions: dashboard.last30Sessions,
-    volumeDeltaPct: prev7.volume > 0 ? ((last7.volume - prev7.volume) / prev7.volume) * 100 : null,
-  };
+  // Same facts, words and face as the app's Progress: the running week against the same days last week.
+  const { current, previous } = dashboard.weekByDay;
+  const ahead = current.indexOf(null);
+  const soFar = compareSoFar(current, previous, ahead === -1 ? 6 : ahead - 1);
+  const note = soFarNote(soFar, "week", WEEKDAYS[Math.max(0, soFar.through)]!);
+  const facts = { sessions: dashboard.last30Sessions };
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,9 +72,10 @@ export default async function ProgressPage() {
         <h1 className="text-2xl font-extrabold tracking-tight">Progress</h1>
         <p className="mt-1 flex items-start gap-2 text-sm text-zinc-500">
           <span className="shrink-0">
-            <Mascot mood={periodMood({ sessions: facts.sessions, records: 0, volumeDeltaPct: facts.volumeDeltaPct })} size={20} />
+            <Mascot mood={periodMood({ sessions: facts.sessions, records: 0, volumeDeltaPct: soFar.deltaPct })} size={20} />
           </span>
           {periodHeadlineText(facts, "30d")}
+          {note?.change ? ` Volume this week: ${note.change} ${note.text}.` : null}
         </p>
       </div>
 

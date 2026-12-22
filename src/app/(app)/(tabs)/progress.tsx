@@ -8,16 +8,13 @@ import { Camera, CalendarRange, Dumbbell, PersonStanding, Ruler, Trophy } from '
 import { Icon } from '@/components/common/icon';
 
 import { Heading, Caption } from '@/components/common/text';
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { StatCard } from '@/components/common/stat-card';
-import { ListGroup, ListRow, Section } from '@/components/layout';
-import { Separator } from '@/components/ui/separator';
+import { Card } from '@/components/ui/card';
+import { FlushGroup, ListRow, Num, Section, splitUnit, StatBlock } from '@/components/layout';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { StatRowSkeleton } from '@/components/common/skeleton';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { VolumeChart, type VolumeBar } from '@/components/progress/volume-chart';
 import { Tappable } from '@/components/ui/tappable';
-import { TrendChip } from '@/components/progress/trend-chip';
 import { PRCard } from '@/components/progress/pr-card';
 import { HistoryRow } from '@/components/progress/history-row';
 import { HeroGlow } from '@/components/common/hero-glow';
@@ -40,9 +37,9 @@ import { formatMonthLabel, formatVolume, previousMonthStart } from '@/db/calc';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { periodHeadline } from '@/coaching/period-headline';
 import { Mascot } from '@/components/common/mascot';
+import { SO_FAR_LABEL, soFarNote } from '@/contracts/progress/so-far';
 import { periodMood } from '@/contracts/visual/mascot';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
-import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { PeriodStats, ProgressRange } from '@/db/types';
 import type { WorkoutLogFilters } from '@/db/queries';
 
@@ -54,12 +51,12 @@ const RANGES: { value: ProgressRange; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
-const RANGE_DESCRIPTION: Record<ProgressRange, string> = {
-  '1w': 'Last 7 days, by day',
-  '30d': 'Last 30 days, by week',
-  '3m': 'Last 3 months, by week',
-  '1y': 'Last 12 months, by month',
-  all: 'All time, by month',
+const RANGE_TITLE: Record<ProgressRange, string> = {
+  '1w': 'Last 7 days',
+  '30d': 'Last 30 days',
+  '3m': 'Last 3 months',
+  '1y': 'Last 12 months',
+  all: 'All time',
 };
 
 const localDay = (iso: string) => new Date(iso + 'T00:00:00');
@@ -150,6 +147,8 @@ export default function ProgressScreen() {
 
   const volumeData = useMemo(() => (stats ? volumeBars(stats, range) : []), [stats, range]);
 
+  const [totalValue, totalUnit] = splitUnit(formatVolume(stats?.totalVolume ?? 0, unit));
+
   const topMuscle = useMemo(() => {
     const list = stats?.muscleDistribution ?? [];
     if (list.length === 0) return null;
@@ -177,7 +176,7 @@ export default function ProgressScreen() {
               {/* Tilt says the period summary; its mood follows the numbers (one face on this screen). */}
               <View className="mt-1 flex-row items-start gap-2">
                 {stats ? (
-                  <Mascot mood={periodMood({ sessions: stats.sessions, records: stats.prs.length, volumeDeltaPct: stats.trend?.volumeDelta })} size={20} />
+                  <Mascot mood={periodMood({ sessions: stats.sessions, records: stats.prs.length, volumeDeltaPct: stats.volumeSoFar.deltaPct })} size={20} />
                 ) : null}
                 <Caption className="flex-1">{stats ? periodHeadline(stats, range) : 'Your training history at a glance.'}</Caption>
               </View>
@@ -191,29 +190,29 @@ export default function ProgressScreen() {
               <ErrorState onRetry={refetch} />
             ) : stats ? (
               <>
-                <View className="flex-row gap-3">
-                  <StatCard label="Sessions" value={stats.sessions} icon={<Icon icon={METRIC_ICONS.sessions} size={16} color="muted-foreground" />} />
-                  <StatCard label="Volume" value={formatVolume(stats.totalVolume, unit)} icon={<Icon icon={METRIC_ICONS.volume} size={16} color="muted-foreground" />} />
-                  <StatCard label="Streak" value={`${stats.streak}w`} icon={<Icon icon={METRIC_ICONS.streak} size={16} color="muted-foreground" />} />
-                </View>
-
-                {stats.trend ? (
- <View className="-mt-3 flex-row flex-wrap gap-4 px-1">
-                    <TrendChip label="volume vs previous" delta={stats.trend.volumeDelta} />
-                    <TrendChip label="sessions" delta={stats.trend.sessionsDelta} />
-                  </View>
-                ) : null}
-
                 <Card>
-                  <CardHeader>
-                    <View>
-                      <CardTitle>Volume</CardTitle>
-                      <CardDescription>{RANGE_DESCRIPTION[range]}</CardDescription>
-                    </View>
-                  </CardHeader>
-                  {/* Keyed by range: the selected bar resets to the latest when the range changes. */}
-                  <VolumeChart key={range} data={volumeData} unit={unit} />
+                  {/* Keyed by range: the picked bar resets when the range changes. */}
+                  <VolumeChart
+                    key={range}
+                    data={volumeData}
+                    unit={unit}
+                    lead={{
+                      label: SO_FAR_LABEL[stats.volumeSoFar.period],
+                      value: stats.volumeSoFar.volume,
+                      note: soFarNote(stats.volumeSoFar, stats.volumeSoFar.period, stats.volumeSoFar.byDay),
+                    }}
+                  />
                 </Card>
+
+                {/* Totals for the chosen range; the running week is the number above. */}
+                <Section title={RANGE_TITLE[range]} first>
+                  <View className="flex-row">
+                    <StatBlock align="start" label="Sessions" value={stats.sessions} />
+                    <StatBlock align="start" label="Volume" value={<Num value={totalValue} unit={totalUnit} className="text-lg font-semibold" />} />
+                    <StatBlock align="start" label="Sets" value={stats.totalSets} />
+                    <StatBlock align="start" label="In a row" value={`${stats.streak} week${stats.streak === 1 ? '' : 's'}`} />
+                  </View>
+                </Section>
 
                 <Section
                   title="Records"
@@ -234,11 +233,11 @@ export default function ProgressScreen() {
                     ) : null
                   }>
                   {stats.prs.length > 0 ? (
-                    <ListGroup>
+                    <FlushGroup>
                       {stats.prs.slice(0, 5).map((pr) => (
                         <PRCard key={pr.exerciseId} pr={pr} unit={unit} />
                       ))}
-                    </ListGroup>
+                    </FlushGroup>
                   ) : (
                     <EmptyState
                       title="No records yet"
@@ -254,42 +253,38 @@ export default function ProgressScreen() {
 
                 {/* Deeper views as one grouped list instead of three cards. */}
                 <Section title="Explore" first>
-                  <Card className="py-1">
+                  <FlushGroup>
                     <ListRow
                       icon={<Icon icon={PersonStanding} size={18} color="muted-foreground" />}
                       title="Muscle distribution"
                       subtitle={topMuscle ? `Top: ${MUSCLE_LABELS[topMuscle.muscle]} · ${topMuscle.sets} sets` : 'Body map and balance radar'}
                       onPress={() => router.push('/(app)/muscle-distribution' as Href)}
                     />
-                    <Separator />
                     <ListRow
                       icon={<Icon icon={Ruler} size={18} color="muted-foreground" />}
                       title="Body"
                       subtitle="Weight and measurements"
                       onPress={() => router.push('/(app)/measurements' as Href)}
                     />
-                    <Separator />
                     <ListRow
                       icon={<Icon icon={Trophy} size={18} color="muted-foreground" />}
                       title="Milestones"
                       subtitle="Badges for sessions, volume and streaks"
                       onPress={() => router.push('/(app)/milestones' as Href)}
                     />
-                    <Separator />
                     <ListRow
                       icon={<Icon icon={Camera} size={18} color="muted-foreground" />}
                       title="Photos"
                       subtitle="Week vs week, on this device"
                       onPress={() => router.push('/(app)/progress-photos' as Href)}
                     />
-                    <Separator />
                     <ListRow
                       icon={<Icon icon={CalendarRange} size={18} color="muted-foreground" />}
                       title="Monthly reports"
                       subtitle={`${formatMonthLabel(previousMonthStart())} recap`}
                       onPress={() => router.push('/(app)/report/month' as Href)}
                     />
-                  </Card>
+                  </FlushGroup>
                 </Section>
 
                 <Section title="History" first>

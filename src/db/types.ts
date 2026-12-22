@@ -1,3 +1,4 @@
+import type { SoFar, SoFarPeriod } from '@/contracts/progress/so-far';
 import type { BodyGoal, KeyLift, PlanGoal } from '@/contracts/plans/plan-goal';
 import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
 import type { SectionLayout } from '@/contracts/layout/sections';
@@ -455,9 +456,11 @@ export interface MonthlyVolume {
   sessions: number;
 }
 
-export interface Trend {
-  volumeDelta: number;
-  sessionsDelta: number;
+/** The running week or month against the same days before (contracts/progress/so-far). */
+export interface VolumeSoFar extends SoFar {
+  period: SoFarPeriod;
+  /** The compared day in words: "Thursday", "Nov 22". */
+  byDay: string;
 }
 
 export interface ProgressStats {
@@ -495,7 +498,7 @@ export interface PeriodStats {
   /** Equal-length window immediately before the selected range (empty for `all`). */
   previousMuscleDistribution: MuscleDistribution[];
   prs: PR[];
-  trend: Trend | null;
+  volumeSoFar: VolumeSoFar;
 }
 
 /** Monday–Sunday training recap for reports + digests. */
