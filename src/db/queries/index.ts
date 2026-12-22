@@ -103,6 +103,7 @@ export {
   listWorkoutFeedLogs,
   getWorkoutFeedForDay,
   getPreviousTemplateVolume,
+  isLatestOfRoutine,
   getSessionGhost,
   deleteWorkout,
   clearWorkoutHistory,

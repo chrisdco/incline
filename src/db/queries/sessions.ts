@@ -909,9 +909,21 @@ async function enrichWorkoutFeed(db: SQLiteDatabase, rows: LogRow[]): Promise<Fe
 }
 
 /** Working-set volume of the previous completed log with the same template (null if none / no template). */
+/** False once the same routine was done again: "next time" has then already happened. */
+export async function isLatestOfRoutine(templateId: number, startedAt: number): Promise<boolean> {
+  const db = await openDatabase();
+  const newer = await db.getFirstAsync<{ id: number }>(
+    `SELECT id FROM workout_logs
+     WHERE template_id = ? AND started_at > ? AND ended_at IS NOT NULL AND deleted_at IS NULL LIMIT 1`,
+    templateId,
+    startedAt,
+  );
+  return newer == null;
+}
+
 export async function getPreviousTemplateVolume(
   logId: number,
-): Promise<{ previousVolume: number; deltaPct: number | null } | null> {
+): Promise<{ previousVolume: number; deltaPct: number | null; sets: number; previousSets: number } | null> {
   const db = await openDatabase();
   const current = await db.getFirstAsync<{ template_id: number | null; started_at: number }>(
     'SELECT template_id, started_at FROM workout_logs WHERE id = ? AND deleted_at IS NULL',
@@ -937,7 +949,14 @@ export async function getPreviousTemplateVolume(
   if (previousVolume > 0) {
     deltaPct = Math.round(((currentVolume - previousVolume) / previousVolume) * 100);
   }
-  return { previousVolume, deltaPct };
+  const counts = await db.getAllAsync<{ id: number; c: number }>(
+    `SELECT workout_log_id AS id, COUNT(*) AS c FROM set_entries
+     WHERE workout_log_id IN (?, ?) AND completed = 1 AND deleted_at IS NULL GROUP BY workout_log_id`,
+    logId,
+    prev.id,
+  );
+  const setsOf = (id: number) => counts.find((r) => r.id === id)?.c ?? 0;
+  return { previousVolume, deltaPct, sets: setsOf(logId), previousSets: setsOf(prev.id) };
 }
 
 export async function getSessionGhost(opts: {

@@ -9,11 +9,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowUpRight, Medal, MoreHorizontal, PencilLine, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
-import type { MascotMood } from '@/contracts/visual/mascot';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tappable } from '@/components/ui/tappable';
 
-import { Body, Caption } from '@/components/common/text';
+import { Body, Caption, Text } from '@/components/common/text';
 import { Bleed, FlushGroup, Num, Section, splitUnit, StatBlock } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -38,11 +37,13 @@ import {
   getWorkoutLog,
   getWorkoutMuscleSplit,
   getWorkoutPrs,
+  isLatestOfRoutine,
   type SessionSet,
   type MuscleSplit,
   type WorkoutPr,
 } from '@/db/queries';
 import { buildPostSessionInsights } from '@/coaching/insights';
+import { bestRecord, isShortSession } from '@/coaching/session-result';
 import { buildFeaturePackV1 } from '@/coaching/feature-pack';
 import { requestCoachNarration, type CoachNarration } from '@/coaching/narrate-client';
 import { detectSetFatigue } from '@/coaching/fatigue';
@@ -65,8 +66,6 @@ const NO_SPLIT: MuscleSplit[] = [];
 const NO_PRS: WorkoutPr[] = [];
 const NO_PHOTOS: WorkoutPhoto[] = [];
 const NO_SUGGESTIONS: TrainingSuggestion[] = [];
-/** Recap reads best news first: a record, then volume, then reps falling off. */
-const RECAP_ORDER: Record<string, number> = { pr: 0, volume_delta: 1, fatigue: 2 };
 
 export default function SummaryScreen() {
   const { id, celebrate } = useLocalSearchParams<{ id: string; celebrate?: string }>();
@@ -102,9 +101,11 @@ export default function SummaryScreen() {
         getPreviousTemplateVolume(logId),
         listWorkoutPhotos(logId),
       ]);
-      const nextSuggestions = log?.templateId
+      const doneIds = new Set(log?.sets.filter((x) => x.completed).map((x) => x.exerciseId));
+      // Only lifts done here, and only until the routine is done again.
+      const nextSuggestions = log?.templateId && (await isLatestOfRoutine(log.templateId, log.startedAt))
         ? (await getTemplateSuggestions(log.templateId, unit, exerciseWeightUnits))
-            .filter((x) => x.weight > 0)
+            .filter((x) => x.weight > 0 && doneIds.has(x.exerciseId))
             .slice(0, 3)
         : [];
       return { log, muscleSplit, prs, volumeDelta, photos, nextSuggestions };
@@ -114,7 +115,14 @@ export default function SummaryScreen() {
   const muscleSplit = summary?.muscleSplit ?? NO_SPLIT;
   const prs = summary?.prs ?? NO_PRS;
   const photos = summary?.photos ?? NO_PHOTOS;
-  const volumeDelta = summary?.volumeDelta ?? null;
+  const lastTime = summary?.volumeDelta ?? null;
+  const shortSession = useMemo(
+    () => (lastTime && isShortSession(lastTime.sets, lastTime.previousSets) ? { sets: lastTime.sets, lastSets: lastTime.previousSets } : null),
+    [lastTime],
+  );
+  // A session cut short isn't compared with a full one, here or in the coach's notes.
+  const volumeDelta = shortSession ? null : lastTime;
+  const topRecord = useMemo(() => bestRecord(prs), [prs]);
   const nextSuggestions = summary?.nextSuggestions ?? NO_SUGGESTIONS;
 
   const onAddPhotos = async (uris: string[]) => {
@@ -181,13 +189,13 @@ export default function SummaryScreen() {
         volumeDeltaPct: volumeDelta?.deltaPct ?? null,
         suggestions: nextSuggestions.map((s) => ({ exerciseName: s.exerciseName, reasonText: s.reasonText })),
         fatigueLine,
+        shortSession,
       }),
-    [prs.length, volumeDelta, nextSuggestions, fatigueLine],
+    [prs.length, volumeDelta, nextSuggestions, fatigueLine, shortSession],
   );
-  // What happened (top recap line) vs what to do next (Next time section).
-  const recapLines = insights
-    .filter((l) => l.kind !== 'suggestion')
-    .sort((a, b) => (RECAP_ORDER[a.kind] ?? 9) - (RECAP_ORDER[b.kind] ?? 9));
+  // Said in words only when no number on the page says it already: records have
+  // their card, volume its "vs last", next time its own section.
+  const recapLines = insights.filter((l) => l.kind === 'fatigue' || l.kind === 'short');
 
   useEffect(() => {
     if (insights.length === 0) {
@@ -229,15 +237,9 @@ export default function SummaryScreen() {
   const completedSets = log?.sets.filter((s) => s.completed).length ?? 0;
   const totalSets = log?.sets.length ?? 0;
   const prSetByExercise = useMemo(() => new Map(prs.map((p) => [p.exerciseId, p.setId])), [prs]);
-  // Tilt reads the recap by meaning (MASCOT.md): a record beats everything,
-  // then reps falling off, then a volume change.
-  const recapMood: MascotMood = prs.length > 0
-    ? 'excited'
-    : fatigueLine
-      ? 'concerned'
-      : (volumeDelta?.deltaPct ?? 0) > 0
-        ? 'happy'
-        : 'idle';
+  const unitFor = (exerciseId: number) =>
+    resolveWeightUnit(exerciseWeightUnits, breakdown.find((b) => b.exerciseId === exerciseId)?.sets[0]?.exerciseRefKey, unit);
+  const otherRecords = prs.filter((p) => p !== topRecord);
 
   const onSaveTemplate = async () => {
     if (savingTemplate) return;
@@ -303,13 +305,13 @@ export default function SummaryScreen() {
       />
 
       {/*
-        Order (2026-12 redesign): what you did, then what it meant.
-        photos (lead once they exist) → stats → recap line → exercises and
-        their sets (why you opened it) → records → muscles → next time →
-        coach notes. Share sits in the header; edit / save / delete in ⋯.
+        Order (docs/design/ui-pass.html): the best thing that happened, then
+        the numbers, then what's next. photos (lead once they exist) → top
+        record → stats → recap line → next time (latest workout only) →
+        exercises and their sets → other records → muscles → plan → coach notes. Share sits in the header; edit / save / delete in ⋯.
       */}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingTop: 8 }}>
-        <FinishCelebration active={showCelebration} prCount={prs.length} />
+        <FinishCelebration active={showCelebration} prCount={prs.length} short={shortSession != null} />
 
         {photos.length > 0 ? (
           <View className="mb-4">
@@ -322,6 +324,23 @@ export default function SummaryScreen() {
               onCompare={(photoId) => router.push(`/(app)/progress-photos?rightId=${photoId}` as Href)}
             />
           </View>
+        ) : null}
+
+        {topRecord ? (
+          <Card className="mb-4 flex-row items-start gap-3">
+            <View className="min-w-0 flex-1">
+              <Caption className="font-semibold text-primary-text">{topRecord.previous ? 'New record' : 'First record'}</Caption>
+              <Text className="mt-1 text-3xl font-bold tabular-nums text-foreground" numberOfLines={1}>
+                {formatWeight(topRecord.weight, unitFor(topRecord.exerciseId))} × {topRecord.reps}
+              </Text>
+              <Caption className="mt-1">
+                {topRecord.previous
+                  ? `${topRecord.exerciseName}, up from ${formatWeight(topRecord.previous.weight, unitFor(topRecord.exerciseId))} × ${topRecord.previous.reps}`
+                  : `${topRecord.exerciseName}, first time logged`}
+              </Caption>
+            </View>
+            <Mascot mood="excited" size={24} fallback={<Icon icon={Medal} size={20} color="warning" />} />
+          </Card>
         ) : null}
 
         <View className="flex-row">
@@ -338,13 +357,12 @@ export default function SummaryScreen() {
 
         {recapLines.length > 0 ? (
           <View className="mt-4 flex-row items-start gap-2">
-            <View className="pt-0.5">
-              <Mascot
-                mood={recapMood}
-                size={20}
-                fallback={prs.length > 0 ? <Icon icon={Medal} size={18} color="warning" /> : null}
-              />
-            </View>
+            {/* One face per screen: the record card has it when there is one. */}
+            {topRecord ? null : (
+              <View className="pt-0.5">
+                <Mascot mood={fatigueLine ? 'concerned' : 'idle'} size={20} />
+              </View>
+            )}
             <View className="flex-1">
               {recapLines.map((line) => (
                 <Body key={line.id} className="text-sm text-foreground">{line.text}</Body>
@@ -357,6 +375,19 @@ export default function SummaryScreen() {
           <View className="mt-4">
             <AddWorkoutPhotoRow onAdd={(uris) => void onAddPhotos(uris)} />
           </View>
+        ) : null}
+
+        {nextSuggestions.length > 0 ? (
+          <Section title="Next time">
+            <FlushGroup>
+              {nextSuggestions.map((sug) => (
+                <View key={sug.exerciseName} className="py-3">
+                  <Body className="font-medium text-foreground" numberOfLines={1}>{sug.exerciseName}</Body>
+                  <Caption className="mt-0.5">{sug.reasonText}</Caption>
+                </View>
+              ))}
+            </FlushGroup>
+          </Section>
         ) : null}
 
         <Section
@@ -401,11 +432,11 @@ export default function SummaryScreen() {
           )}
         </Section>
 
-        {prs.length > 0 ? (
-          <Section title="Records">
+        {otherRecords.length > 0 ? (
+          <Section title="Other records">
             <FlushGroup>
-              {prs.map((pr) => {
-                const prUnit = resolveWeightUnit(exerciseWeightUnits, breakdown.find((b) => b.exerciseId === pr.exerciseId)?.sets[0]?.exerciseRefKey, unit);
+              {otherRecords.map((pr) => {
+                const prUnit = unitFor(pr.exerciseId);
                 return (
                   <View key={pr.exerciseId} className="flex-row items-center gap-3 py-3">
                     <View className="flex-1">
@@ -453,19 +484,6 @@ export default function SummaryScreen() {
           </Section>
         ) : null}
 
-        {nextSuggestions.length > 0 ? (
-          <Section title="Next time">
-            <FlushGroup>
-              {nextSuggestions.map((sug) => (
-                <View key={sug.exerciseName} className="py-3">
-                  <Body className="font-medium text-foreground" numberOfLines={1}>{sug.exerciseName}</Body>
-                  <Caption className="mt-0.5">{sug.reasonText}</Caption>
-                </View>
-              ))}
-            </FlushGroup>
-          </Section>
-        ) : null}
-
         <PlanAfterSession startedAt={log.startedAt} exerciseIds={breakdownIds} />
 
         <AfterSessionPlateaus logId={logId} startedAt={log.startedAt} />
@@ -483,6 +501,12 @@ export default function SummaryScreen() {
 
         <AskAboutButton className="mt-6" label="Ask about this workout" about={{ kind: 'workout', label: log.name, ref: String(logId) }} />
       </ScrollView>
+
+      {showCelebration ? (
+        <SafeAreaView edges={['bottom']} className="border-t border-divider bg-background px-4 pt-3">
+          <Button onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/(tabs)'))}>Done</Button>
+        </SafeAreaView>
+      ) : null}
 
       <WorkoutLogActionsSheet
         open={menuOpen}
