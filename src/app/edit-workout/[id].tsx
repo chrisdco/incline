@@ -38,7 +38,7 @@ import {
   type SessionSet,
 } from '@/db/queries';
 import { openDatabase } from '@/db/client';
-import { formatDuration, formatVolume, formatFullDate } from '@/db/calc';
+import { formatWorkoutTime, formatVolume, formatFullDate } from '@/db/calc';
 import {
   pausedMinutes,
   RETIME_ERROR_MESSAGE,
@@ -308,7 +308,7 @@ export default function EditWorkoutScreen() {
         <View className="mb-5 flex-row gap-3">
           <SummaryStat
             label="Duration"
-            value={formatDuration(log.durationSeconds)}
+            value={formatWorkoutTime(log.durationSeconds)}
             icon={<Icon icon={Clock} size={18} color="primary" />}
           />
           <SummaryStat label="Volume" value={formatVolume(workingSetVolume(log?.sets ?? []), unit)} icon={<Icon icon={METRIC_ICONS.volume} size={18} color="info" />} />
@@ -375,7 +375,7 @@ export default function EditWorkoutScreen() {
             </ListRow>
           ) : null}
         </ListGroup>
-        <Caption className="mb-4 mt-2 px-1">
+        <Caption className="mb-4 mt-2">
           Changing the start or finish updates the duration; changing the duration moves the finish. A new date
           moves the whole workout.
         </Caption>
@@ -423,7 +423,7 @@ export default function EditWorkoutScreen() {
               </Tappable>
 
               {/* Add notes placeholder */}
-              <Caption className="mb-2 px-1">Add notes here...</Caption>
+              <Caption className="mb-2">Add notes here...</Caption>
 
               {/* Set table header */}
               <View className="mb-1 flex-row items-center gap-2 px-1">

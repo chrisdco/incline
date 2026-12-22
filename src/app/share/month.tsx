@@ -18,7 +18,7 @@ import {
   MonthShareStatsSlide,
   MonthShareTopSlide,
 } from '@/components/report/month-share-slides';
-import { formatDuration, formatMonthLabel, formatVolume, previousMonthStart } from '@/db/calc';
+import { formatWorkoutTime, formatMonthLabel, formatVolume, previousMonthStart } from '@/db/calc';
 import { useProfile, useMonthlyRecap } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -119,7 +119,7 @@ export default function ShareMonthScreen() {
     );
   }
 
-  const durationLabel = formatDuration(recap.durationSeconds);
+  const durationLabel = formatWorkoutTime(recap.durationSeconds);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>

@@ -264,7 +264,7 @@ export default function AiSettingsScreen() {
                   <Input
                     value={keyDraft}
                     onChangeText={setKeyDraft}
-                    placeholder={storedKey ? `Saved ${maskKey(storedKey)} — paste to replace` : 'Paste your key'}
+                    placeholder={storedKey ? `Saved ${maskKey(storedKey)}. Paste to replace` : 'Paste your key'}
                     secureTextEntry
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -323,7 +323,7 @@ export default function AiSettingsScreen() {
           <ListRow
             icon={<Icon icon={History} size={18} color="muted-foreground" />}
             title="AI data use"
-            subtitle={dataUseCount ? `${dataUseCount} recent requests — what was sent, to whom` : 'What was sent, to whom and when'}
+            subtitle={dataUseCount ? `${dataUseCount} recent requests: what was sent, to whom` : 'What was sent, to whom and when'}
             onPress={() => router.push('/(app)/ai-data-use' as Href)}
           />
           <View className="gap-3 py-3">

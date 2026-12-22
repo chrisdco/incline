@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { CircleAlert, CircleCheck, Eye, type LucideIcon } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
-import { ListGroup, ListRow } from '@/components/layout';
+import { FlushGroup, ListRow, SectionLabel, StatRow } from '@/components/layout';
 import { Body, Caption } from '@/components/common/text';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { SegmentedControl } from '@/components/common/segmented-control';
@@ -13,7 +13,6 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { MuscleRadar } from '@/components/progress/muscle-radar';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
-import { StatCard } from '@/components/common/stat-card';
 import { usePeriodStats } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { formatVolume } from '@/db/calc';
@@ -92,11 +91,13 @@ export default function MuscleDistributionScreen() {
           />
         ) : (
           <View className="gap-5">
-            <View className="flex-row gap-3">
-              <StatCard label="Sessions" value={stats.sessions} icon={<Icon icon={METRIC_ICONS.sessions} size={16} color="muted-foreground" />} />
-              <StatCard label="Volume" value={formatVolume(stats.totalVolume, unit)} icon={<Icon icon={METRIC_ICONS.volume} size={16} color="info" />} />
-              <StatCard label="Sets" value={stats.totalSets} icon={<Icon icon={METRIC_ICONS.sets} size={16} color="muted-foreground" />} />
-            </View>
+            <StatRow
+              stats={[
+                { label: 'Sessions', value: stats.sessions },
+                { label: 'Volume', value: formatVolume(stats.totalVolume, unit) },
+                { label: 'Sets', value: stats.totalSets },
+              ]}
+            />
 
             <Card>
               <CardHeader>
@@ -114,8 +115,8 @@ export default function MuscleDistributionScreen() {
                   <CardTitle>Balance</CardTitle>
                   <CardDescription>
                     {range === 'all'
-                      ? 'Fixed hexagon — zeros where you have not trained'
-                      : 'This period vs the equal window before it'}
+                      ? 'Everything you have logged'
+                      : 'This period against the one before it'}
                   </CardDescription>
                 </View>
               </CardHeader>
@@ -130,14 +131,14 @@ export default function MuscleDistributionScreen() {
             {review ? (
               <View>
                 <View className="mb-1 flex-row items-center justify-between">
-                  <Body className="text-lg font-semibold text-foreground">Review</Body>
+                  <SectionLabel>Review</SectionLabel>
                   <AskAboutLink
                     about={{ kind: 'insight', label: 'My muscle balance' }}
                     question="Look at my muscle balance and tell me what to change in my training."
                   />
                 </View>
                 <Caption className="mb-3">{review.summary}</Caption>
-                <ListGroup>
+                <FlushGroup>
                   {review.points.map((p) => (
                     <View key={p.id} className="flex-row items-start gap-3 py-3">
                       <Icon icon={TONE[p.tone].icon} size={18} color={TONE[p.tone].color} />
@@ -147,34 +148,34 @@ export default function MuscleDistributionScreen() {
                       </View>
                     </View>
                   ))}
-                </ListGroup>
+                </FlushGroup>
                 <Caption className="mt-2">Based on common guidance (about 10–20 sets per muscle a week), not a prescription.</Caption>
               </View>
             ) : null}
 
             {topMuscles.length > 0 ? (
               <View>
-                <Body className="mb-3 text-lg font-semibold text-foreground">Most trained</Body>
-                <ListGroup>
+                <SectionLabel>Most trained</SectionLabel>
+                <FlushGroup>
                   {topMuscles.map((m, i) => (
                     <ListRow key={m.muscle} title={`${i + 1}. ${MUSCLE_LABELS[m.muscle]}`}>
                       <Caption className="tabular-nums">{m.sets} sets</Caption>
                     </ListRow>
                   ))}
-                </ListGroup>
+                </FlushGroup>
               </View>
             ) : null}
 
             {leastMuscles.length > 0 && leastMuscles[0].muscle !== topMuscles[0]?.muscle ? (
               <View>
                 <Body className="mb-3 text-lg font-semibold text-foreground">Least trained</Body>
-                <ListGroup>
+                <FlushGroup>
                   {leastMuscles.map((m) => (
                     <ListRow key={`least-${m.muscle}`} title={MUSCLE_LABELS[m.muscle]}>
                       <Caption className="tabular-nums">{m.sets} sets</Caption>
                     </ListRow>
                   ))}
-                </ListGroup>
+                </FlushGroup>
               </View>
             ) : null}
           </View>

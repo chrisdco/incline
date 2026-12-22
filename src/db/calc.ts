@@ -142,6 +142,17 @@ export function formatDuration(seconds: number): string {
   return `${sec}s`;
 }
 
+/**
+ * How long a finished workout took: "59 min", "1h 12m". Seconds only make a
+ * list harder to read; a running workout still ticks with `formatDuration`.
+ */
+export function formatWorkoutTime(seconds: number): string {
+  const min = Math.round(Math.max(0, seconds) / 60);
+  if (min < 1) return 'under 1 min';
+  if (min < 60) return `${min} min`;
+  return min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${Math.floor(min / 60)}h`;
+}
+
 /** Live ticking clock: "04:09", then "1:30:00" past an hour (never "90:00", #204). */
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));

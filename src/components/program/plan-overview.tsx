@@ -99,7 +99,7 @@ export function PlanOverviewView({
             </View>
           ) : null}
         </Card>
-        <Caption className="mt-2 px-1">{o.started ? PHASE_COPY[o.phase].hint : 'Until the start day, Home suggests from your recent training.'}</Caption>
+        <Caption className="mt-2">{o.started ? PHASE_COPY[o.phase].hint : 'Until the start day, Home suggests from your recent training.'}</Caption>
       </Section>
 
       {o.thisWeek.length ? (
@@ -121,11 +121,11 @@ export function PlanOverviewView({
             ))}
           </FlushGroup>
           {o.wontFit.length ? (
-            <Caption className="mt-2 px-1">
+            <Caption className="mt-2">
               {`${o.wontFit.join(' and ')} won’t fit before the week ends, so the week moves on. Skip another session to make room.`}
             </Caption>
           ) : null}
-          <Caption className="mt-2 px-1 tabular-nums">
+          <Caption className="mt-2 tabular-nums">
             {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}
             {o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
             {o.progress.extra > 0 ? ` · +${o.progress.extra} extra` : ''}
@@ -158,7 +158,7 @@ export function PlanOverviewView({
               <MuscleRow key={m.muscle} row={m} deload={o.deloadWeek} />
             ))}
           </FlushGroup>
-          <Caption className="mt-2 px-1">
+          <Caption className="mt-2">
             {o.deloadWeek
               ? 'Deload week: lighter on purpose, so the band doesn’t apply.'
               : 'Working sets logged this plan week; a secondary muscle counts half. The tick is what this week’s routines plan.'}

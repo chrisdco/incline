@@ -9,7 +9,7 @@ export const ANNOUNCEMENT_PACK: Announcement[] = [
     id: 'coaching-v1',
     kind: 'whats_new',
     title: 'Coaching is here',
-    subtitle: 'See suggested loads on routines and after workouts — offline, with reasons.',
+    subtitle: 'See suggested loads on routines and after workouts, offline and with reasons.',
     href: '/(app)/(tabs)/progress',
   },
 ];

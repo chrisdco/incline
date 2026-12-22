@@ -98,7 +98,7 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
           <ListRow
             icon={<Icon icon={RefreshCw} size={18} color="muted-foreground" />}
             title="App updates"
-            subtitle={canUpdate ? (ready ? 'Downloaded — restart to apply' : 'Checks automatically on launch') : 'Not available in this build'}>
+            subtitle={canUpdate ? (ready ? 'Downloaded. Restart to apply' : 'Checks automatically on launch') : 'Not available in this build'}>
             {ready ? (
               <Button size="sm" onPress={() => void applyAppUpdate()}>Restart</Button>
             ) : (
@@ -229,7 +229,7 @@ export default function SettingsScreen() {
     ? 'Sign in to back up'
     : status?.lastError
       ? pending > 0
-        ? `${status.lastError} • ${pending} waiting — tap retry`
+        ? `${status.lastError} • ${pending} waiting. Tap retry`
         : status.lastError
       : pending > 0
         ? `${pending} change${pending === 1 ? '' : 's'} waiting to upload`
@@ -560,7 +560,7 @@ export default function SettingsScreen() {
                 </ListRow>
               ) : null}
             </ListGroup>
-            <Caption className="mt-2 px-1 text-xs">Illustrations by Bryl Lim / Everkinetic · CC BY-SA 4.0</Caption>
+            <Caption className="mt-2 text-xs">Illustrations by Bryl Lim / Everkinetic · CC BY-SA 4.0</Caption>
           </Section>
         ) : null}
 
@@ -639,7 +639,7 @@ export default function SettingsScreen() {
               <ListRow stacked
                 icon={<Icon icon={FlaskConical} size={18} color="muted-foreground" />}
                 title="Force media source"
-                subtitle="Overrides the preference above — testing only">
+                subtitle="Overrides the preference above. Testing only">
                 <View className="flex-row flex-wrap gap-2">
                   <Chip label="Off" selected={devExerciseMediaOverride === 'off'} onPress={() => setDevExerciseMediaOverride('off')} />
                   <Chip label="Auto" selected={devExerciseMediaOverride === 'auto'} onPress={() => setDevExerciseMediaOverride('auto')} />
@@ -660,7 +660,7 @@ export default function SettingsScreen() {
         title="Clear all history?"
         description={
           pending > 0
-            ? `This permanently deletes every completed workout. ${pending} unsynced change${pending === 1 ? '' : 's'} will upload afterward — cleared items sync as deletions.`
+            ? `This permanently deletes every completed workout. ${pending} unsynced change${pending === 1 ? '' : 's'} will upload afterward. Cleared items sync as deletions.`
             : 'This permanently deletes every completed workout. This cannot be undone. Export a copy first if you might want it.'
         }
         footer={

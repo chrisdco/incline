@@ -79,7 +79,7 @@ export default function AiMemoryScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={SCREEN_CONTENT} keyboardShouldPersistTaps="handled">
-        <Caption className="mb-4 px-1">
+        <Caption className="mb-4">
           Ask uses these to tailor answers, and Claude can read them when connected. Say “remember…” in Ask, or add one here.
         </Caption>
 

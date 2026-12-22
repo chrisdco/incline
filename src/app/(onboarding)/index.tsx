@@ -192,7 +192,7 @@ export default function OnboardingScreen() {
                   value={unit}
                   onChange={setUnit}
                 />
-                <Caption className="px-1">You can switch any single exercise later, e.g. lb for dumbbells.</Caption>
+                <Caption>You can switch any single exercise later, e.g. lb for dumbbells.</Caption>
               </View>
               <View className="mt-6 gap-2">
                 <SectionLabel>Bodyweight · optional</SectionLabel>

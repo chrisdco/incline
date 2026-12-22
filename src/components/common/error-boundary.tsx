@@ -118,7 +118,7 @@ export class ErrorBoundary extends Component<Props, State> {
         </Heading>
         <Body className="mt-2 text-center text-muted-foreground">
           {repeated && canReset
-            ? 'This screen keeps failing. Resetting this phone’s copy usually fixes it — your backed-up workouts come back after.'
+            ? 'This screen keeps failing. Resetting this phone’s copy usually fixes it. Your backed-up workouts come back after.'
             : 'This screen hit a problem. Your workouts are saved on this phone.'}
         </Body>
         {__DEV__ && error instanceof Error ? (

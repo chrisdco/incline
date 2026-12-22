@@ -9,7 +9,7 @@ import { Caption, Body, Text } from '@/components/common/text';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ExerciseThumb } from '@/components/exercise/exercise-media';
 import { Num, splitUnit, StatBlock } from '@/components/layout';
-import { formatDuration, formatVolume, formatWeight, relativeTime } from '@/db/calc';
+import { formatWorkoutTime, formatVolume, formatWeight, relativeTime } from '@/db/calc';
 import { resolveWeightUnit } from '@/lib/units';
 import { useSettings } from '@/store/settings-store';
 import type { FeedExercise, FeedWorkoutLog, Unit } from '@/db/types';
@@ -98,7 +98,7 @@ export function WorkoutFeedCard({
       <Body className="mt-3 text-lg font-semibold text-foreground" numberOfLines={2}>{log.name}</Body>
 
       <View className="mt-2 flex-row">
-        <StatBlock align="start" label="Duration" value={formatDuration(log.durationSeconds)} />
+        <StatBlock align="start" label="Duration" value={formatWorkoutTime(log.durationSeconds)} />
         <StatBlock align="start" label="Volume" value={<Num value={volumeValue} unit={volumeUnit} className="text-lg font-semibold" />} />
         <StatBlock align="start" label="Sets" value={setCount} />
         {log.prCount > 0 ? (

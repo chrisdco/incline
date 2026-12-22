@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { cn } from '@/lib/cn';
 import { Text } from '@/components/common/text';
 import { Num, splitUnit } from '@/components/layout';
-import { formatDuration, formatFullDate, formatVolume } from '@/db/calc';
+import { formatWorkoutTime, formatFullDate, formatVolume } from '@/db/calc';
 import type { Unit, WorkoutLog } from '@/db/types';
 
 /**
@@ -29,7 +29,7 @@ export function HistoryRow({ log, unit, className, onLongPress }: { log: Workout
       </View>
       <View className="items-end">
         <Num value={volume} unit={volumeUnit} className="text-base font-semibold" unitClassName="text-xs" />
-        <Text className="mt-0.5 text-sm tabular-nums text-muted-foreground">{formatDuration(log.durationSeconds)}</Text>
+        <Text className="mt-0.5 text-sm tabular-nums text-muted-foreground">{formatWorkoutTime(log.durationSeconds)}</Text>
       </View>
     </Pressable>
   );

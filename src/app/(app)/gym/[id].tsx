@@ -191,7 +191,7 @@ function GymForm({ gym, defaultUnit, startCurrent }: { gym: Gym | null; defaultU
               </View>
             </ListRow>
           </ListGroup>
-          <Caption className="mt-2 px-1">
+          <Caption className="mt-2">
             Without small plates, suggested jumps get bigger (no 1.25s means 5 {u} steps).
           </Caption>
         </Section>

@@ -117,7 +117,7 @@ function ReportBody({ report: r, unit }: { report: PlanReport; unit: Unit }) {
         ) : null}
       </FlushGroup>
       {lowByPhase.length ? (
-        <Caption className="mt-2 px-1">
+        <Caption className="mt-2">
           Under {r.band[0]}–{r.band[1]} sets a week: {lowByPhase.map((x) => `${PHASE[x.p.phase].toLowerCase()} ${x.low.join(', ')}`).join('; ')}.
         </Caption>
       ) : null}

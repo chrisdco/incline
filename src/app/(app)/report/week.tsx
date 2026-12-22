@@ -7,11 +7,10 @@ import { Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Hero } from '@/components/common/text';
-import { ListGroup, SectionLabel } from '@/components/layout';
+import { FlushGroup, SectionLabel, StatRow } from '@/components/layout';
 import { PrimaryActivityIndicator } from
 '@/components/common/primary-activity-indicator';
 import { ErrorState } from '@/components/common/states';
-import { StatCard } from '@/components/common/stat-card';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PRCard } from '@/components/progress/pr-card';
@@ -20,7 +19,6 @@ import { formatVolume, startOfWeek, formatWeekRangeLabel } from '@/db/calc';
 import { useWeeklyRecap } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { SCREEN_CONTENT } from '@/lib/layout';
-import { METRIC_ICONS } from '@/lib/metric-icons';
 import type { MuscleGroup } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
 
@@ -57,10 +55,13 @@ export default function WeekReportScreen() {
   const rangeLabel = formatWeekRangeLabel(recap.weekStartMs);
   const volumeLabel = formatVolume(recap.totalVolume, unit);
   const muscles = recap.muscles.map((m) => m.muscle) as MuscleGroup[];
-  const delta =
-    recap.volumeDeltaPct === null
-      ? null
-      : `${recap.volumeDeltaPct > 0 ? '+' : ''}${recap.volumeDeltaPct}% vs prior week`;
+  // A running week against a whole one always looks like a drop. Progress
+  // compares the same days instead (so-far.ts); here, wait until it's over.
+  const running = recap.weekStartMs === defaultWeekStart;
+  const pct = recap.volumeDeltaPct;
+  const delta = pct === null || running
+    ? null
+    : pct === 0 ? 'Same volume as the week before' : `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} volume than the week before`;
   const shareHref = `/share/week?weekStartMs=${recap.weekStartMs}` as Href;
 
   return (
@@ -68,45 +69,30 @@ export default function WeekReportScreen() {
       <ScreenHeader title="Weekly report" right={<IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} />} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Caption>{rangeLabel}</Caption>
-        <Hero className="mt-1">Your week</Hero>
-        <Body className="mt-2 text-muted-foreground">{recap.insightLine}</Body>
+        <Hero>{rangeLabel}</Hero>
+        {recap.sessions === 0 ? <Body className="mt-1 text-muted-foreground">{recap.insightLine}</Body> : null}
         {delta ? <Caption className="mt-1 text-foreground/80">{delta}</Caption> : null}
 
-        <View className="mt-6 flex-row gap-3">
-          <StatCard
-            label="Sessions"
-            value={recap.sessions}
-            icon={<Icon icon={METRIC_ICONS.sessions} size={16} color="muted-foreground" />}
-          />
-          <StatCard
-            label="Volume"
-            value={volumeLabel}
-            icon={<Icon icon={METRIC_ICONS.volume} size={16} color="info" />}
-          />
-          <StatCard
-            label="Streak"
-            value={`${recap.streak}w`}
-            icon={<Icon icon={METRIC_ICONS.streak} size={16} color="warning" />}
-          />
-        </View>
-
-        <SectionLabel className="mt-6">Sets</SectionLabel>
-        <Card>
-          <Body className="font-semibold text-foreground">{recap.totalSets} completed sets</Body>
-          <Caption className="mt-1">Across all finished sessions this week</Caption>
-        </Card>
+        <StatRow
+          className="mt-6"
+          stats={[
+            { label: 'Sessions', value: recap.sessions },
+            { label: 'Volume', value: volumeLabel },
+            { label: 'Sets', value: recap.totalSets },
+            { label: 'In a row', value: `${recap.streak} week${recap.streak === 1 ? '' : 's'}` },
+          ]}
+        />
 
         {recap.prs.length > 0 ? (
           <>
             <SectionLabel className="mt-6">
               Records
             </SectionLabel>
-            <ListGroup>
+            <FlushGroup>
               {recap.prs.slice(0, 6).map((pr) => (
                 <PRCard key={pr.exerciseId} pr={pr} unit={unit} />
               ))}
-            </ListGroup>
+            </FlushGroup>
           </>
         ) : null}
 
