@@ -526,16 +526,12 @@ export interface WidgetMonthStats {
   workouts: number;
   durationSec: number;
   volume: number;
-  /** Same figures for last month up to the same day — a fair comparison mid-month. */
-  prevWorkouts: number;
-  prevDurationSec: number;
-  prevVolume: number;
 }
 
 export interface WidgetExtraStats {
   month: WidgetMonthStats;
   /** Up to 6 routines, most recently trained first, then newest. */
-  routines: { id: number; name: string }[];
+  routines: { id: number; name: string; lastAt: number | null }[];
 }
 
 /** Two queries feeding the calendar and routines widgets. */
@@ -543,8 +539,6 @@ export async function getWidgetExtraStats(now = Date.now()): Promise<WidgetExtra
   const db = await openDatabase();
   const d = new Date(now);
   const monthStart = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-  const prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
-  const prevCutoff = new Date(d.getFullYear(), d.getMonth() - 1, d.getDate() + 1).getTime();
 
   const logs = await db.getAllAsync<{ started_at: number; ended_at: number; duration_seconds: number; v: number }>(
     `SELECT w.started_at, w.ended_at, w.duration_seconds,
@@ -552,7 +546,7 @@ export async function getWidgetExtraStats(now = Date.now()): Promise<WidgetExtra
                  WHERE s.workout_log_id = w.id AND ${ghostWorkingSql('s')}), 0) as v
      FROM workout_logs w
      WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND w.started_at >= ?`,
-    prevStart,
+    monthStart,
   );
 
   const month: WidgetMonthStats = {
@@ -561,29 +555,20 @@ export async function getWidgetExtraStats(now = Date.now()): Promise<WidgetExtra
     workouts: 0,
     durationSec: 0,
     volume: 0,
-    prevWorkouts: 0,
-    prevDurationSec: 0,
-    prevVolume: 0,
   };
   const dates = new Set<number>();
   for (const l of logs) {
     // Stored duration excludes pauses; fall back to wall time for old rows.
     const dur = l.duration_seconds > 0 ? l.duration_seconds : Math.max(0, (l.ended_at - l.started_at) / 1000);
-    if (l.started_at >= monthStart) {
-      dates.add(new Date(l.started_at).getDate());
-      month.workouts += 1;
-      month.durationSec += dur;
-      month.volume += l.v;
-    } else if (l.started_at >= prevStart && l.started_at < prevCutoff) {
-      month.prevWorkouts += 1;
-      month.prevDurationSec += dur;
-      month.prevVolume += l.v;
-    }
+    dates.add(new Date(l.started_at).getDate());
+    month.workouts += 1;
+    month.durationSec += dur;
+    month.volume += l.v;
   }
   month.trainedDates = [...dates].sort((a, b) => a - b);
 
-  const routines = await db.getAllAsync<{ id: number; name: string }>(
-    `SELECT t.id, t.name FROM workout_templates t
+  const routines = await db.getAllAsync<{ id: number; name: string; lastAt: number | null }>(
+    `SELECT t.id, t.name, u.last AS lastAt FROM workout_templates t
      LEFT JOIN (SELECT template_id, MAX(started_at) as last FROM workout_logs
                 WHERE deleted_at IS NULL GROUP BY template_id) u ON u.template_id = t.id
      WHERE t.deleted_at IS NULL

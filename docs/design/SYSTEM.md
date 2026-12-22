@@ -261,22 +261,25 @@ Picker previews, sizes and resize modes (app.json) need a native build.
   bars, the one action), `primaryText` for accent text (deltas up),
   `onPrimary` on a fill, `track` for empty dots and zero bars, `tile` for
   tappable tiles, `hairline` between columns. No outlines.
-- **The renderer is not Compose.** Only Box / Row / Column / Text / Button /
+- **The renderer is not Compose.** We use Box / Row / Column / Text / Button /
   Spacer with padding, size, width, height, fillMax*, background and
-  cornerRadius. `weight`, `border` and `spaceBetween` are dropped silently.
+  cornerRadius (images, progress bars and lists work too). `weight`, `border`,
+  `spaceBetween`, `lineHeight` and `letterSpacing` are dropped silently, and
+  weights below 700 draw as regular. A Row, Column or Box shows 10 children at
+  most. `src/widgets/__tests__/layouts.test.ts` runs every layout at real sizes.
   So: column widths come from `environment.width`/`height` (dp); a top and a
   bottom block are two full-size Boxes aligned top and bottom; a ring is a
   fill Box inside a fill Box.
 - **Adapt, don't stretch.** Each layout picks what fits its size (hero 24 →
-  30 when roomy, title 1–3 lines, the Volume column only when wide, Month's
-  grid → a stats row when short, Routines 1–2 columns and as many rows as
+  30 when roomy, title 1–3 lines, the plan column only when wide, Month's
+  grid → a count when short, Routines 1–2 columns and as many rows as
   fit). Text is `sp`, so size estimates allow 1.15× for larger system fonts.
 - **Same facts as the app.** Week is Monday–Sunday everywhere (This week,
-  Volume, Next workout); weekly goal counts "sessions" like Home; deltas are
-  to-date (this Wednesday vs last Wednesday, day 12 vs day 12).
+  Volume, Today); weekly goal counts "sessions" like Home; compare like
+  with like (the same workout last time, this Wednesday vs last Wednesday).
 - **Freshness.** Snapshots post on app start/foreground, writes to the tables
-  they read (logs, sets, routines, program, settings) and accent / goal / unit
-  changes. Dark-mode switches and midnight need the app opened until the
+  they read (logs, sets, routines, program, settings) and accent / goal / unit /
+  character / hide-weights changes. Name days, never "tomorrow". Dark-mode switches and midnight need the app opened until the
   next native build (WORK-QUEUE).
 
 ## Gym-loop surfaces

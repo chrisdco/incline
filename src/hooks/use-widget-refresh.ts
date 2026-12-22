@@ -29,7 +29,8 @@ const CHANGE_DEBOUNCE_MS = 1000;
 /**
  * Keep the Android widgets in step with the app: on mount, on foreground, when
  * a table the snapshot reads changes (start/finish/discard/delete, sync pull),
- * and when a setting it renders changes (accent, weekly goal, unit). Write sites
+ * and when a setting it renders changes (accent, weekly goal, units,
+ * the character, hidden weights). Write sites
  * never call refreshWidgets() themselves; never on a timer.
  */
 export function useWidgetRefresh(): void {
@@ -59,7 +60,10 @@ export function useWidgetRefresh(): void {
       if (
         state.accentTheme !== prev.accentTheme ||
         state.weeklyWorkoutGoal !== prev.weeklyWorkoutGoal ||
-        state.unit !== prev.unit
+        state.unit !== prev.unit ||
+        state.exerciseWeightUnits !== prev.exerciseWeightUnits ||
+        state.mascot !== prev.mascot ||
+        state.widgetHideWeights !== prev.widgetHideWeights
       ) {
         run(true);
       }

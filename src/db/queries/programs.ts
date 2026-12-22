@@ -63,6 +63,8 @@ export interface TodayProgramSlot {
   isRestDay: boolean;
   /** The plan's last week is over: it schedules nothing until run again. */
   finished: boolean;
+  /** Sessions still to do from today on, soonest first (local midnight each), after shifting. */
+  upcoming: { at: number; templateId: number | null; name: string }[];
 }
 
 const PROGRAM_TABLES = ['programs', 'program_workouts'] as const;
@@ -556,7 +558,12 @@ export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgra
   const progress = progressFrom(inputs, now);
   const today = localDay(now);
   const day = weekdayMon1(now);
-  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null };
+  const upcoming = progress.calendar.sessions
+    .filter((x) => (x.status === 'today' || x.status === 'upcoming') && x.date !== null && x.date >= today)
+    .sort((a, b) => a.date! - b.date!)
+    .slice(0, 8)
+    .map((x) => ({ at: localMidnight(x.date!), templateId: x.routineIds[0] ?? null, name: x.name ?? 'Workout' }));
+  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null, upcoming };
   if (!progress.started) {
     return { ...base, workout: null, muscles: [], isRestDay: false, finished: false, startsOn: progress.startsOn };
   }

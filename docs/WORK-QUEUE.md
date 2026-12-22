@@ -227,6 +227,10 @@ config plugin, so they wait for a binary:
   (`ExpoWidgetEmittableTree.kt`: `defaultWeight()`, a border via nested
   background). Today they are silently dropped; layouts work around it with
   explicit widths (docs/design/SYSTEM.md → Home-screen widgets). Optional.
+- **Widgets step 2** ([docs/design/WIDGETS.md](design/WIDGETS.md); step 1, the
+  restyle, is in code): names and previews for Today and Week, Today at 2x2,
+  the Key lift widget, Streak and Volume out of the picker (say so in the
+  changelog: it removes placed ones), and opt out of the lock screen.
 - **Refresh picker previews** (`plugins/widget-previews`): still the old
   layouts (indigo, "workouts", rolling 7-day volume, outlined routine tiles).
 - **Allow Streak / Quick start to resize vertically** (`resizeMode: both`) once
