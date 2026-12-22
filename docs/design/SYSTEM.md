@@ -3,6 +3,8 @@
 The rules screens follow so hierarchy and spacing stay consistent. Lint
 enforces the token part (`eslint.config.js`, `no-restricted-syntax`).
 
+What changed when, with before and after pictures and how to undo it: [history/](history/README.md).
+
 ## 2026-11 refresh — direction (v2 — agreed 2026-11-04)
 
 Audit: `docs/design/screens/before/` (emulator, 56-workout sample history).

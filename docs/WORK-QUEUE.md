@@ -58,6 +58,9 @@ that finishes it.
    - [ ] `maestro-few`: 3 or 4 flows (log, add an exercise, finish, reopen halfway),
      run before a phone update, not per PR.
 3. [ ] **One week as the user**: start, log, add, skip, finish, summary, next day.
+   Look on a device for what the design pass changed but nobody has seen running (`design-unseen`): Home after
+   training ("Done for today", then the next session), Tilt's flag on a finished plan, Tilt's pencil while a plan
+   is drafted, Ask in light mode.
 4. [ ] **Advice**: every tip, warning and insight: true, useful, worth its space?
    Built on [TRAINING-RULES.md](decisions/TRAINING-RULES.md).
 5. [ ] **Phone speed**: app start, opening a workout, long lists; measured.
@@ -608,10 +611,10 @@ Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
   timezone while the server wrote its own, so the two can differ (seen and fixed on the web Inbox, 2026-12-23).
   Work the label out on the server with `localToday().tz`, as `web/src/app/inbox/page.tsx` does.
 - `seed-ppl-copy`: the built-in "Push / Pull / Legs" plan says "6-day split" but has 3 days (`src/db/seed.ts`).
-- `section-label-inset`: `SectionLabel` adds `px-1`, so labels sit 4 px further in than the cards and stat strips
+- [x] `section-label-inset` (2026-12-22, no inset any more): `SectionLabel` added `px-1`, so labels sit 4 px further in than the cards and stat strips
   under them. This shows on every screen, so fix it app-wide and check each screen.
 - `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
-- `ui-pass-cards` (owner, 2026-12-11; waits for the owner's general UI pass and refs): the Home feed cards
+- [x] `ui-pass-cards` (2026-12-22, passes `home-logging`, `workout-page` and `app-polish` in the design history): the Home feed cards
   after #487 feel bigger and less subtle, with a weaker hierarchy than before; the workout detail feels
   compact. Not wrong, to be revisited together. Before/after: `before-pr487/`, `after-pr487/` and
   `docs/design/screens/before/` (Nov 4). Pulso notes: [design/REFERENCES.md](design/REFERENCES.md).
