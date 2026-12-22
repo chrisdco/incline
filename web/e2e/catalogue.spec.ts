@@ -69,7 +69,8 @@ async function settle(page: Page) {
 for (const vp of VIEWPORTS) {
   for (const scheme of ["light", "dark"] as const) {
     test.describe(`${vp.name} ${scheme}`, () => {
-      test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme });
+      // Reduced motion: count-ups and fades would be photographed half way.
+      test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, contextOptions: { reducedMotion: "reduce" } });
       for (const screen of SCREENS) {
         test(screen.slug, async ({ page }) => {
           const errors: string[] = [];
