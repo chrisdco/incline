@@ -7,14 +7,15 @@ import { Icon } from '@/components/common/icon';
 import { Caption, Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
 import { formatLastDone } from '@/lib/last-done';
+import { MUSCLE_LABELS } from '@/lib/labels';
 import type { TemplateSummary } from '@/db/queries';
 import { MuscleThumb } from './muscle-thumb';
 
 const PLAY_SIZE = 40;
 
 /**
- * One routine in the Workouts list: muscle picture, name, when it was last
- * done and what is in it, and a round play button. Tap opens the routine,
+ * One routine in the Workouts list: muscle picture, name, what is in it, then
+ * when it was last done, how long it takes and its muscles; round play button. Tap opens the routine,
  * play starts it, long press opens the menu (edit, duplicate, delete).
  * Play stays neutral: the accent belongs to the one "next" card above.
  */
@@ -35,6 +36,11 @@ export const RoutineRow = memo(function RoutineRow({
   // As many names as fit; the row ends in dots by itself, so a count never gets cut.
   const contents = item.exerciseCount === 0 ? 'No exercises yet' : item.exerciseNames.join(', ');
   const last = formatLastDone(item.lastDoneAt, now);
+  // Usual time once it has been done; until then the routine's own estimate.
+  const time = item.typical ? `${item.typical.minutes} min` : `About ${item.template.estimatedMinutes} min`;
+  // Muscles last: the picture already shows them if the line runs out of room.
+  const muscles = item.muscleFocus.map((m) => MUSCLE_LABELS[m]).join(', ');
+  const facts = [last, time, muscles].filter(Boolean).join(' · ');
   return (
     <View className="flex-row items-center gap-3">
       <Tappable
@@ -42,7 +48,7 @@ export const RoutineRow = memo(function RoutineRow({
         onLongPress={() => onMenu(item)}
         pressedOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={`${name}. ${last}. ${item.exerciseCount} exercises: ${contents}`}
+        accessibilityLabel={`${name}. ${facts}. ${item.exerciseCount} exercises: ${contents}`}
         accessibilityActions={[{ name: 'longpress', label: 'Edit, duplicate or delete' }]}
         onAccessibilityAction={() => onMenu(item)}
         className="min-w-0 flex-1 flex-row items-center gap-3 py-3">
@@ -50,7 +56,7 @@ export const RoutineRow = memo(function RoutineRow({
         <View className="min-w-0 flex-1">
           <Text className="text-base font-medium text-foreground" numberOfLines={1}>{name}</Text>
           <Caption className="mt-0.5" numberOfLines={1}>{contents}</Caption>
-          <Caption className="mt-0.5 text-xs" numberOfLines={1}>{last}</Caption>
+          <Caption className="mt-0.5 text-xs" numberOfLines={1}>{facts}</Caption>
         </View>
       </Tappable>
       <Tappable

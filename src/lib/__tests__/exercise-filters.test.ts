@@ -31,6 +31,7 @@ function summary(
     muscleFocus: [],
     exerciseNames: opts?.exercises ?? [],
     lastDoneAt: opts?.lastDoneAt ?? null,
+    typical: null,
   } as TemplateSummary;
 }
 
