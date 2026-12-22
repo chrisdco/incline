@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PlanSuggestions } from '@/components/program/plan-suggestions';
 import { PlanReportSection } from '@/components/program/plan-report';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pencil, Play, Check, RotateCcw } from 'lucide-react-native';
+import { Check, ChevronRight, Pencil, RotateCcw } from 'lucide-react-native';
 import { KeyLiftsSection } from '@/components/program/key-lifts';
 import { PlanBodySection } from '@/components/program/plan-body';
 import { PLAN_GOAL_COPY } from '@/contracts/plans/plan-goal';
 import { Icon } from '@/components/common/icon';
 
-import { Heading, Body, Caption } from '@/components/common/text';
+import { Heading, Body, Caption, Text } from '@/components/common/text';
 import { FlushGroup, Section } from '@/components/layout';
-import { Badge } from '@/components/ui/badge';
+import { IconButton } from '@/components/ui/icon-button';
+import { Tappable } from '@/components/ui/tappable';
 import { ReportProblem } from '@/components/messages/report-problem';
 import { Button } from '@/components/ui/button';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -22,7 +23,7 @@ import { PlanOverviewView, phaseLine } from '@/components/program/plan-overview'
 import { PlanStartSheet } from '@/components/program/plan-start-sheet';
 import { PlanAsk } from '@/components/ai/plan-ask';
 import { useActivePlanOverview, useActivePlanProgress } from '@/hooks/use-data';
-import { PHASE_COPY, planPhases } from '@/contracts/plans/plan-overview';
+import { PHASE_COPY, planPhases, scheduleBlocks } from '@/contracts/plans/plan-overview';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -71,6 +72,7 @@ export default function ProgramDetailScreen() {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [pendingStart, setPendingStart] = useState<{ templateId: number; name: string } | null>(null);
   const [todayDay] = useState(() => weekdayMon1(Date.now()));
+  const canEdit = program?.isCustom === true;
   const { data: planProgress } = useActivePlanProgress();
   const { data: overview } = useActivePlanOverview();
 
@@ -84,17 +86,24 @@ export default function ProgramDetailScreen() {
         setProgram(p);
         const active = await getActiveProgramState();
         setIsActive(isActiveProgram(active, programId));
-        navigation.setOptions({ title: p.name });
       }
     } catch (e) {
       setError(e);
     }
     setLoading(false);
-  }, [programId, navigation]);
+  }, [programId]);
 
   useEffect(() => {
-    navigation.setOptions({ headerShown: true, title: 'Plan' });
-  }, [navigation]);
+    navigation.setOptions({
+      headerShown: true,
+      title: 'Plan',
+      headerRight: canEdit
+        ? () => (
+            <IconButton icon={Pencil} size={20} accessibilityLabel="Edit plan" onPress={() => router.push(`/program/edit/${programId}` as Href)} />
+          )
+        : undefined,
+    });
+  }, [navigation, router, programId, canEdit]);
 
   useFocusEffect(
     useCallback(() => {
@@ -198,46 +207,27 @@ export default function ProgramDetailScreen() {
 
   const workouts = program.workouts ?? [];
   const weeks = program.weeks ?? 1;
-  const grouped: Record<number, ProgramWorkout[]> = {};
-  for (const w of workouts) {
-    if (!grouped[w.week]) grouped[w.week] = [];
-    grouped[w.week].push(w);
-  }
   // The overview is the active plan's; this screen may show another one.
   const live = isActive && overview?.programId === programId ? overview : null;
   const phases = live?.phases ?? planPhases(weeks, workouts.map((w) => ({ week: w.week, name: w.templateName ?? null })));
-  const todaySlot = live && live.today.status === 'session' ? (grouped[live.week] ?? []).find((w) => w.day === todayDay) : undefined;
+  const blocks = scheduleBlocks(phases, workouts, (w) => String(w.templateId ?? w.templateName ?? ''));
+  const perWeek = weeks > 0 ? Math.round(workouts.length / weeks) : 0;
+  const facts = [
+    program.goal ? PLAN_GOAL_COPY[program.goal].label : null,
+    `${weeks} week${weeks === 1 ? '' : 's'}`,
+    perWeek > 0 ? `${perWeek} day${perWeek === 1 ? '' : 's'} a week` : null,
+    `${workouts.length} session${workouts.length === 1 ? '' : 's'}`,
+    program.isCustom ? 'Custom' : null,
+  ].filter(Boolean);
+  const todaySlot = live && live.today.status === 'session' ? workouts.find((w) => w.week === live.week && w.day === todayDay) : undefined;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1">
-            <Heading>{program.name}</Heading>
-            {live ? <Body className="mt-1 font-medium text-primary-text">{phaseLine(live)}</Body> : null}
-            {program.description ? (
-              <Body className="mt-2 text-muted-foreground">{program.description}</Body>
-            ) : null}
-          </View>
-          {program.isCustom ? (
-            <Pressable
-              onPress={() => router.push(`/program/edit/${programId}` as Href)}
-              accessibilityRole="button"
-              accessibilityLabel="Edit plan"
-              className="h-11 w-11 items-center justify-center rounded-xl bg-muted"
-              hitSlop={8}>
-              <Icon icon={Pencil} size={18} color="muted-foreground" />
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View className="mt-3 flex-row flex-wrap gap-2">
-          {program.goal ? <Badge variant="default">{PLAN_GOAL_COPY[program.goal].label}</Badge> : null}
-          <Badge variant="outline">{weeks} weeks</Badge>
-          <Badge variant="outline">{workouts.length} sessions</Badge>
-          {program.isCustom ? <Badge variant="neutral">Custom</Badge> : null}
-          {isActive ? <Badge variant="default">Active</Badge> : null}
-        </View>
+        <Heading>{program.name}</Heading>
+        {live ? <Body className="mt-1 font-medium text-primary-text">{phaseLine(live)}</Body> : null}
+        {program.description ? <Body className="mt-1 text-muted-foreground">{program.description}</Body> : null}
+        <Caption className="mt-2">{facts.join(' · ')}</Caption>
 
         <View className="mt-5 gap-2">
           {live?.finished ? (
@@ -295,52 +285,26 @@ export default function ProgramDetailScreen() {
 
         <Section title="Schedule">
           <View className="gap-4">
-            {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => {
-              const phase = phases[week - 1]?.phase;
-              const current = live && !live.finished && live.week === week;
+            {blocks.map((block) => {
+              const current = !!live && !live.finished && live.week >= block.from && live.week <= block.to;
               return (
-                <View key={week}>
-                  <Caption className={cn('mb-2 px-1 font-medium', current ? 'text-primary-text' : undefined)}>
-                    Week {week}
-                    {phase ? ` · ${PHASE_COPY[phase].label}` : ''}
-                    {current ? ' · this week' : ''}
+                <View key={block.from}>
+                  <Caption className={cn('font-medium', current && 'text-primary-text')}>
+                    {block.from === block.to ? `Week ${block.from}` : `Weeks ${block.from}–${block.to}`}
+                    {` · ${PHASE_COPY[block.phase].label}`}
+                    {current ? (block.from === block.to ? ' · this week' : ` · now in week ${live.week}`) : ''}
                   </Caption>
-                  {(grouped[week] ?? []).length === 0 ? (
-                    <Caption className="px-1">Rest week</Caption>
+                  {block.slots.length === 0 ? (
+                    <Caption className="mt-1">Rest week</Caption>
                   ) : (
                     <FlushGroup>
-                      {(grouped[week] ?? []).map((pw) => (
-                        <View key={pw.id} className="flex-row items-center justify-between gap-3 py-3">
-                          <View className="flex-1">
-                            <Body className="text-foreground" numberOfLines={1}>
-                              <Body className={cn('text-muted-foreground', current && pw.day === todayDay && 'font-semibold text-primary-text')}>
-                                {DAY_LABELS[pw.day - 1] ?? `Day ${pw.day}`}
-                                {'  '}
-                              </Body>
-                              {pw.templateName ?? 'Workout'}
-                            </Body>
-                            {pw.estimatedMinutes ? <Caption className="mt-0.5">{pw.estimatedMinutes} min</Caption> : null}
-                          </View>
-                          {pw.templateId ? (
-                            <View className="flex-row gap-2">
-                              <Pressable
-                                onPress={() => router.push(`/workout/${pw.templateId}`)}
-                                className="rounded-xl bg-muted px-3 py-2"
-                                accessibilityRole="button"
-                                accessibilityLabel={`View ${pw.templateName ?? 'routine'}`}>
-                                <Body className="text-xs font-medium text-foreground">View</Body>
-                              </Pressable>
-                              <Pressable
-                                onPress={() => handleStart(pw.templateId, pw.templateName ?? program.name)}
-                                disabled={starting}
-                                className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10"
-                                accessibilityRole="button"
-                                accessibilityLabel={`Start ${pw.templateName ?? 'workout'}`}>
-                                <Icon icon={Play} size={14} color="primary" />
-                              </Pressable>
-                            </View>
-                          ) : null}
-                        </View>
+                      {block.slots.map((pw) => (
+                        <ScheduleRow
+                          key={pw.id}
+                          slot={pw}
+                          today={current && pw.day === todayDay}
+                          onPress={pw.templateId ? () => router.push(`/workout/${pw.templateId}` as Href) : undefined}
+                        />
                       ))}
                     </FlushGroup>
                   )}
@@ -362,5 +326,25 @@ export default function ProgramDetailScreen() {
         onCancel={() => setPendingStart(null)}
       />
     </SafeAreaView>
+  );
+}
+
+/** One session of the plan. The row opens the routine, where Start is. */
+function ScheduleRow({ slot, today, onPress }: { slot: ProgramWorkout; today: boolean; onPress?: () => void }) {
+  const day = DAY_LABELS[slot.day - 1] ?? `Day ${slot.day}`;
+  const name = slot.templateName ?? 'Workout';
+  return (
+    <Tappable
+      onPress={onPress}
+      disabled={!onPress}
+      pressedOpacity={0.7}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${day}, ${name}${slot.estimatedMinutes ? `, ${slot.estimatedMinutes} minutes` : ''}`}
+      className="flex-row items-center gap-3 py-3">
+      <Text className={cn('w-10 text-sm', today ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>{day}</Text>
+      <Body className="min-w-0 flex-1 text-foreground" numberOfLines={1}>{name}</Body>
+      {slot.estimatedMinutes ? <Caption className="tabular-nums">{slot.estimatedMinutes} min</Caption> : null}
+      {onPress ? <Icon icon={ChevronRight} size={18} color="muted-foreground" /> : null}
+    </Tappable>
   );
 }

@@ -63,6 +63,36 @@ export function phaseSpans(phases: readonly { week: number; phase: PlanPhase }[]
   return out;
 }
 
+export interface ScheduleBlock<T> {
+  phase: PlanPhase;
+  from: number;
+  to: number;
+  slots: T[];
+}
+
+/**
+ * The schedule without repeats: consecutive weeks with the same phase and the
+ * same sessions on the same days are one block, so a four-week plan of three
+ * routines reads as three short blocks, not twelve rows.
+ */
+export function scheduleBlocks<T extends { week: number; day: number }>(
+  phases: readonly { week: number; phase: PlanPhase }[],
+  slots: readonly T[],
+  idOf: (slot: T) => string,
+): ScheduleBlock<T>[] {
+  const byWeek = new Map<number, T[]>();
+  for (const s of slots) byWeek.set(s.week, [...(byWeek.get(s.week) ?? []), s]);
+  const sign = (list: readonly T[]) => list.map((s) => `${s.day}:${idOf(s)}`).join('|');
+  const out: ScheduleBlock<T>[] = [];
+  for (const p of phases) {
+    const mine = [...(byWeek.get(p.week) ?? [])].sort((a, b) => a.day - b.day);
+    const last = out[out.length - 1];
+    if (last && last.phase === p.phase && last.to === p.week - 1 && sign(last.slots) === sign(mine)) last.to = p.week;
+    else out.push({ phase: p.phase, from: p.week, to: p.week, slots: mine });
+  }
+  return out;
+}
+
 export interface PlanOverviewInput {
   weeks: number;
   /** First day of the plan, local midnight (may be a later day the person chose). */
