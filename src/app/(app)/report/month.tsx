@@ -164,7 +164,7 @@ export default function MonthReportScreen() {
                 <ListRow
                   key={pr.exerciseId}
                   title={pr.exerciseName}
-                  subtitle={`e1RM ${formatWeight(pr.estimated1RM, unit)} · best set ${formatVolume(pr.bestSetVolume, unit)}`}
+                  subtitle={`e1RM ${formatWeight(pr.estimated1RM, unit)} · best set volume ${formatVolume(pr.bestSetVolume, unit)}`}
                   onPress={() => router.push(`/exercise/${pr.exerciseId}` as Href)}
                 />
               ))}
@@ -214,14 +214,16 @@ export default function MonthReportScreen() {
         ) : null}
       </ScrollView>
 
-      <View className="border-t border-divider bg-background px-4 pb-4 pt-3">
-        <Button
-          size="lg"
-          leftIcon={<Icon icon={Share2} size={18} color="primary-foreground" />}
-          onPress={() => router.push(shareHref)}>
-          Share
-        </Button>
-      </View>
+      {recap.sessions > 0 ? (
+        <View className="border-t border-divider bg-background px-4 pb-4 pt-3">
+          <Button
+            size="lg"
+            leftIcon={<Icon icon={Share2} size={18} color="primary-foreground" />}
+            onPress={() => router.push(shareHref)}>
+            Share
+          </Button>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

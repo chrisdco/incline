@@ -66,7 +66,7 @@ export default function WeekReportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScreenHeader title="Weekly report" right={<IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} />} />
+      <ScreenHeader title="Weekly report" right={recap.sessions > 0 ? <IconButton icon={Share2} size={22} accessibilityLabel="Share week" onPress={() => router.push(shareHref)} /> : undefined} />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Hero>{rangeLabel}</Hero>
@@ -107,12 +107,14 @@ export default function WeekReportScreen() {
           </>
         ) : null}
 
-        <Button
-          className="mt-8"
-          leftIcon={<Icon icon={Share2} size={16} color="primary-foreground" />}
-          onPress={() => router.push(shareHref)}>
-          Share slides
-        </Button>
+        {recap.sessions > 0 ? (
+          <Button
+            className="mt-8"
+            leftIcon={<Icon icon={Share2} size={16} color="primary-foreground" />}
+            onPress={() => router.push(shareHref)}>
+            Share slides
+          </Button>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
