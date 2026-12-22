@@ -32,7 +32,8 @@ folder here with `python scripts/design-history.py web <folder>`.
 ## Going back
 
 - **One change:** find its commit in the viewer, then `git revert <commit>` on a
-  branch. Passes are merged with rebase, so each commit stays on `main`.
+  branch. Passes are merged with rebase, so each commit stays on `main`; run
+  `python scripts/design-history.py commits` after the merge to update the ids.
 - **A whole pass:** `git revert <oldest>^..<newest>` with the pass's commits.
 - **Only look:** `git show <commit>^:<file>` prints a file as it was before.
 - Record the revert as its own pass, so the history stays true.
