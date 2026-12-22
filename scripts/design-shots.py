@@ -111,6 +111,9 @@ def shoot(screen, out):
                 at = find(arg)
             if not at:
                 return f'could not find "{arg}"'
+            if at[1] > 1850 and arg != 'Open workout' and screen['route'] == '/':
+                scroll()  # under the running workout's bar: a tap would open that instead
+                at = find(arg) or at
             sh(f'input tap {at[0]} {at[1]}')
             time.sleep(1.8)
     for page in range(1, screen.get('pages', 1) + 1):
