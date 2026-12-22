@@ -60,6 +60,10 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 
 - **Tokens and layout primitives first:** [docs/design/SYSTEM.md](docs/design/SYSTEM.md) (type scale, spacing, radius, `Section` / `ListRow` / `StatBlock`). Lint rejects arbitrary style values.
 
+- **Every design pass is kept, and can be compared or undone:** [docs/design/history/](docs/design/history/README.md).
+  - Before and after pictures (`scripts/design-shots.py` for the app, `pnpm catalogue` for the web), one commit per idea.
+  - Anything a screen stops showing gets a line saying where it lives now, or why it is gone.
+  - Read [REFERENCES.md](docs/design/REFERENCES.md) before designing, and update the status of what you used.
 - **Gym-loop surfaces (session rows, cards, pickers) need a side-by-side check** against the Hevy/Strong reference screenshots before PR. Misses so far: prev treatment (text, never a box), tick placement, press feedback — all caught by the user, none by code review.
 - **The character (mascot)** follows [docs/decisions/CHARACTER.md](docs/decisions/CHARACTER.md): glyph-sized, abrupt, optional, eyes by default. Render `scripts/mascot-preview.mts` before changing its geometry.
 - **Reference anatomy lives in code comments** (see `set-row.tsx` header). Update the comment when the reference changes; don't restyle from memory.
