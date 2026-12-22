@@ -33,6 +33,11 @@ const SCREENS = [
   { slug: "plan-new", path: "/programs/new" },
   { slug: "routines", path: "/routines" },
   { slug: "routine-new", path: "/routines/new" },
+  // One of each detail page: the list's first link, since demo ids move with the date.
+  { slug: "plan", path: "/programs", open: 'main a[href^="/programs/"]:has-text("Active")' },
+  { slug: "routine", path: "/routines", open: 'main a[href^="/routines/"]:not([href$="/new"])' },
+  { slug: "workout", path: "/workouts", open: 'main a[href^="/workouts/"]' },
+  { slug: "exercise", path: "/exercises/seed:1" },
   { slug: "workouts", path: "/workouts" },
   { slug: "exercises", path: "/exercises" },
   { slug: "progress", path: "/progress" },
@@ -77,6 +82,7 @@ for (const vp of VIEWPORTS) {
           page.on("pageerror", (e) => errors.push(e.message));
           const t0 = Date.now();
           await page.goto(screen.path);
+          if ("open" in screen && process.env.E2E_DEMO !== "empty") await page.goto((await page.locator(screen.open).first().getAttribute("href"))!);
           await settle(page);
           // Load timing per page (navigation timing + when it settled), appended to
           // test-results/catalogue-timing.jsonl so slow pages show up without anyone clicking.
