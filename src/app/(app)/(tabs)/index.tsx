@@ -266,7 +266,7 @@ export default function HomeScreen() {
           <TodayCard
             eyebrow={`Plan complete · ${todaySlot.program.name}`}
             title={planProgress ? `${planProgress.done} of ${planProgress.scheduled} sessions done` : 'You finished the plan'}
-            titleAccessory={<Mascot mood="excited" size={24} />}
+            titleAccessory={<Mascot mood="excited" act="cheer" size={24} />}
             meta="Run it again, or pick your next plan."
             actionLabel="Open plan"
             actionVariant="outline"

@@ -6,6 +6,7 @@ import { Check, Plus, X } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Caption, Text } from '@/components/common/text';
+import { EmptyState } from '@/components/common/states';
 import { ListGroup, ListRow, SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -127,10 +128,12 @@ export default function AiMemoryScreen() {
         ))}
 
         {facts.length === 0 ? (
-          <View className="items-center gap-1 py-10">
-            <Text className="font-medium">Nothing remembered yet</Text>
-            <Caption className="text-center">Try “remember my left knee hurts on deep squats” in Ask.</Caption>
-          </View>
+          <EmptyState
+            mood="idle"
+            prop="pencil"
+            title="Nothing remembered yet"
+            description="Try “remember my left knee hurts on deep squats” in Ask."
+          />
         ) : null}
 
         <Button

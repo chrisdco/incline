@@ -581,6 +581,22 @@ export function periodMood(input: { sessions: number; records: number; volumeDel
   return 'idle';
 }
 
+/**
+ * The face beside one lift's progress: an idea when there is a fix to look at,
+ * excited when the latest session set a record, happy when the best is up,
+ * otherwise watching. A dip never worries it: that is the coaching line's job.
+ */
+export function liftFace(input: { hasFix: boolean; latestIsRecord: boolean; changeKg: number | null }): { mood: MascotMood; act?: MascotActName } {
+  if (input.hasFix) return { mood: 'idle', act: 'idea' };
+  if (input.latestIsRecord) return { mood: 'excited' };
+  return { mood: (input.changeKg ?? 0) > 0 ? 'happy' : 'idle' };
+}
+
+/** A report for a finished stretch: asleep beside an empty one, else the period's face. */
+export function reportMood(input: Parameters<typeof periodMood>[0]): MascotMood {
+  return input.sessions === 0 ? 'sleep' : periodMood(input);
+}
+
 /** Milestones: excited when every one is unlocked, happy once any is. */
 export function milestonesMood(unlocked: number, total: number): MascotMood {
   if (total > 0 && unlocked >= total) return 'excited';
