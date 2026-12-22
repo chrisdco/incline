@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { sortRoutineSummaries } from '../exercise-filters';
-import { formatLastDone, formatPlannedDay, typicalDuration } from '../last-done';
+import { workoutSentence, formatLastDone, formatPlannedDay, typicalDuration } from '@/contracts/templates/last-done';
 import { muscleThumbView } from '../muscle-thumb';
 import type { TemplateSummary } from '@/db/queries';
 
@@ -60,5 +60,21 @@ describe('typicalDuration', () => {
   it('takes the middle of an even number, and nothing from nothing', () => {
     expect(typicalDuration([40 * 60, 50 * 60])).toEqual({ minutes: 45, sessions: 2 });
     expect(typicalDuration([0])).toBeNull();
+  });
+});
+
+describe('workoutSentence', () => {
+  const now = new Date(2026, 11, 22, 18).getTime();
+  const last = new Date(2026, 11, 8, 2).getTime();
+
+  it('names muscles, time and last done in one sentence', () => {
+    expect(workoutSentence({ muscles: ['Back', 'Hamstrings', 'Shoulders'], minutes: 50, lastDoneAt: last, now }))
+      .toBe('Back, hamstrings and shoulders, about 50 min. Last done 2 weeks ago.');
+  });
+
+  it('stays a sentence when facts are missing', () => {
+    expect(workoutSentence({ muscles: ['Chest', 'Back', 'Quads', 'Core'], minutes: null, lastDoneAt: null, now })).toBe('Chest, back, quads and more. Not done yet.');
+    expect(workoutSentence({ muscles: [], minutes: 45, lastDoneAt: now, now })).toBe('About 45 min. Last done today.');
+    expect(workoutSentence({ muscles: [], minutes: null, lastDoneAt: null, now })).toBe('Not done yet.');
   });
 });

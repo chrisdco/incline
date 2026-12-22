@@ -6,7 +6,7 @@ import { Play } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Caption, Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
-import { formatLastDone } from '@/lib/last-done';
+import { formatLastDone } from '@/contracts/templates/last-done';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import type { TemplateSummary } from '@/db/queries';
 import { MuscleThumb } from './muscle-thumb';

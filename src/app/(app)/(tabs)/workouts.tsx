@@ -35,7 +35,7 @@ import { usePrimaryHex } from '@/lib/theme';
 import { isAuroraAccent } from '@/lib/accent-themes';
 import type { TemplateSummary } from '@/db/queries';
 import { SCREEN_HEADER } from '@/lib/layout';
-import { formatPlannedDay } from '@/lib/last-done';
+import { formatPlannedDay } from '@/contracts/templates/last-done';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import { filterRoutineSummaries, sortRoutineSummaries, type RoutineSort } from '@/lib/exercise-filters';
 

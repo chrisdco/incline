@@ -1,4 +1,4 @@
-import { typicalDuration, type TypicalDuration } from '@/lib/last-done';
+import { typicalDuration, type TypicalDuration } from '@/contracts/templates/last-done';
 import { openDatabase } from '../client';
 import { usualRepRange } from '@/contracts/coaching/set-targets';
 import { countsAsRoutineSet } from '@/contracts/templates/session-changes';

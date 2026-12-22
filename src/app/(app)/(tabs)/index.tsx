@@ -6,7 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Dumbbell } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
+import { workoutSentence } from '@/contracts/templates/last-done';
 import { greetingMood } from '@/contracts/visual/mascot';
+import { MUSCLE_LABELS } from '@/lib/labels';
 
 import { Hero, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
@@ -20,7 +22,7 @@ import { SectionLabel } from '@/components/layout';
 import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
-import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress } from '@/hooks/use-data';
+import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress, useTemplateSummaries } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { AskNoteSource } from '@/components/ai/ask-note-source';
@@ -84,6 +86,7 @@ export default function HomeScreen() {
   const { unit, weeklyWorkoutGoal, weekStartsOn, dismissedAnnouncementIds, dismissAnnouncement } = useSettings(useShallow((s) => ({ unit: s.unit, weeklyWorkoutGoal: s.weeklyWorkoutGoal, weekStartsOn: s.weekStartsOn, dismissedAnnouncementIds: s.dismissedAnnouncementIds, dismissAnnouncement: s.dismissAnnouncement })));
   const { data: profile, refetch: refetchProfile } = useProfile();
   const { data: suggested, loading: sugLoading } = useSuggestedTemplate();
+  const { data: routines } = useTemplateSummaries();
   const { data: todaySlot, loading: todayLoading, refetch: refetchToday } = useTodayProgramSlot();
   const { data: planProgress } = useActivePlanProgress();
   const { data: stats, loading: statsLoading, refetch: refetchStats } = useProgressStats();
@@ -212,6 +215,16 @@ export default function HomeScreen() {
 
   const programWorkout = todaySlot && !todaySlot.isRestDay ? todaySlot.workout : null;
   const todayMuscles = programWorkout ? todaySlot?.muscles ?? [] : suggestedMuscles;
+  // The same facts as the Workouts row: your usual time once you've done it.
+  const sentenceFor = (templateId: number, estimate: number | null | undefined) => {
+    const known = routines?.find((r) => r.template.id === templateId);
+    return workoutSentence({
+      muscles: todayMuscles.map((m) => MUSCLE_LABELS[m]),
+      minutes: known?.typical?.minutes ?? estimate ?? null,
+      lastDoneAt: known?.lastDoneAt ?? null,
+      now: nowMs,
+    });
+  };
   // Skeleton only when there is nothing to show yet — refetches (e.g. back
   // from session) keep the rendered card instead of flashing a skeleton.
   const heroDataReady = todaySlot != null || suggested != null;
@@ -263,8 +276,8 @@ export default function HomeScreen() {
         ) : programWorkout ? (
           <TodayCard
             eyebrow={`Today · ${todaySlot!.program.name}`}
-            trailing={programWorkout.estimatedMinutes ? `${programWorkout.estimatedMinutes} min` : null}
             title={programWorkout.templateName ?? 'Workout'}
+            sentence={sentenceFor(programWorkout.templateId, programWorkout.estimatedMinutes)}
             meta={planMeta(todaySlot!.week, planProgress, todaySlot!.movedFrom)}
             footnote={planFootnote(todaySlot)}
             muscles={todayMuscles}
@@ -290,8 +303,8 @@ export default function HomeScreen() {
         ) : suggested ? (
           <TodayCard
             eyebrow="Today's workout"
-            trailing={`${suggested.estimatedMinutes} min`}
             title={suggested.name}
+            sentence={sentenceFor(suggested.id, suggested.estimatedMinutes)}
             meta={suggested.description}
             muscles={suggestedMuscles}
             onPreview={() => router.push(`/workout/${suggested.id}`)}
