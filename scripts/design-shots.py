@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ADB = Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk/platform-tools/adb.exe'
 SERIAL = 'emulator-5580'
 WIDTH = 540
+WRONG = []  # shots that never showed the theme they are named after
 
 
 def adb(*args):
@@ -54,14 +55,33 @@ def scroll(up=False):
     time.sleep(0.9)
 
 
-def snap(path):
-    img = Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p'))).convert('RGB')
+def screen():
+    return Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p'))).convert('RGB')
+
+
+def snap(path, scheme):
+    """Waits for the app to have really switched: a busy PC can take seconds."""
+    for _ in range(12):
+        img = screen()
+        r, g, b = img.getpixel((4, 150))
+        if (r + g + b > 384) == (scheme == 'light'):
+            break
+        time.sleep(0.8)
+    else:
+        WRONG.append(path.name)
+    time.sleep(0.4)
+    img = screen()
     img.resize((WIDTH, round(img.height * WIDTH / img.width)), Image.LANCZOS).save(path, 'WEBP', quality=80)
 
 
 def shoot(screen, out):
     sh(f"am start -a android.intent.action.VIEW -d 'incline://{screen['route']}'")
     time.sleep(2.2)
+    if screen['route'] in ('/', '/workouts', '/progress', '/profile'):
+        # A tab keeps its scroll position: start every shot from the top.
+        for _ in range(3):
+            sh('input swipe 540 700 540 1700 150')
+        time.sleep(0.8)
     for step in screen.get('do', []):
         kind, _, arg = step.partition(':')
         if kind == 'scroll':
@@ -83,9 +103,9 @@ def shoot(screen, out):
             scroll()
         for scheme in ('dark', 'light'):
             sh(f"cmd uimode night {'yes' if scheme == 'dark' else 'no'}")
-            time.sleep(1.1)
+            time.sleep(0.8)
             tail = f'_{page}' if page > 1 else ''
-            snap(out / f"{screen['slug']}{tail}_{scheme}.webp")
+            snap(out / f"{screen['slug']}{tail}_{scheme}.webp", scheme)
         sh('cmd uimode night yes')
     if not screen.get('back'):
         for _ in range(screen.get('pages', 1)):
@@ -112,6 +132,8 @@ def main():
         print(s['slug'], problem or 'ok', flush=True)
         if problem:
             missed.append(s['slug'])
+    if WRONG:
+        print('wrong theme: ' + ' '.join(WRONG))
     if missed:
         sys.exit('missed: ' + ' '.join(missed))
 
