@@ -11,7 +11,8 @@ import type { MuscleGroup } from '@/db/types';
 
 /**
  * Home's primary card: the one thing to do today. Anatomy, top to bottom:
- * eyebrow (source · duration) → title (tap to preview) → one quiet meta line
+ * eyebrow (source) → title (tap to preview) → one sentence (muscles, time, last
+ * done) → one quiet meta line
  * → muscle map → full-width primary action → optional footnote.
  *
  * Program slot and suggested routine share it, so both read identically.
@@ -20,6 +21,7 @@ export function TodayCard({
   eyebrow,
   trailing,
   title,
+  sentence,
   meta,
   muscles,
   onPreview,
@@ -34,6 +36,8 @@ export function TodayCard({
   eyebrow: string;
   trailing?: string | null;
   title: string;
+  /** What it is and when you last did it, as one sentence (workoutSentence). */
+  sentence?: string | null;
   meta?: string | null;
   muscles?: MuscleGroup[];
   onPreview?: () => void;
@@ -70,6 +74,7 @@ export function TodayCard({
       ) : (
         heading
       )}
+      {sentence ? <Text className="mt-1 text-sm text-foreground">{sentence}</Text> : null}
       {meta ? <Caption numberOfLines={2} className="mt-1">{meta}</Caption> : null}
       {muscles && muscles.length > 0 ? <MuscleBodyMap muscles={muscles} pair className="mt-4" /> : null}
       <Button

@@ -47,3 +47,19 @@ export function typicalDuration(seconds: readonly number[]): TypicalDuration | n
   const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   return { minutes: Math.max(1, Math.round(median / 60)), sessions: sorted.length };
 }
+
+/**
+ * What a workout is, as one sentence instead of labelled fields:
+ * "Back, hamstrings and shoulders, about 50 min. Last done 14 days ago."
+ * Muscles are named because a body picture alone doesn't say it to everyone.
+ */
+export function workoutSentence(input: { muscles: readonly string[]; minutes: number | null; lastDoneAt: number | null; now: number }): string {
+  const names = input.muscles.slice(0, 3).map((m, i) => (i === 0 ? m : m.toLowerCase()));
+  const more = input.muscles.length > 3 ? ' and more' : '';
+  const listed = more || names.length < 2 ? names.join(', ') + more : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  const time = input.minutes ? `${listed ? 'about' : 'About'} ${input.minutes} min` : '';
+  const what = [listed, time].filter(Boolean).join(', ');
+  const last = formatLastDone(input.lastDoneAt, input.now);
+  const when = input.lastDoneAt == null ? `${last}.` : `Last done ${last.toLowerCase()}.`;
+  return what ? `${what}. ${when}` : when;
+}
