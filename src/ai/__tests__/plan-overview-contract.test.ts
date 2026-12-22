@@ -8,6 +8,7 @@ import {
   planOverview,
   planPhases,
   planWeekWindow,
+  scheduleBlocks,
   shapePlanOverview,
 } from '@/contracts/plans/plan-overview';
 import { addDays } from '@/contracts/plans/plan-progress';
@@ -24,6 +25,25 @@ const upperLower = (week: number, deload = false) => [
   { week, day: 5, name: deload ? 'Upper (Deload)' : 'Upper' },
 ];
 const fourWeeks = [...upperLower(1), ...upperLower(2), ...upperLower(3), ...upperLower(4, true)];
+
+describe('scheduleBlocks', () => {
+  it('folds weeks with the same phase and sessions, and only those', () => {
+    const blocks = scheduleBlocks(planPhases(4, fourWeeks), fourWeeks, (s) => s.name);
+    expect(blocks.map((b) => [b.from, b.to, b.slots.length])).toEqual(
+      planPhases(4, fourWeeks).reduce<[number, number, number][]>((out, p, i, all) => {
+        const last = out[out.length - 1];
+        if (last && all[i - 1]?.phase === p.phase) last[1] = p.week;
+        else out.push([p.week, p.week, 3]);
+        return out;
+      }, []),
+    );
+  });
+  it('keeps a week apart when a session differs, and shows a rest week', () => {
+    const slots = [{ week: 1, day: 1, name: 'A' }, { week: 2, day: 1, name: 'B' }];
+    const phases = [1, 2, 3].map((week) => ({ week, phase: 'build' as const }));
+    expect(scheduleBlocks(phases, slots, (s) => s.name).map((b) => b.slots.length)).toEqual([1, 1, 0]);
+  });
+});
 
 describe('plan phases (PLANS.md §2a)', () => {
   it('finds deload weeks from all-deload routines only', () => {
