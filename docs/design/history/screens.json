@@ -16,6 +16,7 @@
     { "slug": "plan-edit", "name": "Edit a plan", "route": "/program/edit/new", "back": 1 },
     { "slug": "plan-builder", "name": "Build a plan", "route": "/plan-builder", "back": 1, "pages": 2 },
     { "slug": "exercise", "name": "Exercise, Progress", "route": "/exercise/1", "back": 1, "pages": 2 },
+    { "slug": "exercise-progress", "name": "Exercise, Progress", "route": "/exercise/1", "do": ["tap:Progress", "tap:1M"], "pages": 2 },
     { "slug": "calendar", "name": "Calendar", "route": "/calendar", "back": 1, "pages": 2 },
     { "slug": "records", "name": "Records", "route": "/records", "back": 1 },
     { "slug": "muscles", "name": "Muscle split", "route": "/muscle-distribution", "back": 1, "pages": 2 },
