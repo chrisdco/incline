@@ -32,18 +32,22 @@ that finishes it.
    - [x] Training rules (#543) and widgets (#542) merged; `incline-mcp` and `people` redeployed.
    - [x] Progress (one number, the running week against the same days last week)
      and workout summary (best result first, short sessions not compared).
-   - [ ] Design pass left: coach plan screens; web.
-     - Light mode: dotted exercise pictures are nearly invisible in the
-       workout summary (`exercise-media.tsx`), older than this pass.
+   - [x] Design pass: every app screen in `design/history/screens.json`, Tilt, and the web.
+     - [x] Light mode: exercise pictures are drawn in the text color.
+     - Coach plan screens: not photographed yet, they need a second person
+       (`coach-screens-shots`).
      Picks from the owner's references ([REFERENCES.md](design/REFERENCES.md)):
      - [x] Workouts list: routine row with muscle picture, last done and play (Nodge).
      - [x] Logging: exercise name and "Set 2 of 3" stay in view; a finished
        exercise folds to the sets you did (Rilke). Its next target is only
        known once the workout is saved, so that stays on the summary.
-     - Web routines list: "last done" and usual time on each row, same words as the app
-       (`src/lib/last-done.ts`; move it to `src/contracts` then).
-     - Home and summary: one sentence with tappable chips (Fold).
-     - Web: Tilt peeks over search and Ask (arene).
+     - [x] Web routines list: "last done" and usual time on each row, same words as the app.
+     - [x] Home, app and web: today's workout as one sentence (Fold), without
+       chips: the title and the picture already open the workout.
+     - [x] Web: Tilt peeks over search and Ask (arene).
+     - `nodge-steps`: "2,760 to go" wording for steps, a square per plan day.
+     - Every pass is kept with before and after pictures, what moved where and
+       how to undo it: [design/history](design/history/README.md).
 2. **Checks that save time**
    - [x] `pnpm build:emulator -- --js-only`: new app code in the last APK, no full build.
    - [ ] `dev-app`: live development app, so an edit shows in seconds.
@@ -441,11 +445,9 @@ test, and inbox notifications for requests, approvals and boosts
   Home greeting (28 px), Progress headline, Milestones, deload, inbox digest,
   Ask's empty chat and the remaining empty states, with web parity for the
   greeting, Progress line and inbox ([CHARACTER.md](decisions/CHARACTER.md)).
-- `mascot-web-progress-facts`: the web Progress line uses the shared
-  sentence but only knows sessions and the week's volume change; give it
-  records in the last 30 days and the top muscle (one query, no per-row
-  reads) so it says exactly what the app says. Also read the weekly goal's
-  app default (4) on web when the pref is unset.
+- `mascot-web-progress-facts`: the web Progress line has sessions, the top
+  muscle and the week so far (2026-12-22). Still missing: records in the
+  last 30 days (one query, no per-row reads).
 - [x] `tilt-gaze-props`: Tilt looks (9-way gaze), points and holds one prop
   (magnifier, pencil, bulb, flag, envelope, camera, wrench, ruler, mug), with
   still poses and abrupt 1–3 frame acts; placed on search empties, inbox,
@@ -600,7 +602,7 @@ Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
   Ask reads the same shape. Today Claude gets every set and works it out itself.
 - `web-workout-parity`: the web workout page has the e1RM column and best set (#487). Still missing there: photos
   (needs signed Storage URLs), the records list, muscles, the recap line, and the app's order.
-- `feed-thumbs-contrast`: catalog thumbs are pale line drawings on a light disc, so they read as faded in light
+- [x] `feed-thumbs-contrast` (2026-12-22, tinted in light mode): catalog thumbs are pale line drawings on a light disc, so they read as faded in light
   mode. Try a darker stroke or a `surface-2` disc at 32 px.
 - `section-label-inset`: `SectionLabel` adds `px-1`, so labels sit 4 px further in than the cards and stat strips
   under them. This shows on every screen, so fix it app-wide and check each screen.
@@ -632,7 +634,7 @@ screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
 
 1. ✅ `web-shell`: sidebar with Today, nesting, rail, inbox count, account
    menu; phone bottom bar + More sheet.
-2. `web-language`: `PageHeader` (title, plain-words line, action),
+2. ✅ `web-language` (2026-12-22): `PageHeader` (title, plain-words line, action),
    sentence-case section headings, content treatment (stats/charts in
    cards, lists plain); Home first, then every page.
 3. `web-states`: first-run / filtered / error / loading on every route;
