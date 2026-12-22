@@ -29,7 +29,7 @@ In this order; nothing new starts before 1 is done. Tick a line in the PR
 that finishes it.
 
 1. **Finish what is open**
-   - [ ] Training rules (#543) and widgets (#542) merged; MCP and Ask redeployed.
+   - [x] Training rules (#543) and widgets (#542) merged; `incline-mcp` and `people` redeployed.
    - [ ] Design pass left: Workouts list; Progress and workout summary (and the
      finish message when volume is far down); coach plan screens; web.
 2. **Checks that save time**
@@ -50,6 +50,8 @@ Then the arc below continues (coach plans, feed, profiles).
 Also open:
 - `smaller-apk` (from #404): `useLegacyPackaging` for a smaller download, with
   Build 4. The rest of #404 is already on main.
+- `mcp-config`: add `incline-mcp` and `send-push` with `verify_jwt = false` to
+  `supabase/config.toml`, so a plain deploy can't change how they check logins.
 - `duplicate-lifts`: lookalike exercises keep separate histories; offer to merge.
 
 ## Next arc: plans that pull you in, then friends, then social (owner, 2026-12-10)

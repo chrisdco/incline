@@ -5,6 +5,23 @@ we take. Watch videos frame by frame, not from one still. The agent can do
 this itself: open the post in the browser pane, enlarge the video, seek
 every 1–2 s and zoom into each panel.
 
+**Before designing a screen, read the index below** and open the entries that
+fit it. No screenshots with personal data in the repo; describe them instead.
+
+## Index
+
+Status: `new` (stored, not used) · `planned` (picked for a named pass) ·
+`used` (shipped, with the PR) · `no` (looked at, not for us, and why).
+
+| Reference | Kind | Take | Fits | Status |
+|---|---|---|---|---|
+| Pulso Q4 2026 (below) | competitor, motion | Coach pill that grows into a card, recovery map | Ask, Home | see entry |
+
+Kinds: design, clean UI, competitor, motion, copy, inspiration.
+
+New entry, under its own heading: source link and date, what it does, why it
+works, what we take, what we leave, where it fits.
+
 ## Pulso: Q4 2026 release ("Rutinas + Coach")
 
 Source: x.com/nachomargulies/status/2130653304006889830 (61 s bento video).
