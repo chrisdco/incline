@@ -36,7 +36,7 @@ import { Tappable } from '@/components/ui/tappable';
 import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import type { Insight } from '@/ai/ask-brief';
 import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
-import { useSuggestedTemplate, useTodayProgramSlot } from '@/hooks/use-data';
+import { useSuggestedTemplate, useTemplate, useTodayProgramSlot } from '@/hooks/use-data';
 import { useFeature } from '@/lib/access';
 import { askBriefQuery, chatThreadsQuery } from '@/lib/query-keys';
 import { cn } from '@/lib/cn';
@@ -139,10 +139,11 @@ function exerciseLine(te: TemplateExercise): string | null {
 function NextCard({ id, minutes, exercises }: { id: number; minutes?: number; exercises: TemplateExercise[] }) {
   const router = useRouter();
   const lines = exercises.map(exerciseLine).filter((l): l is string => !!l);
-  const meta = [`${exercises.length} exercises`, minutes ? `~${minutes} min` : null].filter(Boolean).join(' · ');
+  const count = exercises.length ? `${exercises.length} ${exercises.length === 1 ? 'exercise' : 'exercises'}` : null;
+  const meta = [count, minutes ? `~${minutes} min` : null].filter(Boolean).join(' · ');
   return (
     <View className="rounded-2xl border border-hairline bg-surface1 p-4">
-      <Label>{meta}</Label>
+      {meta ? <Label>{meta}</Label> : null}
       {lines.length ? (
         <View className="mt-2 gap-1">
           {lines.slice(0, 3).map((l) => (
@@ -212,12 +213,14 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
   };
 
   const programWorkout = slot && !slot.isRestDay ? slot.workout : null;
+  // The plan's slot names the routine without its lifts: load those here.
+  const { data: planned } = useTemplate(programWorkout?.templateId ?? 0);
   const next = programWorkout
     ? {
         id: programWorkout.templateId,
         name: programWorkout.templateName ?? 'Workout',
         minutes: programWorkout.estimatedMinutes,
-        exercises: programWorkout.template?.exercises ?? [],
+        exercises: programWorkout.template?.exercises ?? planned?.exercises ?? [],
       }
     : suggested
       ? { id: suggested.id, name: suggested.name, minutes: suggested.estimatedMinutes, exercises: suggested.exercises ?? [] }
