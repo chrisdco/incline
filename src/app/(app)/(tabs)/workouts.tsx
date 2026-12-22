@@ -1,27 +1,28 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Dumbbell, Plus, Search, ClipboardList, Play, Pencil, Trash2, Copy, ArrowUpDown } from 'lucide-react-native';
+import { CalendarDays, Dumbbell, Plus, Search, ClipboardList, Play, Pencil, Trash2, Copy, ArrowUpDown } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 import { Icon } from '@/components/common/icon';
 
-import { Heading, Body, Caption } from '@/components/common/text';
+import { Heading, Body, Caption, Title } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
 import { SearchBar } from '@/components/common/search-bar';
-import { ListRow, Section } from '@/components/layout';
+import { FlushGroup, ListRow, Section } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { ListSkeleton } from '@/components/common/skeleton';
-import { WorkoutCard } from '@/components/workout/workout-card';
+import { RoutineRow } from '@/components/workout/routine-row';
 import { ProgramCard } from '@/components/workout/program-card';
 import { HeroGlow } from '@/components/common/hero-glow';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
-import { useActivePlanOverview, useTemplateSummaries, usePrograms } from '@/hooks/use-data';
+import { useActivePlanOverview, useTemplateSummaries, usePrograms, useTodayProgramSlot } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { useActiveWorkout } from '@/store/active-workout-store';
@@ -35,6 +36,7 @@ import { usePrimaryHex } from '@/lib/theme';
 import { isAuroraAccent } from '@/lib/accent-themes';
 import type { TemplateSummary } from '@/db/queries';
 import { SCREEN_HEADER } from '@/lib/layout';
+import { formatPlannedDay } from '@/lib/last-done';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import { filterRoutineSummaries, sortRoutineSummaries, type RoutineSort } from '@/lib/exercise-filters';
 
@@ -65,6 +67,11 @@ export default function WorkoutsScreen() {
   const [menuTarget, setMenuTarget] = useState<TemplateSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TemplateSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const { data: planSlot } = useTodayProgramSlot();
+  // One clock for the screen; a new day arrives with the next focus.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useFocusEffect(useCallback(() => setNowMs(Date.now()), []));
   const [refreshing, setRefreshing] = useState(false);
   const [routineQuery, setRoutineQuery] = useState('');
   const [routineSort, setRoutineSort] = useState<RoutineSort>('recent');
@@ -94,6 +101,7 @@ export default function WorkoutsScreen() {
   };
 
   const handleStart = (templateId: number | null, name: string) => {
+    if (starting) return; // a second tap must not log a second workout
     if (session) {
       setPendingStart({ templateId, name });
       setConflictOpen(true);
@@ -155,6 +163,15 @@ export default function WorkoutsScreen() {
     }
   };
 
+  const startEmpty = () => handleStart(null, 'Empty Workout');
+  const startRoutine = (item: TemplateSummary) => handleStart(item.template.id, item.template.name);
+
+  // The plan's next session, today or later. A session without a routine has
+  // nothing to start, so the card stays away instead of offering a dead button.
+  const upcoming = planSlot && !planSlot.finished ? planSlot.upcoming[0] : undefined;
+  const next = upcoming?.templateId != null ? { ...upcoming, templateId: upcoming.templateId } : null;
+  const nextDay = next ? formatPlannedDay(next.at, nowMs) : '';
+
   const openNewRoutine = () => router.push({ pathname: '/(app)/template/[id]', params: { id: 'new' } } as Href);
 
   // In-memory search + sort: routine lists are tiny (dozens). If that ever
@@ -170,7 +187,10 @@ export default function WorkoutsScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <View className={SCREEN_HEADER}>
         {aurora ? <HeroGlow hex={primaryHex} /> : null}
-        <Heading>Workouts</Heading>
+        <View className="flex-row items-center justify-between">
+          <Heading>Workouts</Heading>
+          <IconButton icon={Plus} accessibilityLabel="Start or create" onPress={() => setAddOpen(true)} className="-mr-2" />
+        </View>
         <SegmentedControl<Tab>
           className="mt-3"
           value={tab}
@@ -187,53 +207,38 @@ export default function WorkoutsScreen() {
           {...tabBarScrollProps()}
           data={visibleRoutines}
           renderItem={({ item }) => (
-            <WorkoutCard
-              id={item.template.id}
-              name={item.template.name}
-              description={item.template.description}
-              difficulty={item.template.difficulty}
-              estimatedMinutes={item.template.estimatedMinutes}
-              exerciseCount={item.exerciseCount}
-              muscleFocus={item.muscleFocus}
-              exerciseNames={item.exerciseNames}
-              onStart={() => handleStart(item.template.id, item.template.name)}
-              onMenuPress={() => setMenuTarget(item)}
-            />
+            <RoutineRow item={item} now={nowMs} onStart={startRoutine} onMenu={setMenuTarget} />
           )}
           keyExtractor={(item) => String(item.template.id)}
           contentContainerStyle={screenContent}
-          ItemSeparatorComponent={() => <View className="h-3" />}
+          ItemSeparatorComponent={() => <View className="h-px bg-hairline" />}
           refreshing={refreshing}
           onRefresh={onRefresh}
           ListHeaderComponent={
-            <View className="mb-3">
-              {/* Start first: the tab's job is "pick something and go".
-                  Building and browsing are the secondary pair under it. */}
-              <Button
-                size="lg"
-                leftIcon={<Icon icon={Play} size={18} color="primary-foreground" />}
-                onPress={() => handleStart(null, 'Empty Workout')}
-                disabled={starting}>
-                Start empty workout
-              </Button>
-              <View className="mt-3 flex-row gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  leftIcon={<Icon icon={ClipboardList} size={16} color="primary" />}
-                  onPress={openNewRoutine}>
-                  New routine
-                </Button>
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  leftIcon={<Icon icon={Search} size={16} color="primary" />}
-                  onPress={() => router.push('/(app)/exercises')}>
-                  Exercises
-                </Button>
-              </View>
+            <View>
+              {next ? (
+                <Card elevation="raised" className="flex-row items-center gap-3">
+                  <Pressable
+                    className="min-w-0 flex-1 active:opacity-70"
+                    onPress={() => router.push(`/workout/${next.templateId}` as Href)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Next in your plan: ${next.name}, ${nextDay}. Open it`}>
+                    <Caption numberOfLines={1}>Next in your plan · {nextDay}</Caption>
+                    <Title className="mt-0.5" numberOfLines={1}>{next.name}</Title>
+                  </Pressable>
+                  <Button
+                    size="sm"
+                    leftIcon={<Icon icon={Play} size={14} color="primary-foreground" />}
+                    onPress={() => handleStart(next.templateId, next.name)}
+                    disabled={starting}
+                    accessibilityLabel={`Start ${next.name}`}>
+                    Start
+                  </Button>
+                </Card>
+              ) : null}
 
               <Section
+                first={!next}
                 title={templates.data?.length ? `My routines · ${templates.data.length}` : 'My routines'}
                 action={
                   (templates.data?.length ?? 0) > 1 ? (
@@ -258,6 +263,13 @@ export default function WorkoutsScreen() {
                   </View>
                 ) : null}
               </Section>
+            </View>
+          }
+          ListFooterComponent={
+            <View className="mt-4 border-t border-divider">
+              <ListRow title="Start an empty workout" subtitle="Add exercises as you go" onPress={startEmpty} />
+              <View className="h-px bg-hairline" />
+              <ListRow title="Browse exercises" onPress={() => router.push('/(app)/exercises')} />
             </View>
           }
           ListEmptyComponent={
@@ -349,6 +361,14 @@ export default function WorkoutsScreen() {
           }
         />
       ) : null}
+
+      <Sheet open={addOpen} onOpenChange={setAddOpen} title="Start or create" mode="fit">
+        <FlushGroup>
+          <ListRow icon={<Icon icon={Play} size={18} color="foreground" />} title="Start an empty workout" subtitle="Add exercises as you go" onPress={() => { setAddOpen(false); startEmpty(); }} />
+          <ListRow icon={<Icon icon={ClipboardList} size={18} color="foreground" />} title="New routine" subtitle="Pick exercises, sets and reps" onPress={() => { setAddOpen(false); openNewRoutine(); }} />
+          <ListRow icon={<Icon icon={CalendarDays} size={18} color="foreground" />} title="New plan" subtitle="Your routines on set days" onPress={() => { setAddOpen(false); router.push('/program/edit/new' as Href); }} />
+        </FlushGroup>
+      </Sheet>
 
       <Sheet
         open={menuTarget !== null}

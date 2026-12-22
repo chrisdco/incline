@@ -67,6 +67,8 @@ export interface TemplateSummary {
   muscleFocus: MuscleGroup[];
   /** First few exercise names (for previews). */
   exerciseNames: string[];
+  /** Start of the last finished workout from this routine; null when never done. */
+  lastDoneAt: number | null;
 }
 
 export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
@@ -75,7 +77,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     'SELECT * FROM workout_templates WHERE deleted_at IS NULL ORDER BY name',
   );
   if (rows.length === 0) return [];
-  // Three batched queries total (was three per template). Rows arrive in
+  // Four batched queries total (was three per template). Rows arrive in
   // template sort order so per-template muscles/names keep their order.
   const ids = rows.map((t) => t.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -91,6 +93,13 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
      WHERE template_id IN (${placeholders}) AND deleted_at IS NULL GROUP BY template_id`,
     ...ids,
   );
+  const lastRows = await db.getAllAsync<{ template_id: number; at: number }>(
+    `SELECT template_id, MAX(started_at) as at FROM workout_logs
+     WHERE template_id IN (${placeholders}) AND ended_at IS NOT NULL AND deleted_at IS NULL
+     GROUP BY template_id`,
+    ...ids,
+  );
+  const lastById = new Map(lastRows.map((r) => [r.template_id, r.at]));
   const countById = new Map(countRows.map((r) => [r.template_id, r.c]));
   const musclesById = new Map<number, Set<MuscleGroup>>();
   const namesById = new Map<number, string[]>();
@@ -106,6 +115,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     exerciseCount: countById.get(t.id) ?? 0,
     muscleFocus: [...(musclesById.get(t.id) ?? [])],
     exerciseNames: namesById.get(t.id) ?? [],
+    lastDoneAt: lastById.get(t.id) ?? null,
   }));
   return out;
 }

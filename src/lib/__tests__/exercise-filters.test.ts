@@ -12,7 +12,7 @@ import type { TemplateSummary } from '@/db/queries';
 function summary(
   id: number,
   name: string,
-  opts?: { updatedAt?: number; exercises?: string[]; description?: string },
+  opts?: { lastDoneAt?: number; updatedAt?: number; exercises?: string[]; description?: string },
 ): TemplateSummary {
   return {
     template: {
@@ -30,6 +30,7 @@ function summary(
     exerciseCount: opts?.exercises?.length ?? 0,
     muscleFocus: [],
     exerciseNames: opts?.exercises ?? [],
+    lastDoneAt: opts?.lastDoneAt ?? null,
   } as TemplateSummary;
 }
 
