@@ -130,9 +130,9 @@
   },
   {
     "id": "web-polish", "title": "The website speaks like the app", "date": "2026-12-22", "surface": "web",
-    "commits": ["7e89c3d", "40e3a33", "b3ae696", "949388b", "a0e583e", "11577bd", "29b184d"],
+    "commits": ["7e89c3d", "40e3a33", "b3ae696", "949388b", "a0e583e", "11577bd", "29b184d", "d193587", "bfe3c0d", "e8a2b16", "07b186b", "3e53469", "fbadfdc", "8019fe4", "a521fc4"],
     "why": "Grey capitals above every block, a box around every row, and less said than in the app.",
-    "changed": ["Headings in sentence case, one header on every list page", "Home says the next workout in one sentence", "Routines show exercises, muscles, usual time and last done", "Progress and Reports compare the week with the same days", "Lists are rows with hairlines; boxes are for charts and things you act on", "Tilt looks over search and Ask at what you type"],
+    "changed": ["Headings in sentence case, one header on every list page", "Home says the next workout in one sentence", "Routines show exercises, muscles, usual time and last done", "Progress and Reports compare the week with the same days", "Lists are rows with hairlines; boxes are for charts and things you act on", "Tilt looks over search and Ask at what you type", "A rest day names the next session and when it is; after training it says \"Done for today\" (app too)", "Built-in exercises without a catalogue match have a page", "Inbox dates are the reader's own day"],
     "refs": ["arene (peeking mascot)", "Fold (the sentence)", "Nodge (routine rows)"],
     "before": "before-web", "after": "after-web",
     "moved": [
@@ -143,7 +143,10 @@
       { "what": "Boxes around totals and list rows", "now": "The same numbers and rows, plain on the page" },
       { "what": "Muscle badges on exercises", "now": "The same words at the end of the row" },
       { "what": "Dashes for numbers that don't exist", "now": "Left out, or said in words" },
-      { "what": "Tilt beside Ask's first question", "now": "Looking over the box you type in" }
+      { "what": "Tilt beside Ask's first question", "now": "Looking over the box you type in" },
+      { "what": "\"Nothing scheduled today\" in an empty box", "now": "The next session, its muscles, time and exercises, in the same box" },
+      { "what": "Volume counting up from 0 on Home", "now": "The real number at once" },
+      { "what": "\"16/16\" sets on a workout", "now": "\"16\". It says \"14 of 16\" when some were skipped" }
     ]
   }
 ]
