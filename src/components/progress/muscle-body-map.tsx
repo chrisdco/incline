@@ -8,6 +8,7 @@ import { hexToRgba, useThemeHex } from '@/lib/theme';
 import {
   bodyPartsForMuscles,
   bodyPartsFromMuscleCounts,
+  withRestingFill,
   type BodyHighlightPart,
 } from '@/lib/muscle-body-map';
 import type { MuscleDistribution, MuscleGroup } from '@/db/types';
@@ -63,12 +64,13 @@ export function MuscleBodyMap({
     } else if (muscles && muscles.length > 0) {
       parts = bodyPartsForMuscles(muscles);
     }
-    return parts.map((p) => ({
+    const lit = parts.map((p) => ({
       slug: p.slug,
       intensity: p.intensity,
       color: fillForIntensity(theme.primary, p.intensity),
     }));
-  }, [distribution, muscles, theme.primary]);
+    return withRestingFill(lit, theme.muted);
+  }, [distribution, muscles, theme.primary, theme.muted]);
 
   const resolvedScale = pair ? (scale === 1 ? 0.36 : scale) : compact ? Math.min(scale, 0.72) : scale;
   const toggle = showToggle && !compact && !pair;
