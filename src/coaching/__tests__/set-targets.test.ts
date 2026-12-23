@@ -105,3 +105,19 @@ describe('progress and breaks', () => {
     expect(allTimeLeaderboard(records, bests, { 1: 'Squat' })[0]).toMatchObject({ maxWeight: 130, maxReps: 3 });
   });
 });
+
+describe('comeback in pounds', () => {
+  it('starts lighter at a weight the plates can make', () => {
+    const now = Date.UTC(2026, 5, 1);
+    const targets = nextSetTargets({
+      last: [{ weightKg: 225 * 0.45359237, reps: 5 }],
+      range: { min: 5, max: 8 },
+      sets: 1,
+      unit: 'imperial',
+      lastAt: now - 40 * 86_400_000,
+      now,
+    });
+    expect(targets[0]!.change).toBe('comeback');
+    expect(targets[0]!.weightKg / 0.45359237).toBeCloseTo(200, 6);
+  });
+});

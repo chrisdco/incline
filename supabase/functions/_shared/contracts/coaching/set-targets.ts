@@ -65,7 +65,7 @@ export function nextSetTargets(input: TargetInput): SetTarget[] {
 
   const target = (s: DoneSet): SetTarget => {
     if (input.lastAt != null && input.now != null) {
-      const back = comebackLoad(s.weightKg, input.lastAt, input.now);
+      const back = comebackLoad(s.weightKg, input.lastAt, input.now, unit, increment);
       if (back.lighter) return { weightKg: back.weightKg, reps: s.reps, change: 'comeback' };
     }
     if (input.tired) return { weightKg: lower(s.weightKg), reps: s.reps, change: 'tired' };
