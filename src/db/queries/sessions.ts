@@ -3,7 +3,7 @@ import { addDays } from '@/contracts/plans/plan-progress';
 import { comebackLoad } from '@/contracts/plans/crowds';
 import { lightSets } from '@/contracts/plans/plan-adapt';
 import { track } from '@/lib/telemetry/track';
-import { clampWarmups, warmupSeedWeight } from '@/contracts/templates/warmups';
+import { clampWarmups, warmupSeedWeight, warmupStepKg } from '@/contracts/templates/warmups';
 import { openDatabase } from '../client';
 import { PAGINATION } from '@/constants/config';
 import { newUuid } from '@/lib/uuid';
@@ -254,6 +254,14 @@ export async function startWorkout(templateId: number | null, name: string): Pro
 
 const _starting = new Map<string, Promise<number>>();
 
+/** The unit on this person's plates: starting loads are rounded in it. */
+async function readUnit(db: Pick<SQLiteDatabase, 'getFirstAsync'>): Promise<Unit> {
+  const row = await db.getFirstAsync<{ unit: string | null }>(
+    'SELECT unit FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
+  );
+  return row?.unit === 'imperial' ? 'imperial' : 'metric';
+}
+
 async function startWorkoutInner(templateId: number | null, name: string): Promise<number> {
   const db = await openDatabase();
   const now = Date.now();
@@ -282,6 +290,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
   return mutate(['workout_logs', 'set_entries'], async (tx) => {
     // New workouts are tagged with the current gym (#243); none = untagged.
     const gymUuid = await readCurrentGymUuid(tx);
+    const unit = await readUnit(tx);
     const res = await tx.runAsync(
       `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, gym_uuid, uuid, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, 0, 'metric', '', ?, ?, ?, ?)`,
       templateId, name, now, gymUuid, logUuid, now, now,
@@ -292,7 +301,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       const last = lastByExercise[te.exercise_id] ?? [];
       // Back after 4+ weeks off this lift (PLANS §7, crowds): start ~10% under last time.
       const lastAt = last[0]?.createdAt ?? null;
-      const load = (kg: number) => comebackLoad(kg, lastAt, now).weightKg;
+      const load = (kg: number) => comebackLoad(kg, lastAt, now, unit).weightKg;
       // Routine warm-ups first (WORK-QUEUE 7): last time's warm-ups, else a
       // ramp to the first working weight. Working sets follow, seeded as before.
       const warmups = clampWarmups(te.warmup_sets);
@@ -301,7 +310,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?)`,
           logId, te.exercise_id, w,
-          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(load(last[0]?.weight ?? 0), w, warmups),
+          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(load(last[0]?.weight ?? 0), w, warmups, unit),
           lastW[w]?.reps ?? 10,
           te.superset_group ?? null, newUuid(), now, now,
         );
@@ -329,7 +338,7 @@ export async function addExerciseToWorkout(
 ): Promise<number> {
   const last = (await getLastSetsForExercise(exerciseId))[0];
   // Same comeback rule as a routine start: 4+ weeks off this lift starts ~10% lighter.
-  const seed = last ? { weight: comebackLoad(last.weight, last.createdAt ?? null, Date.now()).weightKg, reps: last.reps } : undefined;
+  const seed = last ? { weight: comebackLoad(last.weight, last.createdAt ?? null, Date.now(), await readUnit(await openDatabase())).weightKg, reps: last.reps } : undefined;
   return mutate(['set_entries'], (tx) => insertExerciseSet(tx, logId, exerciseId, seed, options?.sortOrder));
 }
 
@@ -368,7 +377,8 @@ export async function addWarmUpSet(logId: number, exerciseId: number): Promise<n
       logId, exerciseId,
     );
     const workingWeight = heaviest?.weight ?? 0;
-    const warmUpWeight = Math.max(0, Math.round((workingWeight * 0.5) / 2.5) * 2.5);
+    const step = warmupStepKg(await readUnit(tx));
+    const warmUpWeight = Math.max(0, Math.round((workingWeight * 0.5) / step) * step);
     const nextIndex = last ? last.set_index + 1 : 0;
     // Inherit the exercise group's sort slot: without it the new row falls back
     // to COALESCE(id) and splits the group after a reorder.
