@@ -102,6 +102,7 @@ function parseCursor(raw: string | null): TableCursor | null {
       ts: typeof c.ts === 'string' ? c.ts : null,
       id: typeof c.id === 'string' ? c.id : null,
       retry: c.retry && typeof c.retry === 'object' ? c.retry : {},
+      ...(c.by === 'synced_at' ? { by: c.by } : {}),
     };
   } catch {
     return null;

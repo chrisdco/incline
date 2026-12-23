@@ -4,7 +4,7 @@ export type ApplyStatus = 'ok' | 'blocked';
 export const MAX_BLOCKED_RETRIES = 5;
 
 /**
- * Per-table pull position (#140). `ts` is the server's own updated_at string
+ * Per-table pull position (#140). `ts` is the server's own synced_at string
  * (never re-serialized from ms, so microsecond values cannot re-match
  * forever) and `id` breaks ties between rows sharing a timestamp. Blocked
  * rows (child whose parent is not local yet) go to `retry` — keyed by row id,
@@ -15,6 +15,12 @@ export interface TableCursor {
   ts: string | null;
   id: string | null;
   retry: Record<string, number>;
+  /**
+   * Set when `ts` is a `synced_at`, the server's time of the write. Without it
+   * `ts` is an `updated_at` (an older build or server): the phone's time of the
+   * edit, which a workout logged offline carries in from behind the cursor.
+   */
+  by?: 'synced_at';
 }
 
 export const EMPTY_CURSOR: TableCursor = { ts: null, id: null, retry: {} };
@@ -23,6 +29,8 @@ export interface AppliedRow {
   ts: string;
   id: string;
   status: ApplyStatus;
+  /** `ts` is the row's synced_at (see TableCursor). */
+  by?: 'synced_at';
 }
 
 /**
@@ -38,7 +46,7 @@ export function foldPage(cursor: TableCursor, page: AppliedRow[]): TableCursor {
     else delete retry[r.id];
   }
   const last = page[page.length - 1];
-  return { ts: last.ts, id: last.id, retry: dropExhausted(retry) };
+  return { ts: last.ts, id: last.id, retry: dropExhausted(retry), ...(last.by ? { by: last.by } : {}) };
 }
 
 /**

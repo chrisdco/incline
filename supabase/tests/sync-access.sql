@@ -91,6 +91,16 @@ begin
   if s <> 'applied,stale,stale,stale,error,applied,stale' then raise exception 'last write wins: %', s; end if;
   if not exists (select 1 from workout_logs where id = log and name = 'later' and deleted_at is not null) then raise exception 'wrong winner'; end if;
 
+  -- A workout logged offline arrives after a newer one: older updated_at, but
+  -- synced_at puts it after everything another device has already read.
+  perform sync_push('workout_logs', jsonb_build_array(jsonb_build_object('op', 'upsert', 'row',
+    jsonb_build_object('id', ids[1], 'name', 'online', 'started_at', t0, 'updated_at', '2026-02-02T10:00:00Z'))));
+  perform sync_push('workout_logs', jsonb_build_array(jsonb_build_object('op', 'upsert', 'row',
+    jsonb_build_object('id', ids[2], 'name', 'offline', 'started_at', t0, 'updated_at', '2026-02-01T10:00:00Z', 'synced_at', '2000-01-01T00:00:00Z'))));
+  if (select synced_at from workout_logs where id = ids[2]) <= (select synced_at from workout_logs where id = ids[1]) then
+    raise exception 'a late row landed behind the pull position';
+  end if;
+
   -- Nobody signed in.
   perform set_config('request.jwt.claims', '{}', true);
   refused := false;

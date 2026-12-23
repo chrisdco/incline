@@ -415,6 +415,39 @@ CREATE POLICY "workout_photos_storage_own" ON storage.objects
     AND (storage.foldername(name))[1] = (select auth.jwt() ->> 'sub')
   );
 
+-- Where each device's pull has got to (TECH-DECISIONS §13): the server's own
+-- time of the last write, on every synced table. updated_at says which edit is
+-- newer and is stamped by the phone, so a workout logged offline arrives with an
+-- old one, behind the place other devices have already read to.
+-- The lock makes one person's writes take turns, so a row never appears behind
+-- a later synced_at that was already read. Clients can't set it.
+CREATE OR REPLACE FUNCTION public.stamp_synced_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('sync:' || NEW.user_id, 0));
+  NEW.synced_at := clock_timestamp();
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['profiles', 'user_exercises', 'user_templates', 'user_template_exercises', 'user_programs',
+    'user_program_workouts', 'user_active_program', 'user_preferences', 'workout_logs', 'set_entries', 'workout_photos',
+    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory'] LOOP
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ', t);
+    EXECUTE format('UPDATE %I SET synced_at = least(updated_at, now()) WHERE synced_at IS NULL', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS stamp_synced_at ON %I', t);
+    EXECUTE format('CREATE TRIGGER stamp_synced_at BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION public.stamp_synced_at()', t);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (user_id, synced_at)', 'idx_' || t || '_user_synced', t);
+  END LOOP;
+END $$;
+
 -- Batched last-write-wins push (#139 / #143). The client sends one call per
 -- table chunk: p_ops = [{"op": "upsert" | "delete", "row": {...cloud columns}}].
 -- Returns one (idx, status, message) per op, idx = 0-based position in p_ops:

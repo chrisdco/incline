@@ -829,6 +829,10 @@ Deploy first (both still required):
 - Re-run full `supabase/sync-schema.sql` (idempotent). **Blocking since #259:**
   it creates the `sync_push` RPC; until it is deployed every sync stops with
   “Sync server is out of date” and edits wait in the outbox.
+- The same re-run adds `synced_at` (2026-12-23), which lets a second device get
+  workouts logged offline on the first. Matrix row to add: A logs offline, B logs
+  online and syncs, A comes back online, B syncs: B shows both.
+- Check who sees what after any policy change: `supabase/tests/sync-access.sql`.
 - Confirm tables: `body_measurements`, `user_programs`,
   `user_program_workouts`, `user_active_program`, `user_preferences`,
   `workout_photos` (+ private Storage bucket `workout-photos`).
