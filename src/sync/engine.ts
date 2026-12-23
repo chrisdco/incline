@@ -11,7 +11,7 @@ import { newUuid } from '@/lib/uuid';
 import { buildSearchText } from '@/lib/exercise-search';
 import type { SyncTable } from './types';
 import { quarantinedOutboxCount } from './outbox';
-import { getTableCursors, setSyncStatus, setTableCursor } from './state';
+import { assertSyncOwner, getTableCursors, setSyncStatus, setTableCursor, syncEpoch, SyncStaleError } from './state';
 import { getSyncClient, syncBackendReady, type GetToken } from './supabase-auth';
 import { resolveExerciseRef } from './exercise-ref';
 import {
@@ -760,21 +760,39 @@ export async function applyRemoteRow(
   return 'ok';
 }
 
+/**
+ * One pull write, only while the data is still this account's. Asked twice:
+ * before BEGIN, so a stopped run never opens a transaction next to the new
+ * one's on the shared connection, and inside it, to catch a wipe in between.
+ */
+async function ownedTransaction(
+  db: Awaited<ReturnType<typeof openDatabase>>,
+  stillOwner: () => Promise<void>,
+  write: () => Promise<void>,
+): Promise<void> {
+  await stillOwner();
+  await db.withTransactionAsync(async () => {
+    await stillOwner();
+    await write();
+  });
+}
+
 /** Apply one pulled page in a single SQLite transaction (#140): all-or-nothing per page. */
 async function applyPage(
   table: SyncTable,
   rows: Record<string, unknown>[],
   userId: string,
+  stillOwner: () => Promise<void>,
 ): Promise<ApplyStatus[]> {
   const db = await openDatabase();
   const statuses: ApplyStatus[] = [];
-  await db.withTransactionAsync(async () => {
+  await ownedTransaction(db, stillOwner, async () => {
     for (const row of rows) statuses.push(await applyRemoteRow(table, row, userId));
   });
   return statuses;
 }
 
-async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
+async function pullAll(client: SupabaseClient, userId: string, stillOwner: () => Promise<void>): Promise<void> {
   // If local profile is still an empty placeholder, always fetch the cloud row
   // (ignores cursor). Fixes account-switch races where workouts pulled but name did not.
   const db = await openDatabase();
@@ -786,7 +804,7 @@ async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
   if (needsProfileHydrate) {
     const res = await client.from('profiles').select('*').eq('user_id', userId).maybeSingle();
     if (res.error) throw res.error;
-    if (res.data) await applyRemoteRow('profiles', res.data as Record<string, unknown>, userId);
+    if (res.data) await applyPage('profiles', [res.data as Record<string, unknown>], userId, stillOwner);
   }
 
   const cursors = await getTableCursors(PULL_TABLES.map((t) => t.table));
@@ -800,13 +818,14 @@ async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
       spec,
       cursors[spec.table],
       source,
-      (table, rows) => applyPage(table, rows, userId),
-      (cursor) => setTableCursor(spec.table, cursor),
+      (table, rows) => applyPage(table, rows, userId, stillOwner),
+      (cursor) =>
+        ownedTransaction(db, stillOwner, () => setTableCursor(spec.table, cursor)),
     );
   }
 }
 
-let _running = false;
+let _running: { userId: string; epoch: number } | null = null;
 
 export interface SyncResult {
   ok: boolean;
@@ -815,18 +834,31 @@ export interface SyncResult {
 }
 
 /**
- * Push outbox then pull remote changes. Safe to call frequently; coalesces concurrent runs.
+ * Push outbox then pull remote changes. Safe to call frequently; coalesces
+ * concurrent runs. A run left over from before a sign-out or switch doesn't
+ * count: it stops at its next step, and the new account syncs right away.
  */
 export async function runSync(opts: {
   userId: string;
   getToken: GetToken;
 }): Promise<SyncResult> {
-  if (_running) return { ok: true, pushed: 0 };
+  const epoch = syncEpoch();
+  if (_running && _running.userId === opts.userId && _running.epoch === epoch) return { ok: true, pushed: 0 };
   if (!syncBackendReady()) {
     return { ok: false, pushed: 0, error: 'Supabase not configured' };
   }
 
-  _running = true;
+  const run = { userId: opts.userId, epoch };
+  _running = run;
+  return syncOnce(opts, () => assertSyncOwner(opts.userId, epoch)).finally(() => {
+    if (_running === run) _running = null;
+  });
+}
+
+async function syncOnce(
+  opts: { userId: string; getToken: GetToken },
+  stillOwner: () => Promise<void>,
+): Promise<SyncResult> {
   await setSyncStatus({ status: 'syncing', lastError: null });
 
   try {
@@ -839,10 +871,12 @@ export async function runSync(opts: {
     }
     const client = auth.client;
 
-    const { pushed, tableErrors } = await pushOutbox(opts.userId, supabasePushRpc(client));
+    const { pushed, tableErrors } = await pushOutbox(opts.userId, supabasePushRpc(client), stillOwner);
+    await stillOwner();
     await setSyncStatus({ lastPushAt: Date.now() });
 
-    await pullAll(client, opts.userId);
+    await pullAll(client, opts.userId, stillOwner);
+    await stillOwner();
 
     void drainPhotoBlobs(opts).catch((err) => captureError(err, { where: 'photos.drain' }));
     void import('@/lib/messages')
@@ -873,11 +907,12 @@ export async function runSync(opts: {
     return { ok: true, pushed };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // Stopped by a sign-out or switch: the status row is the next account's now.
+    const stopped = await stillOwner().then(() => false, (e) => e instanceof SyncStaleError);
+    if (stopped) return { ok: false, pushed: 0, error: message };
     console.warn('[sync] runSync failed', err);
     await setSyncStatus({ status: 'error', lastError: message });
     return { ok: false, pushed: 0, error: message };
-  } finally {
-    _running = false;
   }
 }
 

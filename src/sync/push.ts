@@ -130,7 +130,12 @@ function errorCode(message: string): string {
   return message.split(':')[0]?.trim().slice(0, 16) || 'unknown';
 }
 
-export async function pushOutbox(userId: string, rpc: PushRpc): Promise<PushSummary> {
+/** `stillOwner` throws when the rows are no longer `userId`'s; it runs after each read, before anything is sent. */
+export async function pushOutbox(
+  userId: string,
+  rpc: PushRpc,
+  stillOwner: () => Promise<void> = async () => {},
+): Promise<PushSummary> {
   await quarantineUnknownTables(PUSH_ORDER, MAX_PUSH_ATTEMPTS);
   let pushed = 0;
   let failed = 0;
@@ -170,6 +175,7 @@ export async function pushOutbox(userId: string, rpc: PushRpc): Promise<PushSumm
         limit: PUSH_CHUNK,
       });
       if (page.length === 0) break;
+      await stillOwner();
       afterId = page[page.length - 1].id;
 
       const ops: PushOp[] = [];
