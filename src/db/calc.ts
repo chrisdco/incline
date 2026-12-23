@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import type { Unit } from './types';
 import { kgToDisplay, LB_PER_KG, weightLabel } from '@/lib/units';
 
@@ -29,7 +30,7 @@ export function startOfWeek(ms: number): number {
 
 export function weekBounds(weekStartMs: number): { startMs: number; endMs: number } {
   const startMs = startOfWeek(weekStartMs);
-  return { startMs, endMs: startMs + 7 * 86_400_000 };
+  return { startMs, endMs: addDays(startMs, 7) };
 }
 
 /** Human label e.g. "Aug 4–10" for a Monday-based week. */

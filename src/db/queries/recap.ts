@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { openDatabase } from '../client';
 import {
   formatVolume,
@@ -22,7 +23,6 @@ import type {
 import { getStreak } from './progress';
 import { getWorkingVolumes } from './helpers';
 
-const WEEK_MS = 7 * 86_400_000;
 const MONTH_NARROW = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 async function twelveMonthSeries(
@@ -193,7 +193,7 @@ export async function getWeeklyRecap(
 ): Promise<WeeklyRecap> {
   const db = await openDatabase();
   const { startMs, endMs } = weekBounds(weekStartMs);
-  const prevStart = startMs - WEEK_MS;
+  const prevStart = addDays(startMs, -7);
   const weekStart = isoDate(startMs);
 
   const logs = await db.getAllAsync<{ id: number; started_at: number }>(

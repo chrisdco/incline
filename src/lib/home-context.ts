@@ -1,9 +1,9 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { formatMonthLabel, formatVolume, monthKey, previousMonthStart, startOfWeek } from '@/db/calc';
 import type { ProgressStats, Unit } from '@/db/types';
 import type { Announcement } from '@/lib/announcements/types';
 import { weekInsightFromStats } from '@/lib/week-insight';
 
-const WEEK_MS = 7 * 86_400_000;
 const DAY_MS = 86_400_000;
 
 export type HomeContextIcon =
@@ -119,7 +119,7 @@ export function buildHomeContextCards(input: HomeContextInput, maxCards = 2): Ho
   if (hasData && isMondayLocal(now)) {
     const prevWeek = stats!.weeklyVolume.length > 1 ? stats!.weeklyVolume[stats!.weeklyVolume.length - 2] : null;
     if ((prevWeek?.sessions ?? 0) > 0) {
-      const lastWeekStartMs = startOfWeek(now) - WEEK_MS;
+      const lastWeekStartMs = addDays(startOfWeek(now), -7);
       cards.push({
         id: 'report-week',
         kind: 'report_week',

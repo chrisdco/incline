@@ -1,4 +1,5 @@
 import { asRepQuality, type RepQuality } from '@/contracts/coaching/rep-quality';
+import { addDays } from '@/contracts/plans/plan-progress';
 import { comebackLoad } from '@/contracts/plans/crowds';
 import { lightSets } from '@/contracts/plans/plan-adapt';
 import { track } from '@/lib/telemetry/track';
@@ -820,7 +821,7 @@ export async function getWorkoutFeedForDay(dayMs: number): Promise<FeedWorkoutLo
   const db = await openDatabase();
   const rows = await db.getAllAsync<LogRow>(
     `SELECT * FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ? ORDER BY started_at DESC`,
-    dayMs, dayMs + 86_400_000,
+    dayMs, addDays(dayMs, 1),
   );
   if (rows.length === 0) return [];
   return enrichWorkoutFeed(db, rows);
