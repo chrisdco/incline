@@ -1,4 +1,5 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { ACCOUNT_PREF_KEYS } from './account-prefs';
 import type { ExerciseRef, SyncOp, SyncTable, TemplateRef } from './types';
 import { isSetType, type SetType } from '@/db/types';
 
@@ -399,21 +400,9 @@ function singletonPushOp(
     op: 'upsert',
     row: {
       user_id: userId,
-      payload: {
-        themeMode: payload.themeMode,
-        accentTheme: payload.accentTheme,
-        calendarHeatMetric: payload.calendarHeatMetric,
-        weekStartsOn: payload.weekStartsOn,
-        weeklyWorkoutGoal: payload.weeklyWorkoutGoal,
-        enabledBodyMetrics: payload.enabledBodyMetrics,
-        showWarmUpSets: payload.showWarmUpSets,
-        showRpe: payload.showRpe,
-        autoStartRest: payload.autoStartRest,
-        defaultRestSeconds: payload.defaultRestSeconds,
-        showSessionGhost: payload.showSessionGhost,
-        exerciseWeightUnits: payload.exerciseWeightUnits ?? {},
-        progressionAutonomy: payload.progressionAutonomy,
-      },
+      // From the key list, so a pref added there can't be left behind here:
+      // a missing one comes back on the next pull as its default.
+      payload: { ...pickPresent(payload, ACCOUNT_PREF_KEYS), exerciseWeightUnits: payload.exerciseWeightUnits ?? {} },
       updated_at,
       deleted_at: msToIso(deletedAt),
     },

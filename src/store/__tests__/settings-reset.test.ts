@@ -27,7 +27,7 @@ vi.mock('@/db/client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
-import { resetAccountPreferences, useSettings } from '../settings-store';
+import { applyRemoteAccountPrefs, resetAccountPreferences, useSettings } from '../settings-store';
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -75,5 +75,16 @@ describe('resetAccountPreferences', () => {
     expect(after.exerciseMediaStyle).toBe('auto');
     // Device taste survives.
     expect(after.dismissedAnnouncementIds).toContain('welcome-v1');
+  });
+});
+
+describe('applyRemoteAccountPrefs', () => {
+  it('keeps this phone\'s choice for a pref the cloud row does not mention', () => {
+    useSettings.setState({ mascot: 'off', dumbbellLoadDefault: 'total', weeklyWorkoutGoal: 5 });
+    applyRemoteAccountPrefs({ weeklyWorkoutGoal: 3 });
+    const s = useSettings.getState();
+    expect(s.weeklyWorkoutGoal).toBe(3);
+    expect(s.mascot).toBe('off');
+    expect(s.dumbbellLoadDefault).toBe('total');
   });
 });
