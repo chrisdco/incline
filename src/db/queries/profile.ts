@@ -246,6 +246,14 @@ export async function wipeUserTables(tx: Tx): Promise<void> {
   // Keyed by local routine id, and ids restart: the next account's first routine
   // would open with this one's history.
   await tx.execAsync('DELETE FROM template_versions');
+  // Built-in routines this account deleted (#195) come back for the next one;
+  // its own synced list hides them again.
+  await tx.execAsync(`
+    UPDATE template_exercises SET deleted_at = NULL WHERE deleted_at = (
+      SELECT t.deleted_at FROM workout_templates t WHERE t.id = template_exercises.template_id AND t.is_custom = 0
+    )
+  `);
+  await tx.execAsync('UPDATE workout_templates SET deleted_at = NULL WHERE is_custom = 0');
 
   // Custom exercises + children (CASCADE may not fire with plain DELETE if FKs off mid-wipe)
   await tx.execAsync(`
