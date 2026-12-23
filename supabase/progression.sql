@@ -73,6 +73,7 @@ BEGIN
     WHEN 'body_measurements' THEN 'id'
     WHEN 'gyms' THEN 'id'
     WHEN 'progression_decisions' THEN 'id'
+    WHEN 'coach_memory' THEN 'id'
   END;
   IF v_pk IS NULL THEN
     RAISE EXCEPTION 'sync_push: unknown table %', p_table USING ERRCODE = '22023';
