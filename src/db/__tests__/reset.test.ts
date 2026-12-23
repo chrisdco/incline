@@ -124,7 +124,10 @@ async function seedEverything() {
   await run(`INSERT INTO photo_blob_queue (photo_uuid, op, attempts, next_attempt_at, created_at) VALUES ('p-1', 'upload', 0, 0, 1)`);
   await run(`INSERT INTO bodyweight_entries (weight, recorded_at, uuid, created_at) VALUES (80, 1, 'bw-1', 1)`);
   await run(`INSERT INTO body_measurements (metric, value, unit, recorded_at, uuid, created_at) VALUES ('waist', 80, 'cm', 1, 'bm-1', 1)`);
+  await run(`INSERT INTO coach_memory (uuid, kind, text, source, status, created_at, updated_at)
+             VALUES ('m-1', 'constraint', 'Bad left knee', 'user', 'confirmed', 1, 1)`);
   await run(`INSERT INTO workout_templates (name, is_custom, uuid, created_at, updated_at) VALUES ('Mine', 1, 't-1', 1, 1)`);
+  await run(`INSERT INTO template_versions (template_id, name, rows_json, reason, created_at) VALUES (1, 'Mine', '[]', 'edit', 1)`);
   await run(`INSERT INTO programs (name, is_custom, uuid, created_at, updated_at) VALUES ('Block', 1, 'pr-1', 1, 1)`);
   await run(`INSERT INTO sync_outbox (table_name, row_uuid, op, payload, created_at, attempts)
              VALUES ('workout_logs', 'log-1', 'upsert', '{}', 1, 0)`);
@@ -145,7 +148,9 @@ async function snapshot() {
     photoQueue: await count('SELECT COUNT(*) c FROM photo_blob_queue'),
     bodyweight: await count('SELECT COUNT(*) c FROM bodyweight_entries'),
     measurements: await count('SELECT COUNT(*) c FROM body_measurements'),
+    memories: await count('SELECT COUNT(*) c FROM coach_memory'),
     customTemplates: await count('SELECT COUNT(*) c FROM workout_templates WHERE is_custom = 1'),
+    routineVersions: await count('SELECT COUNT(*) c FROM template_versions'),
     customPrograms: await count('SELECT COUNT(*) c FROM programs WHERE is_custom = 1'),
     customExercises: await count('SELECT COUNT(*) c FROM exercises WHERE is_custom = 1'),
     outbox: await count('SELECT COUNT(*) c FROM sync_outbox'),
@@ -159,7 +164,7 @@ async function snapshot() {
 
 const EMPTY = {
   profile: 0, logs: 0, sets: 0, notes: 0, photos: 0, photoQueue: 0, bodyweight: 0,
-  measurements: 0, customTemplates: 0, customPrograms: 0, customExercises: 0, outbox: 0, syncMeta: 0, accountKv: 0,
+  measurements: 0, memories: 0, customTemplates: 0, routineVersions: 0, customPrograms: 0, customExercises: 0, outbox: 0, syncMeta: 0, accountKv: 0,
 };
 
 async function owner(): Promise<string | null> {
