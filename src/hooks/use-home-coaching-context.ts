@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { useFocusEffect } from 'expo-router';
 
-import { pickHomeCoachingInsight, topMuscleGap } from '@/coaching/insights';
+import { pickHomeCoachingInsight, recentRecords, topMuscleGap } from '@/coaching/insights';
 import { buildFeaturePackV1 } from '@/coaching/feature-pack';
 import { requestCoachNarration, SAFE_HOME_NARRATE_KINDS } from '@/coaching/narrate-client';
 import { DELOAD_APPLIED_KEY, DELOAD_SNOOZE_KEY } from '@/coaching/deload';
@@ -79,7 +79,8 @@ export function useHomeCoachingContext({
       programPlanInsight: planDiff ? programPlanInsight(planDiff) : null,
       plateauInsight: plateauInsight(review, useSettings.getState().progressionAutonomy),
     });
-    const recentPr = stats?.prs?.find((p) => p.achievedAt >= Date.now() - 14 * 86_400_000);
+    const recentPrs = recentRecords(stats?.prs);
+    const recentPr = recentPrs[0];
     const cards = buildHomeContextCards({
       stats,
       unit,
@@ -116,7 +117,7 @@ export function useHomeCoachingContext({
           sessionsThisWeek: cons.sessionsThisWeek,
           weeklyStreak: cons.currentWeeklyStreak,
           volumeDeltaPct,
-          prCount: stats?.prs?.length,
+          prCount: recentPrs.length,
           readiness: todayReady,
           muscleGap: gap ? { highMuscle: gap.high, lowMuscle: gap.low } : null,
         },
