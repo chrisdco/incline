@@ -17,8 +17,9 @@ export type SetSyncRow = SetRow & {
  * Enqueue upserts for a batch of sets: one SELECT (sets + log uuid + the
  * exercise columns the sync ref needs) instead of two per set, then the
  * outbox rows on the same tx. Returns the rows so callers can settle volume.
+ * `backFrom`: these came back from a delete made at that time (planEdit).
  */
-export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSyncRow[]> {
+export async function enqueueSetUpserts(tx: Tx, setIds: number[], backFrom?: number): Promise<SetSyncRow[]> {
   if (setIds.length === 0) return [];
   const placeholders = setIds.map(() => '?').join(',');
   const rows = await tx.getAllAsync<SetSyncRow>(
@@ -59,6 +60,7 @@ export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSy
         deleted_at: row.deleted_at,
       },
       tx,
+      backFrom,
     );
   }
   return rows;

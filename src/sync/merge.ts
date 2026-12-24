@@ -94,7 +94,9 @@ export interface QueuedEdit {
 /**
  * What to queue for a local edit: which columns it changed, and a time that is
  * always after everything this phone had already seen on the row, however wrong
- * its clock is. Null = nothing the server doesn't know.
+ * its clock is. Null = nothing the server doesn't know. `backFrom`: brought back
+ * from a delete made then, which may still be on its way for this row, so "not
+ * deleted" counts as changed even though this phone never saw it otherwise.
  */
 export async function planEdit(
   db: Pick<Tx, 'getFirstAsync'>,
@@ -102,6 +104,7 @@ export async function planEdit(
   rowUuid: string,
   op: SyncOp,
   payload: Record<string, unknown> | null,
+  backFrom?: number,
 ): Promise<QueuedEdit | null> {
   const plain: QueuedEdit = { op, payload: payload ? JSON.stringify(payload) : null, fields: null };
   const next = cloudRow(table, { rowUuid, op, payload: plain.payload });
@@ -121,7 +124,7 @@ export async function planEdit(
     : (parse<FieldTimes>(seen?.fields) ?? Object.fromEntries(Object.keys(queued).filter((c) => !META.has(c)).map((c) => [c, queuedAt])));
 
   const now = typeof payload.updated_at === 'number' ? payload.updated_at : Date.now();
-  const at = Math.max(now, base ? (isoToMs(base.updated_at as string) ?? 0) + 1 : 0, queued ? queuedAt + 1 : 0);
+  const at = Math.max(now, base ? (isoToMs(base.updated_at as string) ?? 0) + 1 : 0, queued ? queuedAt + 1 : 0, backFrom == null ? 0 : Math.max(Date.now(), backFrom + 1));
   const fields: FieldTimes = { ...queuedFields };
   let changed = false;
   for (const [column, value] of Object.entries(next)) {
@@ -129,7 +132,7 @@ export async function planEdit(
     const settled = column in queuedFields
       ? queued != null && column in queued && same(column, queued[column], value)
       : base != null && same(column, base[column], value);
-    if (settled) continue;
+    if (settled && !(backFrom != null && column === 'deleted_at')) continue;
     fields[column] = at;
     changed = true;
   }

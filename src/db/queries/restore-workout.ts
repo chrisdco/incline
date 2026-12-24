@@ -3,18 +3,22 @@ import { recomputeVolume, type LogRow } from './helpers';
 import { enqueueLogUpserts } from './log-outbox';
 import { enqueueSetUpserts } from './set-outbox';
 
-/** Bring a deleted workout back with the sets that were done. Returns those sets, to enqueue. */
+/**
+ * Bring a deleted workout back with the sets that were done. Returns all of
+ * those, to enqueue with `backFrom`: the delete of a set can arrive after the
+ * workout's own, and would still take it out of the finished workout.
+ */
 export async function undelete(tx: Tx, logId: number, deletedAt: number): Promise<number[]> {
   // Deleting a workout stamps its sets with the same time; a set removed on its own has another.
-  const done = await tx.getAllAsync<{ id: number }>(
-    'SELECT id FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at = ?',
-    logId, deletedAt,
-  );
   await tx.runAsync(
     'UPDATE set_entries SET deleted_at = NULL WHERE workout_log_id = ? AND completed = 1 AND deleted_at = ?',
     logId, deletedAt,
   );
   await tx.runAsync('UPDATE workout_logs SET deleted_at = NULL WHERE id = ?', logId);
+  const done = await tx.getAllAsync<{ id: number }>(
+    'SELECT id FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
+    logId,
+  );
   return done.map((s) => s.id);
 }
 
@@ -39,7 +43,7 @@ export async function restoreDeletedWorkout(uuid: string): Promise<boolean> {
     }
     await recomputeVolume(log.id, tx);
     await tx.runAsync('UPDATE workout_logs SET updated_at = ? WHERE id = ?', now, log.id);
-    await enqueueSetUpserts(tx, sets);
+    await enqueueSetUpserts(tx, sets, log.deleted_at);
     await enqueueLogUpserts(tx, [log.id]);
     return true;
   });
