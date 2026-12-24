@@ -30,7 +30,7 @@ import { targetAt } from '@/contracts/coaching/set-targets';
 import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
-import { SET_TYPE_BADGE, setNumbers } from '@/lib/set-marker';
+import { SET_TYPE_BADGE, previousSets, setNumbers } from '@/lib/set-marker';
 import { track } from '@/lib/telemetry/track';
 
 const SET_TYPE_OPTIONS: { id: SetType; label: string; hint: string }[] = [
@@ -163,6 +163,7 @@ function ExerciseBlockImpl({
     : lastSets.find((s) => s.weight > 0)?.weight ?? 0;
   const workingReps = activeSet?.reps ?? 0;
 
+  const previous = previousSets(sets, lastSets);
   const lastTop = lastSets.length > 0
     ? lastSets.reduce((best, s) => (s.weight > best.weight ? s : best), lastSets[0])
     : null;
@@ -396,8 +397,8 @@ function ExerciseBlockImpl({
               index={i}
               weight={s.weight}
               reps={s.reps}
-              previousWeight={lastSets[i]?.weight}
-              previousReps={lastSets[i]?.reps}
+              previousWeight={previous[i]?.weight}
+              previousReps={previous[i]?.reps}
               completed={s.completed}
               isNext={!s.completed && activeSet?.id === s.id}
               unit={unit}
@@ -409,10 +410,10 @@ function ExerciseBlockImpl({
               onChangeWeight={(v) => onChangeWeight(s.id, v)}
               onChangeReps={(v) => onChangeReps(s.id, v)}
               onApplyPrevious={
-                lastSets[i] && lastSets[i].weight > 0
+                (previous[i]?.weight ?? 0) > 0
                   ? () => {
-                      onChangeWeight(s.id, lastSets[i].weight);
-                      onChangeReps(s.id, lastSets[i].reps);
+                      onChangeWeight(s.id, previous[i]!.weight);
+                      onChangeReps(s.id, previous[i]!.reps);
                     }
                   : undefined
               }
