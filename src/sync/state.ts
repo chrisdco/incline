@@ -11,6 +11,9 @@ const KEYS = {
   lastError: 'sync_last_error',
 } as const;
 
+/** Workouts to put back after a delete that never saw them finished (keep-finished.ts). */
+export const KEEP_FINISHED_KEY = 'sync_keep_finished';
+
 const TABLE_CURSOR_PREFIX = 'sync_cursor:';
 
 /** Goes up with every wipe, so a sync that started before one can tell. */
@@ -39,7 +42,7 @@ export async function assertSyncOwner(userId: string, epoch: number): Promise<vo
   if (row?.value !== userId || epoch !== _epoch) throw new SyncStaleError();
 }
 
-async function getMeta(key: string): Promise<string | null> {
+export async function getMeta(key: string): Promise<string | null> {
   const db = await openDatabase();
   const row = await db.getFirstAsync<{ value: string }>(
     'SELECT value FROM schema_meta WHERE key = ?',
@@ -48,7 +51,7 @@ async function getMeta(key: string): Promise<string | null> {
   return row?.value ?? null;
 }
 
-async function setMeta(key: string, value: string): Promise<void> {
+export async function setMeta(key: string, value: string): Promise<void> {
   const db = await openDatabase();
   await db.runAsync(
     'INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -88,7 +91,7 @@ export async function setSyncStatus(
 export async function resetSyncState(tx?: Tx): Promise<void> {
   _epoch++;
   const db = tx ?? (await openDatabase());
-  for (const key of Object.values(KEYS)) {
+  for (const key of [...Object.values(KEYS), KEEP_FINISHED_KEY]) {
     await db.runAsync('DELETE FROM schema_meta WHERE key = ?', key);
   }
   await db.runAsync('DELETE FROM schema_meta WHERE key LIKE ?', `${TABLE_CURSOR_PREFIX}%`);

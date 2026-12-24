@@ -451,7 +451,12 @@ export class World {
     };
     for (const p of phones) compare(`phone ${p.name}`, await phonePicture(p.db), 'all the same');
 
-    this.checkLives(cloud, add);
+    const kept = new Set<string>();
+    for (const p of phones) {
+      const row = await p.db.getFirstAsync<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'sync_keep_finished'");
+      for (const k of JSON.parse(row?.value ?? '[]') as { uuid: string }[]) kept.add(k.uuid);
+    }
+    this.checkLives(cloud, kept, add);
     this.checkVolumes(seen, add);
     if (this.mergesFields) this.checkEdits(cloud, seen, add);
 
@@ -472,11 +477,16 @@ export class World {
     return JSON.stringify(all.map((p) => [...p].sort(([a], [b]) => (a < b ? -1 : 1))));
   }
 
-  private checkLives(cloud: Picture, add: (rule: string, detail: string) => void): void {
+  /** `kept`: finished workouts put back after a delete that never saw them finished. */
+  private checkLives(cloud: Picture, kept: Set<string>, add: (rule: string, detail: string) => void): void {
     const known = new Set([...this.edits.keys()].map((k) => k.split('#')[0]));
     for (const key of known) {
       const item = cloud.get(key);
       const lives = this.lives.get(key) ?? [];
+      if (item && (kept.has(item.id) || kept.has(item.parent ?? ''))) {
+        if (item.table === 'workout_logs' && !item.deleted && item.fields.times.split(' ')[1] === 'none') add('only finished ones come back', label(key, cloud));
+        continue;
+      }
       const deletes = lives.filter((l) => l.deleted);
       if (deletes.length === 0) {
         if (!item || item.deleted) add('nothing vanishes', `${label(key, cloud)} is gone, but nobody deleted it`);

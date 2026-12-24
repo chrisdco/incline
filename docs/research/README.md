@@ -11,7 +11,7 @@ What is known, what Incline does today, and what to try next. One topic per file
 | 1 | Off stops a rest that is already running | [rest](rest.md), [logging-ux](logging-ux.md) | S | Built on `claude/gym-next`, after these two notes were written |
 | 2 | A pain and injury line in Ask; the recap must not say "heavier" when it was lighter | [coach-trust](coach-trust.md) | S | Built on `claude/gym-next` |
 | 3 | Count weekly sets one way everywhere | [volume](volume.md) | M | Partly built on `claude/gym-next`: the phone muscle counts |
-| 4 | A finished workout beats a delete it never saw, and says so | [sync](sync.md) | M | Needs the owner's yes: changes a written rule |
+| 4 | A finished workout beats a delete it never saw, and says so | [sync](sync.md) | M | Built, for both phones |
 | 5 | "Did you mean 80?" when a weight is over twice, or under half, the recent one | [progression](progression.md) | M | Idea |
 | 6 | Welcome back after two weeks away, with a short session one tap away | [habit](habit.md) | M | Idea |
 | 7 | Streak words that don't scold; a planned break pauses it | [biases](biases.md) | S-M | Idea |

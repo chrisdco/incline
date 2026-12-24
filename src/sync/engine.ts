@@ -29,6 +29,7 @@ import type { ApplyStatus } from './cursor';
 import { MAX_PUSH_ATTEMPTS, pushOutbox, supabasePushRpc } from './push';
 import { prefetchFirstPages, pullTable, supabasePullSource } from './pull';
 import { resolveTemplateRef } from './template-ref';
+import { keepFinished } from './keep-finished';
 import { drainPhotoBlobs, enqueuePhotoBlob, localPhotoPath } from './photo-blobs';
 import { File } from 'expo-file-system';
 import { kvStorage } from '@/db/kv';
@@ -921,6 +922,14 @@ async function syncOnce(
       return { ok: false, pushed: 0, error: auth.reason };
     }
     const client = auth.client;
+
+    const logs = PULL_TABLES.find((t) => t.table === 'workout_logs')!;
+    await keepFinished(
+      (ids) => supabasePullSource(client, opts.userId).fetchByIds(logs, ids),
+      () => pullAll(client, opts.userId, stillOwner),
+      stillOwner,
+    );
+    await stillOwner();
 
     const { pushed, tableErrors } = await pushOutbox(opts.userId, supabasePushRpc(client), stillOwner);
     await stillOwner();

@@ -51,7 +51,7 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
     syncBackendReady: () => true,
     getSyncClient: async () => ({ ok: true, client: ctx.client() }),
   }));
-  const [engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory] = await Promise.all([
+  const [engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, keep] = await Promise.all([
     import('@/sync/engine'),
     import('@/sync/outbox'),
     import('@/db/queries/sessions'),
@@ -62,8 +62,9 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
     import('@/db/queries/profile'),
     import('@/db/queries/programs'),
     import('@/db/queries/memory'),
+    import('@/sync/keep-finished'),
   ]);
-  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, uuids };
+  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, keep, uuids };
 }
 
 export type App = Awaited<ReturnType<typeof loadApp>>;
@@ -141,7 +142,8 @@ export class Phone {
   private guard(db: TestDbHandle): TestDbHandle {
     const alive = () => { if (this.dead) throw new Killed('app is not running'); };
     return {
-      execAsync: async (sql) => { alive(); await db.execAsync(sql); this.noteTransaction(sql); },
+      // SQLite drops an unfinished write by itself when a killed app reopens.
+      execAsync: async (sql) => { if (!/^ROLLBACK/.test(sql)) alive(); await db.execAsync(sql); this.noteTransaction(sql); },
       runAsync: async (sql, ...p) => { alive(); return db.runAsync(sql, ...p); },
       getFirstAsync: async (sql, ...p) => { alive(); return db.getFirstAsync(sql, ...p); },
       getAllAsync: async (sql, ...p) => { alive(); return db.getAllAsync(sql, ...p); },

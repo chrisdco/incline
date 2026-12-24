@@ -2,6 +2,8 @@
 
 **Answer: Incline's merge rules are already good. The weak spot is what the person is told. A finished workout should come back, with a message, even when another phone deleted it.**
 
+*Built since this was written: see [SYNC-MERGE](../decisions/SYNC-MERGE.md).*
+
 ## In short
 - Incline merges column by column, handles wrong clocks on edits it has seen, and tests all this with made-up histories. Keep that.
 - The same two actions end in opposite ways today, depending only on when the signal came back.
