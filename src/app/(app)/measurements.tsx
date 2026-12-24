@@ -37,8 +37,14 @@ import { TABLES } from '@/lib/query-keys';
 import { IconButton } from '@/components/ui/icon-button';
 import { motionControl } from '@/styles/motion';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { spreadPoints } from '@/lib/chart-fit';
 import { cn } from '@/lib/cn';
 import { BODY_METRICS, type BodyMetric } from '@/db/types';
+
+/** More points than this are closer than two pixels on a phone. */
+const MAX_CHART_POINTS = 180;
+/** History rows drawn at first and per "Show more". */
+const HISTORY_PAGE = 60;
 
 interface HistoryRow {
   id: number;
@@ -51,10 +57,10 @@ interface HistoryRow {
 /** Canonical rows (kg / cm) for one metric; the unit is applied at render. */
 async function loadBodyEntries(metric: BodyMetric): Promise<{ metric: BodyMetric; rows: CanonicalBodyEntry[] }> {
   if (metric === 'bodyweight') {
-    const data = await getBodyweightEntries(365);
+    const data = await getBodyweightEntries();
     return { metric, rows: data.map((e) => ({ id: e.id, value: e.weight, recordedAt: e.recordedAt })) };
   }
-  const data = await getBodyMeasurements(metric, 365);
+  const data = await getBodyMeasurements(metric);
   return { metric, rows: data.map((e) => ({ id: e.id, value: e.value, recordedAt: e.recordedAt })) };
 }
 
@@ -103,7 +109,7 @@ function MiniChart({
     );
   }
 
-  const points = [...data].reverse().map((e) => ({
+  const points = spreadPoints([...data].reverse(), MAX_CHART_POINTS).map((e) => ({
     value: e.value,
     label: new Date(e.recordedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
   }));
@@ -204,6 +210,7 @@ export default function MeasurementsScreen() {
     });
   }, [navigation, openLog]);
 
+  const [shownRows, setShownRows] = useState(HISTORY_PAGE);
   const [now] = useState(() => Date.now());
   const filteredEntries = useMemo(() => {
     return entries.filter((e) => {
@@ -287,7 +294,7 @@ export default function MeasurementsScreen() {
                 </View>
               ) : (
                 <ListGroup>
-                  {filteredEntries.map((e) => {
+                  {filteredEntries.slice(0, shownRows).map((e) => {
                     const day = new Date(e.recordedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
                     return (
                       <View
@@ -310,6 +317,11 @@ export default function MeasurementsScreen() {
                   })}
                 </ListGroup>
               )}
+              {filteredEntries.length > shownRows ? (
+                <Button variant="ghost" size="sm" onPress={() => setShownRows((n) => n + HISTORY_PAGE)}>
+                  Show more
+                </Button>
+              ) : null}
             </Section>
           </>
         )}

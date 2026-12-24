@@ -43,9 +43,10 @@ export async function addBodyMeasurement(
   });
 }
 
+/** Newest first, all of them unless `limit` is given (SQLite reads -1 as no limit). */
 export async function getBodyMeasurements(
   metric: CircumferenceMetric,
-  limit = 365,
+  limit = -1,
 ): Promise<BodyMeasurementEntry[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<{
