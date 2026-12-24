@@ -915,6 +915,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         return;
       }
       set({ justDoneSetId: setId });
+      // Lifting again: a paused clock would keep standing still beside a running rest.
+      engine.resume();
 
       // Celebrate only a genuine record against prior history.
       const pr = livePrs(target.exerciseId, session.sets, setId);

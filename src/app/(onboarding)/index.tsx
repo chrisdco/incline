@@ -72,7 +72,8 @@ export default function OnboardingScreen() {
   const starting = useStartingDefaults();
   const [pickedLevel, setExperienceLevel] = useState<ExperienceLevel | null>(null);
   const [pickedUnit, setUnit] = useState<Unit | null>(null);
-  const experienceLevel = pickedLevel ?? starting.experience ?? 'intermediate';
+  // Skipped means beginner: that plan is the safe one to be wrong about.
+  const experienceLevel = pickedLevel ?? starting.experience ?? 'beginner';
   const unit = pickedUnit ?? starting.unit ?? 'metric';
   const [saving, setSaving] = useState(false);
 
