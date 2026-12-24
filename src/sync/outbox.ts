@@ -1,6 +1,6 @@
 import { openDatabase } from '@/db/client';
 import type { Tx } from '@/db/write';
-import { planEdit } from './merge';
+import { planEdit, readSeen } from './merge';
 import { isKnownSyncTable } from './tables';
 import type { SyncOp, SyncTable } from './types';
 
@@ -38,31 +38,43 @@ export async function enqueueSync(
   payload?: Record<string, unknown> | null,
   tx?: Tx,
 ): Promise<void> {
+  await enqueueSyncMany(tableName, [{ rowUuid, op, payload: payload ?? null }], tx);
+}
+
+const ENQUEUE_CHUNK = 100;
+
+/** The same for many different rows of one table, in a few statements instead of two per row. */
+export async function enqueueSyncMany(
+  tableName: SyncTable,
+  edits: { rowUuid: string; op: SyncOp; payload: Record<string, unknown> | null }[],
+  tx?: Tx,
+): Promise<void> {
   // Untyped callers (JSON, casts) must not plant rows push can never send.
   if (!isKnownSyncTable(tableName)) throw new Error(`enqueueSync: unknown sync table ${String(tableName)}`);
   const db = tx ?? (await openDatabase());
   const now = Date.now();
-  const edit = await planEdit(db, tableName, rowUuid, op, payload ?? null);
-  if (!edit) return;
+  const seen = await readSeen(db, tableName, edits.map((e) => e.rowUuid));
+  const rows = edits.flatMap((e) => {
+    const edit = planEdit(seen.get(e.rowUuid), tableName, e.rowUuid, e.op, e.payload);
+    return edit ? [[tableName, e.rowUuid, edit.op, edit.payload, edit.fields ? JSON.stringify(edit.fields) : null, now]] : [];
+  });
 
   // Single-statement coalesce. The old DELETE + bare INSERT pair could lose
   // the mutation on a kill between statements (local row already bumped, so
   // pull LWW would never repair it). Requires the UNIQUE index created in
   // schema.ts / ensure-sync-schema.ts. Atomic alone and safe inside a
   // mutate() transaction (no nesting involved).
-  await db.runAsync(
-    `INSERT INTO sync_outbox (table_name, row_uuid, op, payload, fields, created_at, attempts, next_attempt_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, 0)
-     ON CONFLICT(table_name, row_uuid)
-     DO UPDATE SET op = excluded.op, payload = excluded.payload, fields = excluded.fields, created_at = excluded.created_at,
-                   attempts = 0, next_attempt_at = 0`,
-    tableName,
-    rowUuid,
-    edit.op,
-    edit.payload,
-    edit.fields ? JSON.stringify(edit.fields) : null,
-    now,
-  );
+  for (let i = 0; i < rows.length; i += ENQUEUE_CHUNK) {
+    const chunk = rows.slice(i, i + ENQUEUE_CHUNK);
+    await db.runAsync(
+      `INSERT INTO sync_outbox (table_name, row_uuid, op, payload, fields, created_at, attempts, next_attempt_at)
+       VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, 0, 0)').join(', ')}
+       ON CONFLICT(table_name, row_uuid)
+       DO UPDATE SET op = excluded.op, payload = excluded.payload, fields = excluded.fields, created_at = excluded.created_at,
+                     attempts = 0, next_attempt_at = 0`,
+      ...chunk.flat(),
+    );
+  }
 }
 
 interface OutboxDbRow {

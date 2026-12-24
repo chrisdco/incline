@@ -91,28 +91,49 @@ export interface QueuedEdit {
   fields: FieldTimes | null;
 }
 
+/** What this phone already knows about a row: the edit waiting to go up, and the server's version (JSON). */
+export interface SeenRow {
+  op: SyncOp | null;
+  payload: string | null;
+  fields: string | null;
+  base: string | null;
+}
+
+/** By row uuid. Rows with nothing waiting and no server version are absent. */
+export async function readSeen(db: Pick<Tx, 'getAllAsync'>, table: SyncTable, rowUuids: string[]): Promise<Map<string, SeenRow>> {
+  const out = new Map<string, SeenRow>();
+  for (let i = 0; i < rowUuids.length; i += CHUNK) {
+    const ids = rowUuids.slice(i, i + CHUNK);
+    const list = ids.map(() => '(?, ?)').join(', ');
+    const rows = await db.getAllAsync<SeenRow & { row_uuid: string }>(
+      `WITH asked(row_uuid, base_uuid) AS (VALUES ${list})
+       SELECT a.row_uuid, o.op, o.payload, o.fields, b.row AS base FROM asked a
+       LEFT JOIN sync_outbox o ON o.table_name = ? AND o.row_uuid = a.row_uuid
+       LEFT JOIN sync_base b ON b.table_name = ? AND b.row_uuid = a.base_uuid
+       WHERE o.op IS NOT NULL OR b.row IS NOT NULL`,
+      ...ids.flatMap((id) => [id, baseKey(table, id)]), table, table,
+    );
+    for (const { row_uuid, ...seen } of rows) out.set(row_uuid, seen);
+  }
+  return out;
+}
+
 /**
  * What to queue for a local edit: which columns it changed, and a time that is
  * always after everything this phone had already seen on the row, however wrong
  * its clock is. Null = nothing the server doesn't know.
  */
-export async function planEdit(
-  db: Pick<Tx, 'getFirstAsync'>,
+export function planEdit(
+  seen: SeenRow | undefined,
   table: SyncTable,
   rowUuid: string,
   op: SyncOp,
   payload: Record<string, unknown> | null,
-): Promise<QueuedEdit | null> {
+): QueuedEdit | null {
   const plain: QueuedEdit = { op, payload: payload ? JSON.stringify(payload) : null, fields: null };
   const next = cloudRow(table, { rowUuid, op, payload: plain.payload });
   if (!payload || !next) return plain;
 
-  const seen = await db.getFirstAsync<{ op: SyncOp | null; payload: string | null; fields: string | null; base: string | null }>(
-    `SELECT o.op, o.payload, o.fields, b.row AS base FROM (SELECT 1)
-     LEFT JOIN sync_outbox o ON o.table_name = ? AND o.row_uuid = ?
-     LEFT JOIN sync_base b ON b.table_name = ? AND b.row_uuid = ?`,
-    table, rowUuid, table, baseKey(table, rowUuid),
-  );
   const base = parse<CloudRow>(seen?.base);
   const queued = seen?.op ? cloudRow(table, { rowUuid, op: seen.op, payload: seen.payload }) : null;
   const queuedAt = queued ? (isoToMs(queued.updated_at as string) ?? 0) : 0;

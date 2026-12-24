@@ -1,6 +1,6 @@
 /** On its own because the sync engine needs it too, without the rest of sessions.ts. */
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
-import { enqueueSync } from '@/sync/outbox';
+import { enqueueSyncMany } from '@/sync/outbox';
 
 import type { Tx } from '../write';
 import type { SetRow } from './helpers';
@@ -30,19 +30,18 @@ export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSy
      WHERE s.id IN (${placeholders})`,
     ...setIds,
   );
-  for (const row of rows) {
-    if (!row.uuid || !row.log_uuid) continue;
+  await enqueueSyncMany('set_entries', rows.flatMap((row) => {
+    if (!row.uuid || !row.log_uuid) return [];
     const exRef = exerciseRefFromRow(
       row.exercise_id,
       row.ex_is_custom == null
         ? null
         : { is_custom: row.ex_is_custom, uuid: row.ex_uuid, external_id: row.ex_external_id },
     );
-    await enqueueSync(
-      'set_entries',
-      row.uuid,
-      row.deleted_at ? 'delete' : 'upsert',
-      {
+    return [{
+      rowUuid: row.uuid,
+      op: row.deleted_at ? 'delete' as const : 'upsert' as const,
+      payload: {
         workout_log_uuid: row.log_uuid,
         exercise_ref: exRef,
         set_index: row.set_index,
@@ -58,8 +57,7 @@ export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSy
         updated_at: row.updated_at,
         deleted_at: row.deleted_at,
       },
-      tx,
-    );
-  }
+    }];
+  }), tx);
   return rows;
 }

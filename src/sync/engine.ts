@@ -52,11 +52,12 @@ export async function applyRemoteRows(
   const bases = pending.size > 0 ? await readBases(table, ids) : new Map<string, Record<string, unknown>>();
   const statuses: ApplyStatus[] = [];
   const applied: [string, Record<string, unknown>][] = [];
+  const added = table === 'set_entries' ? await addNewSets(rows.filter((_, i) => !pending.has(ids[i]))) : null;
   for (const [i, remote] of rows.entries()) {
     const key = baseKey(table, ids[i]);
     const edit = pending.get(key);
     const merged = edit ? mergePulled(table, remote, edit, bases.get(key) ?? null) : { row: remote, keep: {} };
-    const status = merged ? await writeRemoteRow(table, merged.row, userId) : 'ok';
+    const status = merged ? (added?.get(ids[i]) ?? await writeRemoteRow(table, merged.row, userId)) : 'ok';
     statuses.push(status);
     if (status !== 'ok') {
       // Kept although it can't be shown yet: the workout's total counts it (missingSetVolumeSql).
@@ -76,6 +77,76 @@ export async function applyRemoteRow(
   userId: string,
 ): Promise<ApplyStatus> {
   return (await applyRemoteRows(table, [remote], userId))[0];
+}
+
+const SET_CHUNK = 100;
+
+/**
+ * The sets of a page this phone doesn't have yet, all in a few statements: a
+ * new phone downloads every set of every year. Sets it does have are left out
+ * of the answer and go one by one. Same rules as the set branch of
+ * writeRemoteRow, which inserts through here too.
+ */
+async function addNewSets(rows: Record<string, unknown>[]): Promise<Map<string, ApplyStatus>> {
+  const out = new Map<string, ApplyStatus>();
+  if (rows.length === 0) return out;
+  const db = await openDatabase();
+  const idsByUuid = async (table: 'set_entries' | 'workout_logs', uuids: string[]) => {
+    const found = await db.getAllAsync<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM ${table} WHERE uuid IN (${uuids.map(() => '?').join(',')})`,
+      ...uuids,
+    );
+    return new Map(found.map((r) => [r.uuid, r.id]));
+  };
+  const have = await idsByUuid('set_entries', rows.map((r) => asStr(r.id)));
+  const logs = await idsByUuid('workout_logs', [...new Set(rows.map((r) => asStr(r.workout_log_id)))]);
+  const exercises = new Map<string, number | null>();
+
+  const values: (string | number | null)[][] = [];
+  for (const remote of rows) {
+    const id = asStr(remote.id);
+    if (have.has(id)) continue;
+    if (isoToMs(remote.deleted_at as string | null)) {
+      out.set(id, 'ok');
+      continue;
+    }
+    const logId = logs.get(asStr(remote.workout_log_id));
+    const ref = cloudToExerciseRef(remote as never);
+    const refKey = JSON.stringify(ref);
+    if (logId != null && !exercises.has(refKey)) exercises.set(refKey, await resolveExerciseRef(ref));
+    const exId = exercises.get(refKey);
+    if (logId == null || exId == null) {
+      out.set(id, 'blocked');
+      continue;
+    }
+    const updatedAt = isoToMs(asStr(remote.updated_at)) ?? Date.now();
+    values.push([
+      logId,
+      exId,
+      asNum(remote.set_index),
+      asNum(remote.weight),
+      asNum(remote.reps),
+      remote.completed ? 1 : 0,
+      asNumOrNull(remote.rest_seconds),
+      asNumOrNull(remote.superset_group),
+      asSetType(remote.set_type),
+      asNumOrNull(remote.rpe),
+      asRepQuality(remote.rep_quality),
+      id,
+      isoToMs(asStr(remote.created_at)) ?? updatedAt,
+      updatedAt,
+    ]);
+    out.set(id, 'ok');
+  }
+  for (let i = 0; i < values.length; i += SET_CHUNK) {
+    const chunk = values.slice(i, i + SET_CHUNK);
+    await db.runAsync(
+      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, set_type, rpe, rep_quality, uuid, created_at, updated_at)
+       VALUES ${chunk.map((v) => `(${v.map(() => '?').join(', ')})`).join(', ')}`,
+      ...chunk.flat(),
+    );
+  }
+  return out;
 }
 
 /** Write one cloud row into its local table, whatever is there now. */
@@ -398,7 +469,7 @@ async function writeRemoteRow(
       'SELECT id FROM set_entries WHERE uuid = ?',
       id,
     );
-    if (!local && deletedAt) return 'ok';
+    if (!local) return (await addNewSets([remote])).get(id)!;
     const log = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM workout_logs WHERE uuid = ?',
       asStr(remote.workout_log_id),
@@ -406,45 +477,22 @@ async function writeRemoteRow(
     if (!log) return 'blocked';
     const exId = await resolveExerciseRef(cloudToExerciseRef(remote as never));
     if (exId == null && !deletedAt) return 'blocked';
-    if (local) {
-      await db.runAsync(
-        `UPDATE set_entries SET exercise_id = COALESCE(?, exercise_id), set_index = ?, weight = ?, reps = ?, completed = ?, rest_seconds = ?, superset_group = ?, set_type = ?, rpe = ?, rep_quality = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
-        exId,
-        asNum(remote.set_index),
-        asNum(remote.weight),
-        asNum(remote.reps),
-        remote.completed ? 1 : 0,
-        asNumOrNull(remote.rest_seconds),
-        asNumOrNull(remote.superset_group),
-        asSetType(remote.set_type),
-        asNumOrNull(remote.rpe),
-        asRepQuality(remote.rep_quality),
-        updatedAt,
-        deletedAt,
-        local.id,
-      );
-    } else if (!deletedAt && exId != null) {
-      const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
-      await db.runAsync(
-        `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, set_type, rpe, rep_quality, uuid, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        log.id,
-        exId,
-        asNum(remote.set_index),
-        asNum(remote.weight),
-        asNum(remote.reps),
-        remote.completed ? 1 : 0,
-        asNumOrNull(remote.rest_seconds),
-        asNumOrNull(remote.superset_group),
-        asSetType(remote.set_type),
-        asNumOrNull(remote.rpe),
-        asRepQuality(remote.rep_quality),
-        id,
-        created,
-        updatedAt,
-        deletedAt,
-      );
-    }
+    await db.runAsync(
+      `UPDATE set_entries SET exercise_id = COALESCE(?, exercise_id), set_index = ?, weight = ?, reps = ?, completed = ?, rest_seconds = ?, superset_group = ?, set_type = ?, rpe = ?, rep_quality = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+      exId,
+      asNum(remote.set_index),
+      asNum(remote.weight),
+      asNum(remote.reps),
+      remote.completed ? 1 : 0,
+      asNumOrNull(remote.rest_seconds),
+      asNumOrNull(remote.superset_group),
+      asSetType(remote.set_type),
+      asNumOrNull(remote.rpe),
+      asRepQuality(remote.rep_quality),
+      updatedAt,
+      deletedAt,
+      local.id,
+    );
     return 'ok';
   }
 
