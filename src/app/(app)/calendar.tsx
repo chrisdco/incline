@@ -199,7 +199,7 @@ const MonthGrid = memo(function MonthGrid({
                     }}
                     disabled={isFuture}
                     accessibilityRole="button"
-                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}`}
+                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}${level > 0 ? `, ${heatMetric} ${level} of 4` : ''}`}
                     accessibilityState={{ disabled: isFuture, selected: isToday }}
                     style={{ height: DAY_CELL_HEIGHT }}
                     className="flex-1 items-center justify-center"
