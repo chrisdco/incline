@@ -10,6 +10,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
 import { sanitizeSectionLayout, sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
+import { WHATS_NEW } from '@/contracts/releases/whats-new';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
 import { mutate } from '@/db/write';
@@ -79,6 +80,8 @@ interface SettingsState extends Settings {
   toggleBodyMetric: (metric: BodyMetric) => void;
   setWeeklyWorkoutGoal: (goal: number) => void;
   dismissAnnouncement: (id: string) => void;
+  /** Every update up to now counts as seen: closing What's new, or signing up today. */
+  markWhatsNewSeen: () => void;
   setShowSessionGhost: (enabled: boolean) => void;
   setMascot: (mascot: MascotPref) => void;
   /** Remember a deleted built-in routine so other devices hide it too (#195). */
@@ -308,6 +311,10 @@ export const useSettings = create<SettingsState>()(
       dismissAnnouncement: (id) =>
         set((s) => ({
           dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, id]),
+        })),
+      markWhatsNewSeen: () =>
+        set((s) => ({
+          dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, ...WHATS_NEW.map((i) => i.id)]),
         })),
       setShowSessionGhost: (showSessionGhost) => set({ showSessionGhost }),
       setMascot: (mascot) => set({ mascot }),

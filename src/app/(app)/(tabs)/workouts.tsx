@@ -23,6 +23,7 @@ import { HeroGlow } from '@/components/common/hero-glow';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { useActivePlanOverview, useTemplateSummaries, usePrograms, useTodayProgramSlot } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
+import { useNowMs } from '@/hooks/use-day-clock';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
@@ -66,9 +67,7 @@ export default function WorkoutsScreen() {
   const [pendingStart, setPendingStart] = useState<{ templateId: number | null; name: string } | null>(null);
   const [menuTarget, setMenuTarget] = useState<TemplateSummary | null>(null);
   const { data: planSlot } = useTodayProgramSlot();
-  // One clock for the screen; a new day arrives with the next focus.
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useFocusEffect(useCallback(() => setNowMs(Date.now()), []));
+  const nowMs = useNowMs();
   const [refreshing, setRefreshing] = useState(false);
   const [routineQuery, setRoutineQuery] = useState('');
   const [routineSort, setRoutineSort] = useState<RoutineSort>('recent');

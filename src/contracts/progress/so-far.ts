@@ -61,11 +61,12 @@ export function soFarNote(soFar: SoFar, period: SoFarPeriod, byDay: string): SoF
   return { change: `${Math.abs(soFar.deltaPct)}% ${soFar.deltaPct > 0 ? 'more' : 'less'}`, text: `than ${than}` };
 }
 
-/** "3 workouts, 4 by then" ("the same by then" when equal); null when neither period has one. */
+/** "3 workouts, 4 by then" ("the same by then" when equal); just the count with nothing before to compare to. */
 export function sessionsSoFarNote(soFar: SoFar, period: SoFarPeriod): string | null {
   const s = soFar.sessions;
   if (!s || (s.now === 0 && s.before === 0)) return null;
   const now = `${s.now} workout${s.now === 1 ? '' : 's'}`;
+  if (s.before === 0) return now;
   return `${now}, ${s.now === s.before ? 'the same' : s.before} ${period === 'last7' ? 'the 7 days before' : 'by then'}`;
 }
 

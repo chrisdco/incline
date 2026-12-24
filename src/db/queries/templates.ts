@@ -1,3 +1,4 @@
+import { suggestRoutine } from '@/contracts/plans/next-workout';
 import { typicalDuration, type TypicalDuration } from '@/contracts/templates/last-done';
 import { openDatabase } from '../client';
 import { usualRepRange } from '@/contracts/coaching/set-targets';
@@ -152,30 +153,21 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
   return out;
 }
 
-export async function getSuggestedTemplate(): Promise<WorkoutTemplate | null> {
+export async function getSuggestedTemplate(now = Date.now()): Promise<WorkoutTemplate | null> {
   const db = await openDatabase();
-  const last = await db.getFirstAsync<{ template_id: number | null }>(
-    'SELECT template_id FROM workout_logs WHERE ended_at IS NOT NULL AND template_id IS NOT NULL AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1',
+  const recent = await db.getAllAsync<{ routineId: number; startedAt: number }>(
+    `SELECT w.template_id AS routineId, w.started_at AS startedAt FROM workout_logs w
+     JOIN workout_templates t ON t.id = w.template_id AND t.deleted_at IS NULL
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     ORDER BY w.started_at DESC LIMIT 60`,
   );
-  if (last?.template_id) {
-    const recent = await getTemplate(last.template_id);
-    if (recent) return recent;
-  }
-  const frequent = await db.getFirstAsync<{ template_id: number }>(
-    `SELECT template_id, COUNT(*) as c FROM workout_logs
-     WHERE ended_at IS NOT NULL AND template_id IS NOT NULL AND deleted_at IS NULL
-       AND started_at >= ?
-     GROUP BY template_id ORDER BY c DESC LIMIT 1`,
-    Date.now() - 30 * 86_400_000,
-  );
-  if (frequent?.template_id) {
-    const t = await getTemplate(frequent.template_id);
-    if (t) return t;
-  }
-  const first = await db.getFirstAsync<{ id: number }>(
-    'SELECT id FROM workout_templates WHERE deleted_at IS NULL ORDER BY is_custom DESC, name ASC LIMIT 1',
-  );
-  return first ? getTemplate(first.id) : null;
+  const first = recent.length
+    ? null
+    : await db.getFirstAsync<{ id: number }>(
+        'SELECT id FROM workout_templates WHERE deleted_at IS NULL ORDER BY is_custom DESC, name ASC LIMIT 1',
+      );
+  const id = suggestRoutine(recent, now, first?.id ?? null);
+  return id == null ? null : getTemplate(id);
 }
 
 export async function enqueueTemplateUpsert(tx: Tx, templateId: number): Promise<void> {

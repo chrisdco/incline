@@ -1,0 +1,222 @@
+/**
+ * The walks. Each is one person doing one thing from start to end; the name is
+ * what docs/flows points at (`walk: name`). Keep them few and whole: the many
+ * small cases belong in the tests, where they take milliseconds.
+ */
+export const WALKS = {
+  async 'first-workout'(me) {
+    await me.signUp();
+    await me.see('No workouts yet');
+    await me.dontSee("What's new");
+    await me.shot('home');
+    await me.tap('Start workout');
+    await me.log(1);
+    await me.see('That set has no weight yet');
+    await me.shot('no-weight');
+    await me.log(2, 40);
+    await me.tap('Finish', { exact: true });
+    await me.see('You completed 2 of 9 sets, 7 still open');
+    await me.tap('Finish & save');
+    await me.see('First record');
+    await me.see('Workout options');
+    await me.see('40 kg × 5');
+    await me.shot('summary');
+    await me.tap('Done', { exact: true });
+    await me.see('1 of 4 this week');
+    await me.shot('home-after');
+    await me.open('/progress');
+    await me.see('1 workout');
+    await me.dontSee('0 by then');
+  },
+
+  async 'killed-halfway'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, '42,5', 6);
+    // Younger than 5 seconds counts as just started: no question asked.
+    await me.page.waitForTimeout(5000);
+    await me.open();
+    await me.see('Resume your workout?');
+    await me.tap('Resume', { exact: true });
+    await me.see('Sets');
+    await me.holds('Weight, set 1', '42.5');
+    await me.holds('Reps, set 1', '6');
+    await me.see('1/9');
+    await me.see('remaining');
+    await me.shot('back');
+  },
+
+  async 'next-workout'(me) {
+    await me.signUp();
+    for (const routine of [1, 2]) {
+      await me.start(routine);
+      await me.log(1, 40);
+      await me.finish();
+    }
+    await me.open();
+    await me.see('1 min · 200 kg');
+    await me.see('Preview Full Body A');
+    await me.shot('home');
+  },
+
+  /** The phone keeps the app open overnight; the plan and the date must move on. */
+  async overnight(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    await me.finish();
+    await me.tap('Done', { exact: true });
+    await me.see('1 of 4 this week');
+    const day = (add) => new Date(Date.now() + add * 86_400_000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    await me.see(day(0));
+    await me.page.evaluate(() => {
+      const real = Date.now;
+      const D = Date;
+      const shift = 86_400_000;
+      globalThis.Date = class extends D {
+        constructor(...a) {
+          super(...(a.length ? a : [real() + shift]));
+        }
+        static now() {
+          return real() + shift;
+        }
+      };
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await me.see(day(1));
+    await me.shot('next-day');
+  },
+
+  async 'nothing-logged'(me) {
+    await me.signUp();
+    await me.tap('Start an empty workout');
+    await me.see('No exercises yet');
+    await me.tap('Finish', { exact: true });
+    await me.see('Complete at least one set to save this workout');
+    await me.tap('Keep logging');
+    await me.tap('Discard workout');
+    await me.see('Discard workout?');
+    await me.tap('Discard', { exact: true });
+    await me.see('No workouts yet');
+  },
+
+  async 'add-exercise'(me) {
+    await me.signUp();
+    await me.tap('Start an empty workout');
+    await me.tap('Add exercise');
+    await me.type('Search', 'hammer curlz');
+    await me.tap('Hammer Curl', { exact: true });
+    await me.see('0/1');
+    await me.log(1, 12.5);
+    await me.see('That set has no reps yet');
+    await me.shot('no-reps');
+  },
+
+  async 'make-routine'(me) {
+    await me.signUp();
+    await me.open('/template/new');
+    await me.tap('Create routine');
+    await me.see('Add a name');
+    await me.type('e.g. Push Day', 'My pull day', { exact: true });
+    await me.tap('Add', { exact: true });
+    await me.type('Search', 'pull-up');
+    await me.tap('Pull-Up');
+    await me.see('Exercises (1)');
+    await me.shot('routine');
+    await me.tap('Create routine');
+    await me.see('Routine created');
+    await me.open('/workouts');
+    await me.see('My pull day');
+  },
+
+  async 'fix-afterwards'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 400);
+    await me.finish();
+    await me.tap('Edit workout');
+    await me.type('Weight, set 1', '40', { first: true });
+    await me.shot('edit');
+    await me.tap('Done', { exact: true });
+    await me.open('/summary/1');
+    await me.see('200');
+    await me.dontSee('400');
+    await me.tap('Workout options');
+    await me.tap('Delete workout');
+    await me.see('Delete workout?');
+    await me.tap('Delete', { exact: true });
+    await me.open();
+    await me.see('No workouts yet');
+  },
+
+  async pounds(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 100);
+    await me.finish();
+    await me.open('/settings');
+    await me.tap('lb', { exact: true });
+    await me.open('/summary/1');
+    await me.see('220.5');
+    await me.dontSee('100 kg');
+    await me.shot('summary');
+  },
+
+  async 'body-weight'(me) {
+    await me.signUp();
+    await me.open('/bodyweight');
+    await me.tap('Log bodyweight');
+    await me.shot('empty');
+    await me.type('0', '82,4');
+    await me.tap('Save');
+    await me.open('/bodyweight');
+    await me.see('82.4');
+    await me.shot('logged');
+  },
+
+  /** Started from a home screen widget with the app closed: Done still leads Home. */
+  async 'from-widget'(me) {
+    await me.signUp();
+    await me.open('/start?routine=1');
+    await me.see('Duration');
+    await me.log(1, 40);
+    await me.finish();
+    await me.tap('Done', { exact: true });
+    await me.see('1 of 4 this week');
+    await me.shot('home');
+  },
+
+  // Every screen opens for someone who has done one workout, with no error.
+  'screens-1': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 0)),
+  'screens-2': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 1)),
+  'screens-3': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 2)),
+};
+
+async function openAll(me, paths) {
+  await me.signUp();
+  await me.start();
+  await me.log(1, 40);
+  await me.finish();
+  for (const path of paths) {
+    await me.open(path);
+    await me.page.waitForTimeout(500);
+    const text = await me.text();
+    for (const bad of ['Something went wrong', 'Page not found', 'Unmatched Route', 'undefined', 'NaN', '[object']) {
+      if (text.includes(bad)) throw new Error(`${path} shows "${bad}"`);
+    }
+    if (me.crashes().length > 0) throw new Error(`${path}: ${me.crashes()[0]}`);
+    await me.shot(path.replace(/\W+/g, '_') || 'home');
+  }
+}
+
+/** Not here: /messages, /inbox, /ai-limit, /access-paused and coach pages need an account. */
+const SCREENS = [
+  '/workouts', '/progress', '/profile', '/ask', '/exercises', '/settings', '/appearance', '/notifications', '/privacy', '/ai-settings', '/ai-data-use',
+  '/ai-memory', '/connect-ai', '/changelog', '/feedback', '/health', '/gyms', '/import', '/export', '/calculators', '/calculator',
+  '/calendar', '/measurements', '/log-measurement', '/milestones', '/muscle-distribution', '/records', '/progress-photos', '/plan-builder', '/deload',
+  '/report/week', '/report/month', '/edit-profile', '/program/1', '/program/edit/1', '/workout/1', '/template/1', '/exercise/1', '/summary/1', '/edit-workout/1', '/share/1', '/share/week',
+  '/share/month',
+];

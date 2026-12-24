@@ -6,13 +6,13 @@ import { nextSession, planCalendar, todaySession, ymdOfDay, type PlanAdjustments
  * card, the web dashboard, get_training_summary (Claude via MCP, web Ask) and
  * the app's Ask. An active plan's session for today wins (plan-shift: a
  * missed session moves to the next open day, a missed week pauses the plan);
- * no session today is a rest day; otherwise the
- * routine you last finished, else your most-used routine in the last 30 days,
- * else your first routine. Pure: callers load rows and the local calendar day.
+ * no session today is a rest day; otherwise the routine that comes next in your
+ * own order (suggestRoutine), else your first routine. Pure: callers load rows and the local calendar day.
  */
 
 const DAY = 86_400_000;
-const FREQUENT_WINDOW = 30 * DAY;
+const RECENT_WINDOW = 30 * DAY;
+const ROTATION_WINDOW = 14 * DAY;
 
 /** Days since the epoch for a local calendar date (YYYY-MM-DD). */
 export function dayNumberOf(ymd: string): number {
@@ -94,7 +94,10 @@ export function restDayCopy(doneToday: boolean, next: { name: string; inDays: nu
 }
 
 /**
- * Last finished, else most used in 30 days, else the fallback. `alive` drops
+ * Follows the person's own order: what they trained after this routine the time
+ * before. A, B, A gives B. Not repeated yet: the one of the last two weeks that
+ * has waited longest, so A, B gives A. Only one routine: that one again.
+ * Nothing in 30 days: the last one ever, else the fallback. `alive` drops
  * routines deleted since they were trained (callers that can't tell pass none).
  */
 export function suggestRoutine<Id>(
@@ -103,14 +106,14 @@ export function suggestRoutine<Id>(
   fallback: Id | null,
   alive: (id: Id) => boolean = () => true,
 ): Id | null {
-  const last = recent[0]?.routineId;
-  if (last !== undefined && alive(last)) return last;
-  const counts = new Map<Id, number>();
-  for (const r of recent) if (r.startedAt >= now - FREQUENT_WINDOW && alive(r.routineId)) counts.set(r.routineId, (counts.get(r.routineId) ?? 0) + 1);
-  let best: Id | null = null;
-  let bestCount = 0;
-  for (const [id, c] of counts) if (c > bestCount) [best, bestCount] = [id, c];
-  return best ?? fallback;
+  const left = recent.filter((r) => alive(r.routineId));
+  const lately = left.filter((r) => r.startedAt >= now - RECENT_WINDOW);
+  if (lately.length === 0) return left[0]?.routineId ?? fallback;
+  const last = lately[0].routineId;
+  const before = lately.findIndex((r, i) => i > 0 && r.routineId === last);
+  if (before > 0) return lately[before - 1].routineId;
+  const waiting = lately.filter((r, i) => r.startedAt >= now - ROTATION_WINDOW && lately.findIndex((o) => o.routineId === r.routineId) === i);
+  return waiting.at(-1)?.routineId ?? last;
 }
 
 export function pickNextWorkout<Id>(input: NextWorkoutInput<Id>): NextWorkoutPick<Id> {
@@ -182,6 +185,6 @@ export function shapeNextWorkout(pick: NextWorkoutPick<string | number>, routine
         ? pick.program?.movedFrom
           ? `Today's session in the active plan, moved from ${pick.program.movedFrom} because that day was missed.`
           : "Today's session in the active plan."
-        : 'Suggested: the routine last finished, else the most used this month, else the first.',
+        : 'Suggested: the routine that usually follows the last one, from recent training.',
   };
 }

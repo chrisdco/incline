@@ -200,6 +200,8 @@ export interface SessionEngineUi {
   startRest: (seconds: number) => void;
   stopRest: () => void;
   celebrate: () => void;
+  /** A bar, dumbbell, stack or bell: 0 kg on it means nothing was typed. */
+  isLoaded?: (exerciseId: number) => boolean;
 }
 
 export const UNDO_LIMIT = 10;
@@ -349,6 +351,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   let touched = new Set<number>();
   /** Records before this workout; what is ticked now is added on top (livePrs). */
   let basePrs: Record<number, ExercisePRSummary> = {};
+  /** "No reps yet" / "no weight yet" already said, per exercise, in this workout. */
+  let askedFor = new Set<string>();
   let lastTick: { setId: number; at: number } | null = null;
   /** The set whose tick started the running rest; unticking it ends that rest. */
   let restSetId: number | null = null;
@@ -755,6 +759,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       assistKnown = new Set();
       setQueues.clear();
       touched = new Set();
+      askedFor = new Set();
       basePrs = {};
       lastTick = null;
       restSetId = null;
@@ -891,6 +896,24 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       void engine.writeSet(setId, { setType }, 'Could not save set type');
     },
 
+    /**
+     * A set ticked without its numbers still counts as done, so say so once
+     * instead of blocking the tick: no reps on any lift, or no weight on one
+     * that has a load. Bodyweight, bands and unknown equipment are left alone.
+     */
+    askForMissing(target: Pick<SetEntry, 'reps' | 'weight' | 'setType' | 'exerciseId'> & { exerciseName: string }) {
+      if (target.setType === 'failure') return;
+      const missing = target.reps <= 0 ? 'reps' : target.weight <= 0 && ui.isLoaded?.(target.exerciseId) ? 'weight' : null;
+      const key = `${missing}:${target.exerciseId}`;
+      if (!missing || askedFor.has(key)) return;
+      askedFor.add(key);
+      ui.toast({
+        title: missing === 'reps' ? 'That set has no reps yet' : 'That set has no weight yet',
+        description: `Tap the dash next to ${target.exerciseName} to add ${missing === 'reps' ? 'them' : 'it'}.`,
+        variant: 'info',
+      });
+    },
+
     toggleComplete(setId: number) {
       const { session, restSeconds, skipped } = get();
       const target = session?.sets.find((x) => x.id === setId);
@@ -940,6 +963,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
           });
         }
       }
+
+      engine.askForMissing(target);
 
       if (!deps.settings().autoStartRest) return;
       // A partner exercise skipped for today must not hold the superset's rest.

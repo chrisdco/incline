@@ -39,6 +39,7 @@ import { useMonthlyRecapSync } from '@/hooks/use-monthly-recap-sync';
 import { useNudgeSync } from '@/hooks/use-nudge-sync';
 import { useCatalogPrefetch } from '@/hooks/use-catalog-prefetch';
 import { useWeeklyDigestSync } from '@/hooks/use-weekly-digest-sync';
+import { useDayClock } from '@/hooks/use-day-clock';
 import { useWidgetRefresh } from '@/hooks/use-widget-refresh';
 import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
@@ -75,6 +76,7 @@ function NotificationBootstrap() {
 
 function WidgetBootstrap() {
   useWidgetRefresh();
+  useDayClock();
   return null;
 }
 

@@ -27,7 +27,7 @@ export function useAppColorScheme(): 'light' | 'dark' {
 export function useSyncNativeColorScheme(): void {
   const themeMode = useSettings((s) => s.themeMode);
   useEffect(() => {
-    Appearance.setColorScheme(themeMode === 'system' ? 'auto' : themeMode);
+    Appearance.setColorScheme?.(themeMode === 'system' ? 'auto' : themeMode);
   }, [themeMode]);
 }
 

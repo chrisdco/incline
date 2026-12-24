@@ -155,7 +155,7 @@ export default function InboxScreen() {
           ) : inbox.isPending ? (
             <ListSkeleton count={4} />
           ) : inbox.isError ? (
-            <ErrorState onRetry={() => void inbox.refetch()} />
+            <ErrorState title="Could not load your inbox" description="Check your connection and try again." onRetry={() => void inbox.refetch()} />
           ) : filter !== 'all' && items.length ? (
             <EmptyState mood="idle" act="search" title="Nothing here" description="Try another filter." />
           ) : (

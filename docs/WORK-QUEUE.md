@@ -55,9 +55,10 @@ that finishes it.
      failure) as a test; a rule change shows which suggestions and warnings moved.
    - [ ] `order-check`: trial of TLA-ts on the sync queue: "a saved set is never
      lost", in any order of events. Keep it only if it finds something real.
-   - [ ] `maestro-few`: 3 or 4 flows (log, add an exercise, finish, reopen halfway),
-     run before a phone update, not per PR.
-3. [ ] **One week as the user**: start, log, add, skip, finish, summary, next day.
+   - [x] `flows`: [docs/flows](flows/README.md), every flow and case with its proof; `pnpm walk` taps the real
+     screens in a browser (log, add an exercise, finish, reopen halfway and more), before a phone update.
+   - [ ] `maestro-few`: the same on an emulator, for what a browser cannot show: keyboard, alerts, native sheets.
+3. [ ] **One week as the user** (`pnpm flows phone` prints what only a phone can show): start, log, add, skip, finish, summary, next day.
    Look on a device for what the design pass changed but nobody has seen running (`design-unseen`): Home after
    training ("Done for today", then the next session), Tilt's flag on a finished plan, Tilt's pencil while a plan
    is drafted, Ask in light mode.

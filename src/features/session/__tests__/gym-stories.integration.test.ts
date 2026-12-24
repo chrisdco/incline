@@ -124,6 +124,7 @@ class Phone {
       startRest: (s) => { this.rests.push(s); this.restRunning = true; },
       stopRest: () => { this.restRunning = false; },
       celebrate: () => { this.celebrations += 1; },
+      isLoaded: (id) => id !== ROW,
     });
   }
 
@@ -894,6 +895,18 @@ describe('odd sets', () => {
     await q.replaceExerciseInWorkout(logId, ROW, BENCH);
     phone.engine.onReplaced(logId, ROW, BENCH);
     expect(phone.engine.store.getState().skipped).toEqual([]);
+  });
+
+  it('ticked without its numbers: it still counts as done, and it is said once per exercise', async () => {
+    await seed();
+    const logId = await phone.start();
+    await phone.log(BENCH, 0, 0, 5);
+    await phone.log(BENCH, 1, 0, 5);
+    await phone.log(ROW, 0, 0, 5);
+    expect(phone.toasts.map((t) => t.title)).toEqual(['That set has no weight yet']);
+    await phone.log(ROW, 1, 0, 0);
+    expect(phone.toasts.at(-1)).toMatchObject({ title: 'That set has no reps yet', description: 'Tap the dash next to Barbell Row to add them.' });
+    expect(await logged(logId)).toEqual([[0, 5], [0, 5]]);
   });
 
   it('a failed set of 0 reps: no record, and next time does not ask for 0 reps', async () => {

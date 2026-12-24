@@ -54,7 +54,7 @@ export function WeekStrip({
   const trained = new Set(trainedAt.filter((t) => t >= start && t < start + 8 * DAY_MS).map((t) => keyOf(new Date(t))));
   const todayKey = keyOf(new Date(now));
   const count = days.filter((d) => trained.has(keyOf(d))).length;
-  const sessions = trainedAt.filter((t) => t >= start && t <= now).length;
+  const sessions = trainedAt.filter((t) => t >= start && trained.has(keyOf(new Date(t)))).length;
 
   const parts = [goal > 0 ? `${sessions} of ${goal} this week` : `${sessions} workout${sessions === 1 ? '' : 's'} this week`];
   if (streakWeeks > 1) parts.push(`${streakWeeks}-week streak`);

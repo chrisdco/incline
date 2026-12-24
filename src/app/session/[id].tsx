@@ -14,7 +14,7 @@ import {
 import { ScrollView } from 'react-native-gesture-handler';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronDown, MessageSquarePlus, Pause, Play, Plus } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
@@ -114,9 +114,13 @@ const NO_IDS: number[] = [];
 /** Change lines shown in the finish dialog before "and N more". */
 const MAX_CHANGE_LINES = 4;
 
+/** Equipment where 0 kg means nobody typed a weight (a bare bar is still 20). */
+const LOADED = new Set<string>(['barbell', 'dumbbell', 'machine', 'cable', 'kettlebell']);
+
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const logId = Number(id);
+  const navigation = useNavigation();
   const router = useRouter();
   const { toast } = useToast();
   const { impact, notify } = useHaptics();
@@ -228,8 +232,9 @@ export default function SessionScreen() {
         },
         stopRest,
         celebrate: notify,
+        isLoaded: (id) => LOADED.has(equipmentById.get(id) ?? ''),
       }),
-    [toast, startRest, stopRest, notify],
+    [toast, startRest, stopRest, notify, equipmentById],
   );
 
   // Stale-while-revalidate: cached rows paint synchronously (§7) while the
@@ -441,6 +446,9 @@ export default function SessionScreen() {
     // Clear everything opened during the workout (picker, search, exercise
     // pages, a second copy of this screen) so back from the summary is home.
     if (router.canDismiss()) router.dismissAll();
+    // Started from a widget with the app closed: there is no Home underneath,
+    // and Done would land back in the finished workout.
+    if (!navigation.getState()?.routes.some((r) => r.name === '(app)')) router.replace('/(app)/(tabs)');
     router.push(`/summary/${logId}?celebrate=1`);
   };
   const discard = async () => {
