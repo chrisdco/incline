@@ -1,3 +1,4 @@
+import { isWorkingSet, muscleCredits } from '@/contracts/coaching/muscle-sets';
 import { compareLast7, compareSoFar, type SoFarPeriod } from '@/contracts/progress/so-far';
 import { openDatabase } from '../client';
 import { getPeriodPrs, getProgressPrStats } from './coaching/prs';
@@ -81,6 +82,45 @@ export async function getWeeklyConsistency(weeklyGoal: number, now = Date.now())
   };
 }
 
+/**
+ * Sets per muscle for finished workouts started in [from, to), counted by the
+ * shared rule (contracts/coaching/muscle-sets). Kilos stay with the main muscle.
+ */
+async function muscleDistributionBetween(from: number, to = Number.MAX_SAFE_INTEGER): Promise<MuscleDistribution[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ exercise_id: number; primary_muscle: string; set_type: string | null; reps: number; n: number; volume: number }>(
+    `SELECT s.exercise_id, e.primary_muscle, s.set_type, s.reps, COUNT(*) as n,
+       COALESCE(SUM(CASE WHEN ${ghostWorkingSql('s')} THEN s.weight * s.reps ELSE 0 END), 0) as volume
+     FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id JOIN exercises e ON e.id = s.exercise_id
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1
+       AND w.started_at >= ? AND w.started_at < ?
+     GROUP BY s.exercise_id, s.set_type, s.reps`,
+    from,
+    to,
+  );
+  const helpers = new Map<number, string[]>();
+  for (const h of await db.getAllAsync<{ exercise_id: number; muscle: string }>(
+    `SELECT exercise_id, muscle FROM exercise_secondary_muscles WHERE exercise_id IN (
+       SELECT s.exercise_id FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
+       WHERE w.started_at >= ? AND w.started_at < ?)`,
+    from,
+    to,
+  )) {
+    helpers.set(h.exercise_id, [...(helpers.get(h.exercise_id) ?? []), h.muscle]);
+  }
+  const out = new Map<string, MuscleDistribution>();
+  for (const r of rows) {
+    if (!isWorkingSet({ setType: r.set_type, reps: r.reps })) continue;
+    for (const c of muscleCredits(r.primary_muscle, helpers.get(r.exercise_id) ?? [])) {
+      const m = out.get(c.muscle) ?? { muscle: c.muscle as MuscleGroup, sets: 0, volume: 0 };
+      m.sets += r.n * c.sets;
+      if (c.muscle === r.primary_muscle) m.volume += r.volume;
+      out.set(c.muscle, m);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.sets - a.sets);
+}
+
 export async function getProgressStats(weeks = 8): Promise<ProgressStats> {
   const db = await openDatabase();
   const now = Date.now();
@@ -117,15 +157,7 @@ export async function getProgressStats(weeks = 8): Promise<ProgressStats> {
     if (b) { b.volume += working.get(l.id) ?? 0; b.sessions += 1; }
   }
 
-  const muscleRows = await db.getAllAsync<{ primary_muscle: string; sets: number; volume: number }>(
-    `SELECT e.primary_muscle, COUNT(s.id) as sets,
-       COALESCE(SUM(CASE WHEN ${ghostWorkingSql('s')} THEN s.weight * s.reps ELSE 0 END), 0) as volume
-     FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id JOIN exercises e ON e.id = s.exercise_id
-     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1 AND w.started_at >= ?
-     GROUP BY e.primary_muscle ORDER BY sets DESC`,
-    since,
-  );
-  const muscleDistribution: MuscleDistribution[] = muscleRows.map((r) => ({ muscle: r.primary_muscle as MuscleGroup, sets: r.sets, volume: r.volume }));
+  const muscleDistribution = await muscleDistributionBetween(since);
 
   const { prs, prEventCount } = await getProgressPrStats();
 
@@ -225,35 +257,13 @@ export async function getPeriodStats(range: ProgressRange): Promise<PeriodStats>
     since,
   );
 
-  const muscleRows = await db.getAllAsync<{ primary_muscle: string; sets: number; volume: number }>(
-    `SELECT e.primary_muscle, COUNT(s.id) as sets,
-       COALESCE(SUM(CASE WHEN ${ghostWorkingSql('s')} THEN s.weight * s.reps ELSE 0 END), 0) as volume
-     FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id JOIN exercises e ON e.id = s.exercise_id
-     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1 AND w.started_at >= ?
-     GROUP BY e.primary_muscle ORDER BY sets DESC`,
-    since,
-  );
-  const muscleDistribution: MuscleDistribution[] = muscleRows.map((r) => ({ muscle: r.primary_muscle as MuscleGroup, sets: r.sets, volume: r.volume }));
+  const muscleDistribution = await muscleDistributionBetween(since);
 
   let previousMuscleDistribution: MuscleDistribution[] = [];
   if (range !== 'all') {
     const windowMs = RANGE_MS[range];
     const prevSince = since - windowMs;
-    const prevRows = await db.getAllAsync<{ primary_muscle: string; sets: number; volume: number }>(
-      `SELECT e.primary_muscle, COUNT(s.id) as sets,
-         COALESCE(SUM(CASE WHEN ${ghostWorkingSql('s')} THEN s.weight * s.reps ELSE 0 END), 0) as volume
-       FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id JOIN exercises e ON e.id = s.exercise_id
-       WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1
-         AND w.started_at >= ? AND w.started_at < ?
-       GROUP BY e.primary_muscle ORDER BY sets DESC`,
-      prevSince,
-      since,
-    );
-    previousMuscleDistribution = prevRows.map((r) => ({
-      muscle: r.primary_muscle as MuscleGroup,
-      sets: r.sets,
-      volume: r.volume,
-    }));
+    previousMuscleDistribution = await muscleDistributionBetween(prevSince, since);
   }
 
   // Celebration PRs in the window (all-time leaderboard when range is `all`)

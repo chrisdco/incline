@@ -17,6 +17,7 @@ import {
 import { DUMBBELL_LOAD_MEANING, type DumbbellLoad } from '../coaching/dumbbell-load.ts';
 import { argText, estimate1rm, KG_PER_LB, rankExercises, toUnit, unitLabel, weeklyMuscleSets, type ExerciseCandidate, type Unit } from './tools.ts';
 import { reviewMuscleSets } from '../coaching/muscle-review.ts';
+import { isWorkingSet } from '../coaching/muscle-sets.ts';
 import { exerciseProgress } from '../progress/exercise-progress.ts';
 import { asRepQuality } from '../coaching/rep-quality.ts';
 import { TRAINING } from '../coaching/training-rules.ts';
@@ -199,11 +200,7 @@ function shapeLiftProgress(sets: readonly NormSet[], unit: Unit, now: number) {
   };
 }
 
-/**
- * Sets that count toward muscle volume everywhere (app, web dashboard, MCP,
- * Ask): completed working sets with reps. Warm-ups don't build volume.
- */
-export const isWorkingSet = (s: Pick<NormSet, 'setType' | 'reps'>): boolean => (!s.setType || s.setType === 'working') && s.reps > 0;
+export { isWorkingSet };
 
 export function shapeTrainingSummary(sets: readonly NormSet[], weeks: number, now: number) {
   const sessionWeeks = Array.from({ length: weeks }, () => new Set<string>());

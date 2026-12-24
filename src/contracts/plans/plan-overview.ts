@@ -11,6 +11,7 @@
  * - Sets per muscle compare this plan week against the PROGRAMMING §2 band
  *   for the person's experience.
  */
+import { muscleCredits } from '../coaching/muscle-sets';
 import { addDays, planProgress, type PlanDay, type PlanProgress } from './plan-progress';
 import { awayOffer, currentWeekSessions, localDay, localMidnight, nextSession, todaySession, type PlanAdjustments } from './plan-shift';
 import { MAJOR_MUSCLES, TARGET_SETS, weekPlanFor, type PlanExperience, type WeekPlan } from './rules';
@@ -350,8 +351,7 @@ export function shapePlanOverview(o: PlanOverview) {
 export function fractionalSets(rows: readonly { sets: number; primary: string | null; secondary: readonly string[] }[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) {
-    if (r.primary && r.primary !== 'other') out[r.primary] = (out[r.primary] ?? 0) + r.sets;
-    for (const m of r.secondary) if (m !== r.primary && m !== 'other') out[m] = (out[m] ?? 0) + r.sets * 0.5;
+    for (const c of muscleCredits(r.primary, r.secondary)) out[c.muscle] = (out[c.muscle] ?? 0) + r.sets * c.sets;
   }
   return out;
 }

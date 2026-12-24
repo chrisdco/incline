@@ -8,6 +8,7 @@
  * Bump MCP_SERVER_VERSION when a tool's shape changes.
  */
 import { dropTwins, gymAliasesFor, twinOf } from '../catalog/same-lift.ts';
+import { muscleCredits } from '../coaching/muscle-sets.ts';
 import { OUTPUT_SCHEMAS } from './output-schemas.ts';
 
 export const MCP_SERVER_NAME = 'incline';
@@ -603,8 +604,7 @@ export function weeklyMuscleSets(sets: SetForSummary[], weeks: number, now: numb
   for (const s of sets) {
     const week = Math.floor((now - Date.parse(s.startedAt)) / (7 * 86_400_000));
     if (!(week >= 0 && week < weeks)) continue;
-    if (s.primaryMuscle && s.primaryMuscle !== 'other') bump(s.primaryMuscle, week, 1);
-    for (const m of s.secondaryMuscles) if (m !== s.primaryMuscle && m !== 'other') bump(m, week, 0.5);
+    for (const c of muscleCredits(s.primaryMuscle, s.secondaryMuscles)) bump(c.muscle, week, c.sets);
   }
   return out;
 }
