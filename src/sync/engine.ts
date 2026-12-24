@@ -860,13 +860,14 @@ async function pullAll(client: SupabaseClient, userId: string, stillOwner: () =>
       source,
       (table, rows) => {
         if (table === 'set_entries') for (const r of rows) touched.add(asStr(r.workout_log_id));
+        if (table === 'workout_logs') for (const r of rows) touched.add(asStr(r.id));
         return applyPage(table, rows, userId, stillOwner);
       },
       (cursor) =>
         ownedTransaction(db, stillOwner, () => setTableCursor(spec.table, cursor)),
     );
   }
-  if (catchingUp && touched.size > 0) await ownedTransaction(db, stillOwner, () => settlePulledVolumes([...touched]));
+  if (touched.size > 0 && catchingUp) await ownedTransaction(db, stillOwner, () => settlePulledVolumes([...touched]));
 }
 
 let _running: { userId: string; epoch: number } | null = null;

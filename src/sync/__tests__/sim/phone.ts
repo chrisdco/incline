@@ -51,7 +51,7 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
     syncBackendReady: () => true,
     getSyncClient: async () => ({ ok: true, client: ctx.client() }),
   }));
-  const [engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile] = await Promise.all([
+  const [engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory] = await Promise.all([
     import('@/sync/engine'),
     import('@/sync/outbox'),
     import('@/db/queries/sessions'),
@@ -60,8 +60,10 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
     import('@/db/queries/gyms'),
     import('@/db/queries/bodyweight'),
     import('@/db/queries/profile'),
+    import('@/db/queries/programs'),
+    import('@/db/queries/memory'),
   ]);
-  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, uuids };
+  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, uuids };
 }
 
 export type App = Awaited<ReturnType<typeof loadApp>>;

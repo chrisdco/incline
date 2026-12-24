@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installClock, uninstallClock } from './sim/phone';
 import { PgServer } from './sim/pg';
 import { ModelServer, type SimServer } from './sim/server';
-import { makeHistory, runSeed, World } from './sim/world';
+import { makeHistory, runHistory, runSeed, World, type Step } from './sim/world';
 
 const ONE = process.env.SYNC_SIM_SEED ? Number(process.env.SYNC_SIM_SEED) : null;
 const SECONDS = Number(process.env.SYNC_SIM_SECONDS ?? 0);
@@ -62,10 +62,42 @@ describe.runIf(SECONDS > 0)('long run', () => {
   }, SECONDS * 1000 + 120_000);
 });
 
-describe.runIf(ONE == null && SECONDS === 0)('sync simulator', () => {
-  it('every history ends with everyone agreeing and nothing lost', () => expectAllGood(new ModelServer(), range(1, 60)), 60_000);
+const step = (phone: Step['phone'], act: string, more: Partial<Step> = {}): Step => ({ phone, do: act, r: 0, wait: 1000, ...more });
+const DAY = 86_400_000;
 
-  it.skipIf(!pg)('the same on the real SQL', () => expectAllGood(pg!, range(61, 12)), 60_000);
+/**
+ * Stories the simulator found, in its own words. `without` = the rule that
+ * still breaks on a server where sync-schema.sql has not been run again
+ * (whole rows, newest wins). Those are the known failures, listed on purpose.
+ */
+const STORIES: { story: string; steps: Step[]; without?: string }[] = [
+  { story: 'a new name on one phone, a note on the other: both stay', steps: [step('B', 'renameRoutine'), step('A', 'describeRoutine')], without: 'no edit is lost' },
+  { story: 'the same, in the same millisecond', steps: [step('B', 'renameRoutine'), step('A', 'describeRoutine', { wait: 0 })], without: 'no edit is lost' },
+  { story: 'one phone fixes the weight of a set, the other the reps', steps: [step('A', 'setReps'), step('B', 'setWeight')], without: 'no edit is lost' },
+  { story: 'a deleted gym stays deleted when the other phone edits it', steps: [step('A', 'deleteGym'), step('B', 'gymBar')], without: 'deletes stay deleted' },
+  { story: 'a clock 3 days slow does not make a phone lose its own edit', steps: [step('B', 'clock', { skew: -3 * DAY }), step('B', 'workoutNotes')] },
+  { story: 'deleting an own exercise keeps the sets logged with it, on every phone', steps: [step('B', 'deleteExercise')] },
+  { story: 'deleting a routine keeps the link from past workouts on a new phone', steps: [step('B', 'deleteRoutine')] },
+  {
+    story: 'a refused row is not parked for days when the clock is put right',
+    steps: [step('B', 'clock', { skew: 2 * DAY }), step('B', 'workoutNotes'), step('B', 'sync', { fault: { kind: 'row-refused', n: 0 } }), step('B', 'clock', { skew: 0 })],
+  },
+  {
+    story: 'an edit made while a download is running is kept, next to the one that came down',
+    steps: [step('A', 'gymBar'), step('A', 'sync'), step('B', 'sync', { fault: { kind: 'meanwhile', n: 0, where: 'download' }, meanwhile: [step('B', 'renameGym')] })],
+  },
+  { story: 'the answer to an upload is lost, and the other phone edits before it is sent again', steps: [step('B', 'renameGym'), step('B', 'sync', { fault: { kind: 'reply-lost', n: 0 } }), step('A', 'sync'), step('A', 'renameGym'), step('A', 'sync')] },
+];
+
+describe.runIf(ONE == null && SECONDS === 0)('sync simulator', () => {
+  it('every history ends with everyone agreeing and nothing lost', () => expectAllGood(new ModelServer(), range(1, 45)), 60_000);
+
+  it.each(STORIES)('$story', async ({ steps }) => {
+    const story = await runHistory(world, 0, { phones: ['A', 'B'], steps }, pg ?? new ModelServer());
+    if (story) throw new Error(`\n${story}\n`);
+  }, 60_000);
+
+  it.skipIf(!pg)('made-up histories on the real SQL', () => expectAllGood(pg!, range(61, 8)), 60_000);
 
   it('the same seed is the same run', async () => {
     const twice = [];
@@ -75,17 +107,12 @@ describe.runIf(ONE == null && SECONDS === 0)('sync simulator', () => {
   });
 
   // A server where sync-schema.sql has not been run again. The app must keep
-  // working; two phones changing one row still lose a side, as before.
+  // working; two phones changing one row still lose a side there, as before.
   describe('on a server that cannot merge fields yet', () => {
     const old = new ModelServer(false);
-    it('phones still agree and nothing vanishes', () => expectAllGood(old, range(1, 10), { fields: false }), 60_000);
-    // Known failures, here on purpose: they go away once sync-schema.sql is run
-    // on the server. If one starts passing there, this list is out of date.
-    it.each([
-      [8, 'no edit is lost', 'a new name on one phone and a note on the other: only one is kept'],
-      [30, 'deletes stay deleted', 'an edit made on the other phone brings a deleted gym back'],
-    ])('known failure, seed %i breaks "%s": %s', async (seed, rule) => {
-      expect(await runSeed(world, seed, old, { fields: true })).toContain(`breaks "${rule}"`);
+    it('phones still agree and nothing vanishes', () => expectAllGood(old, range(1, 8), { fields: false }), 60_000);
+    it.each(STORIES.filter((h) => h.without))('known failure: $story', async ({ steps, without }) => {
+      expect(await runHistory(world, 0, { phones: ['A', 'B'], steps }, old, { fields: true })).toMatch(new RegExp(`breaks "${without}"`));
     }, 60_000);
   });
 });

@@ -58,6 +58,9 @@ type SetPick = { id: number; name: string; weight: number; reps: number };
 const GYMS = 'SELECT id, name, uuid, unit, bar_weight AS bar, plates FROM gyms WHERE deleted_at IS NULL ORDER BY uuid';
 type GymPick = Named & { unit: 'metric' | 'imperial'; bar: number; plates: string };
 
+const PLANS = 'SELECT id, name, uuid FROM programs WHERE is_custom = 1 AND deleted_at IS NULL ORDER BY uuid';
+const FACTS = 'SELECT id, text AS name, uuid FROM coach_memory WHERE deleted_at IS NULL ORDER BY uuid';
+
 /** Every value typed is new, so a lost or revived one is recognisable. */
 const ACTIONS: Record<string, { weight: number; run: Act }> = {
   renameRoutine: { weight: 5, run: async (app, db, s, n) => {
@@ -183,6 +186,59 @@ const ACTIONS: Record<string, { weight: number; run: Act }> = {
     await app.exercises.deleteCustomExercise(e.id);
     return `deletes exercise "${e.name}"`;
   } },
+  renamePlan: { weight: 3, run: async (app, db, s, n) => {
+    const p = await pick<Named>(db, s.r, PLANS); if (!p) return null;
+    const name = `Plan ${n()}`; await app.programs.updateProgram(p.id, { name });
+    return `renames plan "${p.name}" to "${name}"`;
+  } },
+  describePlan: { weight: 2, run: async (app, db, s, n) => {
+    const p = await pick<Named>(db, s.r, PLANS); if (!p) return null;
+    const description = `aim ${n()}`; await app.programs.updateProgram(p.id, { description });
+    return `writes "${description}" on plan "${p.name}"`;
+  } },
+  planDay: { weight: 2, run: async (app, db, s) => {
+    const p = await pick<Named>(db, s.r, PLANS); const t = await pick<Named>(db, (s.r * 7) % 1, ROUTINES); if (!p || !t) return null;
+    const day = 1 + (Math.floor(s.r * 1000) % 3); await app.programs.setProgramDay(p.id, 1, day, t.id);
+    return `puts "${t.name}" on day ${day} of plan "${p.name}"`;
+  } },
+  clearPlanDay: { weight: 1, run: async (app, db, s) => {
+    const p = await pick<Named>(db, s.r, PLANS); if (!p) return null;
+    await app.programs.clearProgramDay(p.id, 1, 1);
+    return `clears day 1 of plan "${p.name}"`;
+  } },
+  startPlan: { weight: 2, run: async (app, db, s, n) => {
+    const p = await pick<Named>(db, s.r, PLANS); if (!p) return null;
+    const days = n(); await app.programs.setActiveProgram(p.id, Date.UTC(2026, 5, 1) + days * DAY);
+    return `starts plan "${p.name}", ${days} days from now`;
+  } },
+  stopPlan: { weight: 1, run: async (app) => {
+    if (!(await app.programs.getActiveProgramState())) return null;
+    await app.programs.clearActiveProgram();
+    return 'stops the running plan';
+  } },
+  newPlan: { weight: 1, run: async (app, _db, _s, n) => {
+    const name = `Plan ${n()}`; await app.programs.createProgram(name, '');
+    return `makes plan "${name}"`;
+  } },
+  deletePlan: { weight: 1, run: async (app, db, s) => {
+    const p = await pick<Named>(db, s.r, PLANS); if (!p) return null;
+    await app.programs.deleteProgram(p.id);
+    return `deletes plan "${p.name}"`;
+  } },
+  newFact: { weight: 1, run: async (app, _db, _s, n) => {
+    const text = `Fact ${n()}`; await app.memory.saveMemoryFact({ kind: 'other', text, source: 'user', status: 'confirmed' });
+    return `asks Ask to remember "${text}"`;
+  } },
+  editFact: { weight: 2, run: async (app, db, s, n) => {
+    const f = await pick<Named>(db, s.r, FACTS); if (!f) return null;
+    const text = `Fact ${n()}`; await app.memory.updateMemoryFact(f.uuid, { text });
+    return `changes "${f.name}" to "${text}"`;
+  } },
+  forgetFact: { weight: 1, run: async (app, db, s) => {
+    const f = await pick<Named>(db, s.r, FACTS); if (!f) return null;
+    await app.memory.forgetMemoryFact(f.uuid);
+    return `forgets "${f.name}"`;
+  } },
   profileName: { weight: 2, run: async (app, _db, _s, n) => {
     const name = `Person ${n()}`; await app.profile.saveProfile({ name });
     return `changes the profile name to "${name}"`;
@@ -302,6 +358,9 @@ export class World {
       await app.templates.addExerciseToTemplate(push, 1, 2, 5, 8, 120);
       await app.templates.addExerciseToTemplate(push, own, 2, 5, 8, 120);
       await app.gyms.createGym({ name: 'Home', unit: 'metric', barWeight: 20, plates: [20, 10] });
+      const plan = await app.programs.createProgram('Block', '');
+      await app.programs.setProgramDay(plan, 1, 1, push);
+      await app.memory.saveMemoryFact({ kind: 'other', text: 'Bad knee', source: 'user', status: 'confirmed' });
       const log = await app.sessions.startWorkout(push, 'Monday');
       for (const s of await a.db.getAllAsync<{ id: number }>('SELECT id FROM set_entries ORDER BY id LIMIT 3')) {
         await app.sessions.updateSet(s.id, { weight: 60, reps: 5, completed: true });
@@ -455,6 +514,9 @@ export class World {
       const item = seen.get(key);
       if (!item || DERIVED.has(`${item.table}.${field}`)) continue;
       const value = item.fields[field];
+      const planGone = (v: string) => cloud.get(`user_programs/${v.split(' ')[0]}`)?.deleted;
+      // A running plan stops when the plan itself is deleted.
+      if (item.table === 'user_active_program' && value === 'none' && edits.some((e) => planGone(e.value))) continue;
       const lastWords = new Map(edits.map((e) => [e.phone, e.value]));
       const others = [...lastWords.keys()];
       if (![...lastWords.values()].includes(value)) {
@@ -462,9 +524,11 @@ export class World {
         add('no edit is lost', `${field} on ${label(key, cloud)} is "${value}": ${lost} disappeared${others.length === 1 ? ', and nobody else touched it' : ''}`);
         continue;
       }
+      // Only when the value is recognisable: typed once, and not what it was to begin with.
+      const typed = edits.findIndex((e) => e.value === value);
       const setOnce = edits.filter((e) => e.value === value).length === 1;
       const replaced = edits.find((e) => e.before === value);
-      if (setOnce && replaced) {
+      if (setOnce && replaced && edits.indexOf(replaced) > typed) {
         add('no edit is lost', `${field} on ${label(key, cloud)} is "${value}", which phone ${replaced.phone} had seen and changed to "${replaced.value}"`);
       }
     }
@@ -474,10 +538,11 @@ export class World {
 function label(key: string, p: Picture): string {
   const [table, id] = key.split('/');
   const f = p.get(key)?.fields;
-  const name = f?.name ?? (table === 'set_entries' ? `the ${f?.weight ?? '?'} kg set` : f?.weight ?? id);
+  const name = f?.name ?? f?.fact ?? f?.plan ?? (table === 'set_entries' ? `the ${f?.weight ?? '?'} kg set` : f?.weight ?? id);
   const kind: Record<string, string> = {
     user_exercises: 'exercise', user_templates: 'routine', user_template_exercises: 'routine row', gyms: 'gym', workout_logs: 'workout',
-    set_entries: '', bodyweight_entries: 'body weight', profiles: 'profile',
+    set_entries: '', bodyweight_entries: 'body weight', profiles: 'profile', coach_memory: 'fact',
+    user_programs: 'plan', user_program_workouts: 'plan day', user_active_program: 'the running plan',
   };
   return `${kind[table]} "${name}"`.trim();
 }
@@ -518,8 +583,12 @@ export function tell(seed: number, outcome: Outcome): string {
   ].join('\n');
 }
 
-export async function runSeed(world: World, seed: number, server: SimServer, opts?: { fields: boolean }): Promise<string | null> {
-  const history = makeHistory(seed);
+export function runSeed(world: World, seed: number, server: SimServer, opts?: { fields: boolean }): Promise<string | null> {
+  return runHistory(world, seed, makeHistory(seed), server, opts);
+}
+
+/** Null when everything holds, else the shortest story that breaks the same rule. */
+export async function runHistory(world: World, seed: number, history: History, server: SimServer, opts?: { fields: boolean }): Promise<string | null> {
   const first = await world.run(history, server, opts);
   if (first.problems.length === 0) return null;
   const rule = first.problems[0].rule;

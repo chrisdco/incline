@@ -990,7 +990,7 @@ the new protocol before #139/#140/#201 close.
 
 - [#139](https://github.com/chrisdco/incline/issues/139) push batch head-of-line blocking + poison rows — **addressed** (per-row status, quarantine at 8 attempts, keyset paging past 200); close after the matrix
 - [#140](https://github.com/chrisdco/incline/issues/140) shared pull cursor stalls / under-pulls big restores — **addressed** (per-table `(updated_at, id)` cursors, page until exhausted, transactional pages, blocked-row retry set); close after the matrix
-- [#143](https://github.com/chrisdco/incline/issues/143) two-device concurrent edits silently lose one side — **partly**: LWW is now atomic server-side with deterministic ties; still whole-row and device clock (decide server timestamps / field merge from the matrix)
+- [#143](https://github.com/chrisdco/incline/issues/143) two-device concurrent edits silently lose one side — **fixed in code** ([SYNC-MERGE](./decisions/SYNC-MERGE.md)); needs `supabase/sync-schema.sql` run again on the server, before the app update. Left: app settings still merge as one row
 - [#199](https://github.com/chrisdco/incline/issues/199) outbox write amplification per keystroke — **addressed** (one transaction per committed field, volume recomputed at finish, #260); close after a session smoke
 - [#201](https://github.com/chrisdco/incline/issues/201) wrong-audience JWT retries forever — **addressed** (local aud/role/exp/sub pre-flight, auth errors stop the run and never bump attempts); close after the matrix
 
