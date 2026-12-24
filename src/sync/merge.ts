@@ -138,6 +138,14 @@ export async function planEdit(
     const newest = Math.max(...group.map((c) => fields[c] ?? 0));
     if (newest > 0) for (const c of group) fields[c] = newest;
   }
+  // Edits still waiting go along with the delete. Dropped, they would be gone
+  // for good: the next download has the old values, and so would an undo.
+  const carries = op === 'delete' && base != null && seen?.op === 'upsert' && !SINGLETONS.includes(table)
+    && Object.keys(queuedFields).some((c) => c !== 'deleted_at');
+  if (carries) {
+    op = 'upsert';
+    payload = { ...parse<Record<string, unknown>>(seen.payload), ...payload };
+  }
   return { op, payload: JSON.stringify({ ...payload, updated_at: changed ? at : Math.max(now, queuedAt) }), fields };
 }
 

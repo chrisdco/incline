@@ -107,6 +107,19 @@ describe('an exercise the other phone does not have yet', () => {
   });
 });
 
+it('a set corrected, then removed, then put back after a sync keeps the correction', async () => {
+  const workout = await start(a);
+  const set = await log(a, workout, 1, 60);
+  await sync(a, b);
+  await a.as((app) => app.sessions.updateSet(set, { weight: 80 }));
+  await a.as((app) => app.sessions.removeSet(set));
+  await sync(a, b);
+  expect(await weights(b)).toEqual([]);
+  await a.as((app) => app.sessions.restoreSet(set));
+  await sync(a, b);
+  for (const p of [a, b]) expect(await weights(p)).toEqual([80]);
+});
+
 describe('a workout deleted on the other phone', () => {
   it('and then finished here, with the delete already received: it comes back with every set done', async () => {
     const workout = await start(a);
