@@ -9,6 +9,7 @@ import { LineChart } from "react-native-gifted-charts";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { Text } from "@/components/common/text";
+import { fitSpacing } from "@/lib/chart-fit";
 import { cn } from "@/lib/cn";
 import { useThemeHex } from "@/lib/theme";
 
@@ -107,10 +108,7 @@ export const SeriesAreaChart = memo(function SeriesAreaChart({
   const endSpacing = 12;
   const count = prepared?.data.length ?? 0;
   const plotWidth = Math.max(chartWidth - yAxisLabelWidth, 0);
-  const spacing =
-    count > 1 && plotWidth > 0
-      ? Math.max(22, (plotWidth - initialSpacing - endSpacing) / (count - 1))
-      : 40;
+  const spacing = fitSpacing(count, plotWidth - initialSpacing - endSpacing);
   const firstX = yAxisLabelWidth + initialSpacing;
 
   // Point heights in overlay coordinates, from Gifted's getY.
