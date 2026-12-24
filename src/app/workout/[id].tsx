@@ -23,7 +23,8 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
-import { startWorkout, discardWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurations } from '@/db/queries';
+import { startWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurations } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { formatVolume } from '@/db/calc';
 import { formatRest } from '@/lib/format-rest';
 import { describeTargets } from '@/coaching/targets-text';
@@ -104,7 +105,7 @@ export default function WorkoutPreviewScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
     }
     await doStart();

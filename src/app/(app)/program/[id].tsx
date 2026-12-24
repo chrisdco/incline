@@ -35,9 +35,9 @@ import {
   restoreActiveProgram,
   clearActiveProgram,
   startWorkout,
-  discardWorkout,
   weekdayMon1,
 } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession, TABLES } from '@/lib/query-keys';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -146,7 +146,7 @@ export default function ProgramDetailScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
     }
     if (pendingStart) await doStart(pendingStart.templateId, pendingStart.name);
