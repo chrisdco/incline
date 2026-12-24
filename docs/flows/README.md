@@ -15,18 +15,18 @@ files like any note. `pnpm flows` checks them.
 | Part | Flow | Test | Walk | Phone | Gap |
 |---|---|---|---|---|---|
 | [Starting out](1-start.md) | Install and sign up | 2 | 3 | 1 | 1 |
-| [Starting out](1-start.md) | Signing in on a second phone | 2 |  | 1 | 1 |
+| [Starting out](1-start.md) | Signing in on a second phone | 3 |  | 1 |  |
 | [Starting out](1-start.md) | Moving from another app | 3 |  |  | 1 |
 | [Doing a workout](2-workout.md) | Decide what to train | 2 | 3 | 1 |  |
 | [Doing a workout](2-workout.md) | Log sets | 6 | 3 | 1 |  |
 | [Doing a workout](2-workout.md) | Rest | 3 |  | 1 |  |
 | [Doing a workout](2-workout.md) | The gym gets in the way | 2 | 1 |  | 1 |
 | [Doing a workout](2-workout.md) | Interrupted | 4 | 1 | 1 |  |
-| [Doing a workout](2-workout.md) | Finish | 2 | 3 |  | 1 |
+| [Doing a workout](2-workout.md) | Finish | 3 | 3 |  |  |
 | [Afterwards](3-after.md) | Fix or delete an old workout | 3 | 2 |  |  |
 | [Afterwards](3-after.md) | See progress | 2 | 1 |  | 2 |
 | [Afterwards](3-after.md) | Body | 1 | 1 | 1 | 1 |
-| [Routines and plans](4-plan.md) | Make a routine | 1 | 2 |  | 1 |
+| [Routines and plans](4-plan.md) | Make a routine | 2 | 2 |  | 1 |
 | [Routines and plans](4-plan.md) | Follow a plan | 3 | 1 |  | 1 |
 | [Routines and plans](4-plan.md) | What the coach suggests | 3 |  |  | 2 |
 | [Routines and plans](4-plan.md) | Settings that change a workout | 2 | 1 | 1 |  |
@@ -36,7 +36,7 @@ files like any note. `pnpm flows` checks them.
 | [Other people, account and sync](6-people.md) | A coach, a friend | 1 |  |  | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 1 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 2 |  |  | 1 |
-| | **Total: 101 cases** | **53** | **23** | **11** | **14** |
+| | **Total: 102 cases** | **56** | **23** | **11** | **12** |
 <!-- summary:end -->
 
 ## Using it

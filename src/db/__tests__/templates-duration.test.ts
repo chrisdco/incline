@@ -92,6 +92,14 @@ describe('createTemplate', () => {
   });
 });
 
+describe('a new routine', () => {
+  it('starts at the level of the person making it', async () => {
+    await db().runAsync("INSERT OR REPLACE INTO user_profile (id, name, goal, unit, experience_level, updated_at) VALUES (1, 'Sam', 'strength', 'metric', 'beginner', 1)");
+    expect((await getTemplate(await createTemplate('Push', '', null)))?.difficulty).toBe('beginner');
+    expect((await getTemplate(await createTemplate('Pull', '', 'advanced')))?.difficulty).toBe('advanced');
+  });
+});
+
 describe('duplicateTemplate', () => {
   it('preserves the source duration', async () => {
     const src = await createTemplate('Push', '', 'intermediate', 75);

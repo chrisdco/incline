@@ -4,6 +4,7 @@
 Screens: /template/[id], /(tabs)/workouts
 - [walk] No name: says so, keeps the rest · walk: make-routine
 - [walk] One exercise added, saved, found in the list · walk: make-routine
+- [test] A new routine is marked at the person's own level, not Intermediate · test: starts at the level of the person making it
 - [test] Rest changed during a workout is saved to the routine, with Undo · test: saves a rest-only change to the routine without asking
 - [gap] Leaving a half-made routine without saving has no walk
 

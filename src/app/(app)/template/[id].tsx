@@ -38,6 +38,7 @@ import {
   linkTemplateExerciseWithNext,
   unlinkTemplateExercise,
 } from '@/db/queries';
+import { useProfile } from '@/hooks/use-data';
 import { captureError } from '@/lib/error-sink';
 import { DIFFICULTY_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
@@ -116,7 +117,10 @@ export default function TemplateEditorScreen() {
   const keyboardOpen = useKeyboardVisible();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [difficulty, setDifficulty] = useState<Difficulty>('intermediate');
+  // Null until picked or loaded: a new routine starts at the person's own level.
+  const [pickedDifficulty, setDifficulty] = useState<Difficulty | null>(null);
+  const { data: profile } = useProfile();
+  const difficulty = pickedDifficulty ?? profile?.experienceLevel ?? 'beginner';
   const [estimatedMinutes, setEstimatedMinutes] = useState(45);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -229,7 +233,7 @@ export default function TemplateEditorScreen() {
     setSaving(true);
     try {
       if (isNew) {
-        const newId = await createTemplate(name.trim(), description.trim(), difficulty, estimatedMinutes);
+        const newId = await createTemplate(name.trim(), description.trim(), pickedDifficulty, estimatedMinutes);
         await addTemplateExercises(newId, exercises);
         toast({ title: 'Routine created', variant: 'success' });
         router.replace(`/workout/${newId}`);
