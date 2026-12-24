@@ -375,6 +375,22 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     if (changed) set({ restSeconds: next });
   }
 
+  const restMissing = () => (get().session?.sets ?? []).some((s) => get().restSeconds[s.exerciseId] === undefined);
+
+  /**
+   * Read the rest times again while some are missing. They are read beside the
+   * rows, so a workout opened a moment after it started could get none: the
+   * header then said "Off" while every tick ran the 90 s default.
+   */
+  async function fillRest(gen: number, logId: number): Promise<void> {
+    for (let i = 0; i < OPEN_RETRIES && restMissing(); i += 1) {
+      if (i > 0) await new Promise((r) => setTimeout(r, deps.openRetryMs ?? 250));
+      const defaults = await deps.getRestDefaultsForSession(logId).catch(() => ({}));
+      if (!isCurrent(gen, logId)) return;
+      mergeRestDefaults(defaults);
+    }
+  }
+
   /**
    * Records as of now: before this workout plus the sets ticked in it. Always
    * recomputed, so a slip (800 for 80) leaves no fake record once it is fixed.
@@ -711,7 +727,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         skipped: saved?.skipped ?? [],
       });
       mergeRestDefaults(defaults);
-      if (s) await loadAssistFull(gen, s);
+      if (s) await Promise.all([fillRest(gen, logId), loadAssistFull(gen, s)]);
     },
 
     /** Focus return (pick/reorder screens wrote directly): rows + new-id assist + rest. */
@@ -797,7 +813,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (!next && lastTick?.setId === setId && Math.abs(at - lastTick.at) < DOUBLE_TAP_MS) return;
       lastTick = next ? { setId, at } : null;
       touched.add(setId);
-      const restSec = next ? (restSeconds[target.exerciseId] ?? 0) : null;
+      // null = not read yet, which is not the same as Off.
+      const restSec = next ? (restSeconds[target.exerciseId] ?? null) : null;
       engine.patchSet(setId, { completed: next, restSeconds: restSec });
       void engine.writeSet(setId, { completed: next, restSeconds: restSec }, 'Could not save set');
       if (!next) {
@@ -834,20 +851,36 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         }
       }
 
-      const { autoStartRest, defaultRestSeconds } = deps.settings();
-      if (!autoStartRest) return;
+      if (!deps.settings().autoStartRest) return;
       // A partner exercise skipped for today must not hold the superset's rest.
       const nextSets = session.sets
         .filter((s) => s.exerciseId === target.exerciseId || !skipped.includes(s.exerciseId))
         .map((s) => (s.id === setId ? { ...s, completed: true } : s));
       const decision = shouldStartRestAfterComplete(nextSets, setId);
       if (!decision.start) return;
-      const exRest = restSeconds[target.exerciseId] ?? defaultRestSeconds;
-      if (exRest <= 0) return;
-      set({ restKind: decision.kind });
-      restSetId = setId;
-      // Silent replace, like Strong/Hevy: the timer bar shows the restart.
-      ui.startRest(exRest);
+      // Only ever the time the header shows; "Off" there means no timer.
+      const start = (seconds: number | undefined) => {
+        if (seconds === undefined || seconds <= 0) return;
+        set({ restKind: decision.kind });
+        restSetId = setId;
+        // Silent replace, like Strong/Hevy: the timer bar shows the restart.
+        ui.startRest(seconds);
+      };
+      const known = restSeconds[target.exerciseId];
+      if (known !== undefined) return start(known);
+      // Ticked before the rest times were read: read them, then decide.
+      const { logId } = get();
+      const gen = generation;
+      if (logId == null) return;
+      const tickedAt = at;
+      void fillRest(gen, logId).then(() => {
+        if (!isCurrent(gen, logId) || lastTick?.setId !== setId || lastTick.at !== tickedAt) return;
+        const late = get().restSeconds[target.exerciseId];
+        if (late === undefined) return;
+        engine.patchSet(setId, { restSeconds: late });
+        void engine.writeSet(setId, { restSeconds: late }, 'Could not save set');
+        start(late);
+      });
     },
 
     async applyLoad(exerciseId: number, weight: number, reps?: number): Promise<void> {

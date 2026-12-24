@@ -173,6 +173,49 @@ describe('session engine: open + rest seeding', () => {
   });
 });
 
+describe('session engine: rest set to Off in the routine', () => {
+  it('starts no timer when the workout was opened before its rows could be read', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) }, { rest: { 1: { 10: 0 } } });
+    // The rest read runs beside the rows and finds no sets yet.
+    vi.mocked(h.deps.getWorkoutLog).mockResolvedValueOnce(null);
+    vi.mocked(h.deps.getRestDefaultsForSession).mockResolvedValueOnce({});
+    await h.engine.open(1);
+    h.engine.toggleComplete(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.engine.store.getState().restSeconds).toEqual({ 10: 0 });
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, 0],
+    [120, 1],
+  ])('a set ticked while rest times (%i s) still load follows them, not the default', async (rest, timers) => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) });
+    let release!: () => void;
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    h.deps.getRestDefaultsForSession = vi.fn(() => slow.then(() => ({ 10: rest })));
+    const opening = h.engine.open(1, workout(1, [set(1, 10), set(2, 10)]));
+    await tick();
+    h.engine.toggleComplete(1);
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+    release();
+    await opening;
+    await tick();
+    expect(h.ui.startRest).toHaveBeenCalledTimes(timers);
+    if (timers) expect(h.ui.startRest).toHaveBeenCalledWith(rest);
+  });
+
+  it('never runs a timer the screen shows as Off, even if rest times cannot be read', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) });
+    await h.engine.open(1);
+    h.engine.toggleComplete(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+  });
+});
+
 describe('session engine: opening on cached rows', () => {
   it('a tick made after the rows were read, before the rest has loaded, is kept', async () => {
     const stored = workout(1, [set(1, 10)]);
@@ -410,14 +453,11 @@ describe('session engine: assist read failures', () => {
     expect(h.engine.store.getState().lastSets[10]?.[0]?.weight).toBe(40);
   });
 
-  it('a failed rest-defaults read still opens the session, refresh fills it', async () => {
+  it('a failed rest-defaults read still opens the session and is read again', async () => {
     const h = harness({ 1: workout(1, [set(1, 10)]) }, { rest: { 1: { 10: 120 } } });
     vi.mocked(h.deps.getRestDefaultsForSession).mockRejectedValueOnce(new Error('database is locked'));
     await h.engine.open(1);
     expect(h.engine.store.getState().session?.id).toBe(1);
-    expect(h.engine.store.getState().restSeconds).toEqual({});
-
-    await h.engine.refresh();
     expect(h.engine.store.getState().restSeconds).toEqual({ 10: 120 });
   });
 });
