@@ -4,8 +4,9 @@
 Screens: /template/[id], /(tabs)/workouts
 - [walk] No name: says so, keeps the rest · walk: make-routine
 - [walk] One exercise added, saved, found in the list · walk: make-routine
+- [test] A new routine is marked at the person's own level, not Intermediate · test: starts at the level of the person making it
 - [test] Rest changed during a workout is saved to the routine, with Undo · test: saves a rest-only change to the routine without asking
-- [gap] Leaving a half-made routine without saving has no walk
+- [walk] Leaving a half-made routine asks first; keep editing keeps it all · walk: leave-routine
 
 ## Follow a plan
 Screens: /program/[id], /program/edit/[id], /program-adjust, /plan-builder, /deload
@@ -15,7 +16,7 @@ Must hold: life gets in the way and the plan bends instead of breaking.
 - [test] Two hard days for the same muscles never end up next to each other · test: never puts a moved session the day after the same muscles
 - [test] The plan ends when it says · test: finishes after the last plan week, pauses included
 - [walk] Every plan screen opens · walk: screens-1 · walk: screens-2 · walk: screens-3
-- [gap] A plan started, trained for a week and changed halfway has no walk
+- [walk] Started, trained for a week, changed halfway: Home follows, what was done still counts · walk: change-plan
 
 ## What the coach suggests
 - [test] One good set and gone: no extra weight, and why · test: stopped after one good set

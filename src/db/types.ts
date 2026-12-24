@@ -309,7 +309,7 @@ export interface Settings {
   usageEventsEnabled: boolean;
   /** Opt-in congrats ping for newly unlocked milestones. Default off. */
   milestoneNudgeEnabled: boolean;
-  /** Which body metrics appear on the Measurements screen (bodyweight always available). */
+  /** Which body metrics appear on the Measurements screen. */
   enabledBodyMetrics: BodyMetric[];
   /** Target finished sessions per week (consistency goal). 0 = off. */
   weeklyWorkoutGoal: number;
@@ -317,6 +317,8 @@ export interface Settings {
   dismissedAnnouncementIds: string[];
   /** Show last-session comparison on workout preview and live session. */
   showSessionGhost: boolean;
+  /** Weeks and sessions in a row, on every screen. Synced. */
+  showStreaks: boolean;
   /** The little character's look, or 'off' (contracts/visual/mascot). Synced. */
   mascot: MascotPref;
   /**

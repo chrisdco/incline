@@ -99,6 +99,8 @@ export async function ensureSyncSchema(db: SQLiteDatabase): Promise<void> {
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_outbox_row ON sync_outbox(table_name, row_uuid)',
   );
   await db.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_exercises_uuid ON exercises(uuid)');
+  // Every downloaded set looks its exercise up by this.
+  await db.execAsync('CREATE INDEX IF NOT EXISTS idx_exercises_external ON exercises(external_id)');
   await db.execAsync(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_workout_templates_uuid ON workout_templates(uuid)',
   );

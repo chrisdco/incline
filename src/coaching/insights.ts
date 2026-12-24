@@ -11,6 +11,11 @@ function muscleLabel(muscle: string): string {
   return MUSCLE_LABELS[muscle as keyof typeof MUSCLE_LABELS] ?? muscle.replace('_', ' ');
 }
 
+/** Records from the last two weeks; `stats.prs` holds the best of every lift, however old. */
+export function recentRecords<T extends { achievedAt: number }>(prs: T[] | undefined, now = Date.now()): T[] {
+  return (prs ?? []).filter((p) => p.achievedAt >= now - 14 * 86_400_000);
+}
+
 export function topMuscleGap(muscles: MuscleDistribution[]): { high: string; low: string } | null {
   if (muscles.length < 2) return null;
   const sorted = [...muscles].sort((a, b) => b.sets - a.sets);
@@ -115,7 +120,7 @@ export function collectCoachingInsights(input: CoachingInsightInput): CoachingIn
   out.push(...muscleBalanceInsights(stats.muscleDistribution));
 
   const thisWeek = weeks[weeks.length - 1];
-  const readyCount = (stats.prs ?? []).filter((p) => p.achievedAt >= now - 14 * 86_400_000).length;
+  const readyCount = recentRecords(stats.prs, now).length;
   if (readyCount > 0 && thisWeek && thisWeek.sessions >= 2) {
     out.push({
       id: 'overload-ready',

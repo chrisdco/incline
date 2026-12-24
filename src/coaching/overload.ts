@@ -31,6 +31,8 @@ function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly Ta
       return `Some reps were dirty. Same again, but clean: ${aim}.`;
     case 'cut_short': {
       const done = input.lastWorkingSets.filter((s) => s.weight > 0 && s.reps > 0).length;
+      const ticked = input.lastTicked ?? done;
+      if (ticked > done) return `You did ${ticked} of ${input.targetSets} sets last time, but only ${done} ${done === 1 ? 'has' : 'have'} a weight, so keep the weight: ${aim}.`;
       return `You did ${done} of ${input.targetSets} sets last time, so keep the weight and do them all: ${aim}.`;
     }
     case 'typo_hold': {

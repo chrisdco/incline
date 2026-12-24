@@ -16,6 +16,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /message
 ## Tell us, get told
 Screens: /feedback, /notifications, /changelog
 - [test] Reminders open the right screen · test: routes reminder and digests to the right screens
+- [test] The Sunday and monthly recaps never repeat old numbers to someone who stays away · test: quotes this week's numbers on this Sunday only · test: says those numbers once
 - [phone] Notifications refused, then allowed in the phone's settings · last: never
 
 ## Leave

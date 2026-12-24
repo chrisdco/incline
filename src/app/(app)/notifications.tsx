@@ -35,6 +35,7 @@ export default function NotificationsScreen() {
     setWorkoutRemindersEnabled, setWorkoutReminderDays, setWorkoutReminderTime,
     setWeeklyDigestEnabled, setWeeklyDigestTime,
     setMonthlyRecapEnabled, setAbandonedNudgeEnabled, setStreakNudgeEnabled, setMilestoneNudgeEnabled,
+    showStreaks,
   } = useSettings();
   const { toast } = useToast();
   const planOwns = usePlanRemindersActive();
@@ -188,16 +189,18 @@ export default function NotificationsScreen() {
                 accessibilityLabel="Abandoned session nudge"
               />
             </ListRow>
-            <ListRow
-              icon={<Icon icon={METRIC_ICONS.streak} size={18} color="muted-foreground" />}
-              title="Streak at risk"
-              subtitle="One late-week ping when a streak has no session yet">
-              <Switch
-                value={streakNudgeEnabled}
-                onValueChange={(v) => digestGate(v, setStreakNudgeEnabled, 'Streak nudges')}
-                accessibilityLabel="Streak at risk nudge"
-              />
-            </ListRow>
+            {showStreaks ? (
+              <ListRow
+                icon={<Icon icon={METRIC_ICONS.streak} size={18} color="muted-foreground" />}
+                title="Streak at risk"
+                subtitle="One late-week ping when a streak has no session yet">
+                <Switch
+                  value={streakNudgeEnabled}
+                  onValueChange={(v) => digestGate(v, setStreakNudgeEnabled, 'Streak nudges')}
+                  accessibilityLabel="Streak at risk nudge"
+                />
+              </ListRow>
+            ) : null}
             <ListRow
               icon={<Icon icon={Zap} size={18} color="muted-foreground" />}
               title="Milestones"

@@ -74,4 +74,23 @@ describe('body entries delete + undo', () => {
     expect(await getBodyMeasurements('waist')).toHaveLength(1);
     expect((await outboxOp('body_measurements'))?.op).toBe('upsert');
   });
+
+  it('lists every entry, so "All time" is all of it', async () => {
+    const day = 86_400_000;
+    for (let i = 0; i < 400; i++) {
+      await currentDb!.runAsync(
+        "INSERT INTO bodyweight_entries (weight, unit, recorded_at, uuid, created_at, updated_at) VALUES (70, 'kg', ?, ?, 0, 0)",
+        i * day, `bw-${i}`,
+      );
+      await currentDb!.runAsync(
+        "INSERT INTO body_measurements (metric, value, unit, recorded_at, uuid, created_at, updated_at) VALUES ('waist', 80, 'cm', ?, ?, 0, 0)",
+        i * day, `m-${i}`,
+      );
+    }
+    const weights = await getBodyweightEntries();
+    expect(weights).toHaveLength(400);
+    expect(weights.at(-1)?.recordedAt).toBe(0);
+    expect(await getBodyMeasurements('waist')).toHaveLength(400);
+    expect(await getBodyweightEntries(1)).toHaveLength(1);
+  });
 });

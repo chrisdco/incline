@@ -10,7 +10,7 @@ Must hold: nothing on screen they did not do themselves; they reach Home without
 - [walk] "What's new" stays closed for someone who joined today · walk: first-workout
 - [test] Sign-up is by invitation and says so · test: explains invite-only sign-up
 - [phone] Google sign-in, and coming back from the browser · last: never
-- [gap] The goal is already chosen before they answer (#175)
+- [walk] The goal is theirs to pick: none is chosen before they answer · walk: first-workout
 
 ## Signing in on a second phone
 Who: someone with history who gets a new phone.
@@ -19,7 +19,7 @@ Must hold: their history arrives; they are not asked to sign up again.
 - [test] The same owner signing in again keeps everything · test: reports no switch for the same owner
 - [test] Another account on this phone starts clean, and unsent changes are counted first · test: counts pending outbox rows on switch
 - [phone] Old history appears on a fresh install · last: never
-- [gap] A returning person on a new phone sees five old "What's new" cards: what was seen is kept per phone
+- [test] A returning person on a new phone sees no old "What's new" cards · test: shows no old news to someone who used the app before
 
 ## Moving from another app
 Who: someone leaving Strong or Hevy. Screens: /import

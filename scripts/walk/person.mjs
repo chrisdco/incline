@@ -108,17 +108,33 @@ export class Person {
     if (now.replace(',', '.') !== value.replace(',', '.')) throw new Error(`typed "${value}" in "${what}", it holds "${now}"`);
   }
 
-  async holds(what, value) {
-    await this.#find(what);
-    const now = await this.page.getByLabel(what).first().inputValue();
+  async holds(what, value, options) {
+    const found = await this.#find(what, options);
+    const labelled = this.page.getByLabel(what, options).first();
+    const now = await ((await labelled.count()) > 0 ? labelled : found).inputValue();
     if (now !== value) throw new Error(`"${what}" holds "${now}", expected "${value}"`);
+  }
+
+  /** Come back another day; counts from the last visit. Takes effect on the next `open`. */
+  async daysLater(days) {
+    await this.page.addInitScript((shift) => {
+      const D = Date;
+      globalThis.Date = class extends D {
+        constructor(...a) {
+          super(...(a.length ? a : [D.now() + shift]));
+        }
+        static now() {
+          return D.now() + shift;
+        }
+      };
+    }, days * 86_400_000);
   }
 
   async signUp(name = 'Sam') {
     await this.open();
     await this.see('Welcome to Incline', { timeout: 60_000 });
     await this.page.locator('input').first().fill(name);
-    for (const step of ['Continue', 'Continue', 'Continue', 'Skip', 'Not now']) await this.tap(step);
+    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', 'Skip', 'Not now']) await this.tap(step);
     await this.see(`train, ${name}`);
   }
 

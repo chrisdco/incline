@@ -199,7 +199,7 @@ const MonthGrid = memo(function MonthGrid({
                     }}
                     disabled={isFuture}
                     accessibilityRole="button"
-                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}`}
+                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}${level > 0 ? `, ${heatMetric} ${level} of 4` : ''}`}
                     accessibilityState={{ disabled: isFuture, selected: isToday }}
                     style={{ height: DAY_CELL_HEIGHT }}
                     className="flex-1 items-center justify-center"
@@ -329,6 +329,7 @@ export default function CalendarScreen() {
   const router = useRouter();
   const calendarHeatMetric = useSettings((s) => s.calendarHeatMetric);
   const weekStartsOn = useSettings((s) => s.weekStartsOn);
+  const showStreaks = useSettings((s) => s.showStreaks);
   const weeklyWorkoutGoal = useSettings((s) => s.weeklyWorkoutGoal);
   const [today] = useState(() => new Date());
   const [now] = useState(() => Date.now());
@@ -574,8 +575,8 @@ export default function CalendarScreen() {
         <Caption className="mt-0.5">
           {[
             weekGoalProgress,
-            `${streak} week${streak === 1 ? '' : 's'} in a row${bestStreak > streak ? ` (best ${bestStreak})` : ''}`,
-            dayStreak > 1 || bestDayStreak > 1 ? `${dayStreak} days in a row${bestDayStreak > dayStreak ? ` (best ${bestDayStreak})` : ''}` : null,
+            showStreaks ? `${streak} week${streak === 1 ? '' : 's'} in a row${bestStreak > streak ? ` (best ${bestStreak})` : ''}` : null,
+            showStreaks && (dayStreak > 1 || bestDayStreak > 1) ? `${dayStreak} days in a row${bestDayStreak > dayStreak ? ` (best ${bestDayStreak})` : ''}` : null,
           ].filter(Boolean).join(' · ')}
         </Caption>
       </View>

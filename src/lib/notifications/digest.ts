@@ -1,59 +1,36 @@
-import { Platform } from 'react-native';
-
-import { cancelNotification, prepareNotifications } from '@/lib/notifications/core';
-import {
-  NOTIFICATION_CHANNELS,
-  NOTIFICATION_IDS,
-  jsWeekdayToExpo,
-  type NotificationPayload,
-} from '@/lib/notifications/types';
+import { cancelRecapSeries, scheduleRecapSeries } from '@/lib/notifications/recap-series';
+import { NOTIFICATION_IDS } from '@/lib/notifications/types';
 
 export type WeeklyDigestPrefs = {
   enabled: boolean;
   hour: number;
   minute: number;
-  /** Notification body; refreshed on sync from current-week recap. */
+  /** This week's recap line; used only for a digest that fires this week. */
   body: string;
 };
 
 export async function cancelWeeklyDigest(): Promise<void> {
-  await cancelNotification(NOTIFICATION_IDS.weeklyDigest);
+  await cancelRecapSeries(NOTIFICATION_IDS.weeklyDigest);
 }
 
-/**
- * Idempotent Sunday weekly digest. Cancel → optionally reschedule.
- * Expo WEEKLY weekday: Sunday = 1.
- */
+/** Sunday digests. This Sunday's quotes the week, later ones do not. */
 export async function syncWeeklyDigestSchedule(prefs: WeeklyDigestPrefs): Promise<boolean> {
-  await cancelWeeklyDigest();
-  if (!prefs.enabled) return true;
-
-  const mod = await prepareNotifications(NOTIFICATION_CHANNELS.digests);
-  if (!mod) return false;
-
-  const hour = Math.min(23, Math.max(0, Math.round(prefs.hour)));
-  const minute = Math.min(59, Math.max(0, Math.round(prefs.minute)));
-  const data: NotificationPayload = { type: 'weekly_digest' };
-
-  try {
-    await mod.scheduleNotificationAsync({
-      identifier: NOTIFICATION_IDS.weeklyDigest,
-      content: {
-        title: 'Your week on Incline',
-        body: prefs.body || 'Open Incline for your weekly training report.',
-        sound: 'default',
-        data,
-      },
-      trigger: {
-        type: mod.SchedulableTriggerInputTypes.WEEKLY,
-        weekday: jsWeekdayToExpo(0),
-        hour,
-        minute,
-        ...(Platform.OS === 'android' ? { channelId: NOTIFICATION_CHANNELS.digests } : {}),
-      },
-    });
+  if (!prefs.enabled) {
+    await cancelWeeklyDigest();
     return true;
-  } catch {
-    return false;
   }
+  const now = new Date();
+  const daysToSunday = (7 - now.getDay()) % 7;
+  const sundayAt = (weeks: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToSunday + weeks * 7, prefs.hour, prefs.minute).getTime();
+  const firedToday = sundayAt(0) <= now.getTime();
+
+  return scheduleRecapSeries({
+    id: NOTIFICATION_IDS.weeklyDigest,
+    title: 'Your week on Incline',
+    body: firedToday ? null : prefs.body,
+    genericBody: 'Open Incline for your weekly training report.',
+    data: { type: 'weekly_digest' },
+    at: (i) => sundayAt(firedToday ? i + 1 : i),
+  });
 }

@@ -220,6 +220,51 @@ describe('a workout deleted on the other phone', () => {
     expect(await kept(a)).toEqual([]);
   });
 
+  it('only the workout\'s delete had arrived, not the ones of its sets, when it was finished here: every set stays', async () => {
+    const workout = await start(a);
+    await log(a, workout, 1, 60);
+    await sync(a, b);
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    time += MIN;
+    // B's upload of the sets is lost on the way.
+    await b.sync({ kind: 'request-lost', n: 1 });
+    await sync(a);
+    expect((await theWorkout(a))?.deleted_at).not.toBeNull();
+    expect(await weights(a)).toEqual([60]);
+    await finish(a, workout);
+    time += HOUR;
+    await sync(b, a, b, a);
+    await both(300, [60]);
+  });
+
+  it('the same, and the finish uploads before the deletes of the sets', async () => {
+    const workout = await start(a);
+    await log(a, workout, 1, 60);
+    await sync(a, b);
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    time += MIN;
+    await b.sync({ kind: 'request-lost', n: 1 });
+    await sync(a);
+    await finish(a, workout);
+    time += HOUR;
+    await sync(a, b, a, b);
+    await both(300, [60]);
+  });
+
+  it('the same, finished before anything of the delete was known here', async () => {
+    const workout = await start(a);
+    await log(a, workout, 1, 60);
+    await sync(a, b);
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    time += MIN;
+    await b.sync({ kind: 'request-lost', n: 1 });
+    await finish(a, workout);
+    await sync(a);
+    time += HOUR;
+    await sync(b, a, b);
+    await both(300, [60]);
+  });
+
   it.each(['a', 'b'] as const)('closed at any moment of the sync that puts it back (phone %s): still ends with the workout', async (who) => {
     for (let n = 0; n < 60; n += 1) {
       await reset();
@@ -288,5 +333,27 @@ describe('two phones, one open workout, no signal', () => {
       expect(await p.db.getFirstAsync('SELECT reps, rpe FROM set_entries WHERE weight = 60')).toEqual({ reps: 6, rpe: 9 });
       expect((await theWorkout(p))?.total_volume).toBe(60 * 6 + 70 * 5 + 100 * 5);
     }
+  });
+});
+
+describe('signing in on a new phone', () => {
+  it('shows no old news to someone who used the app before', async () => {
+    const seen = (p: Phone) => p.as(async (app) => app.markWhatsNewSeen.mock.calls.length);
+    await a.as((app) => app.profile.saveProfile({ name: 'Sam' }));
+    await sync(a);
+    await b.db.runAsync('DELETE FROM user_profile');
+    const before = await seen(b);
+    await sync(b);
+    expect(await seen(b)).toBe(before + 1);
+    // From then on this phone keeps its own count, so real news still shows.
+    await sync(b);
+    expect(await seen(b)).toBe(before + 1);
+  });
+
+  it('leaves a brand-new account to its own sign-up', async () => {
+    await b.db.runAsync('DELETE FROM user_profile');
+    const before = await b.as(async (app) => app.markWhatsNewSeen.mock.calls.length);
+    await sync(b);
+    expect(await b.as(async (app) => app.markWhatsNewSeen.mock.calls.length)).toBe(before);
   });
 });

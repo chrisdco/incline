@@ -1,6 +1,6 @@
 /** On its own because the sync engine needs it too, without the rest of sessions.ts. */
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
-import { enqueueSync } from '@/sync/outbox';
+import { enqueueSyncMany } from '@/sync/outbox';
 
 import type { Tx } from '../write';
 import type { SetRow } from './helpers';
@@ -17,8 +17,9 @@ export type SetSyncRow = SetRow & {
  * Enqueue upserts for a batch of sets: one SELECT (sets + log uuid + the
  * exercise columns the sync ref needs) instead of two per set, then the
  * outbox rows on the same tx. Returns the rows so callers can settle volume.
+ * `backFrom`: these came back from a delete made at that time (planEdit).
  */
-export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSyncRow[]> {
+export async function enqueueSetUpserts(tx: Tx, setIds: number[], backFrom?: number): Promise<SetSyncRow[]> {
   if (setIds.length === 0) return [];
   const placeholders = setIds.map(() => '?').join(',');
   const rows = await tx.getAllAsync<SetSyncRow>(
@@ -30,19 +31,18 @@ export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSy
      WHERE s.id IN (${placeholders})`,
     ...setIds,
   );
-  for (const row of rows) {
-    if (!row.uuid || !row.log_uuid) continue;
+  await enqueueSyncMany('set_entries', rows.flatMap((row) => {
+    if (!row.uuid || !row.log_uuid) return [];
     const exRef = exerciseRefFromRow(
       row.exercise_id,
       row.ex_is_custom == null
         ? null
         : { is_custom: row.ex_is_custom, uuid: row.ex_uuid, external_id: row.ex_external_id },
     );
-    await enqueueSync(
-      'set_entries',
-      row.uuid,
-      row.deleted_at ? 'delete' : 'upsert',
-      {
+    return [{
+      rowUuid: row.uuid,
+      op: row.deleted_at ? 'delete' as const : 'upsert' as const,
+      payload: {
         workout_log_uuid: row.log_uuid,
         exercise_ref: exRef,
         set_index: row.set_index,
@@ -58,8 +58,7 @@ export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSy
         updated_at: row.updated_at,
         deleted_at: row.deleted_at,
       },
-      tx,
-    );
-  }
+    }];
+  }), tx, backFrom);
   return rows;
 }

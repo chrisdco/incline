@@ -4,7 +4,7 @@ import { decreaseLoad } from '../plates';
 import { detectSetFatigue } from '../fatigue';
 import { detectDeload, scaleDeloadSets } from '../deload';
 import { rankSubstitutes } from '../substitution';
-import { collectCoachingInsights, pickHomeCoachingInsight } from '../insights';
+import { collectCoachingInsights, pickHomeCoachingInsight, recentRecords } from '../insights';
 import type { Exercise, ProgressStats } from '@/db/types';
 
 function ex(partial: Partial<Exercise> & Pick<Exercise, 'id' | 'name' | 'primaryMuscle'>): Exercise {
@@ -137,6 +137,15 @@ describe('collectCoachingInsights', () => {
   it('pickHomeCoachingInsight still returns a single card', () => {
     const one = pickHomeCoachingInsight(stats, 'metric', { hamstrings: 10 });
     expect(one?.kind).toBe('deload');
+  });
+});
+
+describe('recentRecords', () => {
+  it('counts the last two weeks, not every lift ever trained', () => {
+    const now = new Date(2026, 7, 10).getTime();
+    const daysAgo = (d: number) => ({ achievedAt: now - d * 86_400_000 });
+    expect(recentRecords([daysAgo(400), daysAgo(90), daysAgo(15), daysAgo(3)], now)).toEqual([daysAgo(3)]);
+    expect(recentRecords(undefined, now)).toEqual([]);
   });
 });
 

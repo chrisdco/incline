@@ -39,6 +39,7 @@ export default function ShareWeekScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const unit = useSettings((s) => s.unit);
+  const showStreaks = useSettings((s) => s.showStreaks);
   const { data: profile } = useProfile();
   const { data: recap, loading, error, refetch } = useWeeklyRecap(weekStartMs);
   const [index, setIndex] = useState(0);
@@ -142,7 +143,7 @@ export default function ShareWeekScreen() {
                   sessions={recap.sessions}
                   volumeLabel={volumeLabel}
                   sets={recap.totalSets}
-                  streak={recap.streak}
+                  streak={showStreaks ? recap.streak : null}
                   volumeDeltaPct={recap.volumeDeltaPct}
                   backgroundColor={bg.card}
                 />

@@ -100,6 +100,7 @@ function volumeBars(stats: PeriodStats, range: ProgressRange): VolumeBar[] {
 export default function ProgressScreen() {
   const router = useRouter();
   const screenContent = useTabScreenContent();
+  const showStreaks = useSettings((s) => s.showStreaks);
   const { unit, accentTheme } = useSettings(useShallow((s) => ({ unit: s.unit, accentTheme: s.accentTheme })));
   const primaryHex = usePrimaryHex();
   const aurora = isAuroraAccent(accentTheme);
@@ -211,7 +212,7 @@ export default function ProgressScreen() {
                     <StatBlock align="start" label="Sessions" value={stats.sessions} />
                     <StatBlock align="start" label="Volume" value={<Num value={totalValue} unit={totalUnit} className="text-lg font-semibold" />} />
                     <StatBlock align="start" label="Sets" value={stats.totalSets} />
-                    <StatBlock align="start" label="In a row" value={`${stats.streak} week${stats.streak === 1 ? '' : 's'}`} />
+                    {showStreaks ? <StatBlock align="start" label="In a row" value={`${stats.streak} week${stats.streak === 1 ? '' : 's'}`} /> : null}
                   </View>
                 </Section>
 
@@ -270,7 +271,7 @@ export default function ProgressScreen() {
                     <ListRow
                       icon={<Icon icon={Trophy} size={18} color="muted-foreground" />}
                       title="Milestones"
-                      subtitle="Badges for sessions, volume and streaks"
+                      subtitle={showStreaks ? 'Badges for sessions, volume and streaks' : 'Badges for sessions, volume and records'}
                       onPress={() => router.push('/(app)/milestones' as Href)}
                     />
                     <ListRow

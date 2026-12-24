@@ -110,6 +110,8 @@ export interface CoachingSignal {
 
 export interface CoachingReasonInputs {
   lastSets: LastWorkingSet[];
+  /** Sets ticked last time, the ones without a weight included. */
+  lastTicked?: number;
   lastSessionAt: number | null;
   daysSinceLast: number | null;
   targetRepsMin: number;
@@ -228,6 +230,9 @@ export function reasonSentence(
     case 'rpe-hold':
       return `You did ${last} ${when} and rated the last set RPE ${inputs.lastSetRpe}, so do the same again before adding weight: ${next}.`;
     case 'cut-short':
+      if ((inputs.lastTicked ?? 0) > inputs.lastSets.length) {
+        return `You did ${inputs.lastTicked} of ${inputs.targetSets} sets ${when}, but only ${inputs.lastSets.length} ${inputs.lastSets.length === 1 ? 'has' : 'have'} a weight (${last}), so keep the weight: ${next}.`;
+      }
       return `You did ${inputs.lastSets.length} of ${inputs.targetSets} sets ${when} (${last}), so keep the weight and do them all: ${next}.`;
     case 'typo':
       return `You did ${last} ${when}. ${formatWeight(topWeight, unit)} looks like a typo, so it is left out: ${next}. You can fix it in that workout.`;
@@ -272,6 +277,7 @@ export function sessionsAtTarget(history: TopSetSample[], targetRepsMax: number)
 
 export interface ExplainContext {
   lastSets: LastWorkingSet[];
+  lastTicked?: number;
   /** Recent sessions' top sets, newest first. May be empty. */
   history: TopSetSample[];
   targetRepsMin: number;
@@ -297,6 +303,7 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
   const lastRpe = lastSet && !lastSet.dirty ? lastSet.rpe ?? null : null;
   const inputs: CoachingReasonInputs = {
     lastSets,
+    lastTicked: ctx.lastTicked,
     lastSessionAt,
     daysSinceLast,
     targetRepsMin: ctx.targetRepsMin,

@@ -641,7 +641,8 @@ export async function finishWorkout(
       endedAt, duration, options?.notes ?? null, now, logId,
     );
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
-    await enqueueSetUpserts(tx, [...restored, ...incomplete.map((r) => r.id)]);
+    if (log.deleted_at != null) await enqueueSetUpserts(tx, restored, log.deleted_at);
+    await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
     await enqueueLogUpsert(tx, logId);
     const kept = await tx.getFirstAsync<{ n: number }>(
       'SELECT COUNT(*) AS n FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',

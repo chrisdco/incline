@@ -70,7 +70,9 @@ import {
   updateSet,
   retimeWorkoutLog,
 } from '../queries/sessions';
-import { getWorkoutPrs } from '../queries/coaching/prs';
+import { getAllTimePrLeaderboard, getCelebrationPrExercises, getWorkoutPrs } from '../queries/coaching/prs';
+import { getTemplateSuggestions } from '../queries/coaching/suggestions';
+import { addExerciseToTemplate, createTemplate } from '../queries/templates';
 import { getTypicalDurations } from '../queries/templates';
 import { enqueueSync } from '../../sync/outbox';
 import { volatileKey } from '../../lib/session-volatile';
@@ -800,5 +802,63 @@ describe('summary against last time', () => {
     expect(await getPreviousTemplateVolume(second)).toMatchObject({ sets: 1, previousSets: 5 });
     expect(await isLatestOfRoutine(1, 1000)).toBe(false);
     expect(await isLatestOfRoutine(1, 2000)).toBe(true);
+  });
+});
+
+describe('records', () => {
+  it('are read once until something they rest on changes, then again', async () => {
+    await seedExercise(1);
+    await seedExercise(2);
+    const logId = await startWorkout(null, 'A');
+    await addExerciseToWorkout(logId, 1);
+    const [set] = await setIds(logId);
+    await updateSet(set!, { weight: 100, reps: 5, completed: true });
+    expect(await getAllTimePrLeaderboard()).toEqual([]);
+    await finishWorkout(logId);
+    const best = async () => (await getAllTimePrLeaderboard())[0]?.maxWeight;
+    expect(await best()).toBe(100);
+
+    const reads = vi.spyOn(db(), 'getAllAsync');
+    await Promise.all([best(), getCelebrationPrExercises([logId])]);
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+
+    await updateSet(set!, { weight: 110 });
+    expect(await best()).toBe(110);
+    await removeSet(set!);
+    expect(await best()).toBeUndefined();
+    await restoreSet(set!);
+    expect(await best()).toBe(110);
+    await expect(updateSetFails(set!)).rejects.toThrow();
+    expect(await best()).toBe(110);
+    await discardWorkout(logId);
+    expect(await best()).toBeUndefined();
+  });
+
+  async function updateSetFails(set: number) {
+    faults.failOn = /INTO sync_outbox/;
+    try {
+      await updateSet(set, { weight: 500 });
+    } finally {
+      faults.failOn = null;
+    }
+  }
+});
+
+describe('next time after a set ticked without a weight', () => {
+  it('counts every ticked set, and says which part has no weight', async () => {
+    await seedExercise(1, 'Bench');
+    const routine = await createTemplate('Push', '', 'beginner');
+    await addExerciseToTemplate(routine, 1, 3, 6, 8, 90);
+    const log = await startWorkout(routine, 'Push');
+    const [one, two] = await setIds(log);
+    await updateSet(one, { weight: 60, reps: 8, completed: true });
+    await updateSet(two, { weight: 0, reps: 8, completed: true });
+    await finishWorkout(log);
+
+    const [next] = await getTemplateSuggestions(routine, 'metric');
+    expect(next.weight).toBe(60);
+    expect(next.reasonText).toContain('You did 2 of 3 sets last time, but only 1 has a weight');
+    expect(next.reason?.sentence).toContain('You did 2 of 3 sets');
   });
 });

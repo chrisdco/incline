@@ -64,11 +64,11 @@ function FeedSeparator() {
 /** "Week 2 of 8 · 3 in a row" once the plan has progress; module-level for the React Compiler. */
 const SHORT_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function planMeta(week: number, progress: { totalWeeks: number; streak: number; finished: boolean } | null | undefined, movedFrom: number | null): string {
+function planMeta(week: number, progress: { totalWeeks: number; streak: number; finished: boolean } | null | undefined, movedFrom: number | null, showStreaks: boolean): string {
   const moved = movedFrom !== null ? `Moved from ${SHORT_DAY[new Date(movedFrom).getDay()]} · ` : '';
   if (!progress) return `${moved}Week ${week}`;
   const head = progress.finished ? 'Plan complete' : `Week ${week} of ${progress.totalWeeks}`;
-  return `${moved}${progress.streak > 1 ? `${head} · ${progress.streak} in a row` : head}`;
+  return `${moved}${showStreaks && progress.streak > 1 ? `${head} · ${progress.streak} in a row` : head}`;
 }
 
 /** Footnote for the plan's state that Home can't act on itself (PLANS.md §4a). */
@@ -97,6 +97,7 @@ export default function HomeScreen() {
   const clear = useActiveWorkout((s) => s.clear);
   const feed = useWorkoutFeedLogs();
   const refreshFeed = feed.refresh;
+  const showStreaks = useSettings((s) => s.showStreaks);
   const healthOn = useSettings((s) => s.healthConnectEnabled);
   const { data: health } = useQuery({ ...healthSnapshotQuery, enabled: healthOn });
   const { consistency, contextCards, narrationHeadline, readiness, onReadiness } = useHomeCoachingContext({
@@ -209,7 +210,7 @@ export default function HomeScreen() {
   const name = profile?.name?.trim() || 'Athlete';
   const hasData = (stats?.totalSessions ?? 0) > 0;
   const showEmpty = !hasData && !statsLoading;
-  const streak = stats?.streak ?? 0;
+  const streak = showStreaks ? stats?.streak ?? 0 : 0;
   const thisWeek = stats?.weeklyVolume?.[stats.weeklyVolume.length - 1];
   const weekSessions = consistency?.sessionsThisWeek ?? thisWeek?.sessions ?? 0;
   const suggestedMuscles = (suggested?.exercises ?? [])
@@ -267,7 +268,7 @@ export default function HomeScreen() {
             goal={weeklyWorkoutGoal}
             streakWeeks={streak}
             now={nowMs}
-            action={<AskAboutLink about={{ kind: 'insight', label: `This week: ${weekSessions} sessions, ${streak}w streak` }} question="How is my week going?" />}
+            action={<AskAboutLink about={{ kind: 'insight', label: `This week: ${weekSessions} sessions${showStreaks ? `, ${streak}w streak` : ''}` }} question="How is my week going?" />}
           />
         </View>
       ) : null}
@@ -292,7 +293,7 @@ export default function HomeScreen() {
             eyebrow={`Today · ${todaySlot!.program.name}`}
             title={programWorkout.templateName ?? 'Workout'}
             sentence={sentenceFor(programWorkout.templateId, programWorkout.estimatedMinutes)}
-            meta={planMeta(todaySlot!.week, planProgress, todaySlot!.movedFrom)}
+            meta={planMeta(todaySlot!.week, planProgress, todaySlot!.movedFrom, showStreaks)}
             footnote={planFootnote(todaySlot)}
             muscles={todayMuscles}
             onPreview={() => router.push(`/workout/${programWorkout.templateId}`)}
@@ -380,7 +381,7 @@ export default function HomeScreen() {
             className="px-0 py-8"
             icon={<Icon icon={Dumbbell} size={28} color="muted-foreground" />}
             title="No workouts yet"
-            description="Finish your first session and your history, streaks and progress show up here."
+            description="Finish your first session and your history and progress show up here."
             steps={[
               { label: 'Start an empty workout', hint: 'Add exercises as you go', onPress: () => { if (!starting) handleTemplateStart(null, 'Quick Workout'); } },
               { label: 'Choose a routine', hint: 'Start from one you have', onPress: () => setPickerOpen(true) },

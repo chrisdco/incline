@@ -27,8 +27,8 @@ export async function addBodyweightEntry(value: number, inputLabel: string, reco
   });
 }
 
-/** Entries in canonical kg (rows synced from an older build may still carry 'lb'). */
-export async function getBodyweightEntries(limit = 90): Promise<{ id: number; weight: number; unit: string; recordedAt: number }[]> {
+/** Newest first, all of them unless `limit` is given. Canonical kg (rows synced from an older build may still carry 'lb'). */
+export async function getBodyweightEntries(limit = -1): Promise<{ id: number; weight: number; unit: string; recordedAt: number }[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<{ id: number; weight: number; unit: string; recorded_at: number }>(
     'SELECT id, weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL ORDER BY recorded_at DESC LIMIT ?',

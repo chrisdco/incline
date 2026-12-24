@@ -60,6 +60,7 @@ export default function EditProfileScreen() {
   const { toast } = useToast();
   const { getToken, isSignedIn } = useAppAuth();
   const unit = useSettings((s) => s.unit);
+  const showBodyweight = useSettings((s) => s.enabledBodyMetrics.includes('bodyweight'));
   const { data: profile, refetch } = useProfile();
   const { data: records } = useAllTimeRecords();
 
@@ -374,10 +375,12 @@ export default function EditProfileScreen() {
             </View>
           </View>
 
-          <View className="gap-1.5">
-            <Caption>Bodyweight ({unit === 'metric' ? 'kg' : 'lb'})</Caption>
-            <Input value={bodyweight} onChangeText={(t) => setBodyweight(cleanDecimalInput(t))} placeholder="Optional" keyboardType="decimal-pad" />
-          </View>
+          {showBodyweight ? (
+            <View className="gap-1.5">
+              <Caption>Bodyweight ({unit === 'metric' ? 'kg' : 'lb'})</Caption>
+              <Input value={bodyweight} onChangeText={(t) => setBodyweight(cleanDecimalInput(t))} placeholder="Optional" keyboardType="decimal-pad" />
+            </View>
+          ) : null}
         </View>
 
         <Section title={`Pinned lifts · up to ${PINNED_LIFTS_MAX}`}>

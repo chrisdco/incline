@@ -68,7 +68,7 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [bodyweight, setBodyweight] = useState('');
-  const [goal, setGoal] = useState<Goal>('build_muscle');
+  const [goal, setGoal] = useState<Goal | null>(null);
   // The invitation's profile fills these in; a tap here always wins.
   const starting = useStartingDefaults();
   const [pickedLevel, setExperienceLevel] = useState<ExperienceLevel | null>(null);
@@ -81,6 +81,10 @@ export default function OnboardingScreen() {
   const next = () => {
     if (step === 0 && !name.trim()) {
       toast({ title: 'Add your name', description: 'So we can greet you on Home.', variant: 'warning' });
+      return;
+    }
+    if (step === 2 && !goal) {
+      toast({ title: 'Pick a goal', description: 'You can change it later in your profile.', variant: 'warning' });
       return;
     }
     if (step < TOTAL_STEPS - 1) {
@@ -101,6 +105,10 @@ export default function OnboardingScreen() {
   const finish = async (withAi: boolean) => {
     if (!name.trim()) {
       toast({ title: 'Add your name', variant: 'warning' });
+      return;
+    }
+    if (!goal) {
+      setStep(2);
       return;
     }
     setSaving(true);

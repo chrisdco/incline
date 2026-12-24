@@ -45,7 +45,8 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
   vi.doMock('@/lib/telemetry/events', () => ({ uploadAppEvents: async () => {} }));
   vi.doMock('@/lib/telemetry/track', () => ({ track: () => {} }));
   vi.doMock('@/lib/error-sink', () => ({ captureError: () => {} }));
-  vi.doMock('@/store/settings-store', () => ({ applyRemoteAccountPrefs: () => {}, useSettings: { getState: () => ({ hiddenSeedTemplates: [] }) } }));
+  const markWhatsNewSeen = vi.fn();
+  vi.doMock('@/store/settings-store', () => ({ applyRemoteAccountPrefs: () => {}, useSettings: { getState: () => ({ hiddenSeedTemplates: [], markWhatsNewSeen }) } }));
   vi.doMock('@/sync/photo-blobs', () => ({ drainPhotoBlobs: async () => {}, enqueuePhotoBlob: async () => {}, localPhotoPath: () => '' }));
   vi.doMock('@/sync/supabase-auth', () => ({
     syncBackendReady: () => true,
@@ -64,7 +65,7 @@ async function loadApp(name: PhoneName, ctx: { db: () => TestDbHandle; client: (
     import('@/db/queries/memory'),
     import('@/sync/keep-finished'),
   ]);
-  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, keep, uuids };
+  return { engine, outbox, sessions, templates, exercises, gyms, bodyweight, profile, programs, memory, keep, uuids, markWhatsNewSeen };
 }
 
 export type App = Awaited<ReturnType<typeof loadApp>>;
