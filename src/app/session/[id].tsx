@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Pressable,
   TextInput,
   View,
@@ -253,6 +254,14 @@ export default function SessionScreen() {
       };
     }, [logId]),
   );
+
+  // Locked, or away for a call: the app may never come back, so keep the notes now.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') void engine.commitNotes();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Keep the reopen cache fresh on every state change.
   useEffect(() => {

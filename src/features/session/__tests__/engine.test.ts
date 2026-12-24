@@ -173,6 +173,27 @@ describe('session engine: open + rest seeding', () => {
   });
 });
 
+describe('session engine: opening on cached rows', () => {
+  it('a tick made after the rows were read, before the rest has loaded, is kept', async () => {
+    const stored = workout(1, [set(1, 10)]);
+    const h = harness({ 1: stored });
+    (h.deps.updateSet as ReturnType<typeof vi.fn>).mockImplementation(async (_id: number, p: SetPatch) => {
+      Object.assign(stored.sets[0], p);
+    });
+    let release!: () => void;
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    h.deps.getRestDefaultsForSession = vi.fn(() => slow.then(() => ({})));
+    const opening = h.engine.open(1, structuredClone(stored));
+    await tick(); // the rows are in, the rest defaults are not
+    h.engine.toggleComplete(1);
+    release();
+    await opening;
+    expect(h.engine.store.getState().session?.sets[0].completed).toBe(true);
+  });
+});
+
 describe('session engine: pause (#171)', () => {
   it('banks paused ms and survives relaunch while paused', async () => {
     const logs = { 1: workout(1, [set(1, 10)]) };
@@ -257,6 +278,7 @@ describe('session engine: per-set write order (#164)', () => {
       order.push(p.completed!);
     });
     h.engine.toggleComplete(1);
+    h.advance(1000); // sooner would be a double tap, which counts once
     h.engine.toggleComplete(1);
     h.engine.toggleComplete(1);
     expect(h.engine.store.getState().session?.sets[0].completed).toBe(true);

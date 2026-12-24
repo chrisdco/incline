@@ -51,6 +51,8 @@ export type CoachingRule =
   | 'clean-up'
   | 'comeback'
   | 'rpe-hold'
+  | 'cut-short'
+  | 'typo'
   | 'readiness'
   | 'deload'
   | 'plateau-reset';
@@ -65,6 +67,8 @@ export const RULE_LABEL: Record<CoachingRule | CoachingSignalRule, string> = {
   'clean-up': 'Same again, clean',
   comeback: 'Back from a break: lighter',
   'rpe-hold': 'Hard last set: hold',
+  'cut-short': 'Cut short: same weight',
+  typo: 'Looks like a typo',
   readiness: 'Tired check-in: lighter',
   deload: 'Deload',
   'plateau-reset': 'Plateau reset',
@@ -80,6 +84,8 @@ const REGISTER_ID: Partial<Record<CoachingRule, string>> = {
   'clean-up': 'dirty-repeat',
   comeback: 'comeback',
   'rpe-hold': 'hard-last-set',
+  'cut-short': 'cut-short',
+  typo: 'typo',
 };
 
 export function registeredRule(rule: CoachingRule): TrainingRule | null {
@@ -146,6 +152,8 @@ const RULE_BY_CODE: Record<ReasonCode, CoachingRule> = {
   clean_up: 'clean-up',
   comeback: 'comeback',
   high_rpe_hold: 'rpe-hold',
+  cut_short: 'cut-short',
+  typo_hold: 'typo',
   readiness_hold: 'readiness',
   plateau_reset: 'plateau-reset',
 };
@@ -219,6 +227,10 @@ export function reasonSentence(
       return `You did ${last} ${when}. After a break that long, start a little lighter: ${next}.`;
     case 'rpe-hold':
       return `You did ${last} ${when} and rated the last set RPE ${inputs.lastSetRpe}, so do the same again before adding weight: ${next}.`;
+    case 'cut-short':
+      return `You did ${inputs.lastSets.length} of ${inputs.targetSets} sets ${when} (${last}), so keep the weight and do them all: ${next}.`;
+    case 'typo':
+      return `You did ${last} ${when}. ${formatWeight(topWeight, unit)} looks like a typo, so it is left out: ${next}. You can fix it in that workout.`;
     case 'readiness':
       return `You did ${last} ${when}, but checked in tired today, so go a little lighter: ${next}.`;
     case 'deload':

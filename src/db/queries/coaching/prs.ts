@@ -45,16 +45,17 @@ function mapRow(r: PrSetRow): PrSetInput & { exerciseName: string } {
   };
 }
 
+/** Oldest workout first. A set belongs to its workout's time, whenever it was typed. */
 async function loadWorkingPrSets(): Promise<(PrSetInput & { exerciseName: string })[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<PrSetRow>(
     `SELECT s.id as setId, s.workout_log_id as workoutLogId, s.exercise_id as exerciseId, e.name as exerciseName,
-            s.set_index as setIndex, s.weight, s.reps, s.set_type as setType, s.created_at as createdAt
+            s.set_index as setIndex, s.weight, s.reps, s.set_type as setType, w.started_at as createdAt
      FROM set_entries s
      JOIN workout_logs w ON w.id = s.workout_log_id
      JOIN exercises e ON e.id = s.exercise_id
      WHERE ${WORKING_PR_PREDICATE}
-     ORDER BY s.created_at, s.set_index, s.id`,
+     ORDER BY w.started_at, w.id, s.set_index, s.id`,
   );
   return rows.map(mapRow);
 }

@@ -84,7 +84,7 @@ describe('getExercisePRSummaries', () => {
     const all = await getExercisePRSummaries([10, 20, 30]);
 
     expect(all[10].heaviestWeight).toBe(100);
-    expect(all[10].heaviestWeightAt).toBe(20);
+    expect(all[10].heaviestWeightAt).toBe(200); // when the second workout was, not when its set was typed
     expect(all[10].bestSetVolume).toBe(800);
     expect(all[10].bestSessionVolume).toBe(1300);
     expect(all[10].best1RM).toBeCloseTo(116.67, 2);

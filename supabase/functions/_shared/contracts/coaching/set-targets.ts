@@ -22,7 +22,7 @@ export interface RepRange {
   max: number;
 }
 
-export type TargetChange = 'add-reps' | 'add-load' | 'below-range' | 'clean-up' | 'hard-hold' | 'hold' | 'comeback' | 'tired';
+export type TargetChange = 'add-reps' | 'add-load' | 'below-range' | 'clean-up' | 'hard-hold' | 'hold' | 'comeback' | 'tired' | 'cut-short' | 'typo';
 
 export interface SetTarget {
   weightKg: number;
@@ -34,6 +34,8 @@ export interface TargetInput {
   /** Last session's working sets, in order. */
   last: readonly DoneSet[];
   range: RepRange;
+  /** Heaviest set of each session before the last one, newest first; omitted = unknown. */
+  before?: readonly DoneSet[];
   /** Working sets planned. */
   sets: number;
   unit: Unit;
@@ -53,10 +55,24 @@ export function expectedReps(set: { weightKg: number; reps: number }, atKg: numb
   return Math.max(1, Math.floor((e1rm(set.weightKg, set.reps) / atKg - 1) * 30 + 1e-6));
 }
 
+/** The heaviest weight that is far beyond every recent session (800 for 80); null = none. */
+export function typoWeightKg(last: readonly DoneSet[], before: readonly DoneSet[] = []): number | null {
+  if (before.length < TRAINING.typoMinSessions) return null;
+  const limit = Math.max(...before.map((s) => s.weightKg)) * TRAINING.typoFactor;
+  const top = Math.max(0, ...last.map((s) => s.weightKg));
+  return limit > 0 && top > limit ? top : null;
+}
+
 /** Targets for every planned set; empty when nothing was lifted last time. */
 export function nextSetTargets(input: TargetInput): SetTarget[] {
-  const last = input.last.filter((s) => s.weightKg > 0 && s.reps > 0);
-  if (last.length === 0) return [];
+  const done = input.last.filter((s) => s.weightKg > 0 && s.reps > 0);
+  if (done.length === 0) return [];
+  // Never build on a typo: use the other sets, or the session before.
+  const typo = typoWeightKg(done, input.before) !== null;
+  const limit = typo ? Math.max(...input.before!.map((s) => s.weightKg)) * TRAINING.typoFactor : Infinity;
+  const real = done.filter((s) => s.weightKg <= limit);
+  const last = real.length > 0 ? real : [input.before![0]!];
+  const cutShort = done.length < input.sets * TRAINING.cutShortShare;
   const { range, unit, increment } = input;
   const lower = (kg: number) => {
     const w = stepLoadKg(kg, unit, -1, increment);
@@ -70,6 +86,8 @@ export function nextSetTargets(input: TargetInput): SetTarget[] {
     }
     if (input.tired) return { weightKg: lower(s.weightKg), reps: s.reps, change: 'tired' };
 
+    if (typo) return { weightKg: s.weightKg, reps: s.reps, change: 'typo' };
+
     const group = last.filter((x) => same(x.weightKg, s.weightKg));
     if (group.some((x) => x.dirty)) return { weightKg: s.weightKg, reps: s.reps, change: 'clean-up' };
 
@@ -82,6 +100,7 @@ export function nextSetTargets(input: TargetInput): SetTarget[] {
       };
     }
     if ((group.at(-1)!.rpe ?? 0) >= TRAINING.hardSetRpe) return { weightKg: s.weightKg, reps: s.reps, change: 'hard-hold' };
+    if (cutShort) return { weightKg: s.weightKg, reps: s.reps, change: 'cut-short' };
     const up = stepLoadKg(s.weightKg, unit, 1, increment);
     const heavier = last.filter((x) => x.weightKg > s.weightKg + 0.01).map((x) => x.weightKg);
     if (heavier.length > 0 && up >= Math.min(...heavier) - 0.01) return { weightKg: s.weightKg, reps: s.reps, change: 'hold' };

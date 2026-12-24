@@ -1,7 +1,9 @@
 /**
  * Whether auto-rest should start after completing a set.
- * Solo: always. Superset: only when every exercise in the group has completed
- * the same setIndex (one round finished).
+ * Solo: always. Superset: only when the round is finished, i.e. every other
+ * exercise of the group has done its nth set too, or has none left to do.
+ * Rounds are counted, not read from setIndex: warm-ups, drops and deleted
+ * sets shift the index of one exercise and not the other.
  */
 export function shouldStartRestAfterComplete(
   sets: {
@@ -32,14 +34,17 @@ export function shouldStartRestAfterComplete(
   ];
   if (groupExerciseIds.length <= 1) return { start: true, kind: 'set' };
 
-  const roundDone = groupExerciseIds.every((exerciseId) =>
-    sets.some(
-      (s) =>
-        s.exerciseId === exerciseId &&
-        s.supersetGroup === groupId &&
-        s.setIndex === target.setIndex &&
-        s.completed,
-    ),
-  );
+  const warmup = target.setType === 'warmup';
+  const roundsOf = (exerciseId: number) =>
+    sets
+      .filter((s) => s.exerciseId === exerciseId && s.setType !== 'drop' && (s.setType === 'warmup') === warmup)
+      .sort((a, b) => a.setIndex - b.setIndex);
+  // A drop belongs to the round of the set above it.
+  const round = roundsOf(target.exerciseId).filter((s) => s.setIndex <= target.setIndex).length;
+  const roundDone = groupExerciseIds.every((exerciseId) => {
+    if (exerciseId === target.exerciseId) return true;
+    const own = roundsOf(exerciseId);
+    return own.every((s) => s.completed) || own.filter((s) => s.completed).length >= round;
+  });
   return { start: roundDone, kind: 'superset' };
 }
