@@ -22,14 +22,14 @@ function label(s: string) {
 export function CreateExerciseForm({
   onCreated,
   onCancel,
-  fromSearch = false,
+  searched = '',
 }: {
-  /** Opened after a search that had a query (telemetry: search misses that became custom exercises). */
-  fromSearch?: boolean;
-  onCreated: () => void;
+  /** What was typed in the search that found nothing: becomes the name. */
+  searched?: string;
+  onCreated: (id: number) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(searched.trim());
   const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('chest');
   const [equipment, setEquipment] = useState<Equipment>('barbell');
   const [pattern, setPattern] = useState<MovementPattern>('horizontal_push');
@@ -57,9 +57,9 @@ export function CreateExerciseForm({
       tips: tips.trim() || undefined,
     };
     try {
-      await createCustomExercise(input);
-      track('exercise_created', { from_search: fromSearch });
-      onCreated();
+      const id = await createCustomExercise(input);
+      track('exercise_created', { from_search: searched.trim().length > 0 });
+      onCreated(id);
     } catch {
       setError('Failed to save exercise');
     }

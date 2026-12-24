@@ -1,8 +1,8 @@
 import { formatRest } from '@/lib/format-rest';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_ROUTINE_WARMUPS } from '@/contracts/templates/warmups';
 import { Pressable, View } from 'react-native';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardVisible } from '@/hooks/use-keyboard-visible';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
@@ -126,6 +126,9 @@ export default function TemplateEditorScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const goOn = useRef<(() => void) | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -225,6 +228,15 @@ export default function TemplateEditorScreen() {
     }
   };
 
+  // Exercises of a saved routine are written at once; the rest waits for Save.
+  const dirty = template
+    ? name !== template.name || description !== template.description || difficulty !== template.difficulty || estimatedMinutes !== template.estimatedMinutes
+    : isNew && (name.trim() !== '' || description.trim() !== '' || exercises.length > 0);
+  usePreventRemove(dirty && !saving && !leaving, ({ repeat }) => {
+    goOn.current = repeat;
+    setLeaveOpen(true);
+  });
+
   const save = async () => {
     if (!name.trim()) {
       toast({ title: 'Add a name', variant: 'warning' });
@@ -236,10 +248,12 @@ export default function TemplateEditorScreen() {
         const newId = await createTemplate(name.trim(), description.trim(), pickedDifficulty, estimatedMinutes);
         await addTemplateExercises(newId, exercises);
         toast({ title: 'Routine created', variant: 'success' });
+        setLeaving(true);
         router.replace(`/workout/${newId}`);
       } else if (templateId) {
         await updateTemplate(templateId, { name: name.trim(), description: description.trim(), difficulty, estimatedMinutes });
         toast({ title: 'Routine saved', variant: 'success' });
+        setLeaving(true);
         router.back();
       }
     } catch {
@@ -250,6 +264,7 @@ export default function TemplateEditorScreen() {
 
   const handleDelete = async () => {
     if (!templateId) return;
+    setLeaving(true);
     await deleteTemplate(templateId);
     setDeleteOpen(false);
     toast({ title: 'Routine deleted', variant: 'success' });
@@ -420,6 +435,19 @@ export default function TemplateEditorScreen() {
         </Button>
       </View>
       )}
+
+      <Dialog
+        open={leaveOpen}
+        onOpenChange={setLeaveOpen}
+        title={isNew ? 'Discard this routine?' : 'Discard changes?'}
+        description={isNew ? 'It is not saved yet.' : 'Your changes to this routine are not saved.'}
+        footer={
+          <>
+            <Button variant="outline" onPress={() => setLeaveOpen(false)}>Keep editing</Button>
+            <Button variant="destructive" onPress={() => { setLeaveOpen(false); setLeaving(true); goOn.current?.(); }}>Discard</Button>
+          </>
+        }
+      />
 
       <ExercisePickerSheet open={pickerOpen} onOpenChange={setPickerOpen} onPick={addExercise} />
       {templateId ? (
