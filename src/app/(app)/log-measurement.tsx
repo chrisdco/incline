@@ -56,7 +56,7 @@ export default function LogMeasurementScreen() {
   const params = useLocalSearchParams<{ metric?: string }>();
   const { unit, enabledBodyMetrics } = useSettings(useShallow((s) => ({ unit: s.unit, enabledBodyMetrics: s.enabledBodyMetrics })));
   const metrics = BODY_METRICS.filter((m) => enabledBodyMetrics.includes(m));
-  const [metric, setMetric] = useState<BodyMetric>(() => (BODY_METRICS as readonly string[]).includes(params.metric ?? '') ? (params.metric as BodyMetric) : 'bodyweight');
+  const [metric, setMetric] = useState<BodyMetric>(() => (BODY_METRICS as readonly string[]).includes(params.metric ?? '') ? (params.metric as BodyMetric) : metrics[0] ?? 'bodyweight');
   const [text, setText] = useState('');
   const [daysAgo, setDaysAgo] = useState(0);
   const [saving, setSaving] = useState(false);

@@ -7,6 +7,7 @@ import { StatBlock } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import type { PlanDay, PlanProgress } from '@/lib/plan-progress';
 import { cn } from '@/lib/cn';
+import { useSettings } from '@/store/settings-store';
 
 const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const STATUS_LABEL: Record<PlanDay['status'], string> = {
@@ -24,6 +25,7 @@ const STATUS_LABEL: Record<PlanDay['status'], string> = {
  * no red): the point is the next session, not guilt.
  */
 export function PlanProgressCard({ progress }: { progress: PlanProgress }) {
+  const showStreaks = useSettings((s) => s.showStreaks);
   const weeks = Array.from({ length: progress.totalWeeks }, (_, i) => i + 1);
   const pct = progress.scheduled ? Math.round((progress.done / progress.scheduled) * 100) : 0;
   return (
@@ -39,8 +41,12 @@ export function PlanProgressCard({ progress }: { progress: PlanProgress }) {
       </View>
       <View className="flex-row">
         <StatBlock label="Done" value={`${progress.done}/${progress.scheduled}`} />
-        <StatBlock label="Streak" value={progress.streak} tone={progress.streak > 0 ? 'primary' : 'default'} />
-        <StatBlock label="Best" value={progress.bestStreak} />
+        {showStreaks ? (
+          <>
+            <StatBlock label="Streak" value={progress.streak} tone={progress.streak > 0 ? 'primary' : 'default'} />
+            <StatBlock label="Best" value={progress.bestStreak} />
+          </>
+        ) : null}
       </View>
       <View className="gap-2">
         {weeks.map((week) => {

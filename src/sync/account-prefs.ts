@@ -22,6 +22,7 @@ export const ACCOUNT_PREF_KEYS = [
   'autoStartRest',
   'defaultRestSeconds',
   'showSessionGhost',
+  'showStreaks',
   'exerciseWeightUnits',
   'progressionAutonomy',
   'dumbbellLoadDefault',
@@ -48,6 +49,8 @@ export type AccountPrefsPayload = {
   autoStartRest: boolean;
   defaultRestSeconds: number;
   showSessionGhost: boolean;
+  /** Weeks and sessions in a row, on every screen. */
+  showStreaks: boolean;
   /** exerciseRefKey → 'metric' | 'imperial' (display only). */
   exerciseWeightUnits: Record<string, 'metric' | 'imperial'>;
   /** Plateau fixes: ask first, auto-apply low-risk coach fixes, or off (PROGRESSION.md §6). */
@@ -79,6 +82,7 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   autoStartRest: true,
   defaultRestSeconds: 90,
   showSessionGhost: true,
+  showStreaks: true,
   exerciseWeightUnits: {},
   progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
   dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -123,6 +127,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
       typeof state.showSessionGhost === 'boolean'
         ? state.showSessionGhost
         : ACCOUNT_PREF_DEFAULTS.showSessionGhost,
+    showStreaks: typeof state.showStreaks === 'boolean' ? state.showStreaks : ACCOUNT_PREF_DEFAULTS.showStreaks,
     exerciseWeightUnits: sanitizeExerciseWeightUnits(state.exerciseWeightUnits),
     progressionAutonomy: isProgressionAutonomy(state.progressionAutonomy)
       ? state.progressionAutonomy

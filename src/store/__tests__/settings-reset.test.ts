@@ -27,6 +27,7 @@ vi.mock('@/db/client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
+import { pickAccountPrefs } from '@/sync/account-prefs';
 import { applyRemoteAccountPrefs, resetAccountPreferences, useSettings } from '../settings-store';
 
 beforeEach(() => {
@@ -86,5 +87,26 @@ describe('applyRemoteAccountPrefs', () => {
     expect(s.weeklyWorkoutGoal).toBe(3);
     expect(s.mascot).toBe('off');
     expect(s.dumbbellLoadDefault).toBe('total');
+  });
+});
+
+describe('hiding what someone would rather not see', () => {
+  it('hides body weight and streaks, and keeps them hidden on the next phone', () => {
+    resetAccountPreferences();
+    useSettings.getState().setShowStreaks(false);
+    useSettings.getState().toggleBodyMetric('bodyweight');
+    const sent = pickAccountPrefs({ ...useSettings.getState() });
+
+    resetAccountPreferences();
+    expect(useSettings.getState().showStreaks).toBe(true);
+    applyRemoteAccountPrefs(sent);
+    expect(useSettings.getState().showStreaks).toBe(false);
+    expect(useSettings.getState().enabledBodyMetrics).toEqual(['waist', 'arms', 'chest']);
+  });
+
+  it('keeps the last body metric on', () => {
+    useSettings.setState({ enabledBodyMetrics: ['waist'] });
+    useSettings.getState().toggleBodyMetric('waist');
+    expect(useSettings.getState().enabledBodyMetrics).toEqual(['waist']);
   });
 });

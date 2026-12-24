@@ -83,6 +83,7 @@ interface SettingsState extends Settings {
   /** Every update up to now counts as seen: closing What's new, or signing up today. */
   markWhatsNewSeen: () => void;
   setShowSessionGhost: (enabled: boolean) => void;
+  setShowStreaks: (enabled: boolean) => void;
   setMascot: (mascot: MascotPref) => void;
   /** Remember a deleted built-in routine so other devices hide it too (#195). */
   hideSeedTemplate: (id: number) => void;
@@ -211,6 +212,7 @@ export const useSettings = create<SettingsState>()(
       weeklyWorkoutGoal: 4,
       dismissedAnnouncementIds: [],
       showSessionGhost: true,
+      showStreaks: true,
       mascot: DEFAULT_MASCOT,
       hiddenSeedTemplates: [],
       sectionLayouts: {},
@@ -299,12 +301,12 @@ export const useSettings = create<SettingsState>()(
         set({ enabledBodyMetrics: sanitizeEnabledBodyMetrics(metrics) }),
       toggleBodyMetric: (metric) =>
         set((s) => {
-          if (metric === 'bodyweight') return s;
           const has = s.enabledBodyMetrics.includes(metric);
           const next = has
             ? s.enabledBodyMetrics.filter((m) => m !== metric)
             : [...s.enabledBodyMetrics, metric];
-          return { enabledBodyMetrics: sanitizeEnabledBodyMetrics(next) };
+          // The last one stays: a page with nothing to measure has no way on.
+          return next.length > 0 ? { enabledBodyMetrics: sanitizeEnabledBodyMetrics(next) } : s;
         }),
       setWeeklyWorkoutGoal: (weeklyWorkoutGoal) =>
         set({ weeklyWorkoutGoal: sanitizeWeeklyGoal(weeklyWorkoutGoal) }),
@@ -317,6 +319,7 @@ export const useSettings = create<SettingsState>()(
           dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, ...WHATS_NEW.map((i) => i.id)]),
         })),
       setShowSessionGhost: (showSessionGhost) => set({ showSessionGhost }),
+      setShowStreaks: (showStreaks) => set({ showStreaks }),
       setMascot: (mascot) => set({ mascot }),
       setSectionLayout: (screen, layout) =>
         set((s) => {
@@ -376,6 +379,7 @@ export const useSettings = create<SettingsState>()(
         weeklyWorkoutGoal: s.weeklyWorkoutGoal,
         dismissedAnnouncementIds: s.dismissedAnnouncementIds,
         showSessionGhost: s.showSessionGhost,
+        showStreaks: s.showStreaks,
         mascot: s.mascot,
         hiddenSeedTemplates: s.hiddenSeedTemplates,
         sectionLayouts: s.sectionLayouts,
@@ -448,6 +452,7 @@ export const useSettings = create<SettingsState>()(
           weeklyWorkoutGoal: sanitizeWeeklyGoal(p.weeklyWorkoutGoal),
           dismissedAnnouncementIds: sanitizeDismissedIds(p.dismissedAnnouncementIds),
           showSessionGhost: typeof p.showSessionGhost === 'boolean' ? p.showSessionGhost : true,
+          showStreaks: p.showStreaks !== false,
           mascot: isMascotPref(p.mascot) ? p.mascot : DEFAULT_MASCOT,
           hiddenSeedTemplates: sanitizeSeedIds(p.hiddenSeedTemplates),
           sectionLayouts: sanitizeSectionLayouts(p.sectionLayouts),
@@ -554,6 +559,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       autoStartRest: ACCOUNT_PREF_DEFAULTS.autoStartRest,
       defaultRestSeconds: ACCOUNT_PREF_DEFAULTS.defaultRestSeconds,
       showSessionGhost: ACCOUNT_PREF_DEFAULTS.showSessionGhost,
+      showStreaks: ACCOUNT_PREF_DEFAULTS.showStreaks,
       mascot: ACCOUNT_PREF_DEFAULTS.mascot,
       hiddenSeedTemplates: [],
       sectionLayouts: {},
@@ -602,6 +608,7 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       autoStartRest: prefs.autoStartRest,
       defaultRestSeconds: prefs.defaultRestSeconds,
       showSessionGhost: prefs.showSessionGhost,
+      showStreaks: prefs.showStreaks,
       mascot: prefs.mascot,
       exerciseWeightUnits: sanitizeExerciseWeightUnits(prefs.exerciseWeightUnits),
       progressionAutonomy: prefs.progressionAutonomy,

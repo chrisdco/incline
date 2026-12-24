@@ -30,6 +30,7 @@ export default function WeekReportScreen() {
   const weekStartMs = weekStartParam ? Number(weekStartParam) : defaultWeekStart;
   const router = useRouter();
   const unit = useSettings((s) => s.unit);
+  const showStreaks = useSettings((s) => s.showStreaks);
   const { data: recap, loading, error, refetch } = useWeeklyRecap(
     Number.isFinite(weekStartMs) ? weekStartMs : defaultWeekStart,
   );
@@ -87,7 +88,7 @@ export default function WeekReportScreen() {
             { label: 'Sessions', value: recap.sessions },
             { label: 'Volume', value: volumeLabel },
             { label: 'Sets', value: recap.totalSets },
-            { label: 'In a row', value: `${recap.streak} week${recap.streak === 1 ? '' : 's'}` },
+            ...(showStreaks ? [{ label: 'In a row', value: `${recap.streak} week${recap.streak === 1 ? '' : 's'}` }] : []),
           ]}
         />
 

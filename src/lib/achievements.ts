@@ -76,8 +76,10 @@ function forDisplay(a: AchievementDef, unit: Unit): AchievementDef {
 export function evaluateAchievements(
   stats: ProgressStats | null | undefined,
   unit: Unit = 'metric',
+  /** Off = this person hides streaks, badges for them included. */
+  streaks = true,
 ): AchievementStatus[] {
-  return ACHIEVEMENTS.map((a) => {
+  return ACHIEVEMENTS.filter((a) => streaks || a.metric !== 'streak').map((a) => {
     const raw = stats ? currentFor(a.metric, stats) : 0;
     const shown = forDisplay(a, unit);
     const current = a.metric === 'volume' ? Math.floor(kgToDisplay(raw, unit)) : raw;

@@ -68,7 +68,8 @@ export function WeekShareStatsSlide({
   sessions: number;
   volumeLabel: string;
   sets: number;
-  streak: number;
+  /** Null = this person hides streaks. */
+  streak: number | null;
   volumeDeltaPct: number | null;
   backgroundColor?: string;
 }) {
@@ -88,7 +89,7 @@ export function WeekShareStatsSlide({
             ['Sessions', String(sessions)],
             ['Volume', volumeLabel],
             ['Sets', String(sets)],
-            ['Streak', `${streak}w`],
+            ...(streak === null ? [] : [['Streak', `${streak}w`] as const]),
             ['Volume trend', delta],
           ] as const
         ).map(([label, value]) => (

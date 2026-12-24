@@ -48,6 +48,7 @@ export default function ProfileScreen() {
   const screenContent = useTabScreenContent();
   const { toast } = useToast();
   const unit = useSettings((s) => s.unit);
+  const showStreaks = useSettings((s) => s.showStreaks);
   const weekStartsOn = useSettings((s) => (s.weekStartsOn === 'sunday' ? 0 : 1));
   const weeklyGoal = useSettings((s) => s.weeklyWorkoutGoal);
   const { data: profile, refetch } = useProfile();
@@ -156,7 +157,7 @@ export default function ProfileScreen() {
         <View className="mt-5 flex-row border-y border-divider py-3">
           {can.workouts || own ? <StatBlock label="Workouts" value={page?.totalWorkouts ?? 0} /> : null}
           {can.stats ? <StatBlock label="This week" value={page?.sessionsThisWeek ?? 0} /> : null}
-          {can.stats ? <StatBlock label="Streak" value={`${page?.streakWeeks ?? 0} wk`} /> : null}
+          {can.stats && showStreaks ? <StatBlock label="Streak" value={`${page?.streakWeeks ?? 0} wk`} /> : null}
         </View>
 
         {locked ? (
@@ -180,7 +181,7 @@ export default function ProfileScreen() {
               <View className="mt-6 items-center rounded-2xl bg-surface1 px-6 py-8">
                 <Mascot mood="idle" size={28} />
                 <Text className="mt-3 text-base font-semibold text-foreground">Your first workout shows up here</Text>
-                <Caption className="mt-1 text-center">Weekly charts, your streak and records fill in as you train.</Caption>
+                <Caption className="mt-1 text-center">Weekly charts and records fill in as you train.</Caption>
               </View>
             ) : null}
 

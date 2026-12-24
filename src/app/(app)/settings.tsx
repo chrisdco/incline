@@ -159,7 +159,7 @@ export default function SettingsScreen() {
   const {
     unit, themeMode, accentTheme, hapticsEnabled,
     restSoundEnabled, autoStartRest, defaultRestSeconds, showWarmUpSets, showRpe,
-    showSessionGhost,
+    showSessionGhost, showStreaks,
     dumbbellLoadDefault, setDumbbellLoadDefault,
     progressionAutonomy,
     aiExplanationsEnabled,
@@ -170,7 +170,7 @@ export default function SettingsScreen() {
     exerciseMediaStyle, exerciseMediaAnimation, devExerciseMediaOverride,
     mascot,
     setUnit, setThemeMode, setHaptics, setRestSound, setAutoStartRest, setDefaultRestSeconds, setShowWarmUpSets, setShowRpe,
-    setShowSessionGhost,
+    setShowSessionGhost, setShowStreaks,
     setProgressionAutonomy,
     setCalendarHeatMetric, setWeekStartsOn, setKeepScreenAwake, setWidgetHideWeights, setWeeklyWorkoutGoal,
     setExerciseMediaStyle, setExerciseMediaAnimation, setDevExerciseMediaOverride,
@@ -318,7 +318,7 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['units', 'weekly-goal', 'week-start', 'calendar-color', 'widget-weights', 'gyms']) ? (
+        {showAny(['units', 'weekly-goal', 'streaks', 'week-start', 'calendar-color', 'widget-weights', 'gyms']) ? (
           <Section title="Basics">
             <ListGroup>
               {show('units') ? (
@@ -336,6 +336,11 @@ export default function SettingsScreen() {
                       <Chip key={g} size="sm" label={g === 0 ? 'Off' : `${g}×`} selected={weeklyWorkoutGoal === g} onPress={() => setWeeklyWorkoutGoal(g)} />
                     ))}
                   </View>
+                </ListRow>
+              ) : null}
+              {show('streaks') ? (
+                <ListRow icon={<Icon icon={METRIC_ICONS.streak} size={18} color="muted-foreground" />} title="Streaks" subtitle="Weeks in a row. Off hides them on every screen">
+                  <Switch value={showStreaks} onValueChange={setShowStreaks} accessibilityLabel="Streaks" />
                 </ListRow>
               ) : null}
               {show('week-start') ? (

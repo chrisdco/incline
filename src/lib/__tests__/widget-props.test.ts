@@ -186,6 +186,12 @@ describe('buildThisWeekProps', () => {
     expect(thisWeek({ sessionsThisWeek: 5, goalMet: true, streak: 1 }).footer).toBe('Goal met');
   });
 
+  it('says how many are left, not a streak, to someone who hides streaks', () => {
+    expect(thisWeek({ sessionsThisWeek: 1, streak: null })).toMatchObject({ footer: '3 to go', footerShort: '3 to go' });
+    expect(thisWeek({ sessionsThisWeek: 4, goalMet: true, streak: null })).toMatchObject({ footer: 'Goal met', footerShort: 'Goal met' });
+    expect(thisWeek({ weeklyGoal: 0, streak: null }).footer).toBe('');
+  });
+
   it('drops the goal without one and pluralises the noun', () => {
     expect(thisWeek({ sessionsThisWeek: 3, weeklyGoal: 0 }).countLabel).toBe('sessions');
     expect(thisWeek({ sessionsThisWeek: 1, weeklyGoal: 0 }).countLabel).toBe('session');

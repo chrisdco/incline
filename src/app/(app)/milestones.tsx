@@ -16,7 +16,8 @@ import { ScreenHeader } from '@/components/layout/screen-header';
 export default function MilestonesScreen() {
   const { data: stats } = useProgressStats();
   const unit = useSettings((s) => s.unit);
-  const achievements = evaluateAchievements(stats, unit);
+  const showStreaks = useSettings((s) => s.showStreaks);
+  const achievements = evaluateAchievements(stats, unit, showStreaks);
   const done = achievements.filter((a) => a.unlocked);
   // Closest first: the one a next workout can finish is on top.
   const next = achievements.filter((a) => !a.unlocked).sort((a, b) => b.progress - a.progress);
