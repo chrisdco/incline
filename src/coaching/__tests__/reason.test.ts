@@ -134,6 +134,13 @@ describe('plateau', () => {
     expect(detectPlateau(flat(PLATEAU_SESSIONS))).toBeNull();
   });
 
+  it('one mistyped weight does not make the sessions after it a stall', () => {
+    // 60, 62.5 … going up every time, after an 800 typed for 80.
+    const up = flat(PLATEAU_SESSIONS + 3).map((s, i) => ({ ...s, weight: 90 - i * 2.5 }));
+    up[PLATEAU_SESSIONS] = { ...up[PLATEAU_SESSIONS], weight: 800 };
+    expect(detectPlateau(up)).toBeNull();
+  });
+
   it('a recent improvement clears it', () => {
     const h = flat(PLATEAU_SESSIONS + 1);
     h[0] = { ...h[0], reps: 8 };

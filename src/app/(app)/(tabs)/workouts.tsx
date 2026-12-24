@@ -27,7 +27,8 @@ import { useActiveSession } from '@/hooks/use-active-session';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
-import { startWorkout, discardWorkout } from '@/db/queries';
+import { startWorkout } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { useFeature } from '@/lib/access';
 import { setCachedSession } from '@/lib/query-keys';
 import { useSettings } from '@/store/settings-store';
@@ -119,7 +120,7 @@ export default function WorkoutsScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
     }
     if (pendingStart) {

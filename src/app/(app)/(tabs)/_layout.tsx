@@ -18,7 +18,7 @@ import { tabBarHidden } from '@/hooks/use-tab-bar-scroll';
 import { ActiveSessionBar } from '@/components/workout/active-session-bar';
 import { DiscardSessionDialog, ResumeSessionDialog } from '@/components/workout/discard-session-dialog';
 import { useActiveSession } from '@/hooks/use-active-session';
-import { discardWorkout } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
@@ -75,7 +75,7 @@ export default function TabsLayout() {
   const handleDiscard = async () => {
     setDiscardOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
       refetch();
     }

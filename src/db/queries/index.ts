@@ -104,6 +104,7 @@ export {
   getWorkoutFeedForDay,
   getPreviousTemplateVolume,
   isLatestOfRoutine,
+  getHistoryStamp,
   getSessionGhost,
   deleteWorkout,
   clearWorkoutHistory,

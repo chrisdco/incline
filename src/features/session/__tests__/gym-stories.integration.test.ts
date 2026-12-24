@@ -109,6 +109,7 @@ class Phone {
       getLastSetsForExercises,
       getExercisePRSummaries,
       getSessionSuggestions,
+      getHistoryStamp: q.getHistoryStamp,
       kvGet: kvStorage.getItem,
       kvSet: kvStorage.setItem,
       routines: { get: getRoutineForSession, update: updateRoutineFromWorkout, saveCopy: saveWorkoutAsRoutineCopy, restore: restoreTemplateVersion },
@@ -769,5 +770,177 @@ describe('what the coach says next time', () => {
     const s = await nextBench();
     expect(s.sets.map((t) => Math.round((t.weight / lb(1)) * 100) / 100)).toEqual([140, 140, 140]);
     expect(s.reason!.sentence).toContain('3×8 at 135 lb');
+  });
+});
+
+describe('rest: the header, the timer and the routine agree', () => {
+  const rest = (exerciseId: number) => phone.engine.store.getState().restSeconds[exerciseId];
+  const routineRest = async () => (await getRoutineForSession(PUSH))!.slots.map((s) => s.restSeconds);
+
+  it('Off picked while its rest runs: the timer stops, for one exercise and for all', async () => {
+    await seed();
+    await phone.start();
+    await phone.log(BENCH, 0, 80, 8);
+    phone.engine.setRest(ROW, 0);
+    expect(phone.restRunning).toBe(true); // another exercise's rest is not this one
+    phone.engine.setRest(BENCH, 0);
+    expect(phone.restRunning).toBe(false);
+    phone.engine.setRest(BENCH, 60);
+    await phone.log(BENCH, 1, 80, 8);
+    expect(phone.restRunning).toBe(true);
+    phone.engine.setRestForAll(0);
+    expect(phone.restRunning).toBe(false);
+  });
+
+  it('Off for all, then an exercise is swapped and one added: they are Off too, also after a kill', async () => {
+    await seed();
+    const logId = await phone.start();
+    phone.engine.setRestForAll(0);
+    await q.replaceExerciseInWorkout(logId, ROW, DB_PRESS);
+    phone.killApp();
+    phone.openApp();
+    await phone.openWorkout(logId);
+    expect(rest(DB_PRESS)).toBe(0);
+    await phone.log(DB_PRESS, 0, 30, 8);
+    expect(phone.rests).toEqual([]);
+  });
+
+  it('a swapped exercise keeps the rest of the one it replaces', async () => {
+    await seed();
+    const logId = await phone.start();
+    phone.engine.setRest(BENCH, 0);
+    await q.replaceExerciseInWorkout(logId, BENCH, DB_PRESS);
+    phone.engine.onReplaced(logId, BENCH, DB_PRESS);
+    await phone.engine.refresh();
+    expect(rest(DB_PRESS)).toBe(0);
+    await phone.log(DB_PRESS, 0, 30, 8);
+    expect(phone.rests).toEqual([]);
+  });
+
+  it('killed during a rest, reopened, Off picked: the resumed rest stops', async () => {
+    await seed();
+    const logId = await phone.start();
+    await phone.log(BENCH, 0, 80, 8);
+    phone.killApp();
+    phone.openApp();
+    await phone.openWorkout(logId);
+    phone.restRunning = true; // the rest bar picked it up again (use-rest-timer.ts)
+    phone.engine.setRest(BENCH, 0);
+    expect(phone.restRunning).toBe(false);
+  });
+
+  it('the set or exercise that started the rest is removed: the rest ends', async () => {
+    await seed();
+    await phone.start();
+    await phone.log(BENCH, 0, 80, 8);
+    phone.engine.removeSet(phone.sets()[0].id);
+    expect(phone.restRunning).toBe(false);
+    await phone.engine.flushWrites();
+    await phone.log(BENCH, 0, 80, 8);
+    expect(phone.restRunning).toBe(true);
+    await phone.engine.removeExercise(BENCH, 'Bench Press');
+    expect(phone.restRunning).toBe(false);
+  });
+
+  it('rest changed in the routine during the workout: the workout follows, and Finish does not put the old one back', async () => {
+    await seed();
+    await phone.start();
+    phone.engine.setRest(ROW, 60);
+    await phone.log(BENCH, 0, 80, 8);
+    await db().runAsync('UPDATE template_exercises SET rest_seconds = 0 WHERE exercise_id = ?', BENCH);
+    await db().runAsync('UPDATE template_exercises SET rest_seconds = 180 WHERE exercise_id = ?', ROW);
+    await phone.engine.refresh();
+    expect([rest(BENCH), rest(ROW)]).toEqual([0, 60]); // picked here beats the routine
+    await db().runAsync('UPDATE template_exercises SET rest_seconds = 45 WHERE exercise_id = ?', BENCH);
+    expect(await phone.engine.finish()).toBe(true);
+    expect(await routineRest()).toEqual([45, 60]);
+  });
+});
+
+describe('odd sets', () => {
+  it('a set added after a warm-up or a drop starts from the last working set', async () => {
+    await seed();
+    const logId = await phone.start(null, 'Free');
+    await q.addExerciseToWorkout(logId, BENCH);
+    await phone.engine.refresh();
+    await phone.log(BENCH, 0, 80, 8);
+    await phone.engine.addWarmUp(BENCH);
+    await phone.engine.addSet(BENCH);
+    await settle();
+    expect((await storedSets(logId)).at(-1)).toMatchObject({ weight: 80, reps: 8 });
+    await phone.engine.addDrop(phone.sets().at(-1)!.id);
+    await settle();
+    await phone.engine.addSet(BENCH);
+    await settle();
+    expect((await storedSets(logId)).at(-1)).toMatchObject({ weight: 80, reps: 8 });
+  });
+
+  it('a drop set shows right under the set it belongs to, not at the end', async () => {
+    await seed();
+    await phone.start();
+    await phone.engine.addDrop(phone.sets()[0].id);
+    await settle();
+    expect(phone.sets().map((s) => s.setType ?? 'working')).toEqual(['working', 'drop', 'working', 'working']);
+  });
+
+  it('skipped today, then swapped in or added again: it is no longer collapsed as skipped', async () => {
+    await seed();
+    const logId = await phone.start();
+    phone.engine.skipExercise(BENCH);
+    phone.engine.skipExercise(ROW);
+    await phone.engine.removeExercise(ROW, 'Barbell Row');
+    await q.addExerciseToWorkout(logId, ROW);
+    await phone.engine.refresh();
+    await q.replaceExerciseInWorkout(logId, ROW, BENCH);
+    phone.engine.onReplaced(logId, ROW, BENCH);
+    expect(phone.engine.store.getState().skipped).toEqual([]);
+  });
+
+  it('a failed set of 0 reps: no record, and next time does not ask for 0 reps', async () => {
+    await seed();
+    await phone.train([[80, 8], [90, 0]]);
+    expect((await getExercisePRSummaries([BENCH]))[BENCH].heaviestWeight).toBe(80);
+    wait(2 * DAY);
+    const next = await q.startWorkout(PUSH, 'Push');
+    expect((await storedSets(next)).every((s) => s.reps > 0)).toBe(true);
+  });
+});
+
+describe('something else changes while the workout is open', () => {
+  it("last workout's typo is fixed, or that workout deleted: last time and records follow", async () => {
+    await seed();
+    await phone.train([[80, 8]]);
+    wait(2 * DAY);
+    const typo = await phone.train([[800, 8]]);
+    wait(2 * DAY);
+    await phone.start();
+    const seen = () => {
+      const s = phone.engine.store.getState();
+      return [s.lastSets[BENCH][0].weight, s.prs[BENCH].heaviestWeight];
+    };
+    expect(seen()).toEqual([800, 800]);
+    const [row] = (await q.getWorkoutLog(typo))!.sets;
+    await q.updateSet(row.id, { weight: 85 });
+    await phone.engine.refresh();
+    expect(seen()).toEqual([85, 85]);
+    wait(MIN);
+    await q.discardWorkout(typo);
+    await phone.engine.refresh();
+    expect(seen()).toEqual([80, 80]);
+  });
+
+  it('switched to pounds mid-workout: the weights stay, the target becomes one the plates can make', async () => {
+    await seed();
+    await phone.train([[80, 8], [80, 8], [80, 8]]);
+    wait(2 * DAY);
+    await phone.start();
+    await phone.log(BENCH, 0, 82.5, 8);
+    const before = phone.sets().map((s) => s.weight);
+    phone.unit = 'imperial';
+    await phone.engine.refresh();
+    await settle();
+    expect(phone.sets().map((s) => s.weight)).toEqual(before);
+    const lbs = phone.engine.store.getState().suggestions[BENCH].sets[0].weight / 0.45359237;
+    expect(Math.abs(lbs / 5 - Math.round(lbs / 5))).toBeLessThan(0.01);
   });
 });

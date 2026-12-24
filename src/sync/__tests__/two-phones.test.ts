@@ -29,7 +29,7 @@ afterAll(() => {
   uninstallClock();
   vi.restoreAllMocks();
 });
-beforeEach(async () => {
+const reset = async () => {
   time = Date.UTC(2026, 5, 1, 9);
   server = new ModelServer();
   for (const p of [a, b]) {
@@ -37,7 +37,8 @@ beforeEach(async () => {
     // What a signed-in phone has: without a name the pull starts over from the profile.
     await p.db.runAsync("INSERT OR IGNORE INTO user_profile (id, name, goal, unit, experience_level, onboarding_completed, uuid) VALUES (1, 'P', 'build_muscle', 'metric', 'intermediate', 1, ?)", `profile-${p.name}`);
   }
-});
+};
+beforeEach(reset);
 
 const sync = async (...phones: Phone[]) => {
   for (const p of phones) {
@@ -106,6 +107,19 @@ describe('an exercise the other phone does not have yet', () => {
   });
 });
 
+it('a set corrected, then removed, then put back after a sync keeps the correction', async () => {
+  const workout = await start(a);
+  const set = await log(a, workout, 1, 60);
+  await sync(a, b);
+  await a.as((app) => app.sessions.updateSet(set, { weight: 80 }));
+  await a.as((app) => app.sessions.removeSet(set));
+  await sync(a, b);
+  expect(await weights(b)).toEqual([]);
+  await a.as((app) => app.sessions.restoreSet(set));
+  await sync(a, b);
+  for (const p of [a, b]) expect(await weights(p)).toEqual([80]);
+});
+
 describe('a workout deleted on the other phone', () => {
   it('and then finished here, with the delete already received: it comes back with every set done', async () => {
     const workout = await start(a);
@@ -125,19 +139,101 @@ describe('a workout deleted on the other phone', () => {
     }
   });
 
-  it('finished here offline, before the delete is known: the delete wins, the same on both phones', async () => {
+  const kept = (p: Phone) => p.as((app) => app.keep.listKeptWorkouts());
+  const both = async (volume: number, sets: number[]) => {
+    for (const p of [a, b]) {
+      expect(await theWorkout(p)).toMatchObject({ deleted_at: null, total_volume: volume });
+      expect((await theWorkout(p))?.ended_at).not.toBeNull();
+      expect(await weights(p)).toEqual(sets);
+    }
+  };
+  /** A works out offline while B deletes the workout it still sees as open. */
+  const apart = async () => {
+    const workout = await start(a);
+    await log(a, workout, 1, 60);
+    const wrong = await log(a, workout, 1, 999);
+    await a.as((app) => app.sessions.removeSet(wrong));
+    await sync(a, b);
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    await log(a, workout, 1, 70);
+    await finish(a, workout);
+    return workout;
+  };
+
+  it('finished here offline, before the delete is known: it comes back, and this phone says so once', async () => {
+    await apart();
+    await sync(b, a, b, a);
+    await both(650, [60, 70]);
+    expect(await kept(a)).toMatchObject([{ name: 'Push', finished: 'here' }]);
+    expect(await kept(b)).toEqual([]);
+    await a.as((app) => app.keep.keptWorkoutsTold());
+    expect(await kept(a)).toEqual([]);
+  });
+
+  it('the finish uploads first: the phone that deleted it keeps it and says so', async () => {
+    await apart();
+    await sync(a, b, a, b);
+    await both(650, [60, 70]);
+    expect(await kept(a)).toEqual([]);
+    expect(await kept(b)).toMatchObject([{ name: 'Push', finished: 'elsewhere' }]);
+  });
+
+  it('deleted again after it came back: that is final', async () => {
+    await apart();
+    await sync(b, a, b);
+    await a.as(async (app) => app.sessions.deleteWorkout((await theWorkout(a))!.id));
+    await sync(a, b, a, b);
+    for (const p of [a, b]) expect((await theWorkout(p))?.deleted_at).not.toBeNull();
+    expect(await kept(a)).toEqual([]);
+  });
+
+  it('deleted by someone who had seen it finished, while our answer got lost: stays deleted', async () => {
     const workout = await start(a);
     await log(a, workout, 1, 60);
     await sync(a, b);
-    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
-    await sync(b);
-    await log(a, workout, 1, 70);
     await finish(a, workout);
-    await sync(a, b, a, b);
+    time += MIN;
+    await a.sync({ kind: 'reply-lost', n: 0 });
+    await sync(b);
+    expect((await theWorkout(b))?.ended_at).not.toBeNull();
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    await sync(b, a, b, a);
     for (const p of [a, b]) expect((await theWorkout(p))?.deleted_at).not.toBeNull();
-    // Still on the phone that did it, only marked deleted.
-    expect((await a.db.getAllAsync('SELECT id FROM set_entries WHERE completed = 1')).length).toBe(2);
+    expect(await kept(a)).toEqual([]);
   });
+
+  it('finished and then deleted on the same phone: stays deleted', async () => {
+    const workout = await apart();
+    await a.as((app) => app.sessions.deleteWorkout(workout));
+    await sync(b, a, b, a);
+    for (const p of [a, b]) expect((await theWorkout(p))?.deleted_at).not.toBeNull();
+  });
+
+  it('finished with nothing done: the delete stands', async () => {
+    const workout = await start(a);
+    await a.as((app) => app.sessions.addSet(workout, 1));
+    await sync(a, b);
+    await b.as(async (app) => app.sessions.deleteWorkout((await theWorkout(b))!.id));
+    await finish(a, workout);
+    await sync(b, a, b, a);
+    for (const p of [a, b]) expect((await theWorkout(p))?.deleted_at).not.toBeNull();
+    expect(await kept(a)).toEqual([]);
+  });
+
+  it.each(['a', 'b'] as const)('closed at any moment of the sync that puts it back (phone %s): still ends with the workout', async (who) => {
+    for (let n = 0; n < 60; n += 1) {
+      await reset();
+      await apart();
+      const [first, second] = who === 'a' ? [b, a] : [a, b];
+      await sync(first);
+      time += MIN;
+      const whole = await second.sync({ kind: 'killed', n });
+      await sync(second, first, second, first);
+      await both(650, [60, 70]);
+      if (whole) return;
+    }
+    throw new Error('the sync never got to its end');
+  }, 60_000);
 });
 
 describe('a routine made while the other phone is downloading', () => {

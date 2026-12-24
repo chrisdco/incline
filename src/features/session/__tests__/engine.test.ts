@@ -256,6 +256,17 @@ describe('session engine: pause (#171)', () => {
     expect(s.pausedAt).not.toBeNull();
   });
 
+  it('ticking a set while paused starts the clock again, taking it off does not', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10, { completed: true })]) });
+    await h.engine.open(1);
+    h.engine.pause();
+    h.advance(20_000);
+    h.engine.toggleComplete(2);
+    expect(h.engine.store.getState().pausedAt).not.toBeNull();
+    h.engine.toggleComplete(1);
+    expect(h.engine.store.getState()).toMatchObject({ pausedAt: null, totalPausedMs: 20_000 });
+  });
+
   it('finish passes accumulated + in-progress pause to finishWorkout', async () => {
     const h = harness({ 1: workout(1, [set(1, 10, { completed: true })]) });
     await h.engine.open(1);

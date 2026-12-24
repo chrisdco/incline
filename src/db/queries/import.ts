@@ -17,7 +17,7 @@ import { newUuid } from '@/lib/uuid';
 import { enqueueSync } from '@/sync/outbox';
 
 import { mutate, type Tx } from '../write';
-import { enqueueSetUpserts } from './sessions';
+import { enqueueSetUpserts } from './set-outbox';
 
 export interface ImportResolution {
   /** importName → catalog exercise id, or null to create a custom exercise. */

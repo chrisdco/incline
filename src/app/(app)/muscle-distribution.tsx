@@ -74,7 +74,7 @@ export default function MuscleDistributionScreen() {
       <ScreenHeader title="Muscle distribution" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Caption className="mb-4">Where your sets landed this period.</Caption>
+        <Caption className="mb-4">Where your working sets landed. Helper muscles count as half; warm-ups do not count.</Caption>
         <SegmentedControl value={range} onChange={setRange} values={RANGES} className="mb-5" />
 
         {loading && !stats ? (

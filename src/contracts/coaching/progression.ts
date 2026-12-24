@@ -194,11 +194,23 @@ export function sessionsWithoutImprovement(history: readonly LiftSession[]): num
   return count;
 }
 
+/** Without a past session that weighs over {@link TRAINING.typoFactor} times every other one: 800 for 80. */
+function withoutTypos(history: readonly LiftSession[]): readonly LiftSession[] {
+  if (history.length <= TRAINING.typoMinSessions) return history;
+  return history.filter((s, i) => {
+    // The newest may be a real jump; the next session tells.
+    if (i === 0) return true;
+    const others = Math.max(...history.filter((_, j) => j !== i).map((o) => o.weightKg));
+    return others <= 0 || s.weightKg <= others * TRAINING.typoFactor;
+  });
+}
+
 /** Plateau over the most recent {@link PLATEAU_HISTORY} sessions; the run length looks further back. */
 export function detectPlateau(history: readonly LiftSession[]): { sessions: number } | null {
-  if (history.length < PLATEAU_HISTORY) return null;
-  if (sessionsWithoutImprovement(history.slice(0, PLATEAU_HISTORY)) < PLATEAU_SESSIONS) return null;
-  return { sessions: sessionsWithoutImprovement(history) };
+  const real = withoutTypos(history);
+  if (real.length < PLATEAU_HISTORY) return null;
+  if (sessionsWithoutImprovement(real.slice(0, PLATEAU_HISTORY)) < PLATEAU_SESSIONS) return null;
+  return { sessions: sessionsWithoutImprovement(real) };
 }
 
 /** The app's one-line plateau note (exercise detail, "Why this weight?"). */

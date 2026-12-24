@@ -11,7 +11,7 @@ import { twinOf } from '@/contracts/catalog/same-lift';
 
 import { openDatabase } from '../client';
 import { mutate, type Tx } from '../write';
-import { enqueueSetUpserts } from './sessions';
+import { enqueueSetUpserts } from './set-outbox';
 import { enqueueTemplateExerciseUpsert } from './templates';
 
 export interface MergeResult {

@@ -9,7 +9,7 @@
  */
 import { sanitizeExerciseName } from '../narrate/feature-pack.ts';
 
-export const PLAN_EDIT_PROMPT_VERSION = 'plan-edit-1.0.0';
+export const PLAN_EDIT_PROMPT_VERSION = 'plan-edit-1.1.0';
 
 export const MAX_PLAN_WEEKS = 16;
 export const MAX_PLAN_ROUTINES = 12;

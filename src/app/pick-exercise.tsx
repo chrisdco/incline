@@ -34,6 +34,7 @@ import {
   searchExercises,
 } from '@/db/queries';
 import type { Exercise } from '@/db/types';
+import { sessionEngine } from '@/features/session';
 
 type Params = {
   logId: string;
@@ -144,6 +145,7 @@ export default function PickExerciseScreen() {
       try {
         if (replaceTarget != null) {
           await replaceExerciseInWorkout(sessionId, replaceTarget, ex.id);
+          sessionEngine.onReplaced(sessionId, replaceTarget, ex.id);
           toast({
             title: `Replaced with ${ex.name}`,
             description: 'Completed sets on the original stay in the log.',
@@ -151,6 +153,7 @@ export default function PickExerciseScreen() {
           });
         } else {
           await addExerciseToWorkout(sessionId, ex.id);
+          sessionEngine.unskipExercise(ex.id);
           toast({ title: `${ex.name} added`, variant: 'success' });
         }
         router.back();

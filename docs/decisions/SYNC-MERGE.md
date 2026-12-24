@@ -9,7 +9,8 @@ Decided 24 Dec 2026. Closes the gap in [TECH-DECISIONS §13](./TECH-DECISIONS.md
 - **Different things on the same row both stay.** Every edit says which columns it changed and when. The server compares column by column.
 - **The same thing on two phones: the later edit wins,** whole. A tie keeps what the server has.
 - **An edit made after seeing a value always beats that value,** whatever the clock says.
-- **A delete wins over an edit made elsewhere** without knowing about it. Undo on the phone that deleted still works. So does finishing a workout after its delete has reached this phone: it comes back with the sets done, and the person is told. Finished offline before that, the delete wins.
+- **A delete wins over an edit made elsewhere** without knowing about it. Undo on the phone that deleted still works. A finished workout is the exception, below.
+- **A finished workout beats a delete that never saw it finished.** It comes back with the sets done, and the phone that notices says so. This holds whichever phone connects first (`src/sync/keep-finished.ts`). A delete made after seeing it finished stands, and so does one of a workout with no set done. Why: a wrong restore costs one tap, a wrong delete costs a session.
 - **The server decides, phones follow.** A pulled row replaces the local one, except for columns with a newer edit still waiting to go up.
 - **Columns that belong together move together** (`TOGETHER` in `src/sync/merge.ts`): a rep range, start + end + duration, bar + plates + unit, which exercise, a whole running plan. Half from each phone would be something nobody chose.
 
@@ -56,6 +57,7 @@ A failure prints the seed and the shortest story that still breaks. `pnpm test` 
 
 ## Limits (named, not built)
 
+- **A delete that reaches the server in the second between this phone's check and its upload** still wins without a word.
 - **App settings are still one row.** Theme on one phone and units on another, both offline: the later one wins.
 - **The same plan day filled on two offline phones** gives two sessions on that day.
 - **Finishing a workout drops its open sets.** A set ticked on another phone at the same moment goes with them.

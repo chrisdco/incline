@@ -21,7 +21,8 @@
 import { STORAGE_KEYS } from '@/constants/config';
 import { CM_PER_IN, LB_PER_KG } from '@/lib/units';
 import { enqueueSync } from '@/sync/outbox';
-import { enqueueLogUpsert, enqueueSetUpserts } from './queries/sessions';
+import { enqueueLogUpsert } from './queries/sessions';
+import { enqueueSetUpserts } from './queries/set-outbox';
 import type { Tx } from './write';
 
 const FLAG = 'units_canonical';

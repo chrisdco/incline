@@ -68,6 +68,10 @@ export interface SessionEngineState {
   suggestions: Record<number, TrainingSuggestion>;
   ghost: SessionGhost | null;
   restSeconds: Record<number, number>;
+  /** Exercises whose rest was picked in this workout; the others follow the routine. */
+  restPicked: number[];
+  /** "Set rest for all": also what exercises added or swapped in later get. */
+  restForAll: number | null;
   restKind: 'set' | 'superset';
   /** Epoch ms the clock was paused at; null while running. */
   pausedAt: number | null;
@@ -96,6 +100,10 @@ export interface VolatileSessionState {
   pausedAt: number | null;
   totalPausedMs: number;
   restSeconds: Record<number, number>;
+  restPicked: number[];
+  restForAll: number | null;
+  /** The set the last rest belongs to, so Off still ends a rest resumed after a kill. */
+  restSetId: number | null;
   notesDraft: string;
   skipped: number[];
 }
@@ -128,6 +136,8 @@ export interface SessionEngineDeps {
     beforeStartedAt: number;
     excludeLogId: number;
   }) => Promise<SessionGhost | null>;
+  /** Differs once another finished workout changed; missing = never. */
+  getHistoryStamp?: (logId: number) => Promise<string>;
   updateSet: (setId: number, patch: SetPatch) => Promise<void>;
   addSet: (logId: number, exerciseId: number) => Promise<number>;
   addWarmUpSet: (logId: number, exerciseId: number) => Promise<number>;
@@ -203,6 +213,8 @@ const IDLE: SessionEngineState = {
   suggestions: {},
   ghost: null,
   restSeconds: {},
+  restPicked: [],
+  restForAll: null,
   restKind: 'set',
   pausedAt: null,
   totalPausedMs: 0,
@@ -242,13 +254,18 @@ function parseVolatile(raw: string | null, startedAt: number | undefined): Volat
   try {
     const v = JSON.parse(raw) as Partial<VolatileSessionState>;
     if (v.startedAt !== startedAt) return null;
+    const ids = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number') : null);
     return {
       startedAt,
       pausedAt: typeof v.pausedAt === 'number' ? v.pausedAt : null,
       totalPausedMs: typeof v.totalPausedMs === 'number' ? v.totalPausedMs : 0,
       restSeconds: v.restSeconds && typeof v.restSeconds === 'object' ? v.restSeconds : {},
+      // Written by an older version: any of them may have been picked.
+      restPicked: ids(v.restPicked) ?? Object.keys(v.restSeconds ?? {}).map(Number),
+      restForAll: typeof v.restForAll === 'number' ? v.restForAll : null,
+      restSetId: typeof v.restSetId === 'number' ? v.restSetId : null,
       notesDraft: typeof v.notesDraft === 'string' ? v.notesDraft : '',
-      skipped: Array.isArray(v.skipped) ? v.skipped.filter((x): x is number => typeof x === 'number') : [],
+      skipped: ids(v.skipped) ?? [],
     };
   } catch {
     return null;
@@ -349,6 +366,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       pausedAt: s.pausedAt,
       totalPausedMs: s.totalPausedMs,
       restSeconds: s.restSeconds,
+      restPicked: s.restPicked,
+      restForAll: s.restForAll,
+      restSetId,
       notesDraft: s.notesDraft,
       skipped: s.skipped,
     };
@@ -367,14 +387,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     notesTimer = null;
   }
 
-  /** Rest defaults fill exercises that have no explicit (edited/restored) value. */
+  /** Rest not picked here follows the routine, so an edit to it mid-workout counts; "for all" beats both. */
   function mergeRestDefaults(defaults: Record<number, number>) {
-    const cur = get().restSeconds;
+    const { restSeconds: cur, restPicked, restForAll } = get();
     const next = { ...cur };
     let changed = false;
-    for (const [key, value] of Object.entries(defaults)) {
+    for (const [key, stored] of Object.entries(defaults)) {
       const id = Number(key);
-      if (next[id] === undefined) {
+      const value = restForAll ?? stored;
+      if (next[id] !== value && !restPicked.includes(id)) {
         next[id] = value;
         changed = true;
       }
@@ -457,6 +478,14 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     if (changed) set({ prs: next });
   }
 
+  /** What last time, records and targets were read against: other workouts and units. */
+  let assistStamp: string | null = null;
+  async function readAssistStamp(logId: number): Promise<string | null> {
+    const { unit, exerciseWeightUnits } = deps.settings();
+    const history = await deps.getHistoryStamp?.(logId).catch(() => null);
+    return history === null ? null : JSON.stringify([history, unit, exerciseWeightUnits]);
+  }
+
   function unitFor(refKey: string | null | undefined): Unit {
     const { unit, exerciseWeightUnits } = deps.settings();
     return resolveWeightUnit(exerciseWeightUnits, refKey, unit);
@@ -467,6 +496,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     const { unit, exerciseWeightUnits, showSessionGhost } = deps.settings();
     const ids = [...new Set(s.sets.map((x) => x.exerciseId))];
     for (const id of ids) assistKnown.add(id);
+    // Read first: a change during the reads below shows up as a new stamp.
+    const stamp = await readAssistStamp(s.id);
     const loaded = await Promise.all([
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
@@ -483,6 +514,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     ]).catch(() => forget(ids));
     if (!loaded || run !== assistRun || !isCurrent(gen, s.id)) return;
     const [lastMap, prMap, sug, ghost] = loaded;
+    assistStamp = stamp;
     basePrs = prMap;
     set({
       lastSets: lastMap,
@@ -594,6 +626,14 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     const { logId } = get();
     // A failed read keeps the rows on screen; they were typed there.
     if (logId != null) loadRows(generation, logId).catch(() => {});
+  }
+
+  /** End the running rest when the set that started it matches. */
+  function endRestOf(match: (s: SessionSet) => boolean) {
+    const from = get().session?.sets.find((s) => s.id === restSetId);
+    if (!from || !match(from)) return;
+    restSetId = null;
+    ui.stopRest();
   }
 
   /** Queue `write` behind this set's earlier writes; it never rejects. */
@@ -718,6 +758,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       basePrs = {};
       lastTick = null;
       restSetId = null;
+      assistStamp = null;
       terminal = null;
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = null;
@@ -755,12 +796,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const changed =
         Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0;
       early = null;
+      restSetId ??= saved?.restSetId ?? null;
       set({
         session: s,
         loading: false,
         pausedAt: saved?.pausedAt ?? onScreen.pausedAt,
         totalPausedMs: (saved?.totalPausedMs ?? 0) + onScreen.totalPausedMs,
         restSeconds: { ...saved?.restSeconds, ...mine.rest },
+        restPicked: [...new Set([...(saved?.restPicked ?? []), ...onScreen.restPicked])],
+        restForAll: onScreen.restForAll ?? saved?.restForAll ?? null,
         // A saved draft beats the committed notes: it is newer by definition.
         notesDraft: mine.notes ?? saved?.notesDraft ?? s?.notes ?? '',
         skipped: [...new Set([...(saved?.skipped ?? []), ...onScreen.skipped])],
@@ -782,6 +826,10 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (!isCurrent(gen, logId)) return;
       mergeRestDefaults(defaults);
       if (!s) return;
+      // Yesterday's workout was fixed or deleted, or the unit switched: read all of it again.
+      const stamp = await readAssistStamp(logId);
+      if (!isCurrent(gen, logId)) return;
+      if (assistStamp != null && stamp != null && stamp !== assistStamp) return loadAssistFull(gen, s);
       const unseen = [...new Set(s.sets.map((x) => x.exerciseId))].filter((id) => !assistKnown.has(id));
       await loadAssistFor(gen, logId, unseen);
     },
@@ -867,6 +915,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         return;
       }
       set({ justDoneSetId: setId });
+      // Lifting again: a paused clock would keep standing still beside a running rest.
+      engine.resume();
 
       // Celebrate only a genuine record against prior history.
       const pr = livePrs(target.exerciseId, session.sets, setId);
@@ -903,6 +953,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         if (seconds === undefined || seconds <= 0) return;
         set({ restKind: decision.kind });
         restSetId = setId;
+        void persistVolatile();
         // Silent replace, like Strong/Hevy: the timer bar shows the restart.
         ui.startRest(seconds);
       };
@@ -977,7 +1028,11 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     setRest(exerciseId: number, seconds: number) {
       if (early) early.rest[exerciseId] = seconds;
-      set((s) => ({ restSeconds: { ...s.restSeconds, [exerciseId]: seconds } }));
+      set((s) => ({
+        restSeconds: { ...s.restSeconds, [exerciseId]: seconds },
+        restPicked: [...new Set([...s.restPicked, exerciseId])],
+      }));
+      if (seconds <= 0) endRestOf((s) => s.exerciseId === exerciseId);
       void persistVolatile();
     },
 
@@ -985,8 +1040,21 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const map: Record<number, number> = {};
       for (const s of get().session?.sets ?? []) map[s.exerciseId] = seconds;
       if (early) early.rest = map;
-      set({ restSeconds: map });
+      set({ restSeconds: map, restPicked: Object.keys(map).map(Number), restForAll: seconds });
+      if (seconds <= 0) {
+        restSetId = null;
+        ui.stopRest();
+      }
       void persistVolatile();
+    },
+
+    /** An exercise swapped for another: the new one is up today and rests as long as the old one did. */
+    onReplaced(logId: number, fromId: number, toId: number) {
+      if (get().logId === logId) engine.unskipExercise(toId);
+      const { logId: open, restSeconds, restPicked } = get();
+      const seconds = restSeconds[fromId];
+      if (open !== logId || seconds === undefined || restPicked.includes(toId)) return;
+      engine.setRest(toId, seconds);
     },
 
     async addSet(exerciseId: number): Promise<void> {
@@ -1065,6 +1133,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     removeSet(setId: number) {
       const target = get().session?.sets.find((s) => s.id === setId);
       if (!target) return;
+      endRestOf((s) => s.id === setId);
       set((s) => (s.session ? { session: { ...s.session, sets: s.session.sets.filter((x) => x.id !== setId) } } : {}));
       syncPrs();
       // Queued behind any in-flight edit on this set, so the delete lands last.
@@ -1092,6 +1161,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (logId == null) return;
       await deps.removeExerciseFromWorkout(logId, exerciseId).then(
         ({ removed, setIds }) => {
+          endRestOf((s) => s.exerciseId === exerciseId);
+          // Added again later, it is wanted: not collapsed as skipped.
+          engine.unskipExercise(exerciseId);
           reloadRows();
           const label = `${name} removed`;
           const entry = engine.pushUndo('exercise', label, setIds);
@@ -1133,11 +1205,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     async routinePlan(): Promise<RoutinePlan | null> {
       if (get().session?.templateId == null) return null;
       await settleRest();
-      const { session, restSeconds, skipped } = get();
+      const { session, restSeconds, restPicked, skipped } = get();
       if (!session || session.templateId == null) return null;
       const routine = await deps.routines.get(session.templateId);
       if (!routine) return null;
-      const slots = sessionSlots(session, restSeconds, skipped);
+      // Rest nobody picked here says nothing: writing it back would undo an edit made to the routine meanwhile.
+      const own = new Set(routine.slots.map((r) => r.exerciseId));
+      const slots = sessionSlots(session, restSeconds, skipped).map((x) =>
+        own.has(x.exerciseId) && !restPicked.includes(x.exerciseId) ? { ...x, restSeconds: null } : x,
+      );
       return { routine, slots, diff: diffSessionAgainstRoutine(routine.slots, slots) };
     },
 

@@ -153,6 +153,16 @@ const ACTIONS: Record<string, { weight: number; run: Act }> = {
     await app.sessions.deleteWorkout(t.id);
     return `deletes "${t.name}"`;
   } },
+  deleteOpenWorkout: { weight: 1, run: async (app, db, s) => {
+    const t = await pick<Named>(db, s.r, OPEN_LOGS); if (!t) return null;
+    await app.sessions.deleteWorkout(t.id);
+    return `deletes "${t.name}", which it sees as open`;
+  } },
+  logOpenSet: { weight: 1, run: async (app, db, s, n) => {
+    const w = await pick<Named>(db, s.r, OPEN_LOGS); if (!w) return null;
+    const weight = n(); await app.sessions.updateSet(await app.sessions.addSet(w.id, 1), { weight, reps: 5, completed: true });
+    return `logs a set of ${weight} kg in "${w.name}"`;
+  } },
   renameGym: { weight: 3, run: async (app, db, s, n) => {
     const g = await pick<GymPick>(db, s.r, GYMS); if (!g) return null;
     const name = `Gym ${n()}`; await app.gyms.updateGym(g.uuid, { name, unit: g.unit, barWeight: g.bar, plates: JSON.parse(g.plates) as number[] });
@@ -348,6 +358,9 @@ export class World {
     return { problems, story: this.story };
   }
 
+  /** Finished workouts that came back after a delete, in the last history. */
+  keptLastRun = 0;
+
   /** Something for everybody to edit: a routine, a workout, a gym, an own exercise. */
   private async setUp(phones: Phone[]): Promise<void> {
     const a = phones[0];
@@ -451,7 +464,13 @@ export class World {
     };
     for (const p of phones) compare(`phone ${p.name}`, await phonePicture(p.db), 'all the same');
 
-    this.checkLives(cloud, add);
+    const kept = new Set<string>();
+    for (const p of phones) {
+      const row = await p.db.getFirstAsync<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'sync_keep_finished'");
+      for (const k of JSON.parse(row?.value ?? '[]') as { uuid: string }[]) kept.add(k.uuid);
+    }
+    this.keptLastRun = kept.size;
+    this.checkLives(cloud, kept, add);
     this.checkVolumes(seen, add);
     if (this.mergesFields) this.checkEdits(cloud, seen, add);
 
@@ -472,11 +491,16 @@ export class World {
     return JSON.stringify(all.map((p) => [...p].sort(([a], [b]) => (a < b ? -1 : 1))));
   }
 
-  private checkLives(cloud: Picture, add: (rule: string, detail: string) => void): void {
+  /** `kept`: finished workouts put back after a delete that never saw them finished. */
+  private checkLives(cloud: Picture, kept: Set<string>, add: (rule: string, detail: string) => void): void {
     const known = new Set([...this.edits.keys()].map((k) => k.split('#')[0]));
     for (const key of known) {
       const item = cloud.get(key);
       const lives = this.lives.get(key) ?? [];
+      if (item && (kept.has(item.id) || kept.has(item.parent ?? ''))) {
+        if (item.table === 'workout_logs' && !item.deleted && item.fields.times.split(' ')[1] === 'none') add('only finished ones come back', label(key, cloud));
+        continue;
+      }
       const deletes = lives.filter((l) => l.deleted);
       if (deletes.length === 0) {
         if (!item || item.deleted) add('nothing vanishes', `${label(key, cloud)} is gone, but nobody deleted it`);

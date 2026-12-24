@@ -36,7 +36,8 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useSessionBarInset } from '@/hooks/use-tab-content-inset';
 import { useHaptics } from '@/hooks/use-haptics';
-import { startWorkout, discardWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
+import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { formatFullDate } from '@/db/calc';
 import { ReadinessCheckIn } from '@/components/home/readiness-checkin';
@@ -191,7 +192,7 @@ export default function HomeScreen() {
     setConflictOpen(false);
     if (session) {
       try {
-        await discardWorkout(session.id);
+        await discardOpenWorkout(session.id);
       } catch {
         toast({ title: 'Could not discard workout', variant: 'destructive' });
         return;

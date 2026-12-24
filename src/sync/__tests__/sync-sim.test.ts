@@ -70,7 +70,7 @@ const DAY = 86_400_000;
  * still breaks on a server where sync-schema.sql has not been run again
  * (whole rows, newest wins). Those are the known failures, listed on purpose.
  */
-const STORIES: { story: string; steps: Step[]; without?: string }[] = [
+const STORIES: { story: string; steps: Step[]; without?: string; back?: boolean }[] = [
   { story: 'a new name on one phone, a note on the other: both stay', steps: [step('B', 'renameRoutine'), step('A', 'describeRoutine')], without: 'no edit is lost' },
   { story: 'the same, in the same millisecond', steps: [step('B', 'renameRoutine'), step('A', 'describeRoutine', { wait: 0 })], without: 'no edit is lost' },
   { story: 'one phone fixes the weight of a set, the other the reps', steps: [step('A', 'setReps'), step('B', 'setWeight')], without: 'no edit is lost' },
@@ -86,15 +86,24 @@ const STORIES: { story: string; steps: Step[]; without?: string }[] = [
     story: 'an edit made while a download is running is kept, next to the one that came down',
     steps: [step('A', 'gymBar'), step('A', 'sync'), step('B', 'sync', { fault: { kind: 'meanwhile', n: 0, where: 'download' }, meanwhile: [step('B', 'renameGym')] })],
   },
+  ...(['A', 'B'] as const).map((first) => ({
+    story: `finished on phone A, deleted as open on phone B, phone ${first} connects first: it comes back`,
+    steps: [
+      step('A', 'startWorkout'), step('A', 'logOpenSet'), step('A', 'sync'), step('B', 'sync'), step('B', 'deleteOpenWorkout'),
+      step('A', 'logOpenSet'), step('A', 'finishWorkout'), step(first, 'sync'),
+    ],
+    back: true,
+  })),
   { story: 'the answer to an upload is lost, and the other phone edits before it is sent again', steps: [step('B', 'renameGym'), step('B', 'sync', { fault: { kind: 'reply-lost', n: 0 } }), step('A', 'sync'), step('A', 'renameGym'), step('A', 'sync')] },
 ];
 
 describe.runIf(ONE == null && SECONDS === 0)('sync simulator', () => {
   it('every history ends with everyone agreeing and nothing lost', () => expectAllGood(new ModelServer(), range(1, 45)), 60_000);
 
-  it.each(STORIES)('$story', async ({ steps }) => {
+  it.each(STORIES)('$story', async ({ steps, back }) => {
     const story = await runHistory(world, 0, { phones: ['A', 'B'], steps }, pg ?? new ModelServer());
     if (story) throw new Error(`\n${story}\n`);
+    if (back) expect(world.keptLastRun).toBe(1);
   }, 60_000);
 
   it.skipIf(!pg)('made-up histories on the real SQL', () => expectAllGood(pg!, range(61, 8)), 60_000);
