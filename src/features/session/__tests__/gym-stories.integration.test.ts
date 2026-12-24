@@ -285,6 +285,39 @@ describe('the phone lets you down', () => {
     expect((await q.getWorkoutLog(logId))!.totalVolume).toBe(80 * 8 + 80 * 7);
   });
 
+  it('killed at any write while a set is typed and ticked: the set and its upload agree, and no set is doubled', async () => {
+    await seed();
+    const logId = await phone.start();
+    let died = 0;
+    for (let at = 0; at < 40; at++) {
+      const before = phone.sets()[0];
+      const want = 60 + at;
+      let left = at;
+      phone.beforeWrite = (sql) => {
+        if (/^(ROLLBACK|PRAGMA)/.test(sql) || left-- > 0) return;
+        throw new Error('app killed');
+      };
+      phone.engine.changeWeight(before.id, want);
+      phone.engine.toggleComplete(before.id);
+      await phone.engine.flushWrites();
+      await settle();
+      phone.beforeWrite = null;
+      phone.killApp();
+      phone.openApp();
+      await phone.openWorkout(logId);
+      const [now] = await storedSets(logId);
+      expect([before.weight, want]).toContain(now.weight);
+      const queued = await db().getFirstAsync<{ payload: string }>(
+        "SELECT o.payload FROM sync_outbox o JOIN set_entries s ON s.uuid = o.row_uuid WHERE o.table_name = 'set_entries' AND s.id = ?", before.id,
+      );
+      expect(JSON.parse(queued!.payload)).toMatchObject({ weight: now.weight, completed: now.completed });
+      expect((await storedSets(logId)).length).toBe(3);
+      await expectScreenIsStored(logId);
+      if (left < 0) died += 1;
+    }
+    expect(died).toBeGreaterThan(5);
+  });
+
   it('a slow phone: a tick made while the workout is still loading stays ticked', async () => {
     await seed();
     const logId = await phone.start();
@@ -524,6 +557,15 @@ describe('time does strange things', () => {
     const log = (await q.getWorkoutLog(logId))!;
     expect(log.endedAt!).toBeGreaterThanOrEqual(log.startedAt);
     expect(await logged(logId)).toEqual([[80, 8]]);
+  });
+
+  it('the clock was 5 hours fast and is put right before Finish: an hour of training is not 0 minutes', async () => {
+    await seed();
+    const logId = await phone.start();
+    for (let i = 0; i < 3; i++) { wait(18 * MIN); await phone.log(BENCH, i, 80, 8); }
+    wait(-5 * HOUR);
+    await phone.engine.finish();
+    expect((await q.getWorkoutLog(logId))!.durationSeconds).toBe(58 * 60);
   });
 
   it('started 23:50, finished after midnight: one workout, on the evening it started', async () => {

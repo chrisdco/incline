@@ -9,7 +9,7 @@ Decided 24 Dec 2026. Closes the gap in [TECH-DECISIONS §13](./TECH-DECISIONS.md
 - **Different things on the same row both stay.** Every edit says which columns it changed and when. The server compares column by column.
 - **The same thing on two phones: the later edit wins,** whole. A tie keeps what the server has.
 - **An edit made after seeing a value always beats that value,** whatever the clock says.
-- **A delete wins over an edit made elsewhere** without knowing about it. Undo on the phone that deleted still works.
+- **A delete wins over an edit made elsewhere** without knowing about it. Undo on the phone that deleted still works. So does finishing a workout after its delete has reached this phone: it comes back with the sets done, and the person is told. Finished offline before that, the delete wins.
 - **The server decides, phones follow.** A pulled row replaces the local one, except for columns with a newer edit still waiting to go up.
 - **Columns that belong together move together** (`TOGETHER` in `src/sync/merge.ts`): a rep range, start + end + duration, bar + plates + unit, which exercise, a whole running plan. Half from each phone would be something nobody chose.
 
@@ -23,7 +23,8 @@ Decided 24 Dec 2026. Closes the gap in [TECH-DECISIONS §13](./TECH-DECISIONS.md
 | `changed` in a `sync_push` op | The same map. Each column is written if its time is later than the row's time for it. |
 | `field_times` (server) | Column → time, `*` = all others. A trigger fills it for whoever writes a table directly (web, Claude, handles). |
 | Refused edit (`stale`) | The phone fetches the server's row by id, so it never goes on showing something nobody else has. |
-| Workout total | Added up again after a pull that brought sets: neither phone's own sum counted both edits. |
+| Workout total | Added up again after a pull that brought sets: neither phone's own sum counted both edits. Sets this phone can't show yet are counted from `sync_base`. |
+| Row whose parent is missing | A set whose exercise, or a workout whose routine, is not on this phone yet waits. Asked for on 5 syncs in a row, then every 10th, never dropped (the exercise list refreshes once a day). |
 
 ## Mixed versions
 
