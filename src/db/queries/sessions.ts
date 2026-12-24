@@ -11,7 +11,7 @@ import { dropSetLoad } from '@/coaching/plates';
 import { enqueueSync } from '@/sync/outbox';
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
+import { closingTimes, retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
 import { mutate, type Tx } from '../write';
 import type {
   FeedExercise,
@@ -666,20 +666,32 @@ export async function retimeWorkoutLog(logId: number, change: RetimeChange): Pro
   });
 }
 
+/**
+ * Close a workout. `endedAtLastSet` is set when it had been left open (over
+ * night, say) and was therefore closed at its last set instead of now.
+ */
 export async function finishWorkout(
   logId: number,
   options?: { pausedMs?: number; notes?: string },
-): Promise<void> {
+): Promise<{ endedAtLastSet: number | null }> {
   // Notes + tombstone + volume + close + outbox rows + the session's volatile
   // kv entry commit atomically (#141): a kill mid-finish must not push a
   // half-closed log or strand pause state for a closed one. This is also
   // where an open session's stored total_volume is settled (see settleVolume).
-  await mutate(['workout_logs', 'set_entries', 'kv'], async (tx) => {
+  return mutate(['workout_logs', 'set_entries', 'kv'], async (tx) => {
     const log = await tx.getFirstAsync<LogRow>('SELECT * FROM workout_logs WHERE id = ?', logId);
-    if (!log) return;
+    if (!log) return { endedAtLastSet: null };
     const now = Date.now();
-    const pausedMs = Math.max(0, options?.pausedMs ?? 0);
-    const duration = Math.max(0, Math.floor((now - log.started_at - pausedMs) / 1000));
+    const activity = await tx.getAllAsync<{ at: number }>(
+      'SELECT updated_at AS at FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
+      logId,
+    );
+    const { endedAt, durationSeconds: duration, leftOpen } = closingTimes({
+      startedAt: log.started_at,
+      activity: activity.map((a) => a.at),
+      pausedMs: options?.pausedMs ?? 0,
+      now,
+    });
 
     const incomplete = await tx.getAllAsync<{ id: number }>(
       `SELECT id FROM set_entries
@@ -697,7 +709,7 @@ export async function finishWorkout(
     await recomputeVolume(logId, tx);
     await tx.runAsync(
       'UPDATE workout_logs SET ended_at = ?, duration_seconds = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?',
-      now, duration, options?.notes ?? null, now, logId,
+      endedAt, duration, options?.notes ?? null, now, logId,
     );
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
     await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
@@ -707,6 +719,7 @@ export async function finishWorkout(
       logId,
     );
     track('workout_finished', { sets: kept?.n ?? 0, minutes: Math.round(duration / 60) });
+    return { endedAtLastSet: leftOpen ? endedAt : null };
   });
 }
 
