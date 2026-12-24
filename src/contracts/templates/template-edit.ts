@@ -11,7 +11,7 @@
  */
 import { sanitizeExerciseName } from '../narrate/feature-pack';
 
-export const TEMPLATE_EDIT_PROMPT_VERSION = 'template-edit-1.3.0';
+export const TEMPLATE_EDIT_PROMPT_VERSION = 'template-edit-1.4.0';
 
 export const MAX_TEMPLATE_ROWS = 30;
 export const MAX_INTENT_CHARS = 300;
