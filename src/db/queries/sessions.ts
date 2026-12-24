@@ -634,11 +634,13 @@ export async function retimeWorkoutLog(logId: number, change: RetimeChange): Pro
 /**
  * Close a workout. `endedAtLastSet` is set when it had been left open (over
  * night, say) and was therefore closed at its last set instead of now.
+ * `restored`: another device had deleted it meanwhile. Finishing it here comes
+ * after that, so it is put back with the sets that were done.
  */
 export async function finishWorkout(
   logId: number,
   options?: { pausedMs?: number; notes?: string },
-): Promise<{ endedAtLastSet: number | null }> {
+): Promise<{ endedAtLastSet: number | null; restored?: boolean }> {
   // Notes + tombstone + volume + close + outbox rows + the session's volatile
   // kv entry commit atomically (#141): a kill mid-finish must not push a
   // half-closed log or strand pause state for a closed one. This is also
@@ -647,6 +649,20 @@ export async function finishWorkout(
     const log = await tx.getFirstAsync<LogRow>('SELECT * FROM workout_logs WHERE id = ?', logId);
     if (!log) return { endedAtLastSet: null };
     const now = Date.now();
+    let restored: number[] = [];
+    if (log.deleted_at != null) {
+      // Deleting a workout stamps its sets with the same time; a set removed on its own has another.
+      const done = await tx.getAllAsync<{ id: number }>(
+        'SELECT id FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at = ?',
+        logId, log.deleted_at,
+      );
+      restored = done.map((s) => s.id);
+      await tx.runAsync(
+        'UPDATE set_entries SET deleted_at = NULL WHERE workout_log_id = ? AND completed = 1 AND deleted_at = ?',
+        logId, log.deleted_at,
+      );
+      await tx.runAsync('UPDATE workout_logs SET deleted_at = NULL WHERE id = ?', logId);
+    }
     const activity = await tx.getAllAsync<{ at: number }>(
       'SELECT updated_at AS at FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
       logId,
@@ -677,14 +693,14 @@ export async function finishWorkout(
       endedAt, duration, options?.notes ?? null, now, logId,
     );
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
-    await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
+    await enqueueSetUpserts(tx, [...restored, ...incomplete.map((r) => r.id)]);
     await enqueueLogUpsert(tx, logId);
     const kept = await tx.getFirstAsync<{ n: number }>(
       'SELECT COUNT(*) AS n FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
       logId,
     );
     track('workout_finished', { sets: kept?.n ?? 0, minutes: Math.round(duration / 60) });
-    return { endedAtLastSet: leftOpen ? endedAt : null };
+    return { endedAtLastSet: leftOpen ? endedAt : null, ...(log.deleted_at != null ? { restored: true } : {}) };
   });
 }
 

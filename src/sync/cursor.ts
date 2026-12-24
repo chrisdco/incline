@@ -1,7 +1,16 @@
 export type ApplyStatus = 'ok' | 'blocked';
 
-/** Give up on a blocked row (parent never arrives) after this many re-fetches. */
+/**
+ * A blocked row is asked for on every sync this many times, then only on every
+ * SLOW_RETRY_EVERYth. Never dropped: its exercise can arrive a day later with
+ * the catalog, and until then the workout is missing sets on this phone.
+ */
 export const MAX_BLOCKED_RETRIES = 5;
+export const SLOW_RETRY_EVERY = 10;
+
+export function retryDue(tries: number): boolean {
+  return tries < MAX_BLOCKED_RETRIES || tries % SLOW_RETRY_EVERY === 0;
+}
 
 /**
  * Per-table pull position (#140). `ts` is the server's own synced_at string
@@ -46,31 +55,23 @@ export function foldPage(cursor: TableCursor, page: AppliedRow[]): TableCursor {
     else delete retry[r.id];
   }
   const last = page[page.length - 1];
-  return { ts: last.ts, id: last.id, retry: dropExhausted(retry), ...(last.by ? { by: last.by } : {}) };
+  return { ts: last.ts, id: last.id, retry, ...(last.by ? { by: last.by } : {}) };
 }
 
 /**
  * Settle a re-fetch of the retry set. `results` holds the ids the server
  * still returned; an id it no longer returns (hard-deleted / moved past by a
- * newer page) leaves the set.
+ * newer page) leaves the set. Ids whose turn it was not only count up.
  */
 export function settleRetries(
   cursor: TableCursor,
   results: { id: string; status: ApplyStatus }[],
 ): TableCursor {
   const retry: Record<string, number> = {};
+  for (const [id, n] of Object.entries(cursor.retry)) if (!retryDue(n)) retry[id] = n + 1;
   for (const r of results) {
     if (r.status !== 'blocked' || cursor.retry[r.id] == null) continue;
     retry[r.id] = cursor.retry[r.id] + 1;
   }
-  return { ...cursor, retry: dropExhausted(retry) };
-}
-
-function dropExhausted(retry: Record<string, number>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [id, n] of Object.entries(retry)) {
-    if (n < MAX_BLOCKED_RETRIES) out[id] = n;
-    else console.warn('[sync] dropping unresolvable pulled row', id, `after ${n} tries`);
-  }
-  return out;
+  return { ...cursor, retry };
 }

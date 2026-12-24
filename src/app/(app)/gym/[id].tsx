@@ -62,16 +62,17 @@ export default function GymEditScreen() {
     navigation.setOptions({ headerShown: true, title: isNew ? 'New gym' : 'Edit gym' });
   }, [navigation, isNew]);
 
-  if (isNew) {
-    // The first gym is current by default; later ones opt in.
-    return <GymForm gym={null} defaultUnit={globalUnit} startCurrent={(data?.gyms.length ?? 0) === 0} />;
-  }
   if (loading && data == null) {
     return (
       <View className="flex-1 bg-background p-4">
         <ListSkeleton count={3} />
       </View>
     );
+  }
+  if (isNew) {
+    // The first gym is current by default; later ones opt in. A list that
+    // could not be read is not an empty one.
+    return <GymForm gym={null} defaultUnit={globalUnit} startCurrent={data?.gyms.length === 0} />;
   }
   const gym = data?.gyms.find((g) => g.uuid === id) ?? null;
   if (error || !gym) {

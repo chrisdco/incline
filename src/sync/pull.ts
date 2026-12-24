@@ -10,7 +10,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { foldPage, settleRetries, type ApplyStatus, type TableCursor } from './cursor';
+import { foldPage, retryDue, settleRetries, type ApplyStatus, type TableCursor } from './cursor';
 import type { SyncTable } from './types';
 
 export const PULL_PAGE = 500;
@@ -47,8 +47,9 @@ export async function pullTable(
 ): Promise<TableCursor> {
   let cursor = start;
 
-  const retryIds = Object.keys(cursor.retry);
-  if (retryIds.length > 0) {
+  const parked = Object.entries(cursor.retry);
+  if (parked.length > 0) {
+    const retryIds = parked.filter(([, tries]) => retryDue(tries)).map(([id]) => id);
     const results: { id: string; status: ApplyStatus }[] = [];
     for (let i = 0; i < retryIds.length; i += RETRY_FETCH_CHUNK) {
       const rows = await source.fetchByIds(spec, retryIds.slice(i, i + RETRY_FETCH_CHUNK));

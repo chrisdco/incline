@@ -8,7 +8,7 @@ import {
   DUMBBELL_LOADS,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
-import { formatRest } from '@/lib/format-rest';
+import { restPill } from '@/lib/format-rest';
 import { cn } from '@/lib/cn';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
@@ -103,7 +103,8 @@ function ExerciseBlockImpl({
   unit: Unit;
   lastSets: SetEntry[];
   prSummary?: ExercisePRSummary | null;
-  restSeconds: number;
+  /** null = not read yet. */
+  restSeconds: number | null;
   onChangeRestSeconds: (exerciseId: number, seconds: number) => void;
   onChangeWeight: (setId: number, v: number) => void;
   onChangeReps: (setId: number, v: number) => void;
@@ -197,6 +198,7 @@ function ExerciseBlockImpl({
     best1RM != null && workingWeight > 0 && workingReps > 0
       && estimated1RM(workingWeight, workingReps) > best1RM;
 
+  const rest = restPill(restSeconds);
   const hasAssist =
     lastSets.length > 0 || prWeight != null || best1RM != null;
 
@@ -325,12 +327,13 @@ function ExerciseBlockImpl({
           <Pressable
             onPress={() => setRestPickerOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel={restSeconds > 0 ? `Rest timer, ${restSeconds} seconds. Activate to change.` : 'Rest timer off. Activate to set.'}
+            accessibilityLabel={rest.label}
             hitSlop={6}
             className="flex-row items-center gap-1 rounded-full bg-surface2 px-2.5 py-1">
             <Icon icon={Clock} size={12} color="muted-foreground" />
-            <Text className="text-xs tabular-nums text-muted-foreground">
-              {restSeconds > 0 ? formatRest(restSeconds) : 'Off'}
+            {/* Fixed room, so the time arriving late moves nothing. */}
+            <Text className="min-w-9 text-center text-xs tabular-nums text-muted-foreground">
+              {rest.text}
             </Text>
           </Pressable>
           <Text className="text-xs tabular-nums text-muted-foreground">

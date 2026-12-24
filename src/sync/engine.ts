@@ -2,7 +2,7 @@ import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
 import { dayOf, localMidnight, sanitizeAdjustments } from '@/contracts/plans/plan-shift';
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
-import { parsePinnedLifts } from '@/db/queries/helpers';
+import { missingSetVolumeSql, parsePinnedLifts } from '@/db/queries/helpers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { openDatabase } from '@/db/client';
@@ -57,7 +57,11 @@ export async function applyRemoteRows(
     const merged = edit ? mergePulled(table, remote, edit, bases.get(key) ?? null) : { row: remote, keep: {} };
     const status = merged ? await writeRemoteRow(table, merged.row, userId) : 'ok';
     statuses.push(status);
-    if (status !== 'ok') continue;
+    if (status !== 'ok') {
+      // Kept although it can't be shown yet: the workout's total counts it (missingSetVolumeSql).
+      if (table === 'set_entries') applied.push([ids[i], remote]);
+      continue;
+    }
     applied.push([ids[i], remote]);
     if (edit && merged) await settlePending(edit, merged.keep);
   }
@@ -340,6 +344,8 @@ async function writeRemoteRow(
         asStr(remote.template_id),
       );
       templateId = t?.id ?? null;
+      // Made a moment ago on another phone. Without it this phone would save the workout as having no routine.
+      if (templateId == null && !deletedAt) return 'blocked';
     }
     const startedAt = isoToMs(asStr(remote.started_at)) ?? updatedAt;
     const endedAt = isoToMs(remote.ended_at as string | null);
@@ -815,7 +821,7 @@ async function settlePulledVolumes(logUuids: string[]): Promise<void> {
   for (let i = 0; i < logUuids.length; i += 500) {
     const chunk = logUuids.slice(i, i + 500);
     off.push(...(await db.getAllAsync<{ id: number; v: number }>(
-      `SELECT w.id, COALESCE(SUM(s.weight * s.reps), 0) AS v
+      `SELECT w.id, COALESCE(SUM(s.weight * s.reps), 0) + ${missingSetVolumeSql('w.uuid')} AS v
        FROM workout_logs w
        LEFT JOIN set_entries s ON s.workout_log_id = w.id AND s.completed = 1 AND s.deleted_at IS NULL
        WHERE w.uuid IN (${chunk.map(() => '?').join(',')}) AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL

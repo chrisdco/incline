@@ -98,7 +98,9 @@ export function closingTimes(input: {
   now: number;
 }): { endedAt: number; durationSeconds: number; leftOpen: boolean } {
   const { startedAt } = input;
-  const now = Math.max(input.now, startedAt);
+  // Set back past the start: the start and the sets share the old clock, so
+  // the last set is the best end there is. Without it an hour's work lasts 0 min.
+  const now = input.now >= startedAt ? input.now : Math.max(startedAt, ...input.activity);
   const points = [startedAt, ...input.activity.filter((t) => t > startedAt && t < now), now].sort((a, b) => a - b);
   const gaps = points.slice(1).map((to, i) => ({ from: points[i]!, to, ms: to - points[i]! }));
   let paused = Math.max(0, input.pausedMs);

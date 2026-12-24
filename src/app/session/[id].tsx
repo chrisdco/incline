@@ -595,7 +595,7 @@ export default function SessionScreen() {
                   onChangeUnit={changeExerciseUnit}
                   lastSets={lastSetsMap[g.exerciseId] ?? []}
                   prSummary={prMap[g.exerciseId] ?? null}
-                  restSeconds={restSecondsMap[g.exerciseId] ?? 0}
+                  restSeconds={restSecondsMap[g.exerciseId] ?? null}
                   onChangeRestSeconds={engine.setRest}
                   onChangeWeight={engine.changeWeight}
                   onChangeReps={engine.changeReps}

@@ -69,11 +69,21 @@ describe('settleRetries', () => {
     expect(next).toEqual({ ts: 't9', id: 'z', retry: { still: 2 } });
   });
 
-  it('gives up after MAX_BLOCKED_RETRIES', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const start: TableCursor = { ts: 't', id: 'i', retry: { stuck: MAX_BLOCKED_RETRIES - 1 } };
-    expect(settleRetries(start, [{ id: 'stuck', status: 'blocked' }]).retry).toEqual({});
-    warn.mockRestore();
+  it('asks less often after MAX_BLOCKED_RETRIES, and never forgets the row', async () => {
+    let cursor: TableCursor = { ts: 't', id: 'i', retry: { stuck: 0 } };
+    let asked = 0;
+    const source: PullSource = {
+      fetchPage: async () => [],
+      fetchByIds: async (_spec, ids) => {
+        asked += 1;
+        return ids.map((id) => ({ id, updated_at: 't' }));
+      },
+    };
+    for (let i = 0; i < 40; i++) cursor = await pullTable(SPEC, cursor, source, async (_t, rows) => rows.map(() => 'blocked' as const), async () => {});
+    expect(cursor.retry).toEqual({ stuck: 40 });
+    expect(asked).toBe(MAX_BLOCKED_RETRIES + 3); // then at 10, 20 and 30 tries
+    cursor = await pullTable(SPEC, cursor, source, async (_t, rows) => rows.map(() => 'ok' as const), async () => {});
+    expect(cursor.retry).toEqual({});
   });
 });
 

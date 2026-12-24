@@ -143,7 +143,7 @@ export interface SessionEngineDeps {
   finishWorkout: (
     logId: number,
     options?: { pausedMs?: number; notes?: string },
-  ) => Promise<{ endedAtLastSet: number | null } | void>;
+  ) => Promise<{ endedAtLastSet: number | null; restored?: boolean } | void>;
   discardWorkout: (logId: number) => Promise<void>;
   kvGet: (key: string) => Promise<string | null>;
   kvSet: (key: string, value: string) => Promise<void>;
@@ -319,6 +319,13 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   let generation = 0;
   /** Bumps on every set edit, so a read can tell it is older than the screen. */
   let writeSeq = 0;
+  /**
+   * What the person changed while open() is still reading, null once it is
+   * done. Until then the screen's pause, rest and notes are blanks, not facts:
+   * nothing may save them over what is stored.
+   */
+  let early: { rest: Record<number, number>; notes?: string } | null = null;
+  let opening: Promise<void> = Promise.resolve();
   /** `writeSeq` the rows last read from SQLite stand for. */
   let rowsSeq = 0;
   /** Sets the person typed in or ticked: targets arriving late never replace them. */
@@ -350,7 +357,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   /** Fire-and-forget: kv is the persistence of last resort, never blocks UI. */
   function persistVolatile(): Promise<void> {
     const { logId, session } = get();
-    if (logId == null || session == null) return Promise.resolve();
+    if (logId == null || session == null || early) return Promise.resolve();
     return deps.kvSet(volatileKey(logId), JSON.stringify(volatile())).catch(() => {});
   }
 
@@ -375,6 +382,18 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     if (changed) set({ restSeconds: next });
   }
 
+  /** Pause, rest and notes kept through a kill. A busy database is asked again: a blank would replace them. */
+  async function readVolatile(logId: number): Promise<string | null> {
+    for (let i = 0; ; i += 1) {
+      try {
+        return await deps.kvGet(volatileKey(logId));
+      } catch {
+        if (i >= OPEN_RETRIES) return null;
+        await new Promise((r) => setTimeout(r, deps.openRetryMs ?? 250));
+      }
+    }
+  }
+
   const restMissing = () => (get().session?.sets ?? []).some((s) => get().restSeconds[s.exerciseId] === undefined);
 
   /**
@@ -389,6 +408,12 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (!isCurrent(gen, logId)) return;
       mergeRestDefaults(defaults);
     }
+  }
+
+  /** Before the routine is compared: an unread rest time would be saved to it as the 90 s default. */
+  async function settleRest(): Promise<void> {
+    const { logId } = get();
+    if (logId != null && restMissing()) await fillRest(generation, logId);
   }
 
   /**
@@ -675,11 +700,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
      * refresh); a different id resets everything, including rest seeding
      * (#168) — nothing is keyed to "first session only".
      */
-    async open(logId: number, cached?: SessionWorkout | null): Promise<void> {
-      if (get().logId === logId) {
-        await engine.refresh();
-        return;
-      }
+    open(logId: number, cached?: SessionWorkout | null): Promise<void> {
+      if (get().logId === logId) return engine.refresh();
+      const run = engine.load(logId, cached);
+      opening = run.catch(() => {});
+      return run;
+    },
+
+    /** open() for another workout than the one on screen. */
+    async load(logId: number, cached?: SessionWorkout | null): Promise<void> {
       generation += 1;
       const gen = generation;
       assistRun += 1;
@@ -692,14 +721,19 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       terminal = null;
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = null;
-      set({ ...IDLE, logId, session: cached ?? null, loading: cached == null });
+      const mine: NonNullable<typeof early> = { rest: {} };
+      early = mine;
+      set({ ...IDLE, logId, session: cached ?? null, loading: cached == null, notesDraft: cached?.notes ?? '' });
 
       const [first, rawVolatile, defaults] = await Promise.all([
         readRows(logId),
-        deps.kvGet(volatileKey(logId)).catch(() => null),
+        readVolatile(logId),
         // Missing defaults are filled by the next refresh; never sink open().
         deps.getRestDefaultsForSession(logId).catch(() => ({})),
-      ]);
+      ]).catch((e: unknown) => {
+        if (early === mine) early = null;
+        throw e;
+      });
       if (!isCurrent(gen, logId)) return;
       // A session opened right after it was started (Home's suggested card)
       // could read as missing for a moment and showed "Workout not found"
@@ -716,16 +750,22 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       if (!isCurrent(gen, logId)) return;
       if (s == null) captureError(new Error('session missing on open'), { where: 'session-open', logId });
       const saved = parseVolatile(rawVolatile, s?.startedAt);
+      // Changed on the cached rows while the rest was read: that is newer.
+      const onScreen = get();
+      const changed =
+        Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0;
+      early = null;
       set({
         session: s,
         loading: false,
-        pausedAt: saved?.pausedAt ?? null,
-        totalPausedMs: saved?.totalPausedMs ?? 0,
-        restSeconds: saved?.restSeconds ?? {},
+        pausedAt: saved?.pausedAt ?? onScreen.pausedAt,
+        totalPausedMs: (saved?.totalPausedMs ?? 0) + onScreen.totalPausedMs,
+        restSeconds: { ...saved?.restSeconds, ...mine.rest },
         // A saved draft beats the committed notes: it is newer by definition.
-        notesDraft: saved?.notesDraft ?? s?.notes ?? '',
-        skipped: saved?.skipped ?? [],
+        notesDraft: mine.notes ?? saved?.notesDraft ?? s?.notes ?? '',
+        skipped: [...new Set([...(saved?.skipped ?? []), ...onScreen.skipped])],
       });
+      if (changed) void persistVolatile();
       mergeRestDefaults(defaults);
       if (s) await Promise.all([fillRest(gen, logId), loadAssistFull(gen, s)]);
     },
@@ -936,6 +976,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     },
 
     setRest(exerciseId: number, seconds: number) {
+      if (early) early.rest[exerciseId] = seconds;
       set((s) => ({ restSeconds: { ...s.restSeconds, [exerciseId]: seconds } }));
       void persistVolatile();
     },
@@ -943,6 +984,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     setRestForAll(seconds: number) {
       const map: Record<number, number> = {};
       for (const s of get().session?.sets ?? []) map[s.exerciseId] = seconds;
+      if (early) early.rest = map;
       set({ restSeconds: map });
       void persistVolatile();
     },
@@ -1085,12 +1127,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /**
      * How this workout differs from its routine, for the finish prompt.
-     * Null for a workout without a routine or when the routine is gone.
+     * Null for a workout without a routine or when the routine is gone; throws
+     * when it could not be read, which is not the same.
      */
     async routinePlan(): Promise<RoutinePlan | null> {
+      if (get().session?.templateId == null) return null;
+      await settleRest();
       const { session, restSeconds, skipped } = get();
       if (!session || session.templateId == null) return null;
-      const routine = await deps.routines.get(session.templateId).catch(() => null);
+      const routine = await deps.routines.get(session.templateId);
       if (!routine) return null;
       const slots = sessionSlots(session, restSeconds, skipped);
       return { routine, slots, diff: diffSessionAgainstRoutine(routine.slots, slots) };
@@ -1111,6 +1156,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /** #170: draft persists (debounced) so navigate-away / kill keeps it. */
     setNotesDraft(text: string) {
+      if (early) early.notes = text;
       set({ notesDraft: text });
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = setTimeout(() => {
@@ -1123,6 +1169,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     async commitNotes(): Promise<void> {
       const { logId, session, notesDraft } = get();
       if (logId == null || !session) return;
+      // Still opening and nothing typed: there is no draft yet, only a blank.
+      if (early && early.notes === undefined) return;
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = null;
       await persistVolatile();
@@ -1139,10 +1187,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
      */
     finish(choice: RoutineChoice = 'keep'): Promise<boolean> {
       if (terminal) return terminal;
-      const state = get();
-      const { logId } = state;
-      if (logId == null || state.session == null) return Promise.resolve(false);
-      const block = finishBlock(state.session);
+      const { logId, session } = get();
+      if (logId == null || session == null) return Promise.resolve(false);
+      const block = finishBlock(session);
       if (block) {
         ui.toast({ title: 'Nothing to save yet', description: block.message, variant: 'warning' });
         return Promise.resolve(false);
@@ -1150,29 +1197,45 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       set({ finishing: true });
       ui.stopRest();
       cancelNotesTimer();
-      const pausedMs = pausedMsAt(state, now());
-      const notes = state.notesDraft.trim();
+      const finishedAt = now();
       // Notes ride in finish's transaction (#141): a kill can no longer save
       // the notes and leave the log open, and the volatile kv entry is
       // deleted in the same commit.
-      // Notes the person emptied are sent too, or the old text comes back.
-      const withNotes = notes !== '' || (state.session.notes ?? '') !== '';
       // The plan reads the workout before finish drops its open sets.
       let plan: RoutinePlan | null = null;
-      const run = engine
-        .flushWrites()
+      let planUnread = false;
+      // Finished while still opening: wait for the pause and notes kept from before.
+      const run = opening
+        .then(() => engine.flushWrites())
         .then(async () => {
-          plan = await engine.routinePlan().catch(() => null);
+          plan = await engine
+            .routinePlan()
+            .catch(() => engine.routinePlan())
+            .catch(() => {
+              planUnread = true;
+              return null;
+            });
         })
-        .then(() => deps.finishWorkout(logId, withNotes ? { pausedMs, notes } : { pausedMs }))
+        .then(() => {
+          const state = get();
+          const pausedMs = pausedMsAt(state, finishedAt);
+          const notes = state.notesDraft.trim();
+          // Notes the person emptied are sent too, or the old text comes back.
+          const withNotes = notes !== '' || (state.session?.notes ?? '') !== '';
+          return deps.finishWorkout(logId, withNotes ? { pausedMs, notes } : { pausedMs });
+        })
         .then(
           async (closed) => {
             set({ undo: [] });
             const endedAt = closed?.endedAtLastSet ?? null;
-            const note = endedAt == null
-              ? null
-              : `It was left open, so it ends at your last set, ${formatTimeOfDay(endedAt)}. Edit the workout to change that.`;
-            await settleRoutine(logId, plan, choice, note);
+            const notes = [
+              closed?.restored ? 'It was deleted on another device. Your sets are back.' : null,
+              endedAt == null
+                ? null
+                : `It was left open, so it ends at your last set, ${formatTimeOfDay(endedAt)}. Edit the workout to change that.`,
+              planUnread ? 'Your routine could not be read, so it is unchanged.' : null,
+            ].filter(Boolean);
+            await settleRoutine(logId, plan, choice, notes.join(' ') || null);
             return true;
           },
           () => {
