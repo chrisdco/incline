@@ -1,7 +1,7 @@
 import type { Unit } from '@/db/types';
 import type { CoachingReason } from './reason';
 
-export const COACHING_RULE_VERSION = '1.4.0';
+export const COACHING_RULE_VERSION = '1.5.0';
 
 export type ReasonCode =
   | 'no_history'
@@ -12,6 +12,10 @@ export type ReasonCode =
   | 'clean_up'
   /** Weeks away from the lift: start lighter. */
   | 'comeback'
+  /** Most planned sets were not done: same weight. */
+  | 'cut_short'
+  /** A weight far beyond every recent session: aim from the others. */
+  | 'typo_hold'
   | 'high_rpe_hold'
   | 'readiness_hold'
   /** An applied plateau reset (PROGRESSION.md §3): this session only. */
@@ -77,6 +81,8 @@ export interface OverloadInput {
   exerciseId: number;
   exerciseName: string;
   lastWorkingSets: LastWorkingSet[];
+  /** Heaviest set of each session before the last, newest first (typo check). */
+  before?: { weight: number; reps: number }[];
   targetRepsMin: number;
   targetRepsMax: number;
   targetSets: number;

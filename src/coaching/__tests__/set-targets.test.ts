@@ -35,6 +35,20 @@ describe('next time, set by set', () => {
     expect(aim([s(75, 6), s(70, 7)], { sets: 3 }).at(-1)).toBe('70x8 add-reps');
     expect(aim([s(75, 6), s(70, 7)], { sets: 1 })).toEqual(['75x7 add-reps']);
   });
+  it('a workout cut short keeps the weight; half of the sets is enough to go on', () => {
+    expect(aim([s(60, 8)], { sets: 3 })).toEqual(['60x8 cut-short', '60x8 cut-short', '60x8 cut-short']);
+    expect(aim([s(60, 8), s(60, 8)], { sets: 4 })[0]).toBe('62.5x6 add-load');
+    expect(aim([s(60, 6)], { sets: 3 })[0]).toBe('60x7 add-reps');
+  });
+  it('a typo is never built on, a real jump is', () => {
+    const before = [s(80, 8), s(77.5, 8)];
+    expect(aim([s(80, 8), s(800, 8)], { before })).toEqual(['80x8 typo', '80x8 typo']);
+    // Every set mistyped: back to the session before.
+    expect(aim([s(800, 8), s(800, 8)], { before })).toEqual(['80x8 typo', '80x8 typo']);
+    expect(aim([s(120, 8), s(120, 8)], { before })[0]).toBe('122.5x7 add-load');
+    // Too little to compare with: believe the person.
+    expect(aim([s(60, 8), s(60, 8)], { before: [s(20, 8)] })[0]).toBe('62.5x6 add-load');
+  });
   it('starts lighter after four weeks away, and when tired', () => {
     expect(aim([s(100, 5)], { lastAt: NOW - 30 * DAY, now: NOW })).toEqual(['90x5 comeback']);
     expect(aim([s(100, 5)], { tired: true })).toEqual(['97.5x5 tired']);

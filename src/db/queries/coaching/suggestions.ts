@@ -79,6 +79,7 @@ async function buildSuggestions(
       exerciseId: t.exerciseId,
       exerciseName: t.name,
       lastWorkingSets: last,
+      before: history.slice(1),
       targetRepsMin: range.min,
       targetRepsMax: range.max,
       targetSets: t.sets ?? Math.max(1, last.length),
