@@ -28,6 +28,7 @@ vi.mock('@/db/client', () => ({
   isDatabaseReady: () => true,
 }));
 
+import { emitTablesChanged } from '@/db/changes';
 import { ensureSyncSchema } from '@/db/ensure-sync-schema';
 import * as exercises from '@/db/queries/exercises';
 import * as programs from '@/db/queries/programs';
@@ -171,6 +172,15 @@ test('three years of history', { timeout: 60_000 }, async () => {
   await time('home: weekly recap', () => recap.getWeeklyRecap());
   await time('home: monthly recap', () => recap.getMonthlyRecap());
   await time('feed: first page', () => sessions.listWorkoutFeedLogs());
+  // What Home reads again after Finish, once five pages were scrolled.
+  await time('feed: five pages', async () => {
+    emitTablesChanged(['workout_logs']);
+    for (let p = 0; p < 5; p++) await sessions.listWorkoutFeedLogs(p * 20);
+  });
+  await time('home: after a finish', async () => {
+    emitTablesChanged(['workout_logs']);
+    await Promise.all([sessions.listWorkoutFeedLogs(), recap.getWeeklyRecap(), progress.getProgressStats()]);
+  });
   await time('progress: 8 weeks', () => progress.getProgressStats());
   await time('progress: 3 months', () => progress.getPeriodStats('3m'));
   await time('progress: all', () => progress.getPeriodStats('all'));

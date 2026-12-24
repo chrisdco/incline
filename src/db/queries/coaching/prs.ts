@@ -1,3 +1,4 @@
+import { tablesVersion } from '../../changes';
 import { openDatabase } from '../../client';
 import { estimated1RM } from '../../calc';
 import { isSetType } from '../../types';
@@ -100,10 +101,27 @@ export async function getPeriodPrs(startMs: number, endMs: number | null): Promi
   return windowCelebrationPrs(snap.records, startMs, endMs, snap.names);
 }
 
-async function loadPrSnapshot() {
-  const rows = await loadWorkingPrSets();
-  const folded = foldRecords(rows);
-  return { ...folded, names: nameMap(rows) };
+type PrSnapshot = ReturnType<typeof foldRecords> & { names: Map<number, string> };
+
+const PR_TABLES = ['set_entries', 'workout_logs', 'exercises'];
+let snapshot: { version: number; db: unknown; data: Promise<PrSnapshot> } | null = null;
+
+/**
+ * Records over the whole history. Every feed page, both recaps, Progress and
+ * the profile need them, so they are worked out once until a set, a workout or
+ * an exercise changes.
+ */
+async function loadPrSnapshot(): Promise<PrSnapshot> {
+  const db = await openDatabase();
+  const version = tablesVersion(PR_TABLES);
+  if (snapshot?.version === version && snapshot.db === db) return snapshot.data;
+  const data = loadWorkingPrSets().then((rows) => ({ ...foldRecords(rows), names: nameMap(rows) }));
+  const mine = { version, db, data };
+  snapshot = mine;
+  data.catch(() => {
+    if (snapshot === mine) snapshot = null;
+  });
+  return data;
 }
 
 export type WorkoutPr = {
@@ -157,8 +175,7 @@ export async function getWorkoutPrCount(logId: number): Promise<number> {
 export async function getCelebrationPrExercises(logIds: number[]): Promise<Map<number, Set<number>>> {
   const out = new Map<number, Set<number>>();
   if (logIds.length === 0) return out;
-  const rows = await loadWorkingPrSets();
-  const { records } = foldRecords(rows);
+  const { records } = await loadPrSnapshot();
   const byLog = celebrationPrExercisesByLog(records);
   for (const id of logIds) out.set(id, byLog.get(id) ?? new Set());
   return out;

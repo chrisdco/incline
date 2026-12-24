@@ -24,6 +24,21 @@ let timerIsSoon = false;
 
 const ROW_WINDOW_MS = 100;
 
+const versions = new Map<string, number>();
+
+/**
+ * Goes up the moment any of these tables changes, before listeners hear of it.
+ * Something worked out from them is still right while this stays the same.
+ */
+export function tablesVersion(tables: readonly string[]): number {
+  return tables.reduce((sum, t) => sum + (versions.get(t) ?? 0), 0);
+}
+
+function note(table: string): void {
+  pending.add(table);
+  versions.set(table, (versions.get(table) ?? 0) + 1);
+}
+
 /** Subscribe to coalesced table changes. Returns the unsubscribe function. */
 export function onTablesChanged(listener: TableChangeListener): () => void {
   listeners.add(listener);
@@ -34,7 +49,7 @@ export function onTablesChanged(listener: TableChangeListener): () => void {
 
 /** Tables a commit changed; listeners run once per tick with the union. */
 export function emitTablesChanged(tables: Iterable<string>): void {
-  for (const t of tables) pending.add(t);
+  for (const t of tables) note(t);
   if (timerIsSoon) return;
   if (timer) clearTimeout(timer);
   timer = setTimeout(flush, 0);
@@ -43,7 +58,7 @@ export function emitTablesChanged(tables: Iterable<string>): void {
 
 /** One row written, committed or not (the update hook). */
 export function emitRowChanged(table: string): void {
-  pending.add(table);
+  note(table);
   timer ??= setTimeout(flush, ROW_WINDOW_MS);
 }
 
