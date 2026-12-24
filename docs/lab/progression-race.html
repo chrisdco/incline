@@ -27,8 +27,9 @@ canvas{display:block;width:100%;height:340px;background:var(--card);border:1px s
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.95rem;vertical-align:bottom}
+td:not(:first-child){white-space:nowrap}
 th:first-child,td:first-child{text-align:left}th{font-weight:600}thead th{color:var(--mute);font-size:.85rem}
-.dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.45em}
+.key{width:26px;height:8px;margin-right:8px;vertical-align:middle}
 li{margin-bottom:6px;max-width:68ch}
 </style>
 </head>
@@ -63,7 +64,7 @@ li{margin-bottom:6px;max-width:68ch}
 <h2>What the numbers mean</h2>
 <ul>
 <li><strong>Weight reached:</strong> the heaviest weight done for three sets of at least 5 reps. This favours rules that stay at 5 reps; the other two spend weeks building to 8 first.</li>
-<li><strong>Failed sets:</strong> sets that ended under 5 reps, out of about 150 for each lifter.</li>
+<li><strong>Failed sets:</strong> sets that ended under 5 reps, out of about 135 for each lifter with 3 missed weeks.</li>
 <li><strong>Weeks stalled:</strong> training weeks with no new best weight and no extra reps at the best weight.</li>
 </ul>
 <h2>How the made-up lifters work</h2>
@@ -86,7 +87,7 @@ const up=w=>Math.floor(w/STEP+1e-6)*STEP+STEP, downTo=w=>Math.floor(w/STEP+1e-6)
 const e1rm=(w,r)=>Math.round((r===1?w:w*(1+r/30))*100)/100;
 const expected=(w,r,at)=>Math.max(1,Math.floor((e1rm(w,r)/at-1)*30+1e-6));
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const fill=a=>{while(a.length<SETS)a.push({...a[a.length-1]});return a};
+const fill=a=>{while(a.length<SETS)a.push({...a[0]});return a};
 
 function inclineNext(last,days){
   const done=last.filter(s=>s.w>0&&s.r>0);
@@ -183,7 +184,8 @@ function draw(){
     g.stroke();g.setLineDash([]);if(on){g.beginPath();g.arc(px,py,r===3?6:5,0,7);g.fill()}
   });
 }
-const dot=r=>`<span class="dot" style="background:var(--c${r})"></span>`;
+// The key shows the same colour and dash as the line.
+const dot=r=>`<svg class="key" viewBox="0 0 26 8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" style="stroke:var(--c${r})" stroke-width="${r===3?4:3}" stroke-dasharray="${['','7 4','2 3',''][r]}"/></svg>`;
 let shown=-1;
 function board(force){
   const k=Math.floor(t);if(k===shown&&!force)return;shown=k;
