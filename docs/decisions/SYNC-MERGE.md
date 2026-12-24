@@ -12,7 +12,7 @@ Decided 24 Dec 2026. Closes the gap in [TECH-DECISIONS §13](./TECH-DECISIONS.md
 - **A delete wins over an edit made elsewhere** without knowing about it. Undo on the phone that deleted still works. A finished workout is the exception, below.
 - **A finished workout beats a delete that never saw it finished.** It comes back with the sets done, and the phone that notices says so. This holds whichever phone connects first (`src/sync/keep-finished.ts`). A delete made after seeing it finished stands, and so does one of a workout with no set done. Why: a wrong restore costs one tap, a wrong delete costs a session.
 - **The server decides, phones follow.** A pulled row replaces the local one, except for columns with a newer edit still waiting to go up.
-- **Columns that belong together move together** (`TOGETHER` in `src/sync/merge.ts`): a rep range, start + end + duration, bar + plates + unit, which exercise, a whole running plan. Half from each phone would be something nobody chose.
+- **Columns that belong together move together** (`TOGETHER` in `src/sync/merge.ts`, and in the server's trigger for what the web or Claude writes): a rep range, start + end + duration, bar + plates + unit, which exercise, a whole running plan. Half from each phone would be something nobody chose.
 
 ## How
 

@@ -445,6 +445,21 @@ LANGUAGE plpgsql
 SET search_path = public
 AS $$
 DECLARE
+  -- Columns that only make sense together change together: the same list as
+  -- TOGETHER in src/sync/merge.ts (server-model.test.ts compares them).
+  c_together constant jsonb := '{
+    "user_template_exercises": [["ref_type", "catalog_external_id", "user_exercise_id"], ["target_reps_min", "target_reps_max"]],
+    "user_program_workouts": [["ref_type", "user_template_id", "seed_template_id"], ["week", "day"]],
+    "workout_logs": [["started_at", "ended_at", "duration_seconds"]],
+    "set_entries": [["ref_type", "catalog_external_id", "user_exercise_id"]],
+    "bodyweight_entries": [["weight", "unit"]],
+    "body_measurements": [["metric", "value", "unit"]],
+    "gyms": [["unit", "bar_weight", "plates"]],
+    "coach_memory": [["kind", "text", "source", "source_ref", "confidence", "status", "expires_at"]],
+    "progression_decisions": [["exercise_ref", "exercise_name", "remedy", "params", "status", "source", "rationale",
+      "rule_version", "resume_after_sessions", "resolved_at"]],
+    "user_active_program": [["custom_program_id", "seed_program_id", "started_at", "starts_on", "adjustments", "deleted_at"]]
+  }';
   v_changed jsonb;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('sync:' || NEW.user_id, 0));
@@ -456,6 +471,10 @@ BEGIN
     WHERE n.value IS DISTINCT FROM o.value
       AND n.key NOT IN ('id', 'user_id', 'updated_at', 'synced_at', 'field_times');
     IF v_changed IS NOT NULL THEN
+      SELECT v_changed || coalesce(jsonb_object_agg(c.name, to_jsonb(NEW.updated_at)), '{}'::jsonb) INTO v_changed
+      FROM jsonb_array_elements(coalesce(c_together -> TG_TABLE_NAME::text, '[]'::jsonb)) AS g(cols)
+      CROSS JOIN LATERAL jsonb_array_elements_text(g.cols) AS c(name)
+      WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(g.cols) AS x(name) WHERE v_changed ? x.name);
       NEW.field_times := jsonb_build_object('*', OLD.updated_at) || coalesce(OLD.field_times, '{}'::jsonb) || v_changed;
     END IF;
   END IF;

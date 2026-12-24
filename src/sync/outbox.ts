@@ -37,12 +37,13 @@ export async function enqueueSync(
   op: SyncOp,
   payload?: Record<string, unknown> | null,
   tx?: Tx,
+  backFrom?: number,
 ): Promise<void> {
   // Untyped callers (JSON, casts) must not plant rows push can never send.
   if (!isKnownSyncTable(tableName)) throw new Error(`enqueueSync: unknown sync table ${String(tableName)}`);
   const db = tx ?? (await openDatabase());
   const now = Date.now();
-  const edit = await planEdit(db, tableName, rowUuid, op, payload ?? null);
+  const edit = await planEdit(db, tableName, rowUuid, op, payload ?? null, backFrom);
   if (!edit) return;
 
   // Single-statement coalesce. The old DELETE + bare INSERT pair could lose
