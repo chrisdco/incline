@@ -22,13 +22,13 @@ export function useWeeklyDigestSync() {
     const run = () =>
       runExclusive(syncing, async () => {
         if (cancelled) return;
-        let body = 'Open Incline for your weekly training report.';
+        let body = '';
         if (enabled) {
           try {
             const recap = await getWeeklyRecap(Date.now(), unit);
             body = weeklyDigestNotificationBody(recap, unit);
           } catch {
-            // keep fallback body
+            // The digest falls back to its generic line.
           }
         }
         if (cancelled) return;
@@ -38,7 +38,8 @@ export function useWeeklyDigestSync() {
     void run();
 
     const onAppState = (state: AppStateStatus) => {
-      if (state === 'active') void run();
+      // Leaving too: the workout just logged belongs in Sunday's line.
+      if (state === 'active' || state === 'background') void run();
     };
     const sub = AppState.addEventListener('change', onAppState);
     return () => {
