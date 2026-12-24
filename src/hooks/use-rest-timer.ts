@@ -9,9 +9,12 @@ import { formatNextSet, type RestNextSet } from '@/lib/rest-ongoing/build';
 import {
   hideRestOngoing,
   readRestOngoingDeadline,
+  restOngoingIsShown,
   showRestOngoing,
   subscribeRestOngoingActions,
 } from '@/lib/rest-ongoing/notify';
+import { restTick, restToResume } from '@/lib/rest-clock';
+import { readSavedRest, saveRest } from '@/lib/rest-saved';
 import {
   consumeRestRequest,
   subscribeRestRequest,
@@ -82,15 +85,20 @@ export function useRestTimer(opts?: {
 
   /** Recompute from the deadline; ends the rest when it has passed. */
   const tick = useCallback(() => {
-    const { deadline } = store.getState();
-    if (deadline <= 0) return;
-    const diff = deadline - Date.now();
-    if (diff <= 0) {
+    const cur = store.getState();
+    if (cur.deadline <= 0) return;
+    const next = restTick(cur, Date.now());
+    if (next.done) {
       store.setState({ remaining: 0, running: false, deadline: 0 });
       void syncNotification(null);
-    } else {
-      const next = Math.ceil(diff / 1000);
-      if (next !== store.getState().remaining) store.setState({ remaining: next });
+      return;
+    }
+    if (next.deadline !== cur.deadline) {
+      // The phone's clock was set back: same rest, new end time.
+      store.setState({ remaining: next.remaining, deadline: next.deadline });
+      void syncNotification(next.remaining);
+    } else if (next.remaining !== cur.remaining) {
+      store.setState({ remaining: next.remaining });
     }
   }, [syncNotification]);
 
@@ -159,7 +167,7 @@ export function useRestTimer(opts?: {
   useEffect(() => {
     if (sessionId == null) return;
     let live = true;
-    void readRestOngoingDeadline(sessionId).then((to) => {
+    const adopt = async (to: number | null) => {
       if (!live) return;
       const cur = store.getState();
       if (to != null && cur.sessionId === sessionId && Math.abs(to - cur.deadline) > 999) {
@@ -174,8 +182,26 @@ export function useRestTimer(opts?: {
           void syncNotification(secs);
         }
       }
-      setAdoptedFor(sessionId);
-    });
+      if (to == null) await resumeSaved();
+      if (live) setAdoptedFor(sessionId);
+    };
+    // Killed during a rest: the bar picks up where the clock is now. Its alert
+    // was scheduled with the phone and is still coming.
+    const resumeSaved = async () => {
+      const saved = await readSavedRest();
+      const skippedInShade = saved != null && (await restOngoingIsShown());
+      const cur = store.getState();
+      if (!live || skippedInShade || cur.running || cur.sessionId !== sessionId) return;
+      const left = restToResume(saved, sessionId, Date.now());
+      if (!saved || left == null || left.done) return;
+      store.setState({
+        remaining: left.remaining,
+        total: Math.max(saved.total, left.remaining),
+        running: true,
+        deadline: left.deadline,
+      });
+    };
+    void readRestOngoingDeadline(sessionId).then(adopt);
     return () => {
       live = false;
     };
@@ -193,6 +219,12 @@ export function useRestTimer(opts?: {
     if (running && deadline > Date.now()) postOngoing(sessionId, deadline);
     else void hideRestOngoing();
   }, [adoptedFor, sessionId, running, deadline, ongoingKey]);
+
+  // Kept while it runs, so a killed app can resume it.
+  useEffect(() => {
+    if (sessionId == null || adoptedFor !== sessionId) return;
+    void saveRest(running && deadline > 0 ? { sessionId, deadline, total: store.getState().total } : null);
+  }, [adoptedFor, sessionId, running, deadline]);
 
   useEffect(
     () => subscribeRestOngoingActions({ onSkip: stop, onAdd: (seconds) => add(seconds) }),

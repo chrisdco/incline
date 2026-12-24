@@ -16,6 +16,11 @@ export async function readRestOngoingDeadline(_sessionId: number): Promise<numbe
   return null;
 }
 
+/** No notification here that could have been skipped while the app was dead. */
+export async function restOngoingIsShown(): Promise<boolean> {
+  return false;
+}
+
 export function subscribeRestOngoingActions(_handlers: {
   onSkip: () => void;
   onAdd: (seconds: number) => void;
