@@ -62,6 +62,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const setUnitStore = useSettings((s) => s.setUnit);
+  const markWhatsNewSeen = useSettings((s) => s.markWhatsNewSeen);
   const setAiEnabled = useSettings((s) => s.setAiExplanationsEnabled);
   const setConsent = useAiConsent((s) => s.set);
   const [step, setStep] = useState(0);
@@ -116,6 +117,8 @@ export default function OnboardingScreen() {
         bodyweight: savedBodyweight,
       });
       setUnitStore(unit);
+      // Nothing is news to someone who joined just now.
+      markWhatsNewSeen();
       applyStarting(starting);
       // Accepting here is the consent screen's 'Allow Incline AI' plus the AI switch, in one tap.
       if (withAi) {

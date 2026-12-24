@@ -29,7 +29,7 @@ export function formatVolume(volume: number, unit: string): string {
 /** How long a workout took: "59 min", "1h 12m" (same words as the app). */
 export function formatDuration(totalSeconds: number): string {
   const min = Math.round(Math.max(0, totalSeconds) / 60);
-  if (min < 1) return "under 1 min";
+  if (min < 1) return totalSeconds > 0 ? "under 1 min" : "0 min";
   if (min < 60) return `${min} min`;
   return min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${Math.floor(min / 60)}h`;
 }

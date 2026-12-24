@@ -57,7 +57,7 @@ export default function MessagesScreen() {
           loading ? (
             <ListSkeleton count={4} />
           ) : failed ? (
-            <ErrorState onRetry={() => void refetch()} />
+            <ErrorState title="Could not load your messages" description="Check your connection and try again." onRetry={() => void refetch()} />
           ) : (
             <EmptyState
               mood="idle"

@@ -258,7 +258,7 @@ export default function ProgressScreen() {
                     <ListRow
                       icon={<Icon icon={PersonStanding} size={18} color="muted-foreground" />}
                       title="Muscle distribution"
-                      subtitle={topMuscle ? `Top: ${MUSCLE_LABELS[topMuscle.muscle]} · ${topMuscle.sets} sets` : 'Body map and balance radar'}
+                      subtitle={topMuscle ? `Top: ${MUSCLE_LABELS[topMuscle.muscle]} · ${topMuscle.sets} set${topMuscle.sets === 1 ? '' : 's'}` : 'Body map and balance radar'}
                       onPress={() => router.push('/(app)/muscle-distribution' as Href)}
                     />
                     <ListRow

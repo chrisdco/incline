@@ -149,7 +149,7 @@ export function formatDuration(seconds: number): string {
  */
 export function formatWorkoutTime(seconds: number): string {
   const min = Math.round(Math.max(0, seconds) / 60);
-  if (min < 1) return 'under 1 min';
+  if (min < 1) return seconds > 0 ? 'under 1 min' : '0 min';
   if (min < 60) return `${min} min`;
   return min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${Math.floor(min / 60)}h`;
 }

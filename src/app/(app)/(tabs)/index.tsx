@@ -35,6 +35,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
 import { useSessionBarInset } from '@/hooks/use-tab-content-inset';
+import { useNowMs } from '@/hooks/use-day-clock';
 import { useHaptics } from '@/hooks/use-haptics';
 import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
@@ -49,8 +50,8 @@ import { BuildUpdateCard } from '@/components/home/build-update-card';
 import { AskAboutLink } from '@/components/ai/ask-about-button';
 import type { FeedWorkoutLog, MuscleGroup } from '@/db/types';
 
-function greeting() {
-  const h = new Date().getHours();
+function greeting(now: number) {
+  const h = new Date(now).getHours();
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
   return 'Good evening';
@@ -113,7 +114,7 @@ export default function HomeScreen() {
   const [menuLog, setMenuLog] = useState<FeedWorkoutLog | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   // Same one-shot clock as the date line (the tab remounts on resume).
-  const [nowMs] = useState(() => Date.now());
+  const nowMs = useNowMs();
   const today = formatFullDate(nowMs);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -248,7 +249,7 @@ export default function HomeScreen() {
 
   const renderHeader = () => (
     <View className="px-4">
-      <Caption>{greeting()} · {today}</Caption>
+      <Caption>{greeting(nowMs)} · {today}</Caption>
       {/* Tilt sits beside the greeting at the top size so it reads at a glance.
           One face per screen: on a rest day it sleeps on the Today card instead,
           and before the first workout it sits on the empty state below. */}

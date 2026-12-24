@@ -45,15 +45,24 @@ describe('next workout (app, web, MCP, Ask)', () => {
     expect(pick).toMatchObject({ source: 'program', restDay: false, routineId: 'legs' });
   });
 
-  it('suggests last finished, then most used this month among live routines, then the first', () => {
-    const recent = [
-      { routineId: 'gone', startedAt: NOW - DAY },
-      { routineId: 'b', startedAt: NOW - 2 * DAY },
-      { routineId: 'c', startedAt: NOW - 3 * DAY },
-      { routineId: 'c', startedAt: NOW - 4 * DAY },
-    ];
-    expect(suggestRoutine(recent, NOW, 'z')).toBe('gone');
-    expect(suggestRoutine(recent, NOW, 'z', (id) => id !== 'gone')).toBe('c');
-    expect(suggestRoutine([], NOW, 'z')).toBe('z');
+  describe('without a plan', () => {
+    const done = (...ids: string[]) => ids.map((routineId, i) => ({ routineId, startedAt: NOW - (i + 1) * 2 * DAY }));
+
+    it('follows the order they train in, newest first here', () => {
+      expect(suggestRoutine(done('a', 'b', 'a'), NOW, 'z')).toBe('b');
+      expect(suggestRoutine(done('push', 'legs', 'pull', 'push'), NOW, 'z')).toBe('pull');
+      expect(suggestRoutine(done('a', 'a'), NOW, 'z')).toBe('a');
+    });
+    it('not repeated yet: the one that has waited longest', () => {
+      expect(suggestRoutine(done('b', 'a'), NOW, 'z')).toBe('a');
+      expect(suggestRoutine(done('only'), NOW, 'z')).toBe('only');
+      const long = [{ routineId: 'now', startedAt: NOW - DAY }, { routineId: 'tried-once', startedAt: NOW - 25 * DAY }];
+      expect(suggestRoutine(long, NOW, 'z')).toBe('now');
+    });
+    it('back after months: the last one; nothing yet: the first; never a deleted one', () => {
+      expect(suggestRoutine([{ routineId: 'old', startedAt: NOW - 90 * DAY }], NOW, 'z')).toBe('old');
+      expect(suggestRoutine([], NOW, 'z')).toBe('z');
+      expect(suggestRoutine(done('gone', 'b', 'c'), NOW, 'z', (id) => id !== 'gone')).toBe('c');
+    });
   });
 });

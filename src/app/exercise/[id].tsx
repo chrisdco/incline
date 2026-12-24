@@ -385,7 +385,7 @@ function SummaryTab({
               exercise.secondaryMuscles.length > 0 ? `Also ${exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m].toLowerCase()).join(', ')}` : null,
               exercise.isCompound ? 'Compound' : 'Isolation',
               exercise.movementPattern ? MOVEMENT_LABELS[exercise.movementPattern] : null,
-            ].filter(Boolean).join(' · ')}
+            ].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ')}
           </Caption>
           <MuscleBodyMap
             muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}

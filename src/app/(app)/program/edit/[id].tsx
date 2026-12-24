@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
-import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, Copy } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
@@ -74,7 +74,8 @@ export default function ProgramEditScreen() {
     const p = await getProgram(idToLoad);
     if (!p || !p.isCustom) {
       toast({ title: 'That plan can’t be edited', variant: 'warning' });
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace(`/program/${idToLoad}` as Href);
       return;
     }
     setName(p.name);
