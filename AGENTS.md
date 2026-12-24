@@ -33,6 +33,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 - **Every data feature or insight lands on all surfaces, or the PR says why not.** The app, the MCP server (`supabase/functions/incline-mcp`), the web app (`web/`) and in-app Ask read the same data; they must say the same thing about it.
 - **Shared logic lives in `src/contracts/`** (pure TS, synced to Deno by `scripts/sync-contracts.mjs`; web imports it by relative path, see `web/src/lib/muscle-review.ts`). Put rules, thresholds and output shapes there, never inside a screen.
 - **MCP/Ask tool output comes from `src/contracts/mcp/shape.ts`**, so a new insight added there reaches Claude (MCP) and Ask at once.
+- **Flows:** [docs/flows/](docs/flows/README.md) lists what people do and how each case is checked. Read the flow you touch before changing it; in the PR turn the gap you closed into `[test]` or `[walk]` and add the cases you met. A complaint or idea from the owner goes in as a `[gap]` line. `pnpm flows` checks it, `pnpm walk` taps through the real screens.
 - **PR checklist line:** app / MCP / web / Ask: done, or a named follow-up in docs/WORK-QUEUE.md.
 - **MCP tools follow [docs/decisions/MCP-PRACTICE.md](docs/decisions/MCP-PRACTICE.md):** output schema + annotations on every tool, edits preview then apply, every write logged with Undo (`mcp_activity`), user data never instructions, an eval fixture per tool, version bump on shape change.
 

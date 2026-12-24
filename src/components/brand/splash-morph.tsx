@@ -119,6 +119,7 @@ export function SplashMorph() {
 
   return (
     <Animated.View
+      testID="splash"
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

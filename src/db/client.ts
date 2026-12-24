@@ -67,7 +67,7 @@ export async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
       await ensureProgramBuilderSchema(database);
 
       // Made-up workouts only in the development app and the test emulator.
-      const sampleHistory = isDevAuthBypassEnabled();
+      const sampleHistory = isDevAuthBypassEnabled() && process.env.EXPO_PUBLIC_SAMPLE_HISTORY !== '0';
       const seeded = await database.getFirstAsync<{ value: string }>(
         "SELECT value FROM schema_meta WHERE key = 'seeded'",
       );

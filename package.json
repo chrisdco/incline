@@ -23,6 +23,8 @@
     "test:integration": "vitest run --config vitest.config.mts integration",
     "test:all": "vitest run --config vitest.config.mts",
     "test:watch": "vitest --config vitest.config.mts",
+    "walk": "node scripts/walk/run.mjs",
+    "flows": "node scripts/flows.mjs",
     "sim:sync": "node scripts/sync-sim.mjs",
     "supabase": "supabase",
     "tokens:css": "vitest run --config vitest.config.mts src/styles/__tests__/theme-tokens.test.ts -u"
