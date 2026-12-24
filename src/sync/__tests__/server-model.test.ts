@@ -7,12 +7,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import type { PushOp } from '../mappers';
+import { TOGETHER } from '../merge';
 import { PgServer } from './sim/pg';
 import { createRng } from './sim/rng';
 import { ModelServer, SIM_USER, type Row } from './sim/server';
+
+// Only the column list is needed from merge.ts, not the phone's database.
+vi.mock('@/db/client', () => ({}));
 
 const pg = await PgServer.start();
 afterAll(() => pg?.stop());
@@ -99,6 +103,26 @@ describe.skipIf(!pg)('against the real sync_push', () => {
     const [after] = await pg!.byIds('gyms', 'id', [gym]);
     expect(after).toMatchObject({ name: 'Web name', bar_weight: 15 });
     expect(Date.parse(String(after.updated_at))).toBe(Date.parse(iso(100)));
+  });
+
+  it('the server moves the same columns together as the phone', () => {
+    const sql = readFileSync(path.resolve(__dirname, '../../../supabase/sync-schema.sql'), 'utf8');
+    expect(JSON.parse(/c_together constant jsonb := '([^']+)'/.exec(sql)![1])).toEqual(TOGETHER);
+  });
+
+  it('a plan started on the web is never mixed with one a phone started before it', async () => {
+    await pg!.reset();
+    const [one, two] = [id('e', 1), id('e', 2)];
+    await pg!.push('user_programs', [one, two].map((p) => ({ op: 'upsert' as const, row: { id: p, name: 'P', updated_at: iso(0) } })));
+    const active = { custom_program_id: one as string | null, seed_program_id: null as number | null, started_at: iso(0), starts_on: '2026-01-01', adjustments: {}, deleted_at: null };
+    await pg!.push('user_active_program', [{ op: 'upsert', row: { user_id: SIM_USER, ...active, updated_at: iso(0) } }]);
+    await pg!.sql(`UPDATE user_active_program SET custom_program_id = '${two}', updated_at = '${iso(100)}'`);
+    const mine = { ...active, custom_program_id: null, seed_program_id: 3 };
+    const changed = Object.fromEntries(Object.keys(mine).map((c) => [c, iso(50)]));
+    const [res] = await pg!.push('user_active_program', [{ op: 'upsert', row: { user_id: SIM_USER, ...mine, updated_at: iso(50) }, changed }]);
+    expect(res.status).toBe('stale');
+    const [after] = await pg!.byIds('user_active_program', 'user_id', [SIM_USER]);
+    expect(after).toMatchObject({ custom_program_id: two, seed_program_id: null });
   });
 
   it('the access and last-write checks in supabase/tests/sync-access.sql pass, and running the schema twice is safe', async () => {

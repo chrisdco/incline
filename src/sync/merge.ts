@@ -26,9 +26,9 @@ const META = new Set(['id', 'user_id', 'updated_at', 'synced_at', 'field_times']
 /**
  * Columns that only make sense together: half from one phone and half from
  * another would be something nobody chose (a plan pointing at two programs,
- * pound plates on a kilo bar).
+ * pound plates on a kilo bar). The server has the same list (stamp_synced_at).
  */
-const TOGETHER: Partial<Record<SyncTable, string[][]>> = {
+export const TOGETHER: Partial<Record<SyncTable, string[][]>> = {
   user_template_exercises: [
     ['ref_type', 'catalog_external_id', 'user_exercise_id'],
     ['target_reps_min', 'target_reps_max'],
