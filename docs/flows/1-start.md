@@ -10,7 +10,7 @@ Must hold: nothing on screen they did not do themselves; they reach Home without
 - [walk] "What's new" stays closed for someone who joined today · walk: first-workout
 - [test] Sign-up is by invitation and says so · test: explains invite-only sign-up
 - [phone] Google sign-in, and coming back from the browser · last: never
-- [gap] The goal is already chosen before they answer (#175)
+- [walk] The goal is theirs to pick: none is chosen before they answer · walk: first-workout
 
 ## Signing in on a second phone
 Who: someone with history who gets a new phone.

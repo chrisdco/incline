@@ -118,7 +118,7 @@ export class Person {
     await this.open();
     await this.see('Welcome to Incline', { timeout: 60_000 });
     await this.page.locator('input').first().fill(name);
-    for (const step of ['Continue', 'Continue', 'Continue', 'Skip', 'Not now']) await this.tap(step);
+    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', 'Skip', 'Not now']) await this.tap(step);
     await this.see(`train, ${name}`);
   }
 
