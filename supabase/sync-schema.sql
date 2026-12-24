@@ -421,14 +421,44 @@ CREATE POLICY "workout_photos_storage_own" ON storage.objects
 -- old one, behind the place other devices have already read to.
 -- The lock makes one person's writes take turns, so a row never appears behind
 -- a later synced_at that was already read. Clients can't set it.
+--
+-- field_times (docs/decisions/SYNC-MERGE.md): when each column last changed, by
+-- the clock of whoever changed it: {"name": time, "*": time of all the others}.
+-- NULL = every column changed at updated_at. sync_push writes it. For anyone
+-- who updates a table directly (web, MCP, claim_handle) the trigger does.
+DO $$
+DECLARE
+  t text;
+BEGIN
+  -- Before the trigger function below reads it.
+  FOREACH t IN ARRAY ARRAY['profiles', 'user_exercises', 'user_templates', 'user_template_exercises', 'user_programs',
+    'user_program_workouts', 'user_active_program', 'user_preferences', 'workout_logs', 'set_entries', 'workout_photos',
+    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory'] LOOP
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ', t);
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS field_times JSONB', t);
+  END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION public.stamp_synced_at()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
 AS $$
+DECLARE
+  v_changed jsonb;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('sync:' || NEW.user_id, 0));
   NEW.synced_at := clock_timestamp();
+  IF TG_OP = 'UPDATE' AND NEW.field_times IS NOT DISTINCT FROM OLD.field_times THEN
+    SELECT jsonb_object_agg(n.key, to_jsonb(NEW.updated_at)) INTO v_changed
+    FROM jsonb_each(to_jsonb(NEW)) AS n
+    JOIN jsonb_each(to_jsonb(OLD)) AS o ON o.key = n.key
+    WHERE n.value IS DISTINCT FROM o.value
+      AND n.key NOT IN ('id', 'user_id', 'updated_at', 'synced_at', 'field_times');
+    IF v_changed IS NOT NULL THEN
+      NEW.field_times := jsonb_build_object('*', OLD.updated_at) || coalesce(OLD.field_times, '{}'::jsonb) || v_changed;
+    END IF;
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -440,7 +470,6 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['profiles', 'user_exercises', 'user_templates', 'user_template_exercises', 'user_programs',
     'user_program_workouts', 'user_active_program', 'user_preferences', 'workout_logs', 'set_entries', 'workout_photos',
     'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory'] LOOP
-    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ', t);
     EXECUTE format('UPDATE %I SET synced_at = least(updated_at, now()) WHERE synced_at IS NULL', t);
     EXECUTE format('DROP TRIGGER IF EXISTS stamp_synced_at ON %I', t);
     EXECUTE format('CREATE TRIGGER stamp_synced_at BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION public.stamp_synced_at()', t);
@@ -451,11 +480,15 @@ END $$;
 -- Batched last-write-wins push (#139 / #143). The client sends one call per
 -- table chunk: p_ops = [{"op": "upsert" | "delete", "row": {...cloud columns}}].
 -- Returns one (idx, status, message) per op, idx = 0-based position in p_ops:
---   applied  row written
+--   applied  row written, or at least one of its changed columns
 --   stale    cloud row is as new or newer (ties keep the incumbent), or the
 --            profile guard refused an empty placeholder over a named profile
 --   absent   delete for a row the cloud never had (nothing to tombstone)
 --   error    this row failed (message = SQLSTATE: text); other rows still apply
+-- An op may say which columns it really changed and when (SYNC-MERGE.md):
+-- "changed": {column: time}. Each of those columns is written if its time is
+-- later than the one the row has for it; the others are left alone. An op
+-- without it (older app versions) is compared and written as a whole row.
 -- SECURITY INVOKER: every write runs under the caller's RLS policies. user_id
 -- is forced to the JWT sub, so a client can never write as someone else.
 -- Upserts write only the columns present in the row (missing ones take their
@@ -480,6 +513,10 @@ DECLARE
   v_set text;
   v_hit boolean;
   v_n integer;
+  v_changed jsonb;
+  v_times jsonb;
+  v_won jsonb;
+  v_cur jsonb;
 BEGIN
   IF v_sub IS NULL OR v_sub = '' THEN
     RAISE EXCEPTION 'sync_push: request has no authenticated subject'
@@ -517,6 +554,10 @@ BEGIN
       || ' AND (btrim(t.name) <> '''' OR t.onboarding_completed))';
   END IF;
 
+  -- The lock every write below takes anyway (stamp_synced_at), taken before the
+  -- first read, so a merge never works from a row that is about to change.
+  PERFORM pg_advisory_xact_lock(hashtextextended('sync:' || v_sub, 0));
+
   FOR idx, v_op IN
     SELECT (e.ord - 1)::integer, e.value
     FROM jsonb_array_elements(coalesce(p_ops, '[]'::jsonb)) WITH ORDINALITY AS e(value, ord)
@@ -524,7 +565,7 @@ BEGIN
     status := NULL;
     message := NULL;
     BEGIN
-      v_row := coalesce(v_op -> 'row', '{}'::jsonb) || jsonb_build_object('user_id', v_sub);
+      v_row := (coalesce(v_op -> 'row', '{}'::jsonb) - 'field_times' - 'synced_at') || jsonb_build_object('user_id', v_sub);
       IF v_row ->> v_pk IS NULL THEN
         RAISE EXCEPTION 'missing %', v_pk USING ERRCODE = '22023';
       END IF;
@@ -532,7 +573,37 @@ BEGIN
         RAISE EXCEPTION 'missing updated_at' USING ERRCODE = '22023';
       END IF;
 
-      IF coalesce(v_op ->> 'op', 'upsert') = 'delete' THEN
+      v_changed := CASE WHEN jsonb_typeof(v_op -> 'changed') = 'object' THEN v_op -> 'changed' END;
+      v_cur := NULL;
+      IF v_changed IS NOT NULL THEN
+        EXECUTE format('SELECT to_jsonb(t) FROM %1$s AS t, jsonb_populate_record(NULL::%1$s, $1) AS r WHERE t.%2$I = r.%2$I',
+          v_rel, v_pk) INTO v_cur USING v_row;
+      END IF;
+
+      IF v_cur IS NOT NULL THEN
+        -- Column by column. A placeholder profile never wins (see v_guard).
+        v_times := jsonb_build_object('*', v_cur -> 'updated_at')
+          || coalesce(nullif(v_cur -> 'field_times', 'null'::jsonb), '{}'::jsonb);
+        SELECT string_agg(format('%1$I = r.%1$I', a.attname), ', '), jsonb_object_agg(a.attname, v_changed -> a.attname::text)
+        INTO v_set, v_won
+        FROM pg_attribute AS a
+        WHERE a.attrelid = v_rel AND a.attnum > 0 AND NOT a.attisdropped
+          AND a.attname::text NOT IN ('id', 'user_id', 'updated_at', 'synced_at', 'field_times')
+          AND v_row ? a.attname::text
+          AND (v_changed ->> a.attname::text)::timestamptz
+            > coalesce(v_times ->> a.attname::text, v_times ->> '*')::timestamptz;
+        IF v_set IS NULL OR (p_table = 'profiles'
+          AND btrim(coalesce(v_row ->> 'name', '')) = '' AND NOT coalesce((v_row ->> 'onboarding_completed')::boolean, false)
+          AND (btrim(v_cur ->> 'name') <> '' OR (v_cur ->> 'onboarding_completed')::boolean)) THEN
+          status := 'stale';
+        ELSE
+          EXECUTE format(
+            'UPDATE %1$s AS t SET %3$s, updated_at = greatest(t.updated_at, r.updated_at), field_times = $2
+               FROM jsonb_populate_record(NULL::%1$s, $1) AS r WHERE t.%2$I = r.%2$I',
+            v_rel, v_pk, v_set) USING v_row, v_times || v_won;
+          status := 'applied';
+        END IF;
+      ELSIF coalesce(v_op ->> 'op', 'upsert') = 'delete' THEN
         EXECUTE format(
           'UPDATE %1$s AS t
              SET deleted_at = coalesce(r.deleted_at, r.updated_at), updated_at = r.updated_at
@@ -550,6 +621,12 @@ BEGIN
           status := CASE WHEN v_hit THEN 'stale' ELSE 'absent' END;
         END IF;
       ELSE
+        -- A whole row: every column is as new as the row, unless the op says older.
+        SELECT jsonb_object_agg(c.key, c.value) INTO v_times
+        FROM jsonb_each_text(coalesce(v_changed, '{}'::jsonb)) AS c
+        WHERE c.value::timestamptz <> (v_row ->> 'updated_at')::timestamptz AND v_row ? c.key;
+        v_row := v_row || jsonb_build_object('field_times',
+          jsonb_build_object('*', v_row -> 'updated_at') || coalesce(v_times, '{}'::jsonb));
         SELECT
           string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum),
           string_agg('r.' || quote_ident(a.attname), ', ' ORDER BY a.attnum),

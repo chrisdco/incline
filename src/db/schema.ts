@@ -10,13 +10,14 @@
  */
 import { AI_ACTIVITY_DDL } from './migrations/020_ai_activity';
 import { APP_EVENTS_DDL } from './migrations/033_app_events';
+import { SYNC_BASE_DDL } from './migrations/034_sync_merge';
 import { GYMS_DDL } from './migrations/022_gyms';
 import { PROGRESSION_DDL } from './migrations/024_progression';
 import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -258,10 +259,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     payload TEXT,
     created_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at INTEGER NOT NULL DEFAULT 0
+    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+    fields TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_sync_outbox_order ON sync_outbox(id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_outbox_row ON sync_outbox(table_name, row_uuid)`,
+  SYNC_BASE_DDL,
 
   // ---- key/value (Zustand persist + flags) ----
   `CREATE TABLE IF NOT EXISTS kv (

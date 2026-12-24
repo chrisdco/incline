@@ -2,9 +2,9 @@
  * Batched outbox push (#139 / #143).
  *
  * One `sync_push` RPC per table chunk, parents before children (PUSH_ORDER).
- * Last-write-wins is decided server-side in the same statement as the write
- * (`ON CONFLICT ... WHERE excluded.updated_at > t.updated_at`), so there is
- * no read-then-write race between devices. Each row comes back
+ * The server decides which columns win (`changed`, merge.ts; an older server
+ * compares whole rows), under a per-person lock, so there is no
+ * read-then-write race between devices. Each row comes back
  * applied / stale / absent (all acked) or error (attempt bumped + per-row
  * backoff). A row that keeps failing is dead-lettered at MAX_PUSH_ATTEMPTS —
  * skipped, reported, never blocking the rows behind it — until a new local
@@ -22,7 +22,9 @@ import {
   removeOutbox,
   type OutboxRow,
 } from './outbox';
-import { PUSH_ORDER } from './tables';
+import { acceptedBase, baseKey, mergeOp, readBases, saveBases } from './merge';
+import { refetchRows } from './state';
+import { PULL_TABLES, PUSH_ORDER } from './tables';
 import type { SyncTable } from './types';
 
 export const PUSH_CHUNK = 100;
@@ -125,6 +127,9 @@ export interface PushSummary {
   tableErrors: PushTableError[];
 }
 
+const PK = new Map(PULL_TABLES.map((t) => [t.table, t.idCol]));
+const pkOf = (table: SyncTable): string => PK.get(table) ?? 'id';
+
 /** SQLSTATE prefix of a row error ("23503: …") — the part safe to report. */
 function errorCode(message: string): string {
   return message.split(':')[0]?.trim().slice(0, 16) || 'unknown';
@@ -178,11 +183,12 @@ export async function pushOutbox(
       await stillOwner();
       afterId = page[page.length - 1].id;
 
+      const bases = await readBases(table, page.map((p) => p.rowUuid));
       const ops: PushOp[] = [];
       const sent: OutboxRow[] = [];
       for (const item of page) {
         try {
-          ops.push(buildPushOp(table, item, userId));
+          ops.push(mergeOp(buildPushOp(table, item, userId), item.fields, bases.get(baseKey(table, item.rowUuid)) ?? null));
           sent.push(item);
         } catch (err) {
           await fail(table, item, `unmappable: ${err instanceof Error ? err.message : String(err)}`);
@@ -202,6 +208,16 @@ export async function pushOutbox(
           break;
         }
         const { ack, retry } = settlePushResults(sent, results);
+        // Before the ack, so a kill in between only means sending again.
+        const status = new Map(results.map((r) => [sent[r.idx], r.status]));
+        const accepted = ack.filter((item) => status.get(item) === 'applied');
+        await saveBases(table, accepted.map((item) => [
+          item.rowUuid,
+          acceptedBase(ops[sent.indexOf(item)], bases.get(baseKey(table, item.rowUuid)) ?? null),
+        ]));
+        // The server kept its own version: fetch it, or this phone would go on
+        // showing an edit nobody else has.
+        await refetchRows(table, ack.filter((item) => status.get(item) === 'stale').map((item) => String(ops[sent.indexOf(item)].row[pkOf(table)])));
         for (const item of ack) await removeOutbox(item);
         for (const { item, message } of retry) await fail(table, item, message);
         pushed += ack.length;

@@ -92,6 +92,7 @@ export async function resetSyncState(tx?: Tx): Promise<void> {
     await db.runAsync('DELETE FROM schema_meta WHERE key = ?', key);
   }
   await db.runAsync('DELETE FROM schema_meta WHERE key LIKE ?', `${TABLE_CURSOR_PREFIX}%`);
+  await db.runAsync('DELETE FROM sync_base');
 }
 
 function parseCursor(raw: string | null): TableCursor | null {
@@ -146,4 +147,11 @@ export async function getTableCursors(
 
 export async function setTableCursor(table: SyncTable, cursor: TableCursor): Promise<void> {
   await setMeta(`${TABLE_CURSOR_PREFIX}${table}`, JSON.stringify(cursor));
+}
+
+/** Ask the next pull for these rows by id, wherever its position is. */
+export async function refetchRows(table: SyncTable, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const cursor = parseCursor(await getMeta(`${TABLE_CURSOR_PREFIX}${table}`)) ?? EMPTY_CURSOR;
+  await setTableCursor(table, { ...cursor, retry: { ...Object.fromEntries(ids.map((id) => [id, 0])), ...cursor.retry } });
 }

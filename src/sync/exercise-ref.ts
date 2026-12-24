@@ -53,14 +53,15 @@ export async function resolveExerciseRef(ref: ExerciseRef): Promise<number | nul
   const db = await openDatabase();
   if (ref.ref === 'custom') {
     const row = await db.getFirstAsync<{ id: number }>(
-      'SELECT id FROM exercises WHERE uuid = ? AND deleted_at IS NULL',
+      // Deleted ones too: sets logged with it are still history.
+      'SELECT id FROM exercises WHERE uuid = ?',
       ref.exerciseUuid,
     );
     return row?.id ?? null;
   }
   if (ref.ref === 'catalog') {
     const row = await db.getFirstAsync<{ id: number }>(
-      'SELECT id FROM exercises WHERE external_id = ? AND deleted_at IS NULL',
+      'SELECT id FROM exercises WHERE external_id = ? ORDER BY deleted_at IS NOT NULL LIMIT 1',
       ref.externalId,
     );
     if (row) return row.id;

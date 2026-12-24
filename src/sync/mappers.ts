@@ -321,6 +321,8 @@ export function buildCloudUpsertRow(
 export interface PushOp {
   op: SyncOp;
   row: Record<string, unknown>;
+  /** Column → when this phone changed it. Absent: the whole row counts as changed (older app versions). */
+  changed?: Record<string, string>;
 }
 
 function pickPresent(payload: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {

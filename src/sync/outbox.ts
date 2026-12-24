@@ -1,5 +1,6 @@
 import { openDatabase } from '@/db/client';
 import type { Tx } from '@/db/write';
+import { planEdit } from './merge';
 import { isKnownSyncTable } from './tables';
 import type { SyncOp, SyncTable } from './types';
 
@@ -13,11 +14,15 @@ export interface OutboxRow {
   attempts: number;
   /** Epoch ms before which a failed row is not retried (#139). 0 = due. */
   nextAttemptAt: number;
+  /** Cloud column → when it was changed here (merge.ts). Null: queued by an older version, whole row. */
+  fields: Record<string, number> | null;
 }
+
+const MAX_BACKOFF_MS = 60 * 60 * 1000;
 
 /** Retry delay after the `attempts`-th failure: 30s, 1m, 2m … capped at 1h. */
 export function pushBackoffMs(attempts: number): number {
-  return Math.min(60 * 60 * 1000, 30_000 * 2 ** Math.max(0, attempts - 1));
+  return Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** Math.max(0, attempts - 1));
 }
 
 /**
@@ -37,7 +42,8 @@ export async function enqueueSync(
   if (!isKnownSyncTable(tableName)) throw new Error(`enqueueSync: unknown sync table ${String(tableName)}`);
   const db = tx ?? (await openDatabase());
   const now = Date.now();
-  const json = payload ? JSON.stringify(payload) : null;
+  const edit = await planEdit(db, tableName, rowUuid, op, payload ?? null);
+  if (!edit) return;
 
   // Single-statement coalesce. The old DELETE + bare INSERT pair could lose
   // the mutation on a kill between statements (local row already bumped, so
@@ -45,15 +51,16 @@ export async function enqueueSync(
   // schema.ts / ensure-sync-schema.ts. Atomic alone and safe inside a
   // mutate() transaction (no nesting involved).
   await db.runAsync(
-    `INSERT INTO sync_outbox (table_name, row_uuid, op, payload, created_at, attempts, next_attempt_at)
-     VALUES (?, ?, ?, ?, ?, 0, 0)
+    `INSERT INTO sync_outbox (table_name, row_uuid, op, payload, fields, created_at, attempts, next_attempt_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, 0)
      ON CONFLICT(table_name, row_uuid)
-     DO UPDATE SET op = excluded.op, payload = excluded.payload, created_at = excluded.created_at,
+     DO UPDATE SET op = excluded.op, payload = excluded.payload, fields = excluded.fields, created_at = excluded.created_at,
                    attempts = 0, next_attempt_at = 0`,
     tableName,
     rowUuid,
-    op,
-    json,
+    edit.op,
+    edit.payload,
+    edit.fields ? JSON.stringify(edit.fields) : null,
     now,
   );
 }
@@ -67,6 +74,7 @@ interface OutboxDbRow {
   created_at: number;
   attempts: number;
   next_attempt_at: number | null;
+  fields: string | null;
 }
 
 function mapOutboxRow(r: OutboxDbRow): OutboxRow {
@@ -79,6 +87,7 @@ function mapOutboxRow(r: OutboxDbRow): OutboxRow {
     createdAt: r.created_at,
     attempts: r.attempts,
     nextAttemptAt: r.next_attempt_at ?? 0,
+    fields: r.fields ? (JSON.parse(r.fields) as Record<string, number>) : null,
   };
 }
 
@@ -93,7 +102,8 @@ export async function listOutbox(limit = 100): Promise<OutboxRow[]> {
 
 /**
  * One keyset page of a table's pushable rows (id > afterId, attempts below
- * the dead-letter threshold, backoff elapsed). Keyset, not OFFSET, so rows
+ * the dead-letter threshold, backoff elapsed). A retry time further away than
+ * the longest delay was set by a clock that has been put right since: due now. Keyset, not OFFSET, so rows
  * that fail and stay behind never get re-read within the same run.
  */
 export async function listPushableOutbox(
@@ -101,14 +111,16 @@ export async function listPushableOutbox(
   opts: { afterId: number; maxAttempts: number; limit: number; now?: number },
 ): Promise<OutboxRow[]> {
   const db = await openDatabase();
+  const now = opts.now ?? Date.now();
   const rows = await db.getAllAsync<OutboxDbRow>(
     `SELECT * FROM sync_outbox
-     WHERE table_name = ? AND id > ? AND attempts < ? AND next_attempt_at <= ?
+     WHERE table_name = ? AND id > ? AND attempts < ? AND (next_attempt_at <= ? OR next_attempt_at > ?)
      ORDER BY id ASC LIMIT ?`,
     tableName,
     opts.afterId,
     opts.maxAttempts,
-    opts.now ?? Date.now(),
+    now,
+    now + MAX_BACKOFF_MS,
     opts.limit,
   );
   return rows.map(mapOutboxRow);
