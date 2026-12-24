@@ -81,6 +81,8 @@ export interface OverloadInput {
   exerciseId: number;
   exerciseName: string;
   lastWorkingSets: LastWorkingSet[];
+  /** Sets ticked last time, the ones without a weight included. */
+  lastTicked?: number;
   /** Heaviest set of each session before the last, newest first (typo check). */
   before?: { weight: number; reps: number }[];
   targetRepsMin: number;

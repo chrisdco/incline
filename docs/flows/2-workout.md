@@ -57,4 +57,4 @@ Screens: /summary/[id], /share/[id]
 - [test] Double tap on Finish saves one workout · test: a double tap on Finish saves one workout
 - [test] A changed routine: kept, updated or saved as a copy, as asked · test: saves a structural change as a copy when asked
 - [walk] The summary: first record, next time, back Home with the week counted · walk: first-workout
-- [gap] A set ticked without a weight makes "Next time" say "1 of 3 sets" when 2 were ticked
+- [test] A set ticked without a weight still counts in "Next time" · test: counts every ticked set, and says which part has no weight

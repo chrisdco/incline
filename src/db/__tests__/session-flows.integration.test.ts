@@ -71,6 +71,8 @@ import {
   retimeWorkoutLog,
 } from '../queries/sessions';
 import { getWorkoutPrs } from '../queries/coaching/prs';
+import { getTemplateSuggestions } from '../queries/coaching/suggestions';
+import { addExerciseToTemplate, createTemplate } from '../queries/templates';
 import { getTypicalDurations } from '../queries/templates';
 import { enqueueSync } from '../../sync/outbox';
 import { volatileKey } from '../../lib/session-volatile';
@@ -800,5 +802,23 @@ describe('summary against last time', () => {
     expect(await getPreviousTemplateVolume(second)).toMatchObject({ sets: 1, previousSets: 5 });
     expect(await isLatestOfRoutine(1, 1000)).toBe(false);
     expect(await isLatestOfRoutine(1, 2000)).toBe(true);
+  });
+});
+
+describe('next time after a set ticked without a weight', () => {
+  it('counts every ticked set, and says which part has no weight', async () => {
+    await seedExercise(1, 'Bench');
+    const routine = await createTemplate('Push', '', 'beginner');
+    await addExerciseToTemplate(routine, 1, 3, 6, 8, 90);
+    const log = await startWorkout(routine, 'Push');
+    const [one, two] = await setIds(log);
+    await updateSet(one, { weight: 60, reps: 8, completed: true });
+    await updateSet(two, { weight: 0, reps: 8, completed: true });
+    await finishWorkout(log);
+
+    const [next] = await getTemplateSuggestions(routine, 'metric');
+    expect(next.weight).toBe(60);
+    expect(next.reasonText).toContain('You did 2 of 3 sets last time, but only 1 has a weight');
+    expect(next.reason?.sentence).toContain('You did 2 of 3 sets');
   });
 });
