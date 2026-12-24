@@ -34,7 +34,7 @@ import { File } from 'expo-file-system';
 import { kvStorage } from '@/db/kv';
 import { ACTIVE_PROGRAM_KEY } from '@/db/queries/programs';
 import { applyRemoteAccountPrefs, useSettings } from '@/store/settings-store';
-import { enqueueLogUpserts } from '@/db/queries/sessions';
+import { enqueueLogUpserts } from '@/db/queries/log-outbox';
 import { hideSeedTemplates } from '@/db/queries/templates';
 import type { Tx } from '@/db/write';
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';

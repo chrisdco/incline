@@ -25,6 +25,7 @@ import type {
 import { getCelebrationPrExercises } from './coaching/prs';
 import { bestSet } from '@/contracts/coaching/best-set';
 import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
+import { enqueueLogUpserts } from './log-outbox';
 import { deletePhotosForWorkout, deletePhotosForWorkouts, listPhotosForWorkouts } from './photos';
 import { getLastSetsForExercise, getLastSetsForExercises } from './exercises';
 import { readCurrentGymUuid, writeCurrentGymTx } from './gyms';
@@ -51,42 +52,6 @@ export interface MuscleSplit {
 
 export async function enqueueLogUpsert(tx: Tx, logId: number): Promise<void> {
   await enqueueLogUpserts(tx, [logId]);
-}
-
-/** Enqueue upserts (or deletes, for tombstoned logs) for a batch of logs: one SELECT. */
-export async function enqueueLogUpserts(tx: Tx, logIds: number[]): Promise<void> {
-  if (logIds.length === 0) return;
-  const placeholders = logIds.map(() => '?').join(',');
-  const logs = await tx.getAllAsync<LogRow & { template_uuid: string | null }>(
-    `SELECT w.*, t.uuid as template_uuid
-     FROM workout_logs w
-     LEFT JOIN workout_templates t ON t.id = w.template_id AND t.is_custom = 1
-     WHERE w.id IN (${placeholders})`,
-    ...logIds,
-  );
-  for (const log of logs) {
-    if (!log.uuid) continue;
-    await enqueueSync(
-      'workout_logs',
-      log.uuid,
-      log.deleted_at ? 'delete' : 'upsert',
-      {
-        template_uuid: log.template_uuid,
-        gym_uuid: log.gym_uuid ?? null,
-        name: log.name,
-        started_at: log.started_at,
-        ended_at: log.ended_at,
-        duration_seconds: log.duration_seconds,
-        total_volume: log.total_volume,
-        unit: log.unit,
-        notes: log.notes,
-        created_at: log.created_at,
-        updated_at: log.updated_at,
-        deleted_at: log.deleted_at,
-      },
-      tx,
-    );
-  }
 }
 
 type SetSyncRow = SetRow & {
