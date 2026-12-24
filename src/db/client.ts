@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { DB_NAME } from '@/constants/config';
 import { isDevAuthBypassEnabled } from '@/lib/env';
-import { emitTablesChanged } from './changes';
+import { emitRowChanged } from './changes';
 import { ensureSyncSchema } from './ensure-sync-schema';
 import { ensureProgramBuilderSchema } from './ensure-program-schema';
 import { ensureSyncUuids } from './ensure-uuids';
@@ -96,7 +96,7 @@ export async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
       );
 
       _db = database;
-      _changeSub ??= SQLite.addDatabaseChangeListener((e) => emitTablesChanged([e.tableName]));
+      _changeSub ??= SQLite.addDatabaseChangeListener((e) => emitRowChanged(e.tableName));
 
       // Catalog sync is offline-friendly and idempotent — do not block DB
       // readiness. It downloads the whole catalog (1300+ rows), which rarely
