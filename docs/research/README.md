@@ -20,6 +20,8 @@ What is known, what Incline does today, and what to try next. One topic per file
 
 To play with: [Progression Race](../lab/progression-race.html), made-up lifters under four rules, from [products](products.md). "Hold when tired" beats Incline's rule on weight there, with far more failed sets. The growth numbers are guesses, so it is a question to look into, not a result.
 
+**Different people:** [eight notes](people/README.md), from over 60 to uneven weeks, and what they share.
+
 ## How they connect
 
 - **One lie costs trust everywhere.** rest → logging-ux → coach-trust: a wrong "Off" makes people doubt the weights too.
