@@ -25,6 +25,7 @@ vi.mock('@/store/settings-store', () => ({
 }));
 
 import { __resetDeviceIdForTests } from '@/lib/device-id';
+import { wipeUserTables } from '../queries/profile';
 import { deleteTemplate, hideSeedTemplates } from '../queries/templates';
 import { backfillSeedExerciseIds } from '../migrations/029_seed_exercise_identity';
 import { exerciseRefForId, resolveExerciseRef } from '@/sync/exercise-ref';
@@ -76,6 +77,18 @@ afterEach(() => {
 });
 
 describe('deleting a built-in routine (#195)', () => {
+  it('is that account\'s choice: a wipe brings the routine back for the next one', async () => {
+    const db = currentDb!;
+    await db.runAsync(
+      `INSERT INTO template_exercises (id, template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, updated_at, deleted_at)
+       VALUES (32, 3, 2, 1, 3, 5, 8, 1, 5)`,
+    );
+    await deleteTemplate(3);
+    await wipeUserTables(db as unknown as Tx);
+    expect(await db.getFirstAsync('SELECT deleted_at FROM workout_templates WHERE id = 3')).toEqual({ deleted_at: null });
+    expect(await db.getAllAsync('SELECT id FROM template_exercises WHERE deleted_at IS NULL')).toEqual([{ id: 31 }]);
+  });
+
   it('soft-deletes it and its rows, keeps history and program days, and records the pref', async () => {
     const db = currentDb!;
     await deleteTemplate(3);

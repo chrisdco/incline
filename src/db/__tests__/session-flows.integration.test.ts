@@ -520,7 +520,7 @@ describe('outbox coalesce (real module)', () => {
       'uuid-1',
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toBe('{"reps":10}');
+    expect(JSON.parse(rows[0].payload)).toMatchObject({ reps: 10 });
     expect(rows[0].attempts).toBe(0);
   });
 });

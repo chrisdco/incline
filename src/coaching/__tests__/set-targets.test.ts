@@ -35,6 +35,20 @@ describe('next time, set by set', () => {
     expect(aim([s(75, 6), s(70, 7)], { sets: 3 }).at(-1)).toBe('70x8 add-reps');
     expect(aim([s(75, 6), s(70, 7)], { sets: 1 })).toEqual(['75x7 add-reps']);
   });
+  it('a workout cut short keeps the weight; half of the sets is enough to go on', () => {
+    expect(aim([s(60, 8)], { sets: 3 })).toEqual(['60x8 cut-short', '60x8 cut-short', '60x8 cut-short']);
+    expect(aim([s(60, 8), s(60, 8)], { sets: 4 })[0]).toBe('62.5x6 add-load');
+    expect(aim([s(60, 6)], { sets: 3 })[0]).toBe('60x7 add-reps');
+  });
+  it('a typo is never built on, a real jump is', () => {
+    const before = [s(80, 8), s(77.5, 8)];
+    expect(aim([s(80, 8), s(800, 8)], { before })).toEqual(['80x8 typo', '80x8 typo']);
+    // Every set mistyped: back to the session before.
+    expect(aim([s(800, 8), s(800, 8)], { before })).toEqual(['80x8 typo', '80x8 typo']);
+    expect(aim([s(120, 8), s(120, 8)], { before })[0]).toBe('122.5x7 add-load');
+    // Too little to compare with: believe the person.
+    expect(aim([s(60, 8), s(60, 8)], { before: [s(20, 8)] })[0]).toBe('62.5x6 add-load');
+  });
   it('starts lighter after four weeks away, and when tired', () => {
     expect(aim([s(100, 5)], { lastAt: NOW - 30 * DAY, now: NOW })).toEqual(['90x5 comeback']);
     expect(aim([s(100, 5)], { tired: true })).toEqual(['97.5x5 tired']);
@@ -103,5 +117,21 @@ describe('progress and breaks', () => {
     const set = (weight: number, reps: number, createdAt: number) => ({ exerciseId: 1, weight, reps, completed: true, createdAt });
     const { records, bests } = foldRecords([set(130, 2, 1), set(110, 9, 2), set(130, 3, 3)]);
     expect(allTimeLeaderboard(records, bests, { 1: 'Squat' })[0]).toMatchObject({ maxWeight: 130, maxReps: 3 });
+  });
+});
+
+describe('comeback in pounds', () => {
+  it('starts lighter at a weight the plates can make', () => {
+    const now = Date.UTC(2026, 5, 1);
+    const targets = nextSetTargets({
+      last: [{ weightKg: 225 * 0.45359237, reps: 5 }],
+      range: { min: 5, max: 8 },
+      sets: 1,
+      unit: 'imperial',
+      lastAt: now - 40 * 86_400_000,
+      now,
+    });
+    expect(targets[0]!.change).toBe('comeback');
+    expect(targets[0]!.weightKg / 0.45359237).toBeCloseTo(200, 6);
   });
 });

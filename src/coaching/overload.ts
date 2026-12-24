@@ -1,4 +1,5 @@
 import { headlineTarget, nextSetTargets, type TargetChange } from '@/contracts/coaching/set-targets';
+import { formatWeight } from '@/db/calc';
 import { COACHING_RULE_VERSION, type OverloadInput, type ReasonCode, type TargetSet, type TrainingSuggestion } from './types';
 import { smallestIncrement } from './plates';
 import { describeTargets } from './targets-text';
@@ -12,6 +13,8 @@ const CODE_BY_CHANGE: Record<TargetChange, ReasonCode> = {
   hold: 'partial_miss_hold',
   comeback: 'comeback',
   tired: 'readiness_hold',
+  'cut-short': 'cut_short',
+  typo: 'typo_hold',
 };
 
 function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly TargetSet[]): string {
@@ -26,6 +29,14 @@ function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly Ta
       return `Same weight, build the reps up to ${input.targetRepsMin}: ${aim}.`;
     case 'clean_up':
       return `Some reps were dirty. Same again, but clean: ${aim}.`;
+    case 'cut_short': {
+      const done = input.lastWorkingSets.filter((s) => s.weight > 0 && s.reps > 0).length;
+      return `You did ${done} of ${input.targetSets} sets last time, so keep the weight and do them all: ${aim}.`;
+    }
+    case 'typo_hold': {
+      const top = Math.max(...input.lastWorkingSets.map((s) => s.weight));
+      return `${formatWeight(top, input.unit)} last time looks like a typo, so it is left out: ${aim}.`;
+    }
     case 'high_rpe_hold':
       return `The last set was very hard. Same again before adding weight: ${aim}.`;
     case 'comeback':
@@ -45,6 +56,7 @@ function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly Ta
 export function suggestNextLoad(input: OverloadInput): TrainingSuggestion {
   const targets = nextSetTargets({
     last: input.lastWorkingSets.map((s) => ({ weightKg: s.weight, reps: s.reps, rpe: s.rpe, dirty: s.dirty })),
+    before: input.before?.map((s) => ({ weightKg: s.weight, reps: s.reps })),
     range: { min: input.targetRepsMin, max: input.targetRepsMax },
     sets: input.targetSets,
     unit: input.unit,

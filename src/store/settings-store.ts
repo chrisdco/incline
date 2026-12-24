@@ -571,7 +571,9 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
 }
 
 export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void {
-  const prefs = pickAccountPrefs(payload);
+  // A row written by an older app or by the web may lack a key: that says
+  // nothing about it, so keep what this phone has instead of the default.
+  const prefs = pickAccountPrefs({ ...pickAccountPrefs({ ...useSettings.getState() }), ...payload });
   const remoteAccent = isAccentTheme(prefs.accentTheme) ? prefs.accentTheme : DEFAULT_ACCENT_THEME;
   suppressPrefSync = true;
   try {

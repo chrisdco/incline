@@ -7,6 +7,7 @@ import {
   detectSetRecords,
   formatCelebrationKinds,
   isCelebrationPrKind,
+  isEligiblePrSet,
 } from '@/coaching/pr';
 import { describeTargets } from '@/coaching/targets-text';
 import { middleReps, targetAt } from '@/contracts/coaching/set-targets';
@@ -39,6 +40,12 @@ import { resolveWeightUnit } from '@/lib/units';
  * per-exercise rest, notes draft — persist to the kv table so a kill or
  * relaunch resumes them.
  */
+
+/** Ticking and unticking one set within this is a double tap, not a change of mind. */
+const DOUBLE_TAP_MS = 500;
+
+/** Row reads to try while the person keeps editing before showing what we have. */
+const READ_TRIES = 5;
 
 /** Re-reads before a just-opened session counts as missing (~0.75 s). */
 const OPEN_RETRIES = 3;
@@ -133,7 +140,10 @@ export interface SessionEngineDeps {
   ) => Promise<{ removed: number; setIds: number[] }>;
   updateWorkoutNotes: (logId: number, notes: string) => Promise<void>;
   /** One transaction: notes, close, outbox rows and the volatile kv entry. */
-  finishWorkout: (logId: number, options?: { pausedMs?: number; notes?: string }) => Promise<void>;
+  finishWorkout: (
+    logId: number,
+    options?: { pausedMs?: number; notes?: string },
+  ) => Promise<{ endedAtLastSet: number | null; restored?: boolean } | void>;
   discardWorkout: (logId: number) => Promise<void>;
   kvGet: (key: string) => Promise<string | null>;
   kvSet: (key: string, value: string) => Promise<void>;
@@ -280,6 +290,9 @@ export function sessionSlots(
   }));
 }
 
+const formatTimeOfDay = (ms: number) =>
+  new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
 function mapSets(
   session: SessionWorkout | null,
   fn: (s: SessionSet) => SessionSet,
@@ -304,6 +317,24 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   let notesTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumps on every open(); async work for an older open is dropped. */
   let generation = 0;
+  /** Bumps on every set edit, so a read can tell it is older than the screen. */
+  let writeSeq = 0;
+  /**
+   * What the person changed while open() is still reading, null once it is
+   * done. Until then the screen's pause, rest and notes are blanks, not facts:
+   * nothing may save them over what is stored.
+   */
+  let early: { rest: Record<number, number>; notes?: string } | null = null;
+  let opening: Promise<void> = Promise.resolve();
+  /** `writeSeq` the rows last read from SQLite stand for. */
+  let rowsSeq = 0;
+  /** Sets the person typed in or ticked: targets arriving late never replace them. */
+  let touched = new Set<number>();
+  /** Records before this workout; what is ticked now is added on top (livePrs). */
+  let basePrs: Record<number, ExercisePRSummary> = {};
+  let lastTick: { setId: number; at: number } | null = null;
+  /** The set whose tick started the running rest; unticking it ends that rest. */
+  let restSetId: number | null = null;
   /** #142: synchronous guard — a second tap lands before React re-renders. */
   let terminal: Promise<boolean> | null = null;
 
@@ -326,7 +357,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   /** Fire-and-forget: kv is the persistence of last resort, never blocks UI. */
   function persistVolatile(): Promise<void> {
     const { logId, session } = get();
-    if (logId == null || session == null) return Promise.resolve();
+    if (logId == null || session == null || early) return Promise.resolve();
     return deps.kvSet(volatileKey(logId), JSON.stringify(volatile())).catch(() => {});
   }
 
@@ -349,6 +380,81 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       }
     }
     if (changed) set({ restSeconds: next });
+  }
+
+  /** Pause, rest and notes kept through a kill. A busy database is asked again: a blank would replace them. */
+  async function readVolatile(logId: number): Promise<string | null> {
+    for (let i = 0; ; i += 1) {
+      try {
+        return await deps.kvGet(volatileKey(logId));
+      } catch {
+        if (i >= OPEN_RETRIES) return null;
+        await new Promise((r) => setTimeout(r, deps.openRetryMs ?? 250));
+      }
+    }
+  }
+
+  const restMissing = () => (get().session?.sets ?? []).some((s) => get().restSeconds[s.exerciseId] === undefined);
+
+  /**
+   * Read the rest times again while some are missing. They are read beside the
+   * rows, so a workout opened a moment after it started could get none: the
+   * header then said "Off" while every tick ran the 90 s default.
+   */
+  async function fillRest(gen: number, logId: number): Promise<void> {
+    for (let i = 0; i < OPEN_RETRIES && restMissing(); i += 1) {
+      if (i > 0) await new Promise((r) => setTimeout(r, deps.openRetryMs ?? 250));
+      const defaults = await deps.getRestDefaultsForSession(logId).catch(() => ({}));
+      if (!isCurrent(gen, logId)) return;
+      mergeRestDefaults(defaults);
+    }
+  }
+
+  /** Before the routine is compared: an unread rest time would be saved to it as the 90 s default. */
+  async function settleRest(): Promise<void> {
+    const { logId } = get();
+    if (logId != null && restMissing()) await fillRest(generation, logId);
+  }
+
+  /**
+   * Records as of now: before this workout plus the sets ticked in it. Always
+   * recomputed, so a slip (800 for 80) leaves no fake record once it is fixed.
+   */
+  function livePrs(exerciseId: number, sets: readonly SessionSet[], exceptSetId?: number): ExercisePRSummary | null {
+    const base = basePrs[exerciseId];
+    if (!base) return null;
+    // First time on this lift: there is no record to beat yet.
+    if (base.heaviestWeight <= 0 && base.best1RM <= 0) return base;
+    let bests = bestsFromPrSummary(base);
+    for (const x of sets) {
+      if (x.exerciseId !== exerciseId || x.id === exceptSetId || !isEligiblePrSet(x)) continue;
+      bests = applySetToBests(bests, x);
+    }
+    return {
+      ...base,
+      heaviestWeight: bests.heaviestWeight,
+      best1RM: bests.estimated1RM,
+      bestSetVolume: Math.max(base.bestSetVolume, bests.bestSetVolume),
+    };
+  }
+
+  /** Bring `prs` in line with the sets on screen; unchanged lifts keep their object. */
+  function syncPrs() {
+    const { prs, session } = get();
+    const next: Record<number, ExercisePRSummary> = {};
+    let changed = Object.keys(prs).length !== Object.keys(basePrs).length;
+    for (const id of Object.keys(basePrs).map(Number)) {
+      const live = livePrs(id, session?.sets ?? [])!;
+      const cur = prs[id];
+      const same =
+        cur != null &&
+        cur.heaviestWeight === live.heaviestWeight &&
+        cur.best1RM === live.best1RM &&
+        cur.bestSetVolume === live.bestSetVolume;
+      next[id] = same ? cur : live;
+      if (!same) changed = true;
+    }
+    if (changed) set({ prs: next });
   }
 
   function unitFor(refKey: string | null | undefined): Unit {
@@ -377,12 +483,13 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     ]).catch(() => forget(ids));
     if (!loaded || run !== assistRun || !isCurrent(gen, s.id)) return;
     const [lastMap, prMap, sug, ghost] = loaded;
+    basePrs = prMap;
     set({
       lastSets: lastMap,
-      prs: prMap,
       suggestions: Object.fromEntries(sug.map((x) => [x.exerciseId, x])),
       ghost,
     });
+    syncPrs();
     void prefillTargets(s.id, sug);
   }
 
@@ -404,16 +511,18 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     if (stored === '1') return;
     const filled = new Set<number>(stored ? (JSON.parse(stored) as number[]) : []);
     const fresh = sug.filter((t) => !filled.has(t.exerciseId));
-    const sets = get().session?.sets ?? [];
     if (get().logId !== logId || fresh.length === 0) return;
     await deps.kvSet(key, JSON.stringify([...filled, ...fresh.map((t) => t.exerciseId)])).catch(() => {});
+    if (get().logId !== logId) return;
+    // Read after the waits: the person may have typed or ticked meanwhile.
+    const sets = get().session?.sets ?? [];
     const writes: Promise<unknown>[] = [];
     for (const t of fresh) {
       const working = sets.filter((x) => x.exerciseId === t.exerciseId && (x.setType ?? 'working') === 'working');
       if (sets.some((x) => x.exerciseId === t.exerciseId && x.completed)) continue;
       working.forEach((x, i) => {
         const aim = targetAt(t.sets, i);
-        if (!aim || (x.weight === aim.weight && x.reps === aim.reps)) return;
+        if (!aim || touched.has(x.id) || (x.weight === aim.weight && x.reps === aim.reps)) return;
         const patch = { weight: aim.weight, reps: aim.reps };
         engine.patchSet(x.id, patch);
         writes.push(engine.writeSet(x.id, patch, 'Could not fill the target'));
@@ -446,34 +555,56 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     ]).catch(() => forget(ids));
     if (!loaded || !isCurrent(gen, logId)) return;
     const [lastMap, prMap, sug] = loaded;
+    basePrs = { ...basePrs, ...prMap };
     set((s) => ({
       lastSets: { ...s.lastSets, ...lastMap },
-      prs: { ...s.prs, ...prMap },
       suggestions: { ...s.suggestions, ...Object.fromEntries(sug.map((x) => [x.exerciseId, x])) },
     }));
+    syncPrs();
     void prefillTargets(logId, sug);
   }
 
+  /**
+   * The rows as stored, never older than the screen: pending edits land first,
+   * and a tick made while SQLite was answering means reading again. Without
+   * this, a slow read put a set back to unticked and the next tap really
+   * unticked it.
+   */
+  async function readRows(logId: number): Promise<SessionWorkout | null> {
+    for (let i = 1; ; i += 1) {
+      rowsSeq = writeSeq;
+      await writesSettled();
+      const s = await deps.getWorkoutLog(logId);
+      if (rowsSeq === writeSeq || i >= READ_TRIES) return s;
+    }
+  }
+
   async function loadRows(gen: number, logId: number): Promise<SessionWorkout | null> {
-    const s = await deps.getWorkoutLog(logId);
+    const s = await readRows(logId);
     if (!isCurrent(gen, logId)) return null;
     set({ session: s, loading: false });
+    syncPrs();
     return s;
   }
 
   /** Every queued set write has landed (failures already toasted). */
   const writesSettled = () => Promise.all([...setQueues.values()]).then(() => undefined);
 
-  /**
-   * Re-read rows from SQLite only after pending set writes land: reading
-   * first put the old reps back over the ones just typed ("reps vanish
-   * when I add a set").
-   */
   function reloadRows() {
     const { logId } = get();
-    if (logId == null) return;
-    const gen = generation;
-    void writesSettled().then(() => loadRows(gen, logId));
+    // A failed read keeps the rows on screen; they were typed there.
+    if (logId != null) loadRows(generation, logId).catch(() => {});
+  }
+
+  /** Queue `write` behind this set's earlier writes; it never rejects. */
+  function enqueueWrite(setId: number, write: () => Promise<void>): Promise<void> {
+    writeSeq += 1;
+    const next = (setQueues.get(setId) ?? Promise.resolve()).then(write);
+    setQueues.set(setId, next);
+    void next.then(() => {
+      if (setQueues.get(setId) === next) setQueues.delete(setId);
+    });
+    return next;
   }
 
   /**
@@ -482,10 +613,22 @@ export function createSessionEngine(deps: SessionEngineDeps) {
    * happened in the one "Workout saved" toast. A routine write failing never
    * un-saves the workout.
    */
-  async function settleRoutine(logId: number, plan: RoutinePlan | null, choice: RoutineChoice): Promise<void> {
+  async function settleRoutine(
+    logId: number,
+    plan: RoutinePlan | null,
+    choice: RoutineChoice,
+    /** Said first when Finish did something the person should know about. */
+    note: string | null,
+  ): Promise<void> {
     const toast = ui.toast;
-    const saved = (description?: string, action?: { label: string; onPress: () => void }) =>
-      toast({ title: 'Workout saved', description, variant: 'success', durationMs: action ? 6000 : undefined, action });
+    const saved = (about?: string, action?: { label: string; onPress: () => void }) =>
+      toast({
+        title: 'Workout saved',
+        description: [note, about].filter(Boolean).join(' ') || undefined,
+        variant: 'success',
+        durationMs: action || note ? 6000 : undefined,
+        action,
+      });
     if (!plan || plan.diff.changes.length === 0) return saved();
     const { routine, slots, diff } = plan;
     const restOnly = !diff.structural;
@@ -536,7 +679,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     } catch {
       toast({
         title: 'Workout saved',
-        description: `Couldn't update ${routine.name}. Your workout is safe.`,
+        description: [note, `Couldn't update ${routine.name}. Your workout is safe.`].filter(Boolean).join(' '),
         variant: 'warning',
       });
     }
@@ -557,27 +700,40 @@ export function createSessionEngine(deps: SessionEngineDeps) {
      * refresh); a different id resets everything, including rest seeding
      * (#168) — nothing is keyed to "first session only".
      */
-    async open(logId: number, cached?: SessionWorkout | null): Promise<void> {
-      if (get().logId === logId) {
-        await engine.refresh();
-        return;
-      }
+    open(logId: number, cached?: SessionWorkout | null): Promise<void> {
+      if (get().logId === logId) return engine.refresh();
+      const run = engine.load(logId, cached);
+      opening = run.catch(() => {});
+      return run;
+    },
+
+    /** open() for another workout than the one on screen. */
+    async load(logId: number, cached?: SessionWorkout | null): Promise<void> {
       generation += 1;
       const gen = generation;
       assistRun += 1;
       assistKnown = new Set();
       setQueues.clear();
+      touched = new Set();
+      basePrs = {};
+      lastTick = null;
+      restSetId = null;
       terminal = null;
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = null;
-      set({ ...IDLE, logId, session: cached ?? null, loading: cached == null });
+      const mine: NonNullable<typeof early> = { rest: {} };
+      early = mine;
+      set({ ...IDLE, logId, session: cached ?? null, loading: cached == null, notesDraft: cached?.notes ?? '' });
 
       const [first, rawVolatile, defaults] = await Promise.all([
-        deps.getWorkoutLog(logId),
-        deps.kvGet(volatileKey(logId)).catch(() => null),
+        readRows(logId),
+        readVolatile(logId),
         // Missing defaults are filled by the next refresh; never sink open().
         deps.getRestDefaultsForSession(logId).catch(() => ({})),
-      ]);
+      ]).catch((e: unknown) => {
+        if (early === mine) early = null;
+        throw e;
+      });
       if (!isCurrent(gen, logId)) return;
       // A session opened right after it was started (Home's suggested card)
       // could read as missing for a moment and showed "Workout not found"
@@ -587,23 +743,31 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       for (let i = 0; s == null && i < OPEN_RETRIES; i += 1) {
         await new Promise((r) => setTimeout(r, deps.openRetryMs ?? 250));
         if (!isCurrent(gen, logId)) return;
-        s = await deps.getWorkoutLog(logId);
+        s = await readRows(logId);
       }
+      // Ticked on the cached rows after they were read: read them again.
+      if (s != null && rowsSeq !== writeSeq) s = await readRows(logId);
       if (!isCurrent(gen, logId)) return;
       if (s == null) captureError(new Error('session missing on open'), { where: 'session-open', logId });
       const saved = parseVolatile(rawVolatile, s?.startedAt);
+      // Changed on the cached rows while the rest was read: that is newer.
+      const onScreen = get();
+      const changed =
+        Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0;
+      early = null;
       set({
         session: s,
         loading: false,
-        pausedAt: saved?.pausedAt ?? null,
-        totalPausedMs: saved?.totalPausedMs ?? 0,
-        restSeconds: saved?.restSeconds ?? {},
+        pausedAt: saved?.pausedAt ?? onScreen.pausedAt,
+        totalPausedMs: (saved?.totalPausedMs ?? 0) + onScreen.totalPausedMs,
+        restSeconds: { ...saved?.restSeconds, ...mine.rest },
         // A saved draft beats the committed notes: it is newer by definition.
-        notesDraft: saved?.notesDraft ?? s?.notes ?? '',
-        skipped: saved?.skipped ?? [],
+        notesDraft: mine.notes ?? saved?.notesDraft ?? s?.notes ?? '',
+        skipped: [...new Set([...(saved?.skipped ?? []), ...onScreen.skipped])],
       });
+      if (changed) void persistVolatile();
       mergeRestDefaults(defaults);
-      if (s) await loadAssistFull(gen, s);
+      if (s) await Promise.all([fillRest(gen, logId), loadAssistFull(gen, s)]);
     },
 
     /** Focus return (pick/reorder screens wrote directly): rows + new-id assist + rest. */
@@ -636,18 +800,12 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /** #164: serialize writes per set; failure toasts and reloads truth. */
     writeSet(setId: number, patch: SetPatch, failTitle: string): Promise<void> {
-      const prev = setQueues.get(setId) ?? Promise.resolve();
-      const next = prev.then(() =>
+      return enqueueWrite(setId, () =>
         deps.updateSet(setId, patch).catch(() => {
           ui.toast({ title: failTitle, variant: 'destructive' });
           reloadRows();
         }),
       );
-      setQueues.set(setId, next);
-      void next.then(() => {
-        if (setQueues.get(setId) === next) setQueues.delete(setId);
-      });
-      return next;
     },
 
     /** Resolves once every queued set write has settled (tests, finish). */
@@ -657,13 +815,16 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     patchSet(setId: number, patch: Partial<SessionSet>) {
       set((s) => ({ session: mapSets(s.session, (x) => ({ ...x, ...patch }), setId) }));
+      syncPrs();
     },
 
     changeWeight(setId: number, weight: number) {
+      touched.add(setId);
       engine.patchSet(setId, { weight });
       void engine.writeSet(setId, { weight }, 'Could not save weight');
     },
     changeReps(setId: number, reps: number) {
+      touched.add(setId);
       engine.patchSet(setId, { reps });
       void engine.writeSet(setId, { reps }, 'Could not save reps');
     },
@@ -683,21 +844,32 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     },
 
     toggleComplete(setId: number) {
-      const { session, restSeconds, prs } = get();
+      const { session, restSeconds, skipped } = get();
       const target = session?.sets.find((x) => x.id === setId);
       if (!session || !target) return;
       const next = !target.completed;
-      const restSec = next ? (restSeconds[target.exerciseId] ?? 0) : null;
+      const at = now();
+      // A double tap would log the set and take it straight back off.
+      if (!next && lastTick?.setId === setId && Math.abs(at - lastTick.at) < DOUBLE_TAP_MS) return;
+      lastTick = next ? { setId, at } : null;
+      touched.add(setId);
+      // null = not read yet, which is not the same as Off.
+      const restSec = next ? (restSeconds[target.exerciseId] ?? null) : null;
       engine.patchSet(setId, { completed: next, restSeconds: restSec });
       void engine.writeSet(setId, { completed: next, restSeconds: restSec }, 'Could not save set');
       if (!next) {
         if (get().justDoneSetId === setId) set({ justDoneSetId: null });
+        // Ticked by accident: the rest it started is not a rest either.
+        if (restSetId === setId) {
+          restSetId = null;
+          ui.stopRest();
+        }
         return;
       }
       set({ justDoneSetId: setId });
 
       // Celebrate only a genuine record against prior history.
-      const pr = prs[target.exerciseId];
+      const pr = livePrs(target.exerciseId, session.sets, setId);
       if (pr && (pr.heaviestWeight > 0 || pr.best1RM > 0)) {
         const prior = bestsFromPrSummary(pr);
         const entry = {
@@ -710,18 +882,6 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         };
         const kinds = detectSetRecords(entry, prior, { requirePriorHistory: true }).filter(isCelebrationPrKind);
         if (kinds.length > 0) {
-          const bests = applySetToBests(prior, entry);
-          set((s) => ({
-            prs: {
-              ...s.prs,
-              [target.exerciseId]: {
-                ...pr,
-                heaviestWeight: bests.heaviestWeight,
-                best1RM: bests.estimated1RM,
-                bestSetVolume: Math.max(pr.bestSetVolume, bests.bestSetVolume),
-              },
-            },
-          }));
           ui.celebrate();
           ui.toast({
             title: 'New PR!',
@@ -731,16 +891,36 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         }
       }
 
-      const { autoStartRest, defaultRestSeconds } = deps.settings();
-      if (!autoStartRest) return;
-      const nextSets = session.sets.map((s) => (s.id === setId ? { ...s, completed: true } : s));
+      if (!deps.settings().autoStartRest) return;
+      // A partner exercise skipped for today must not hold the superset's rest.
+      const nextSets = session.sets
+        .filter((s) => s.exerciseId === target.exerciseId || !skipped.includes(s.exerciseId))
+        .map((s) => (s.id === setId ? { ...s, completed: true } : s));
       const decision = shouldStartRestAfterComplete(nextSets, setId);
       if (!decision.start) return;
-      const exRest = restSeconds[target.exerciseId] ?? defaultRestSeconds;
-      if (exRest <= 0) return;
-      set({ restKind: decision.kind });
-      // Silent replace, like Strong/Hevy: the timer bar shows the restart.
-      ui.startRest(exRest);
+      // Only ever the time the header shows; "Off" there means no timer.
+      const start = (seconds: number | undefined) => {
+        if (seconds === undefined || seconds <= 0) return;
+        set({ restKind: decision.kind });
+        restSetId = setId;
+        // Silent replace, like Strong/Hevy: the timer bar shows the restart.
+        ui.startRest(seconds);
+      };
+      const known = restSeconds[target.exerciseId];
+      if (known !== undefined) return start(known);
+      // Ticked before the rest times were read: read them, then decide.
+      const { logId } = get();
+      const gen = generation;
+      if (logId == null) return;
+      const tickedAt = at;
+      void fillRest(gen, logId).then(() => {
+        if (!isCurrent(gen, logId) || lastTick?.setId !== setId || lastTick.at !== tickedAt) return;
+        const late = get().restSeconds[target.exerciseId];
+        if (late === undefined) return;
+        engine.patchSet(setId, { restSeconds: late });
+        void engine.writeSet(setId, { restSeconds: late }, 'Could not save set');
+        start(late);
+      });
     },
 
     async applyLoad(exerciseId: number, weight: number, reps?: number): Promise<void> {
@@ -748,6 +928,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const target = groupSets.find((s) => !s.completed) ?? groupSets.at(-1);
       if (!target) return;
       const patch = reps != null && reps > 0 ? { weight, reps } : { weight };
+      touched.add(target.id);
       engine.patchSet(target.id, patch);
       await engine.writeSet(target.id, patch, 'Could not apply load');
     },
@@ -767,14 +948,22 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       });
       if (open.length === 0) return 0;
       const before = open.map(({ set: s }) => ({ id: s.id, weight: s.weight, reps: s.reps }));
-      for (const o of open) engine.patchSet(o.set.id, o.patch);
+      for (const o of open) {
+        touched.add(o.set.id);
+        engine.patchSet(o.set.id, o.patch);
+      }
       const aims = describeTargets(open.map((o) => o.patch), unitFor(open[0].set.exerciseRefKey));
       ui.toast({
         title: `${open.length} set${open.length === 1 ? '' : 's'} set to ${aims}`,
         action: {
           label: 'Undo',
           onPress: () => {
-            for (const b of before) {
+            const rows = get().session?.sets ?? [];
+            for (const [i, b] of before.entries()) {
+              // Logged or changed since: that is the person's own number now.
+              const cur = rows.find((x) => x.id === b.id);
+              const { patch } = open[i];
+              if (!cur || cur.completed || cur.weight !== patch.weight || cur.reps !== patch.reps) continue;
               const back = { weight: b.weight, reps: b.reps };
               engine.patchSet(b.id, back);
               void engine.writeSet(b.id, back, 'Could not undo');
@@ -787,6 +976,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     },
 
     setRest(exerciseId: number, seconds: number) {
+      if (early) early.rest[exerciseId] = seconds;
       set((s) => ({ restSeconds: { ...s.restSeconds, [exerciseId]: seconds } }));
       void persistVolatile();
     },
@@ -794,6 +984,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     setRestForAll(seconds: number) {
       const map: Record<number, number> = {};
       for (const s of get().session?.sets ?? []) map[s.exerciseId] = seconds;
+      if (early) early.rest = map;
       set({ restSeconds: map });
       void persistVolatile();
     },
@@ -875,11 +1066,10 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const target = get().session?.sets.find((s) => s.id === setId);
       if (!target) return;
       set((s) => (s.session ? { session: { ...s.session, sets: s.session.sets.filter((x) => x.id !== setId) } } : {}));
-      // Wait for any in-flight edit on this set so the delete lands last.
-      const prev = setQueues.get(setId) ?? Promise.resolve();
-      void prev
-        .then(() => deps.removeSet(setId))
-        .then(
+      syncPrs();
+      // Queued behind any in-flight edit on this set, so the delete lands last.
+      void enqueueWrite(setId, () =>
+        deps.removeSet(setId).then(
           () => {
             const entry = engine.pushUndo('set', 'Set removed', [setId]);
             ui.toast({
@@ -893,7 +1083,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
             ui.toast({ title: 'Could not delete set', variant: 'destructive' });
             reloadRows();
           },
-        );
+        ),
+      );
     },
 
     async removeExercise(exerciseId: number, name: string): Promise<void> {
@@ -936,12 +1127,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /**
      * How this workout differs from its routine, for the finish prompt.
-     * Null for a workout without a routine or when the routine is gone.
+     * Null for a workout without a routine or when the routine is gone; throws
+     * when it could not be read, which is not the same.
      */
     async routinePlan(): Promise<RoutinePlan | null> {
+      if (get().session?.templateId == null) return null;
+      await settleRest();
       const { session, restSeconds, skipped } = get();
       if (!session || session.templateId == null) return null;
-      const routine = await deps.routines.get(session.templateId).catch(() => null);
+      const routine = await deps.routines.get(session.templateId);
       if (!routine) return null;
       const slots = sessionSlots(session, restSeconds, skipped);
       return { routine, slots, diff: diffSessionAgainstRoutine(routine.slots, slots) };
@@ -962,6 +1156,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /** #170: draft persists (debounced) so navigate-away / kill keeps it. */
     setNotesDraft(text: string) {
+      if (early) early.notes = text;
       set({ notesDraft: text });
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = setTimeout(() => {
@@ -974,6 +1169,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     async commitNotes(): Promise<void> {
       const { logId, session, notesDraft } = get();
       if (logId == null || !session) return;
+      // Still opening and nothing typed: there is no draft yet, only a blank.
+      if (early && early.notes === undefined) return;
       if (notesTimer) clearTimeout(notesTimer);
       notesTimer = null;
       await persistVolatile();
@@ -990,10 +1187,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
      */
     finish(choice: RoutineChoice = 'keep'): Promise<boolean> {
       if (terminal) return terminal;
-      const state = get();
-      const { logId } = state;
-      if (logId == null || state.session == null) return Promise.resolve(false);
-      const block = finishBlock(state.session);
+      const { logId, session } = get();
+      if (logId == null || session == null) return Promise.resolve(false);
+      const block = finishBlock(session);
       if (block) {
         ui.toast({ title: 'Nothing to save yet', description: block.message, variant: 'warning' });
         return Promise.resolve(false);
@@ -1001,23 +1197,45 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       set({ finishing: true });
       ui.stopRest();
       cancelNotesTimer();
-      const pausedMs = pausedMsAt(state, now());
-      const notes = state.notesDraft.trim();
+      const finishedAt = now();
       // Notes ride in finish's transaction (#141): a kill can no longer save
       // the notes and leave the log open, and the volatile kv entry is
       // deleted in the same commit.
       // The plan reads the workout before finish drops its open sets.
       let plan: RoutinePlan | null = null;
-      const run = engine
-        .flushWrites()
+      let planUnread = false;
+      // Finished while still opening: wait for the pause and notes kept from before.
+      const run = opening
+        .then(() => engine.flushWrites())
         .then(async () => {
-          plan = await engine.routinePlan().catch(() => null);
+          plan = await engine
+            .routinePlan()
+            .catch(() => engine.routinePlan())
+            .catch(() => {
+              planUnread = true;
+              return null;
+            });
         })
-        .then(() => deps.finishWorkout(logId, notes ? { pausedMs, notes } : { pausedMs }))
+        .then(() => {
+          const state = get();
+          const pausedMs = pausedMsAt(state, finishedAt);
+          const notes = state.notesDraft.trim();
+          // Notes the person emptied are sent too, or the old text comes back.
+          const withNotes = notes !== '' || (state.session?.notes ?? '') !== '';
+          return deps.finishWorkout(logId, withNotes ? { pausedMs, notes } : { pausedMs });
+        })
         .then(
-          async () => {
+          async (closed) => {
             set({ undo: [] });
-            await settleRoutine(logId, plan, choice);
+            const endedAt = closed?.endedAtLastSet ?? null;
+            const notes = [
+              closed?.restored ? 'It was deleted on another device. Your sets are back.' : null,
+              endedAt == null
+                ? null
+                : `It was left open, so it ends at your last set, ${formatTimeOfDay(endedAt)}. Edit the workout to change that.`,
+              planUnread ? 'Your routine could not be read, so it is unchanged.' : null,
+            ].filter(Boolean);
+            await settleRoutine(logId, plan, choice, notes.join(' ') || null);
             return true;
           },
           () => {

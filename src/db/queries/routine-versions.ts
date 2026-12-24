@@ -225,11 +225,13 @@ export async function restoreTemplateVersion(versionId: number): Promise<boolean
       versionId,
     );
     if (!v) return false;
+    const target = parseRows(v.rows_json);
+    // Unreadable, not empty: restoring it would take every exercise out of the routine.
+    if (target.length === 0 && v.rows_json.trim() !== '[]') return false;
     const templateId = v.template_id;
     const current = await snapshotTemplate(tx, templateId);
     if (!current) return false;
     await saveTemplateVersion(tx, templateId, 'restore');
-    const target = parseRows(v.rows_json);
     const keep = new Set(target.map((r) => r.id));
     const now = Date.now();
     for (const row of current.rows) {

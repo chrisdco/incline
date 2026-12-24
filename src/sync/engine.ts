@@ -2,7 +2,7 @@ import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
 import { dayOf, localMidnight, sanitizeAdjustments } from '@/contracts/plans/plan-shift';
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
-import { parsePinnedLifts } from '@/db/queries/helpers';
+import { missingSetVolumeSql, parsePinnedLifts } from '@/db/queries/helpers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { openDatabase } from '@/db/client';
@@ -11,7 +11,7 @@ import { newUuid } from '@/lib/uuid';
 import { buildSearchText } from '@/lib/exercise-search';
 import type { SyncTable } from './types';
 import { quarantinedOutboxCount } from './outbox';
-import { getTableCursors, setSyncStatus, setTableCursor } from './state';
+import { assertSyncOwner, getTableCursors, setSyncStatus, setTableCursor, syncEpoch, SyncStaleError } from './state';
 import { getSyncClient, syncBackendReady, type GetToken } from './supabase-auth';
 import { resolveExerciseRef } from './exercise-ref';
 import {
@@ -23,6 +23,7 @@ import {
   cloudToTemplateRef,
   isoToMs,
 } from './mappers';
+import { baseKey, mergePulled, readBases, readPending, saveBases, settlePending } from './merge';
 import { PULL_TABLES } from './tables';
 import type { ApplyStatus } from './cursor';
 import { MAX_PUSH_ATTEMPTS, pushOutbox, supabasePushRpc } from './push';
@@ -33,12 +34,51 @@ import { File } from 'expo-file-system';
 import { kvStorage } from '@/db/kv';
 import { ACTIVE_PROGRAM_KEY } from '@/db/queries/programs';
 import { applyRemoteAccountPrefs, useSettings } from '@/store/settings-store';
+import { enqueueLogUpserts } from '@/db/queries/log-outbox';
 import { hideSeedTemplates } from '@/db/queries/templates';
 import type { Tx } from '@/db/write';
 import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
 import { ACCOUNT_PREFS_UPDATED_AT_KEY } from './account-prefs';
 
+/** Apply pulled rows. The server's row wins, except where this phone has a newer edit waiting to go up (merge.ts). */
+export async function applyRemoteRows(
+  table: SyncTable,
+  rows: Record<string, unknown>[],
+  userId: string,
+): Promise<ApplyStatus[]> {
+  const ids = rows.map((r) => asStr(r.id ?? r.user_id));
+  const pending = await readPending(table, ids);
+  const bases = pending.size > 0 ? await readBases(table, ids) : new Map<string, Record<string, unknown>>();
+  const statuses: ApplyStatus[] = [];
+  const applied: [string, Record<string, unknown>][] = [];
+  for (const [i, remote] of rows.entries()) {
+    const key = baseKey(table, ids[i]);
+    const edit = pending.get(key);
+    const merged = edit ? mergePulled(table, remote, edit, bases.get(key) ?? null) : { row: remote, keep: {} };
+    const status = merged ? await writeRemoteRow(table, merged.row, userId) : 'ok';
+    statuses.push(status);
+    if (status !== 'ok') {
+      // Kept although it can't be shown yet: the workout's total counts it (missingSetVolumeSql).
+      if (table === 'set_entries') applied.push([ids[i], remote]);
+      continue;
+    }
+    applied.push([ids[i], remote]);
+    if (edit && merged) await settlePending(edit, merged.keep);
+  }
+  await saveBases(table, applied);
+  return statuses;
+}
+
 export async function applyRemoteRow(
+  table: SyncTable,
+  remote: Record<string, unknown>,
+  userId: string,
+): Promise<ApplyStatus> {
+  return (await applyRemoteRows(table, [remote], userId))[0];
+}
+
+/** Write one cloud row into its local table, whatever is there now. */
+async function writeRemoteRow(
   table: SyncTable,
   remote: Record<string, unknown>,
   userId: string,
@@ -48,24 +88,8 @@ export async function applyRemoteRow(
   const deletedAt = isoToMs(remote.deleted_at as string | null);
 
   if (table === 'profiles') {
-    const local = await db.getFirstAsync<{
-      updated_at: number;
-      uuid: string | null;
-      name: string;
-      onboarding_completed: number;
-    }>(
-      'SELECT updated_at, uuid, name, onboarding_completed FROM user_profile WHERE id = 1',
-    );
-    const localIsPlaceholder =
-      !local || (!(local.name ?? '').trim() && !local.onboarding_completed);
-    // The handle is server-owned (claim_handle): take it even when the local
-    // row is newer, or a second device would never learn it.
+    const local = await db.getFirstAsync<{ uuid: string | null }>('SELECT uuid FROM user_profile WHERE id = 1');
     const remoteHandle = remote.handle == null ? null : asStr(remote.handle);
-    // Placeholder rows must never beat a real cloud profile (common after account wipe).
-    if (local && !localIsPlaceholder && local.updated_at > updatedAt) {
-      await db.runAsync('UPDATE user_profile SET handle = ? WHERE id = 1', remoteHandle);
-      return 'ok';
-    }
     const uuid = local?.uuid ?? newUuid();
     await db.runAsync(
       `INSERT INTO user_profile (id, name, goal, bodyweight, unit, experience_level, onboarding_completed, avatar_url, uuid, deleted_at, updated_at,
@@ -164,11 +188,10 @@ export async function applyRemoteRow(
 
   const id = asStr(remote.id);
   if (table === 'user_exercises') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM exercises WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM exercises WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     if (local) {
       await db.runAsync(
         `UPDATE exercises SET name = ?, primary_muscle = ?, movement_pattern = ?, equipment = ?, category = ?,
@@ -191,7 +214,8 @@ export async function applyRemoteRow(
         deletedAt,
         local.id,
       );
-    } else if (!deletedAt) {
+    } else {
+      // Deleted ones too: past workouts still point at them.
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
         `INSERT INTO exercises (name, primary_muscle, movement_pattern, equipment, category, is_compound, is_custom, source, tips, search_text, uuid, created_at, updated_at, deleted_at)
@@ -220,11 +244,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'user_templates') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM workout_templates WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM workout_templates WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     if (local) {
       await db.runAsync(
         `UPDATE workout_templates SET name = ?, description = ?, category = ?, difficulty = ?, estimated_minutes = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
@@ -237,7 +260,8 @@ export async function applyRemoteRow(
         deletedAt,
         local.id,
       );
-    } else if (!deletedAt) {
+    } else {
+      // Deleted ones too: past workouts still point at them.
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
         `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at, deleted_at)
@@ -257,11 +281,11 @@ export async function applyRemoteRow(
   }
 
   if (table === 'user_template_exercises') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number | null }>(
-      'SELECT id, updated_at FROM template_exercises WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM template_exercises WHERE uuid = ?',
       id,
     );
-    if (local && (local.updated_at ?? 0) > updatedAt) return 'ok';
+    if (!local && deletedAt) return 'ok';
     const template = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM workout_templates WHERE uuid = ?',
       asStr(remote.template_id),
@@ -309,11 +333,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'workout_logs') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM workout_logs WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM workout_logs WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     let templateId: number | null = null;
     if (remote.template_id) {
       const t = await db.getFirstAsync<{ id: number }>(
@@ -321,6 +344,8 @@ export async function applyRemoteRow(
         asStr(remote.template_id),
       );
       templateId = t?.id ?? null;
+      // Made a moment ago on another phone. Without it this phone would save the workout as having no routine.
+      if (templateId == null && !deletedAt) return 'blocked';
     }
     const startedAt = isoToMs(asStr(remote.started_at)) ?? updatedAt;
     const endedAt = isoToMs(remote.ended_at as string | null);
@@ -368,11 +393,11 @@ export async function applyRemoteRow(
   }
 
   if (table === 'set_entries') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM set_entries WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM set_entries WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
+    if (!local && deletedAt) return 'ok';
     const log = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM workout_logs WHERE uuid = ?',
       asStr(remote.workout_log_id),
@@ -423,11 +448,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'bodyweight_entries') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM bodyweight_entries WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM bodyweight_entries WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     const recordedAt = isoToMs(asStr(remote.recorded_at)) ?? updatedAt;
     if (local) {
       await db.runAsync(
@@ -457,11 +481,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'gyms') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM gyms WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM gyms WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     // Cloud `plates` is jsonb (an array); local keeps the JSON text.
     const plates = JSON.stringify(Array.isArray(remote.plates) ? remote.plates : []);
     const unit = asStr(remote.unit, 'metric');
@@ -497,11 +520,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'coach_memory') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM coach_memory WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM coach_memory WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     const lastUsed = isoToMs(remote.last_used_at as string | null);
     const expires = isoToMs(remote.expires_at as string | null);
     const confidence = remote.confidence == null ? 1 : asNum(remote.confidence);
@@ -526,11 +548,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'progression_decisions') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM progression_decisions WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM progression_decisions WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     // Cloud `params` is jsonb; local keeps the JSON text.
     const params = remote.params == null ? null : JSON.stringify(remote.params);
     const resolvedAt = isoToMs(remote.resolved_at as string | null);
@@ -580,11 +601,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'body_measurements') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM body_measurements WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM body_measurements WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     const recordedAt = isoToMs(asStr(remote.recorded_at)) ?? updatedAt;
     if (local) {
       await db.runAsync(
@@ -616,11 +636,10 @@ export async function applyRemoteRow(
   }
 
   if (table === 'user_programs') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number }>(
-      'SELECT id, updated_at FROM programs WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM programs WHERE uuid = ?',
       id,
     );
-    if (local && local.updated_at > updatedAt) return 'ok';
     if (local) {
       await db.runAsync(
         `UPDATE programs SET name = ?, description = ?, weeks = ?, goal = ?, body_goal = ?, key_lifts = ?, steps_goal = ?, updated_at = ?, deleted_at = ? WHERE id = ? AND is_custom = 1`,
@@ -657,11 +676,11 @@ export async function applyRemoteRow(
   }
 
   if (table === 'user_program_workouts') {
-    const local = await db.getFirstAsync<{ id: number; updated_at: number | null }>(
-      'SELECT id, updated_at FROM program_workouts WHERE uuid = ?',
+    const local = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM program_workouts WHERE uuid = ?',
       id,
     );
-    if (local && (local.updated_at ?? 0) > updatedAt) return 'ok';
+    if (!local && deletedAt) return 'ok';
     const program = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM programs WHERE uuid = ? AND is_custom = 1',
       asStr(remote.program_id),
@@ -701,10 +720,9 @@ export async function applyRemoteRow(
   if (table === 'workout_photos') {
     const local = await db.getFirstAsync<{
       id: number;
-      updated_at: number;
       uri: string;
-    }>('SELECT id, updated_at, uri FROM workout_photos WHERE uuid = ?', id);
-    if (local && local.updated_at > updatedAt) return 'ok';
+    }>('SELECT id, uri FROM workout_photos WHERE uuid = ?', id);
+    if (!local && deletedAt) return 'ok';
     const log = await db.getFirstAsync<{ id: number }>(
       'SELECT id FROM workout_logs WHERE uuid = ?',
       asStr(remote.workout_log_id),
@@ -760,21 +778,64 @@ export async function applyRemoteRow(
   return 'ok';
 }
 
+/**
+ * One pull write, only while the data is still this account's. Asked twice:
+ * before BEGIN, so a stopped run never opens a transaction next to the new
+ * one's on the shared connection, and inside it, to catch a wipe in between.
+ */
+async function ownedTransaction(
+  db: Awaited<ReturnType<typeof openDatabase>>,
+  stillOwner: () => Promise<void>,
+  write: () => Promise<void>,
+): Promise<void> {
+  await stillOwner();
+  await db.withTransactionAsync(async () => {
+    await stillOwner();
+    await write();
+  });
+}
+
 /** Apply one pulled page in a single SQLite transaction (#140): all-or-nothing per page. */
 async function applyPage(
   table: SyncTable,
   rows: Record<string, unknown>[],
   userId: string,
+  stillOwner: () => Promise<void>,
 ): Promise<ApplyStatus[]> {
   const db = await openDatabase();
   const statuses: ApplyStatus[] = [];
-  await db.withTransactionAsync(async () => {
-    for (const row of rows) statuses.push(await applyRemoteRow(table, row, userId));
+  await ownedTransaction(db, stillOwner, async () => {
+    statuses.push(...(await applyRemoteRows(table, rows, userId)));
   });
   return statuses;
 }
 
-async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
+/**
+ * A finished workout stores the sum of its sets. When two phones each change a
+ * set, neither phone's sum counts both, so add up again what just came in. The
+ * result is the same on every phone; it uploads only if the server's differs.
+ */
+async function settlePulledVolumes(logUuids: string[]): Promise<void> {
+  const db = await openDatabase();
+  const off: { id: number; v: number }[] = [];
+  for (let i = 0; i < logUuids.length; i += 500) {
+    const chunk = logUuids.slice(i, i + 500);
+    off.push(...(await db.getAllAsync<{ id: number; v: number }>(
+      `SELECT w.id, COALESCE(SUM(s.weight * s.reps), 0) + ${missingSetVolumeSql('w.uuid')} AS v
+       FROM workout_logs w
+       LEFT JOIN set_entries s ON s.workout_log_id = w.id AND s.completed = 1 AND s.deleted_at IS NULL
+       WHERE w.uuid IN (${chunk.map(() => '?').join(',')}) AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+       GROUP BY w.id HAVING ABS(v - w.total_volume) > 0.01`,
+      ...chunk,
+    )));
+  }
+  for (const { id, v } of off) {
+    await db.runAsync('UPDATE workout_logs SET total_volume = ?, updated_at = ? WHERE id = ?', v, Date.now(), id);
+  }
+  await enqueueLogUpserts(db as unknown as Tx, off.map((r) => r.id));
+}
+
+async function pullAll(client: SupabaseClient, userId: string, stillOwner: () => Promise<void>): Promise<void> {
   // If local profile is still an empty placeholder, always fetch the cloud row
   // (ignores cursor). Fixes account-switch races where workouts pulled but name did not.
   const db = await openDatabase();
@@ -786,7 +847,7 @@ async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
   if (needsProfileHydrate) {
     const res = await client.from('profiles').select('*').eq('user_id', userId).maybeSingle();
     if (res.error) throw res.error;
-    if (res.data) await applyRemoteRow('profiles', res.data as Record<string, unknown>, userId);
+    if (res.data) await applyPage('profiles', [res.data as Record<string, unknown>], userId, stillOwner);
   }
 
   const cursors = await getTableCursors(PULL_TABLES.map((t) => t.table));
@@ -795,18 +856,27 @@ async function pullAll(client: SupabaseClient, userId: string): Promise<void> {
     supabasePullSource(client, userId),
     specs.map((spec) => ({ spec, cursor: cursors[spec.table] })),
   );
+  // Not on a first read of everything: old workouts keep the sum they were saved with.
+  const catchingUp = cursors.set_entries.ts != null;
+  const touched = new Set<string>();
   for (const spec of specs) {
     await pullTable(
       spec,
       cursors[spec.table],
       source,
-      (table, rows) => applyPage(table, rows, userId),
-      (cursor) => setTableCursor(spec.table, cursor),
+      (table, rows) => {
+        if (table === 'set_entries') for (const r of rows) touched.add(asStr(r.workout_log_id));
+        if (table === 'workout_logs') for (const r of rows) touched.add(asStr(r.id));
+        return applyPage(table, rows, userId, stillOwner);
+      },
+      (cursor) =>
+        ownedTransaction(db, stillOwner, () => setTableCursor(spec.table, cursor)),
     );
   }
+  if (touched.size > 0 && catchingUp) await ownedTransaction(db, stillOwner, () => settlePulledVolumes([...touched]));
 }
 
-let _running = false;
+let _running: { userId: string; epoch: number } | null = null;
 
 export interface SyncResult {
   ok: boolean;
@@ -815,18 +885,31 @@ export interface SyncResult {
 }
 
 /**
- * Push outbox then pull remote changes. Safe to call frequently; coalesces concurrent runs.
+ * Push outbox then pull remote changes. Safe to call frequently; coalesces
+ * concurrent runs. A run left over from before a sign-out or switch doesn't
+ * count: it stops at its next step, and the new account syncs right away.
  */
 export async function runSync(opts: {
   userId: string;
   getToken: GetToken;
 }): Promise<SyncResult> {
-  if (_running) return { ok: true, pushed: 0 };
+  const epoch = syncEpoch();
+  if (_running && _running.userId === opts.userId && _running.epoch === epoch) return { ok: true, pushed: 0 };
   if (!syncBackendReady()) {
     return { ok: false, pushed: 0, error: 'Supabase not configured' };
   }
 
-  _running = true;
+  const run = { userId: opts.userId, epoch };
+  _running = run;
+  return syncOnce(opts, () => assertSyncOwner(opts.userId, epoch)).finally(() => {
+    if (_running === run) _running = null;
+  });
+}
+
+async function syncOnce(
+  opts: { userId: string; getToken: GetToken },
+  stillOwner: () => Promise<void>,
+): Promise<SyncResult> {
   await setSyncStatus({ status: 'syncing', lastError: null });
 
   try {
@@ -839,10 +922,12 @@ export async function runSync(opts: {
     }
     const client = auth.client;
 
-    const { pushed, tableErrors } = await pushOutbox(opts.userId, supabasePushRpc(client));
+    const { pushed, tableErrors } = await pushOutbox(opts.userId, supabasePushRpc(client), stillOwner);
+    await stillOwner();
     await setSyncStatus({ lastPushAt: Date.now() });
 
-    await pullAll(client, opts.userId);
+    await pullAll(client, opts.userId, stillOwner);
+    await stillOwner();
 
     void drainPhotoBlobs(opts).catch((err) => captureError(err, { where: 'photos.drain' }));
     void import('@/lib/messages')
@@ -873,11 +958,12 @@ export async function runSync(opts: {
     return { ok: true, pushed };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // Stopped by a sign-out or switch: the status row is the next account's now.
+    const stopped = await stillOwner().then(() => false, (e) => e instanceof SyncStaleError);
+    if (stopped) return { ok: false, pushed: 0, error: message };
     console.warn('[sync] runSync failed', err);
     await setSyncStatus({ status: 'error', lastError: message });
     return { ok: false, pushed: 0, error: message };
-  } finally {
-    _running = false;
   }
 }
 

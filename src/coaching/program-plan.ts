@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { startOfDay, weekdayMon1 } from '@/db/calc';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
 
@@ -51,7 +52,7 @@ export interface ProgramPlanInput {
 /** Calendar day → program week (1-based) and weekday (Mon=1 … Sun=7). */
 export function programWeekDay(startedAt: number, dayStart: number, weeks: number): { week: number; day: number } {
   const anchor = startOfDay(startedAt);
-  const elapsedDays = Math.max(0, Math.floor((dayStart - anchor) / 86_400_000));
+  const elapsedDays = Math.max(0, Math.round((dayStart - anchor) / 86_400_000));
   const week = (Math.floor(elapsedDays / 7) % Math.max(1, weeks)) + 1;
   const day = weekdayMon1(dayStart);
   return { week, day };
@@ -83,7 +84,7 @@ export function detectProgramPlanDiff(input: ProgramPlanInput): ProgramPlanDiff 
     input.deloadSourceTemplateId > 0
   ) {
     for (let i = 0; i < 7; i++) {
-      const dayStart = today + i * 86_400_000;
+      const dayStart = addDays(today, i);
       const pos = programWeekDay(input.startedAt, dayStart, input.weeks);
       const occupied = input.slots.some((s) => s.week === pos.week && s.day === pos.day);
       if (occupied || hasTraining(trained, dayStart)) continue;

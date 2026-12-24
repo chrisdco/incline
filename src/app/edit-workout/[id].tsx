@@ -227,11 +227,20 @@ export default function EditWorkoutScreen() {
 
   const onChangeDuration = (minutes: number) => void retime({ kind: 'duration', seconds: minutes * 60 });
 
+  // Emptied notes are a change too: skipping them brought the old text back.
+  const savedNotes = useRef<string | null>(null);
+  const saveNotes = async () => {
+    const next = notes.trim();
+    if (next === (savedNotes.current ?? (log?.notes ?? '').trim())) return;
+    await updateWorkoutNotes(logId, next);
+    savedNotes.current = next;
+  };
+
   const handleSave = async () => {
     setSaving(true);
     impact();
     try {
-      if (notes.trim()) await updateWorkoutNotes(logId, notes.trim());
+      await saveNotes();
       toast({ title: 'Changes saved', variant: 'success' });
       router.back();
     } catch (error) {
@@ -321,7 +330,7 @@ export default function EditWorkoutScreen() {
           <TextInput
             value={notes}
             onChangeText={setNotes}
-            onBlur={() => { if (notes.trim()) updateWorkoutNotes(logId, notes.trim()); }}
+            onBlur={() => { saveNotes().catch(() => toast({ title: 'Could not save notes', variant: 'destructive' })); }}
             placeholder="How did your workout go? Leave some notes here..."
             placeholderTextColor={PLACEHOLDER_COLOR}
             multiline

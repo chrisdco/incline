@@ -25,6 +25,17 @@ describe('crowd presets', () => {
 });
 
 describe('comebackLoad', () => {
+  it('lands on plates a pound lifter has, not on 2.5 kg steps shown in lb', () => {
+    const lb = (kg: number) => Math.round((kg / 0.45359237) * 100) / 100;
+    const back = (from: number, increment?: number) =>
+      lb(comebackLoad(from * 0.45359237, NOW - 60 * DAY, NOW, 'imperial', increment).weightKg);
+    expect(back(135)).toBe(120);
+    expect(back(225)).toBe(200);
+    expect(back(225, 10)).toBe(200);
+    expect(back(50)).toBe(45);
+    expect(back(20)).toBe(18);
+  });
+
   it('keeps the weight under 4 weeks off', () => {
     expect(comebackLoad(100, NOW - 27 * DAY, NOW)).toEqual({ weightKg: 100, lighter: false });
   });

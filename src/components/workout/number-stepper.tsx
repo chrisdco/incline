@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Keyboard, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
+import { AppState, Keyboard, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
 // Gesture-handler TextInput cooperates with the parent Swipeable: a swipe
 // starting on the input still drives the row instead of being eaten by focus.
 import { TextInput } from 'react-native-gesture-handler';
@@ -88,9 +88,15 @@ export function NumberStepper({
     const release = holdOpenNumber(save);
     // Android's Back hides the keyboard but keeps the cursor in the field.
     const hidden = Keyboard.addListener('keyboardDidHide', save);
+    // A call or a locked phone: the app may be killed before the cursor leaves.
+    // An emptied field is mid-edit, not a zero.
+    const away = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && draft.trim() !== '') save();
+    });
     return () => {
       release();
       hidden.remove();
+      away.remove();
     };
   });
 

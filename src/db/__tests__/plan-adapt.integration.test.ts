@@ -44,7 +44,7 @@ vi.mock('../client', () => ({
 }));
 
 import { ACTIVE_PROGRAM_KEY, createProgram, getActivePlanOverview, setProgramDay, updatePlanAdjustments } from '../queries/programs';
-import { startWorkout } from '../queries/sessions';
+import { addExerciseToWorkout, addWarmUpSet, startWorkout } from '../queries/sessions';
 import { addDays } from '@/contracts/plans/plan-progress';
 import { withLight } from '@/contracts/plans/plan-shift';
 
@@ -159,5 +159,23 @@ describe('comeback loads (PLANS §7)', () => {
     const row = await routine('Row', [[2, 1]]);
     expect(await firstWeight(await startWorkout(bench, 'Bench'))).toBe(90);
     expect(await firstWeight(await startWorkout(row, 'Row'))).toBe(80);
+  });
+
+  it('starts a pound lifter on whole 5 lb steps, warm-ups included', async () => {
+    const LB = 0.45359237;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(0, 9));
+    await currentDb!.runAsync("INSERT INTO user_profile (id, unit, updated_at) VALUES (1, 'imperial', 1) ON CONFLICT(id) DO UPDATE SET unit = 'imperial'");
+    await exercise(1, 'Bench Press', 'chest');
+    await exercise(2, 'Barbell Row', 'back');
+    await pastSet(1, at(-35), 225 * LB);
+    await pastSet(2, at(-35), 135 * LB);
+    const bench = await routine('Bench', [[1, 1]]);
+    await currentDb!.runAsync('UPDATE template_exercises SET warmup_sets = 1 WHERE template_id = ?', bench);
+    const log = await startWorkout(bench, 'Bench');
+    await addExerciseToWorkout(log, 2);
+    await addWarmUpSet(log, 2);
+    const rows = await currentDb!.getAllAsync<{ weight: number }>('SELECT weight FROM set_entries WHERE workout_log_id = ? ORDER BY id', log);
+    expect(rows.map((r) => Math.round((r.weight / LB) * 100) / 100)).toEqual([100, 200, 120, 60]);
   });
 });

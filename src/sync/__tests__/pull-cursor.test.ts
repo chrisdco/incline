@@ -24,7 +24,7 @@ import {
   type ApplyStatus,
   type TableCursor,
 } from '../cursor';
-import { cursorFilter, prefetchFirstPages, PULL_PAGE, pullTable, type PullSource, type RemoteRow } from '../pull';
+import { cursorFilter, prefetchFirstPages, PULL_PAGE, pullTable, supabasePullSource, type PullSource, type RemoteRow } from '../pull';
 import { getTableCursors, resetSyncState, setSyncStatus, setTableCursor } from '../state';
 
 const SPEC = { table: 'set_entries' as const, cloud: 'set_entries', idCol: 'id' };
@@ -69,11 +69,21 @@ describe('settleRetries', () => {
     expect(next).toEqual({ ts: 't9', id: 'z', retry: { still: 2 } });
   });
 
-  it('gives up after MAX_BLOCKED_RETRIES', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const start: TableCursor = { ts: 't', id: 'i', retry: { stuck: MAX_BLOCKED_RETRIES - 1 } };
-    expect(settleRetries(start, [{ id: 'stuck', status: 'blocked' }]).retry).toEqual({});
-    warn.mockRestore();
+  it('asks less often after MAX_BLOCKED_RETRIES, and never forgets the row', async () => {
+    let cursor: TableCursor = { ts: 't', id: 'i', retry: { stuck: 0 } };
+    let asked = 0;
+    const source: PullSource = {
+      fetchPage: async () => [],
+      fetchByIds: async (_spec, ids) => {
+        asked += 1;
+        return ids.map((id) => ({ id, updated_at: 't' }));
+      },
+    };
+    for (let i = 0; i < 40; i++) cursor = await pullTable(SPEC, cursor, source, async (_t, rows) => rows.map(() => 'blocked' as const), async () => {});
+    expect(cursor.retry).toEqual({ stuck: 40 });
+    expect(asked).toBe(MAX_BLOCKED_RETRIES + 3); // then at 10, 20 and 30 tries
+    cursor = await pullTable(SPEC, cursor, source, async (_t, rows) => rows.map(() => 'ok' as const), async () => {});
+    expect(cursor.retry).toEqual({});
   });
 });
 
@@ -244,5 +254,89 @@ describe('prefetchFirstPages', () => {
     expect(end.id).toBe(row(PULL_PAGE + 2).id);
     // The prefetch is used once; only the second workout_logs page is new.
     expect(calls).toEqual(['workout_logs', 'set_entries', 'workout_logs']);
+  });
+});
+
+/** PostgREST in miniature: enough of select/or/order/limit for the pull. */
+function fakeCloud(rows: RemoteRow[], columns: string[]) {
+  const requests: { order: string; filter: string | null }[] = [];
+  const from = () => {
+    let filter: string | null = null;
+    const order: string[] = [];
+    const q = {
+      select: () => q,
+      eq: () => q,
+      or: (f: string) => { filter = f; return q; },
+      order: (col: string) => { order.push(col); return q; },
+      limit: async (n: number) => {
+        requests.push({ order: order[0], filter });
+        if (!columns.includes(order[0])) return { data: null, error: { code: '42703', message: 'column does not exist' } };
+        const [, col, op, ts] = /^(\w+)\.(gte?)\."([^"]*)"/.exec(filter ?? '') ?? [];
+        const id = /id\.gt\."([^"]*)"/.exec(filter ?? '')?.[1];
+        const hit = rows.filter((r) => {
+          if (!col) return true;
+          const v = String(r[col]);
+          return v > ts || (v === ts && (op === 'gte' || String(r.id) > id!));
+        });
+        hit.sort((a, b) => (String(a[order[0]]) + a.id < String(b[order[0]]) + b.id ? -1 : 1));
+        return { data: hit.slice(0, n), error: null };
+      },
+    };
+    return q;
+  };
+  return { client: { from } as unknown as Parameters<typeof supabasePullSource>[0], requests };
+}
+
+describe('two devices, one offline', () => {
+  const online = { id: 'b', updated_at: '2026-01-02T18:00', synced_at: '2026-01-02T18:01' };
+  /** Logged before `online`, uploaded after it. */
+  const late = { id: 'a', updated_at: '2026-01-01T18:00', synced_at: '2026-01-03T09:00' };
+
+  async function pull(cloud: ReturnType<typeof fakeCloud>, from: TableCursor) {
+    const got: string[] = [];
+    const end = await pullTable(SPEC, from, supabasePullSource(cloud.client, 'u'), async (_t, rows) => {
+      got.push(...rows.map((r) => String(r.id)));
+      return rows.map(() => 'ok' as ApplyStatus);
+    }, async () => {});
+    return { got, end };
+  }
+
+  it('gets a workout logged offline and uploaded after newer ones were read', async () => {
+    const rows: RemoteRow[] = [online];
+    const cloud = fakeCloud(rows, ['updated_at', 'synced_at']);
+    const first = await pull(cloud, EMPTY_CURSOR);
+    expect(first.got).toEqual(['b']);
+    rows.push(late);
+    const second = await pull(cloud, first.end);
+    expect(second.got).toEqual(['a']);
+    expect((await pull(cloud, second.end)).got).toEqual([]);
+  });
+
+  it('reads the table once more after an update, so rows missed before come in', async () => {
+    const cloud = fakeCloud([online, late], ['updated_at', 'synced_at']);
+    const old: TableCursor = { ts: online.updated_at, id: 'b', retry: {} };
+    const { got, end } = await pull(cloud, old);
+    expect(got).toEqual(['b', 'a']);
+    expect(end).toEqual({ ts: late.synced_at, id: 'a', retry: {}, by: 'synced_at' });
+  });
+
+  it('keeps working by updated_at on a server without the column', async () => {
+    const { synced_at: _a, ...plain } = online;
+    const cloud = fakeCloud([plain], ['updated_at']);
+    const { got, end } = await pull(cloud, EMPTY_CURSOR);
+    expect(got).toEqual(['b']);
+    expect(end).toEqual({ ts: online.updated_at, id: 'b', retry: {} });
+    expect((await pull(cloud, end)).got).toEqual([]);
+    expect(cloud.requests.at(-1)!.filter).toMatch(/^updated_at\.gt/);
+  });
+
+  it('remembers across runs which clock the position is in', async () => {
+    const t = createTestDatabase();
+    currentDb = t.db;
+    const c: TableCursor = { ts: 'x', id: 'y', retry: {}, by: 'synced_at' };
+    await setTableCursor('set_entries', c);
+    expect((await getTableCursors(['set_entries'])).set_entries).toEqual(c);
+    t.close();
+    currentDb = null;
   });
 });

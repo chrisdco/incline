@@ -19,6 +19,12 @@ export const TRAINING = {
   usualRangeSessions: 5,
   /** RPE of the last set that blocks a load increase. */
   hardSetRpe: 9,
+  /** Fewer than this share of the planned sets done: too little to add weight on. */
+  cutShortShare: 1 / 2,
+  /** A weight this many times the heaviest of recent sessions is read as a typo... */
+  typoFactor: 2,
+  /** ...once the lift has this many earlier sessions to compare with. */
+  typoMinSessions: 2,
   /** Reps lost at one weight before we say something. */
   repsLost: 3,
   /** ...and they must also be this share of the first set. */
@@ -139,6 +145,29 @@ export const TRAINING_RULES: readonly TrainingRule[] = [
     code: 'coaching/set-targets.ts nextSetTargets',
     since: '2026-12-22',
     revisit: 'PROGRAMMING.md allows 0–3 reps in reserve, so RPE 9 may be too strict for someone who always trains that hard.',
+  },
+  {
+    id: 'cut-short',
+    group: 'Next time',
+    title: 'Workout cut short: same weight again',
+    says: 'With fewer than half of the planned sets done, the weight stays, even if those sets reached the top of the range.',
+    why: 'One good set says little about three. The rest of the sets still have to be done at this weight.',
+    grade: 'C',
+    sources: [CONVENTION],
+    code: 'coaching/set-targets.ts nextSetTargets',
+    since: '2026-12-24',
+  },
+  {
+    id: 'typo',
+    group: 'Next time',
+    title: 'A weight that looks like a typo',
+    says: `A set at more than ${TRAINING.typoFactor} times the heaviest weight of your recent sessions is left out of the target, once there are ${TRAINING.typoMinSessions} earlier sessions. The reason names it, and the log keeps it until you change it.`,
+    why: 'An extra zero (800 for 80) must never become the weight to load next time. Nobody doubles a lift between two sessions.',
+    grade: 'C',
+    sources: [CONVENTION],
+    code: 'coaching/set-targets.ts nextSetTargets',
+    since: '2026-12-24',
+    revisit: 'Someone who moves from a very light start to real weights gets this message for a true lift.',
   },
   {
     id: 'comeback',

@@ -19,6 +19,16 @@ export const SET_TYPE_LABEL: Record<SetType, string> = {
   failure: 'To failure',
 };
 
+/**
+ * "Last time" for each row: the nth working set shows the nth working set of
+ * last time. Warm-ups and drops have none (last time holds working sets only),
+ * so a warm-up can never offer the working weight to tap in.
+ */
+export function previousSets<T>(sets: readonly { setType?: string | null }[], last: readonly T[]): (T | null)[] {
+  let n = 0;
+  return sets.map((s) => (s.setType === 'warmup' || s.setType === 'drop' ? null : last[n++] ?? null));
+}
+
 /** Shown set numbers: a drop set keeps the number of the set above it. */
 export function setNumbers(sets: readonly { setType?: string | null }[]): number[] {
   const out: number[] = [];

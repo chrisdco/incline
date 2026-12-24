@@ -55,6 +55,23 @@ If the last set at that weight was RPE 9 or more, repeat the weight and reps bef
 - **Revisit if:** PROGRAMMING.md allows 0–3 reps in reserve, so RPE 9 may be too strict for someone who always trains that hard.
 - `hard-last-set` · `coaching/set-targets.ts nextSetTargets` · since 2026-12-22
 
+### Workout cut short: same weight again (C)
+
+With fewer than half of the planned sets done, the weight stays, even if those sets reached the top of the range.
+
+- **Why:** One good set says little about three. The rest of the sets still have to be done at this weight.
+- **Source:** Coaching convention (no study claimed)
+- `cut-short` · `coaching/set-targets.ts nextSetTargets` · since 2026-12-24
+
+### A weight that looks like a typo (C)
+
+A set at more than 2 times the heaviest weight of your recent sessions is left out of the target, once there are 2 earlier sessions. The reason names it, and the log keeps it until you change it.
+
+- **Why:** An extra zero (800 for 80) must never become the weight to load next time. Nobody doubles a lift between two sessions.
+- **Source:** Coaching convention (no study claimed)
+- **Revisit if:** Someone who moves from a very light start to real weights gets this message for a true lift.
+- `typo` · `coaching/set-targets.ts nextSetTargets` · since 2026-12-24
+
 ### Back after 4 weeks: start lighter (A)
 
 A lift not done for 28 days starts about 10% lighter, with the same reps.

@@ -13,6 +13,32 @@ const KEYS = {
 
 const TABLE_CURSOR_PREFIX = 'sync_cursor:';
 
+/** Goes up with every wipe, so a sync that started before one can tell. */
+let _epoch = 0;
+
+export function syncEpoch(): number {
+  return _epoch;
+}
+
+/** The phone was signed out, switched or reset while a sync was running. */
+export class SyncStaleError extends Error {
+  constructor() {
+    super('Sync stopped: this phone was signed out or switched accounts');
+    this.name = 'SyncStaleError';
+  }
+}
+
+/**
+ * Throws unless local data still belongs to `userId` and was not wiped since
+ * `epoch`. Inside a transaction the read comes first: a wipe that commits
+ * after it makes the transaction's own writes fail, one before it is seen here.
+ */
+export async function assertSyncOwner(userId: string, epoch: number): Promise<void> {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'owner_user_id'");
+  if (row?.value !== userId || epoch !== _epoch) throw new SyncStaleError();
+}
+
 async function getMeta(key: string): Promise<string | null> {
   const db = await openDatabase();
   const row = await db.getFirstAsync<{ value: string }>(
@@ -60,11 +86,13 @@ export async function setSyncStatus(
 
 /** Pass the `mutate()` tx to wipe sync state atomically with a data reset. */
 export async function resetSyncState(tx?: Tx): Promise<void> {
+  _epoch++;
   const db = tx ?? (await openDatabase());
   for (const key of Object.values(KEYS)) {
     await db.runAsync('DELETE FROM schema_meta WHERE key = ?', key);
   }
   await db.runAsync('DELETE FROM schema_meta WHERE key LIKE ?', `${TABLE_CURSOR_PREFIX}%`);
+  await db.runAsync('DELETE FROM sync_base');
 }
 
 function parseCursor(raw: string | null): TableCursor | null {
@@ -75,6 +103,7 @@ function parseCursor(raw: string | null): TableCursor | null {
       ts: typeof c.ts === 'string' ? c.ts : null,
       id: typeof c.id === 'string' ? c.id : null,
       retry: c.retry && typeof c.retry === 'object' ? c.retry : {},
+      ...(c.by === 'synced_at' ? { by: c.by } : {}),
     };
   } catch {
     return null;
@@ -118,4 +147,11 @@ export async function getTableCursors(
 
 export async function setTableCursor(table: SyncTable, cursor: TableCursor): Promise<void> {
   await setMeta(`${TABLE_CURSOR_PREFIX}${table}`, JSON.stringify(cursor));
+}
+
+/** Ask the next pull for these rows by id, wherever its position is. */
+export async function refetchRows(table: SyncTable, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const cursor = parseCursor(await getMeta(`${TABLE_CURSOR_PREFIX}${table}`)) ?? EMPTY_CURSOR;
+  await setTableCursor(table, { ...cursor, retry: { ...Object.fromEntries(ids.map((id) => [id, 0])), ...cursor.retry } });
 }

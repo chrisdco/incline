@@ -82,6 +82,43 @@ export function retimeWorkout(t: WorkoutTimes, change: RetimeChange, now: number
   }
 }
 
+/** Nothing logged for longer than this, and not paused: the workout was left open. */
+export const LEFT_OPEN_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Times to close a workout with. One left open overnight ends at its last
+ * set, and long stretches with nothing logged don't count as training. Also
+ * never ends before it began, whatever the phone's clock did meanwhile.
+ */
+export function closingTimes(input: {
+  startedAt: number;
+  /** When its sets were last logged or changed (ms), any order. */
+  activity: readonly number[];
+  pausedMs: number;
+  now: number;
+}): { endedAt: number; durationSeconds: number; leftOpen: boolean } {
+  const { startedAt } = input;
+  // Set back past the start: the start and the sets share the old clock, so
+  // the last set is the best end there is. Without it an hour's work lasts 0 min.
+  const now = input.now >= startedAt ? input.now : Math.max(startedAt, ...input.activity);
+  const points = [startedAt, ...input.activity.filter((t) => t > startedAt && t < now), now].sort((a, b) => a - b);
+  const gaps = points.slice(1).map((to, i) => ({ from: points[i]!, to, ms: to - points[i]! }));
+  let paused = Math.max(0, input.pausedMs);
+  let idle = 0;
+  let endedAt = now;
+  // Pauses explain the longest gaps first; what they don't explain is idle time.
+  for (const g of [...gaps].sort((a, b) => b.ms - a.ms)) {
+    const unexplained = g.ms - paused;
+    if (unexplained > LEFT_OPEN_MS) {
+      idle += unexplained;
+      if (g.to === now) endedAt = g.from;
+    }
+    paused = Math.max(0, paused - g.ms);
+  }
+  const durationSeconds = Math.max(0, Math.floor((now - startedAt - Math.max(0, input.pausedMs) - idle) / 1000));
+  return { endedAt, durationSeconds, leftOpen: endedAt < now };
+}
+
 /** Minutes the session spent paused (finish − start − active), floored at 0. */
 export function pausedMinutes(t: WorkoutTimes): number {
   if (t.endedAt == null) return 0;

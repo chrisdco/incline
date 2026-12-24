@@ -42,7 +42,7 @@ export interface WeeklyConsistency {
 /** Sessions in the week containing `now` (Monday-based week bounds). */
 export async function getSessionsInWeek(weekStartMs: number): Promise<number> {
   const db = await openDatabase();
-  const end = weekStartMs + 7 * 86_400_000;
+  const end = addDays(weekStartMs, 7);
   const row = await db.getFirstAsync<{ c: number }>(
     'SELECT COUNT(*) as c FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ?',
     weekStartMs,
@@ -85,7 +85,7 @@ export async function getProgressStats(weeks = 8): Promise<ProgressStats> {
   const db = await openDatabase();
   const now = Date.now();
   const weekStart = startOfWeek(now);
-  const since = weekStart - (weeks - 1) * 7 * 86_400_000;
+  const since = addDays(weekStart, -(weeks - 1) * 7);
 
   const totals = await db.getFirstAsync<{ c: number; last: number | null }>(
     'SELECT COUNT(*) as c, MAX(started_at) as last FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL',
@@ -108,7 +108,7 @@ export async function getProgressStats(weeks = 8): Promise<ProgressStats> {
   const working = await getWorkingVolumes(logs.map((l) => l.id));
   const buckets: WeeklyVolume[] = [];
   for (let i = 0; i < weeks; i++) {
-    const ws = weekStart - (weeks - 1 - i) * 7 * 86_400_000;
+    const ws = addDays(weekStart, -(weeks - 1 - i) * 7);
     buckets.push({ weekStart: isoDate(ws), volume: 0, sessions: 0 });
   }
   for (const l of logs) {
@@ -187,7 +187,7 @@ export async function getPeriodStats(range: ProgressRange): Promise<PeriodStats>
   const weekly: WeeklyVolume[] = [];
   const weeklyMap = new Map<string, WeeklyVolume>();
   for (let i = 0; i < weeks; i++) {
-    const ws = weekStart - (weeks - 1 - i) * 7 * DAY_MS;
+    const ws = addDays(weekStart, -(weeks - 1 - i) * 7);
     const key = isoDate(ws);
     const bucket = { weekStart: key, volume: 0, sessions: 0 };
     weekly.push(bucket);
@@ -470,7 +470,7 @@ export async function getWorkoutsByDateRange(startMs: number, endMs: number): Pr
 /** Returns completed workout logs for a specific day (given epoch ms for the day start). */
 export async function getWorkoutsForDay(dayMs: number): Promise<WorkoutLog[]> {
   const db = await openDatabase();
-  const nextDay = dayMs + 86400000;
+  const nextDay = addDays(dayMs, 1);
   const rows = await db.getAllAsync<LogRow>(
     `SELECT * FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ? ORDER BY started_at`,
     dayMs, nextDay,
@@ -512,7 +512,7 @@ export interface WidgetWeekStats {
 export async function getWidgetWeekStats(now = Date.now()): Promise<WidgetWeekStats> {
   const db = await openDatabase();
   const weekStart = startOfWeek(now);
-  const lastWeekStart = weekStart - 7 * 86_400_000;
+  const lastWeekStart = addDays(weekStart, -7);
   const lastWeekCutoff = now - 7 * 86_400_000;
   const logs = await db.getAllAsync<{ started_at: number; v: number }>(
     `SELECT w.started_at,

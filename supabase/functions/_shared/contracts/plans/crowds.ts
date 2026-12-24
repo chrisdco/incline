@@ -4,6 +4,7 @@
  * starting out, short on time or coming back, the comeback load rule, and
  * what to offer when a plan ends. Pure; app, web, MCP and Ask share it.
  */
+import { KG_PER_LB, type Unit } from '../mcp/tools.ts';
 import type { PlanExperience } from './rules.ts';
 import type { PlanReport } from './plan-report.ts';
 
@@ -66,16 +67,29 @@ export const COMEBACK_RULES = { version: 1, gapDays: 28, factor: 0.9 } as const;
 
 const DAY = 86_400_000;
 
-/** Round down to a loadable step: 2.5 kg from 20 kg up, else 0.5 kg. */
-export function roundLoadDown(kg: number): number {
-  const step = kg >= 20 ? 2.5 : 0.5;
-  return Math.floor(kg / step + 1e-9) * step;
+/**
+ * Round down to a loadable step of the unit on the plates: 2.5 kg from 20 kg
+ * up, else 0.5 kg; 5 lb from 45 lb up, else 1 lb. `increment` is a gym's own
+ * step in that unit, for the heavier loads.
+ */
+export function roundLoadDown(kg: number, unit: Unit = 'metric', increment?: number): number {
+  const perUnit = unit === 'imperial' ? KG_PER_LB : 1;
+  const [bar, plates, small] = unit === 'imperial' ? [45, 5, 1] : [20, 2.5, 0.5];
+  const shown = kg / perUnit;
+  const step = shown >= bar - 1e-6 ? (increment != null && increment > 0 ? increment : plates) : small;
+  return Math.floor(shown / step + 1e-6) * step * perUnit;
 }
 
 /** The weight to start from, given the last weight and when it was lifted. */
-export function comebackLoad(weightKg: number, lastAt: number | null, now: number): { weightKg: number; lighter: boolean } {
+export function comebackLoad(
+  weightKg: number,
+  lastAt: number | null,
+  now: number,
+  unit: Unit = 'metric',
+  increment?: number,
+): { weightKg: number; lighter: boolean } {
   if (!(weightKg > 0) || lastAt === null || now - lastAt < COMEBACK_RULES.gapDays * DAY) return { weightKg, lighter: false };
-  const w = roundLoadDown(weightKg * COMEBACK_RULES.factor);
+  const w = roundLoadDown(weightKg * COMEBACK_RULES.factor, unit, increment);
   return w > 0 && w < weightKg ? { weightKg: w, lighter: true } : { weightKg, lighter: false };
 }
 

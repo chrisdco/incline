@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { startOfWeek } from '@/db/calc';
 
 export type CelebrationKind = 'meaningful' | 'normal';
@@ -30,5 +31,5 @@ export function celebrationKind(input: {
 
 export function currentWeekBounds(now = Date.now()): { startMs: number; endMs: number } {
   const startMs = startOfWeek(now);
-  return { startMs, endMs: startMs + 7 * 86_400_000 };
+  return { startMs, endMs: addDays(startMs, 7) };
 }
