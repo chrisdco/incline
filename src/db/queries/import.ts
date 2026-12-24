@@ -6,8 +6,7 @@
  * event after COMMIT invalidates history/progress/catalog queries. The
  * dedupe check runs inside the same transaction so two quick taps can't
  * double-import. Reads are batched (one range query for existing logs, one
- * IN-query per 500 sets for the outbox payloads); the per-row statements
- * are inserts only.
+ * IN-query per 500 sets for the outbox payloads), and sets go in 100 at a time.
  */
 
 import { buildSearchText } from '@/lib/exercise-search';
@@ -34,6 +33,7 @@ export interface ImportOutcome {
 }
 
 const ENQUEUE_CHUNK = 500;
+const INSERT_CHUNK = 100;
 
 async function createCustom(tx: Tx, name: string, equipment: MatchEquipment, now: number): Promise<number> {
   const uuid = newUuid();
@@ -128,17 +128,17 @@ export async function importWorkouts(planned: readonly PlannedWorkout[], resolut
         updated_at: now,
         deleted_at: null,
       }, tx);
-      for (let order = 0; order < w.exercises.length; order++) {
-        const e = w.exercises[order];
-        const exerciseId = idByName.get(e.importName)!;
-        for (let i = 0; i < e.sets.length; i++) {
-          const s = e.sets[i];
-          const setRes = await tx.runAsync(
-            `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, rpe, sort_order, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?)`,
-            logId, exerciseId, i, s.weightKg, s.reps, s.setType, s.rpe, order, newUuid(), now, now,
-          );
-          setIds.push(setRes.lastInsertRowId);
-        }
+      const rows = w.exercises.flatMap((e, order) =>
+        e.sets.map((s, i) => [logId, idByName.get(e.importName)!, i, s.weightKg, s.reps, s.setType, s.rpe, order, newUuid(), now, now]),
+      );
+      for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+        const chunk = rows.slice(i, i + INSERT_CHUNK);
+        const setRes = await tx.runAsync(
+          `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, rpe, sort_order, uuid, created_at, updated_at) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+          ...chunk.flat(),
+        );
+        // One statement numbers its rows one after the other.
+        for (let n = chunk.length - 1; n >= 0; n--) setIds.push(setRes.lastInsertRowId - n);
       }
     }
     for (let i = 0; i < setIds.length; i += ENQUEUE_CHUNK) {

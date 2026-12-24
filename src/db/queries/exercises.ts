@@ -359,24 +359,25 @@ export async function getLastSetsForExercises(
 
   const db = await openDatabase();
   const placeholders = ids.map(() => '?').join(',');
+  const done = (set: string, log: string) =>
+    `${set}.completed = 1 AND ${set}.deleted_at IS NULL
+       AND ${kind === 'warmup' ? `${set}.set_type = 'warmup'` : `(${set}.set_type IS NULL OR ${set}.set_type = 'working')`}
+       AND ${log}.ended_at IS NOT NULL AND ${log}.deleted_at IS NULL`;
+  // The last day is worked out once per exercise. As a subquery on every set
+  // it read the whole history again for each one (300 ms after three years).
   const rows = await db.getAllAsync<SetRow & { done_at: number }>(
-    `SELECT s.*, w.started_at AS done_at
-     FROM set_entries s
-     JOIN workout_logs w ON w.id = s.workout_log_id
-     WHERE s.exercise_id IN (${placeholders})
-       AND s.completed = 1 AND s.deleted_at IS NULL
-       AND ${kind === 'warmup' ? "s.set_type = 'warmup'" : "(s.set_type IS NULL OR s.set_type = 'working')"}
-       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
-       AND w.started_at = (
-         SELECT MAX(w2.started_at)
-         FROM set_entries s2
-         JOIN workout_logs w2 ON w2.id = s2.workout_log_id
-         WHERE s2.exercise_id = s.exercise_id
-           AND s2.completed = 1 AND s2.deleted_at IS NULL
-           ${kind === 'warmup' ? "AND s2.set_type = 'warmup'" : "AND (s2.set_type IS NULL OR s2.set_type = 'working')"}
-           AND w2.ended_at IS NOT NULL AND w2.deleted_at IS NULL
-       )
-     ORDER BY s.exercise_id, s.set_index`,
+    `WITH last AS (
+       SELECT s2.exercise_id, MAX(w2.started_at) AS at
+       FROM set_entries s2 JOIN workout_logs w2 ON w2.id = s2.workout_log_id
+       WHERE s2.exercise_id IN (${placeholders}) AND ${done('s2', 'w2')}
+       GROUP BY s2.exercise_id
+     )
+     SELECT s.*, w.started_at AS done_at
+     FROM last
+     JOIN workout_logs w ON w.started_at = last.at
+     JOIN set_entries s ON s.workout_log_id = w.id AND s.exercise_id = last.exercise_id
+     WHERE ${done('s', 'w')}
+     ORDER BY s.exercise_id, s.set_index, s.created_at DESC, s.id`,
     ...ids,
   );
 
