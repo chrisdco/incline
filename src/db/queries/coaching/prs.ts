@@ -100,10 +100,32 @@ export async function getPeriodPrs(startMs: number, endMs: number | null): Promi
   return windowCelebrationPrs(snap.records, startMs, endMs, snap.names);
 }
 
-async function loadPrSnapshot() {
+async function buildPrSnapshot() {
   const rows = await loadWorkingPrSets();
-  const folded = foldRecords(rows);
-  return { ...folded, names: nameMap(rows) };
+  return { ...foldRecords(rows), names: nameMap(rows), rows };
+}
+
+let cached: { db: unknown; version: string; snapshot: ReturnType<typeof buildPrSnapshot> } | null = null;
+
+/**
+ * Every working set ever, folded into records. One finished workout refreshes
+ * the summary, feed, recaps and records together, so they share one read until
+ * the database changes. SQLite says when: `data_version` moves on a commit by
+ * another connection, `total_changes()` on a write by this one.
+ */
+async function loadPrSnapshot() {
+  const db = await openDatabase();
+  const v = await db.getFirstAsync<{ other: number; own: number }>(
+    'SELECT data_version AS other, total_changes() AS own FROM pragma_data_version',
+  );
+  const version = `${v?.other}:${v?.own}`;
+  if (cached?.db === db && cached.version === version) return cached.snapshot;
+  const entry = { db, version, snapshot: buildPrSnapshot() };
+  cached = entry;
+  entry.snapshot.catch(() => {
+    if (cached === entry) cached = null;
+  });
+  return entry.snapshot;
 }
 
 export type WorkoutPr = {
@@ -120,9 +142,7 @@ export type WorkoutPr = {
 };
 
 export async function getWorkoutPrs(logId: number): Promise<WorkoutPr[]> {
-  const rows = await loadWorkingPrSets();
-  const { records } = foldRecords(rows);
-  const names = nameMap(rows);
+  const { rows, records, names } = await loadPrSnapshot();
   // Rows come oldest first, so "before" is everything up to this workout's first set.
   const firstOfLog = rows.findIndex((r) => r.workoutLogId === logId);
   const previous = new Map<number, PrSetInput>();
@@ -157,8 +177,7 @@ export async function getWorkoutPrCount(logId: number): Promise<number> {
 export async function getCelebrationPrExercises(logIds: number[]): Promise<Map<number, Set<number>>> {
   const out = new Map<number, Set<number>>();
   if (logIds.length === 0) return out;
-  const rows = await loadWorkingPrSets();
-  const { records } = foldRecords(rows);
+  const { records } = await loadPrSnapshot();
   const byLog = celebrationPrExercisesByLog(records);
   for (const id of logIds) out.set(id, byLog.get(id) ?? new Set());
   return out;
