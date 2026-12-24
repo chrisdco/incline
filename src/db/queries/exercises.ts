@@ -359,8 +359,8 @@ export async function getLastSetsForExercises(
 
   const db = await openDatabase();
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await db.getAllAsync<SetRow>(
-    `SELECT s.*
+  const rows = await db.getAllAsync<SetRow & { done_at: number }>(
+    `SELECT s.*, w.started_at AS done_at
      FROM set_entries s
      JOIN workout_logs w ON w.id = s.workout_log_id
      WHERE s.exercise_id IN (${placeholders})
@@ -381,7 +381,9 @@ export async function getLastSetsForExercises(
   );
 
   for (const row of rows) {
-    (out[row.exercise_id] ??= []).push(mapSet(row));
+    // The day of the workout, not of the typing: a set added or moved later
+    // must not make an old lift look recent (comeback rule).
+    (out[row.exercise_id] ??= []).push({ ...mapSet(row), createdAt: row.done_at });
   }
   return out;
 }
@@ -536,7 +538,7 @@ export async function getExercisePRSummaries(
 
   // When the heaviest weight was (most recently) achieved.
   const atMax = await db.getAllAsync<{ exercise_id: number; at: number }>(
-    `SELECT s.exercise_id, MAX(s.created_at) as at
+    `SELECT s.exercise_id, MAX(w.started_at) as at
      FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
      JOIN (
        SELECT s.exercise_id as eid, MAX(s.weight) as mw
@@ -593,16 +595,17 @@ export async function getExerciseProgression(exerciseId: number): Promise<Progre
 
 /**
  * Every completed working set of one lift as (local day, kg, reps): the input
- * for contracts/progress/exercise-progress. Three narrow columns, one query.
+ * for contracts/progress/exercise-progress. The day is the workout's, so a set
+ * added later or a workout moved to another date still counts there. Three narrow columns, one query.
  */
 export async function getExerciseLiftSets(exerciseId: number): Promise<LiftSet[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<{ d: string; weight: number; reps: number }>(
-    `SELECT strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch', 'localtime') as d,
+    `SELECT strftime('%Y-%m-%d', w.started_at / 1000, 'unixepoch', 'localtime') as d,
             s.weight as weight, s.reps as reps
      FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
      WHERE s.exercise_id = ? AND ${WORKING_PR_PREDICATE}
-     ORDER BY s.created_at`,
+     ORDER BY w.started_at, s.set_index, s.id`,
     exerciseId,
   );
   return rows.map((r) => ({ date: r.d, weightKg: r.weight ?? 0, reps: r.reps ?? 0 }));
@@ -617,7 +620,7 @@ export async function getExerciseSeries(exerciseId: number): Promise<ExerciseSer
     e1rm: number;
     set_vol: number;
   }>(
-    `SELECT strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch', 'localtime') as w,
+    `SELECT strftime('%Y-%m-%d', w.started_at / 1000, 'unixepoch', 'localtime') as w,
             MAX(s.weight) as weight,
             MAX(CASE WHEN s.reps <= 1 THEN s.weight
                      ELSE s.weight * (1.0 + s.reps / 30.0) END) as e1rm,
