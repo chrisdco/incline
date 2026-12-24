@@ -335,3 +335,25 @@ describe('two phones, one open workout, no signal', () => {
     }
   });
 });
+
+describe('signing in on a new phone', () => {
+  it('shows no old news to someone who used the app before', async () => {
+    const seen = (p: Phone) => p.as(async (app) => app.markWhatsNewSeen.mock.calls.length);
+    await a.as((app) => app.profile.saveProfile({ name: 'Sam' }));
+    await sync(a);
+    await b.db.runAsync('DELETE FROM user_profile');
+    const before = await seen(b);
+    await sync(b);
+    expect(await seen(b)).toBe(before + 1);
+    // From then on this phone keeps its own count, so real news still shows.
+    await sync(b);
+    expect(await seen(b)).toBe(before + 1);
+  });
+
+  it('leaves a brand-new account to its own sign-up', async () => {
+    await b.db.runAsync('DELETE FROM user_profile');
+    const before = await b.as(async (app) => app.markWhatsNewSeen.mock.calls.length);
+    await sync(b);
+    expect(await b.as(async (app) => app.markWhatsNewSeen.mock.calls.length)).toBe(before);
+  });
+});

@@ -12,6 +12,7 @@ import { awayOffer } from '@/contracts/plans/plan-shift';
 import { usePlanShiftActions } from './plan-shift-actions';
 import { PHASE_COPY, type MuscleBandRow, type PlanOverview, type PlanWeekDay } from '@/contracts/plans/plan-overview';
 import { MUSCLE_LABELS } from '@/lib/labels';
+import { useSettings } from '@/store/settings-store';
 import { cn } from '@/lib/cn';
 import type { MuscleGroup } from '@/db/types';
 
@@ -60,6 +61,7 @@ export function PlanOverviewView({
   /** Sessions marked lighter (plan-adapt): half the working sets. */
   light?: readonly string[];
 }) {
+  const showStreaks = useSettings((s) => s.showStreaks);
   const o = overview;
   const lightSet = new Set(light ?? []);
   const a = o.adherence;
@@ -127,7 +129,7 @@ export function PlanOverviewView({
           ) : null}
           <Caption className="mt-2 tabular-nums">
             {a.due === 0 ? `${a.scheduled} sessions in this plan` : `Whole plan: ${a.done} of ${a.due} due sessions done`}
-            {o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
+            {showStreaks && o.progress.streak > 1 ? ` · ${o.progress.streak} in a row` : ''}
             {o.progress.extra > 0 ? ` · +${o.progress.extra} extra` : ''}
             {o.progress.pauses.length ? ` · paused ${o.progress.pauses.length} wk` : ''}
           </Caption>

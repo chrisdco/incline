@@ -189,6 +189,122 @@ export const WALKS = {
     await me.shot('home');
   },
 
+  /** Leaving by accident loses nothing; leaving on purpose leaves nothing behind. */
+  async 'leave-routine'(me) {
+    await me.signUp();
+    await me.open('/workouts');
+    await me.tap('New routine');
+    await me.type('e.g. Push Day', 'My pull day', { exact: true });
+    await me.tap('Add', { exact: true });
+    await me.type('Search', 'pull-up');
+    await me.tap('Pull-Up');
+    await me.see('Exercises (1)');
+    await me.page.goBack();
+    await me.see('Discard this routine?');
+    await me.shot('asked');
+    await me.tap('Keep editing');
+    await me.holds('e.g. Push Day', 'My pull day', { exact: true });
+    await me.see('Exercises (1)');
+    await me.page.goBack();
+    await me.tap('Discard', { exact: true });
+    await me.see('New routine');
+    await me.dontSee('Exercises (1)');
+    await me.open('/workouts');
+    await me.dontSee('My pull day');
+  },
+
+  /** The machine in front of them is not in the list. */
+  async 'new-exercise'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    await me.tap('Add exercise');
+    await me.type('Search', 'Zorblax Press');
+    await me.see('No exercises found');
+    await me.tap('Create custom exercise');
+    await me.holds('e.g. Seated Leg Curl', 'Zorblax Press');
+    await me.tap('Create exercise', { exact: true });
+    await me.see('Duration');
+    await me.see('Zorblax Press');
+    await me.see('1/10');
+    await me.shot('added');
+    await me.open();
+    await me.open('/exercises');
+    await me.type('Search', 'Zorblax');
+    await me.see('Zorblax Press');
+    await me.open('/template/new');
+    await me.tap('Add', { exact: true });
+    await me.type('Search', 'Zorblax Row');
+    await me.tap('Create custom exercise');
+    await me.tap('Create exercise', { exact: true });
+    await me.see('Exercises (1)');
+    await me.see('Zorblax Row');
+  },
+
+  /** A week of training on a plan, then life changes and the plan with it. */
+  async 'change-plan'(me) {
+    const weekday = (add) => new Date(Date.now() + add * 86_400_000).toLocaleDateString('en-US', { weekday: 'short' });
+    const assign = async (day, routine) => {
+      await me.tap(`Assign routine for ${day}`);
+      await me.see('Choose routine');
+      await me.tap(routine);
+      await me.page.waitForTimeout(500);
+    };
+    const train = async () => {
+      await me.tap('Start workout');
+      await me.see('Duration');
+      await me.log(1, 40);
+      await me.finish();
+    };
+    await me.signUp();
+    await me.open('/program/edit/new');
+    await me.type('e.g. Strength block', 'My block');
+    await assign(weekday(0), 'Full Body A');
+    await assign(weekday(1), 'Full Body B');
+    await me.tap('Apply week 1 to all');
+    await me.see('Week 1 applied to all weeks');
+    await me.tap('Save plan');
+    await me.see('Plan saved');
+    await me.open('/workouts');
+    await me.tap('Plans', { exact: true });
+    await me.tap('My block');
+    await me.tap('Start this plan');
+    await me.tap('Start today');
+    await me.see('Active plan');
+    await me.shot('started');
+
+    await me.open();
+    await me.see('Full Body A');
+    await me.see('Week 1 of 4');
+    await train();
+    await me.daysLater(1);
+    await me.open();
+    await me.see('Full Body B');
+    await train();
+
+    await me.daysLater(6);
+    await me.open();
+    await me.see('Week 2 of 4');
+    await me.see('Full Body A');
+    await me.shot('week-2');
+    await me.open('/workouts');
+    await me.tap('Plans', { exact: true });
+    await me.tap('My block');
+    await me.see('2/8');
+    await me.tap('Edit plan');
+    await me.tap('W2', { exact: true });
+    await assign(weekday(0), 'Full Body B');
+    await me.shot('changed');
+    await me.open();
+    await me.see('Full Body B');
+    await me.see('Week 2 of 4');
+    await me.open('/workouts');
+    await me.tap('Plans', { exact: true });
+    await me.tap('My block');
+    await me.see('2/8');
+    await me.shot('after');
+  },
+
   // Every screen opens for someone who has done one workout, with no error.
   'screens-1': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 0)),
   'screens-2': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 1)),

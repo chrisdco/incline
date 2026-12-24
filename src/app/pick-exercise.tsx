@@ -28,6 +28,7 @@ import { useToast } from '@/components/ui/toast';
 import { catalogQuery } from '@/lib/query-keys';
 import {
   addExerciseToWorkout,
+  getExercise,
   getExerciseSubstitutes,
   getRecentExercises,
   replaceExerciseInWorkout,
@@ -229,11 +230,10 @@ export default function PickExerciseScreen() {
 
       {creating ? (
         <View className="flex-1 px-4">
-          <CreateExerciseForm fromSearch={query.trim().length > 0}
-            onCreated={() => {
-              setCreating(false);
-              toast({ title: 'Exercise created', description: 'Tap it in the list to add.', variant: 'success' });
-            }}
+          <CreateExerciseForm
+            searched={query}
+            // Made from here means wanted here: into the workout, not back to the list.
+            onCreated={(id) => void getExercise(id).then((ex) => (ex ? applyExercise(ex) : setCreating(false)))}
             onCancel={() => setCreating(false)}
           />
         </View>

@@ -54,7 +54,8 @@ export interface ThisWeekInput extends WidgetTheme {
   /** Mon..Sun: a plan session still to do; null without a running plan. */
   plannedDays: boolean[] | null;
   todayIndex: number;
-  streak: number;
+  /** Null = this person hides streaks. */
+  streak: number | null;
   plan: { name: string; week: number; phases: PlanPhase[] } | null;
 }
 
@@ -91,7 +92,9 @@ export function buildThisWeekProps(input: ThisWeekInput): ThisWeekProps {
   const { sessionsThisWeek, weeklyGoal, goalMet, streak } = input;
   const goal = Math.max(0, weeklyGoal);
   const noun = plural(goal > 0 ? goal : sessionsThisWeek, 'session');
-  const line = streakLine(streak, sessionsThisWeek > 0);
+  const left = Math.max(0, goal - sessionsThisWeek);
+  const toGo = goal > 0 ? `${left} to go` : '';
+  const line = streak === null ? toGo : streakLine(streak, sessionsThisWeek > 0);
 
   return {
     v: WEEK_PROPS_VERSION,
@@ -104,8 +107,8 @@ export function buildThisWeekProps(input: ThisWeekInput): ThisWeekProps {
       planned: input.plannedDays ? (input.plannedDays[i] ?? false) : i === input.todayIndex,
       isToday: i === input.todayIndex,
     })),
-    footer: goalMet ? (streak >= 2 ? `Goal met, ${line}` : 'Goal met') : line,
-    footerShort: streak > 0 ? `${streak}-week streak` : 'No streak yet',
+    footer: goalMet ? (streak !== null && streak >= 2 ? `Goal met, ${line}` : 'Goal met') : line,
+    footerShort: streak === null ? (goalMet ? 'Goal met' : toGo) : streak > 0 ? `${streak}-week streak` : 'No streak yet',
     plan: input.plan && input.plan.phases.length > 0 ? planPanel(input.plan) : null,
     ...themeOf(input),
   };

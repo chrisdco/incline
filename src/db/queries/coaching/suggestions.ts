@@ -27,6 +27,11 @@ function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined, 
   s.reasonText = `Plateau reset. Lighter this session, then build back up: ${describeTargets(s.sets, unit)}.`;
 }
 
+/** Every working set ticked, with or without a weight. */
+function tickedCount(sets: SetEntry[]): number {
+  return sets.filter((s) => s.completed && (s.setType ?? 'working') === 'working').length;
+}
+
 function workingSets(sets: SetEntry[]): { weight: number; reps: number; rpe: number | null; dirty: boolean }[] {
   return sets
     .filter((s) => s.completed && s.weight > 0 && (s.setType ?? 'working') === 'working')
@@ -69,6 +74,7 @@ async function buildSuggestions(
   const out: TrainingSuggestion[] = [];
   for (const t of targets) {
     const last = workingSets(lastMap[t.exerciseId] ?? []);
+    const lastTicked = tickedCount(lastMap[t.exerciseId] ?? []);
     const history = historyMap[t.exerciseId] ?? [];
     const range = t.range ?? usualRepRange(history.slice(0, TRAINING.usualRangeSessions).map((h) => h.reps));
     // Nothing planned and nothing logged: there is nothing to say yet.
@@ -79,6 +85,7 @@ async function buildSuggestions(
       exerciseId: t.exerciseId,
       exerciseName: t.name,
       lastWorkingSets: last,
+      lastTicked,
       before: history.slice(1),
       targetRepsMin: range.min,
       targetRepsMax: range.max,
@@ -93,6 +100,7 @@ async function buildSuggestions(
     // Numbers above are final; the reason only explains them.
     suggestion.reason = explainSuggestion(suggestion, {
       lastSets: last,
+      lastTicked,
       history,
       targetRepsMin: range.min,
       targetRepsMax: range.max,

@@ -387,17 +387,19 @@ export function sanitizeEstimatedMinutes(value: unknown, fallback = 45): number 
   return Math.min(240, Math.max(5, Math.round(value)));
 }
 
+/** `difficulty` null = the person's own level. */
 export async function createTemplate(
   name: string,
   description: string,
-  difficulty: Difficulty,
+  difficulty: Difficulty | null,
   estimatedMinutes = 45,
 ): Promise<number> {
   const now = Date.now();
   const uuid = newUuid();
   return mutate(TEMPLATE_TABLES, async (tx) => {
     const res = await tx.runAsync(
-      `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at) VALUES (?, ?, 'strength', ?, ?, 1, ?, ?, ?)`,
+      `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+       VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, 1, ?, ?, ?)`,
       name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), uuid, now, now,
     );
     await enqueueTemplateUpsert(tx, res.lastInsertRowId);
@@ -674,7 +676,7 @@ export async function createTemplateFromWorkoutLog(logId: number): Promise<numbe
   const templateId = await createTemplate(
     name,
     'Saved from a completed workout',
-    'intermediate',
+    null,
     log.duration_seconds > 0 ? log.duration_seconds / 60 : 45,
   );
 

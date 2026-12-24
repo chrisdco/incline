@@ -38,7 +38,7 @@ Must hold: a tick is never lost, never blocked, and says when something is missi
 - [test] The bench is taken: swapped, sets done are kept · test: the bench is taken
 - [test] A superset, with its partner skipped today · test: the partner lift is skipped for today
 - [walk] An exercise added by a misspelled name · walk: add-exercise
-- [gap] An exercise that does not exist yet, created halfway through a workout, has no walk
+- [walk] An exercise that does not exist yet: what they searched becomes its name, and it goes straight in · walk: new-exercise
 
 ## Interrupted
 Must hold: whatever happens to the phone, every ticked set is there.
@@ -57,4 +57,4 @@ Screens: /summary/[id], /share/[id]
 - [test] Double tap on Finish saves one workout · test: a double tap on Finish saves one workout
 - [test] A changed routine: kept, updated or saved as a copy, as asked · test: saves a structural change as a copy when asked
 - [walk] The summary: first record, next time, back Home with the week counted · walk: first-workout
-- [gap] A set ticked without a weight makes "Next time" say "1 of 3 sets" when 2 were ticked
+- [test] A set ticked without a weight still counts in "Next time" · test: counts every ticked set, and says which part has no weight

@@ -896,7 +896,11 @@ async function pullAll(client: SupabaseClient, userId: string, stillOwner: () =>
   if (needsProfileHydrate) {
     const res = await client.from('profiles').select('*').eq('user_id', userId).maybeSingle();
     if (res.error) throw res.error;
-    if (res.data) await applyPage('profiles', [res.data as Record<string, unknown>], userId, stillOwner);
+    if (res.data) {
+      await applyPage('profiles', [res.data as Record<string, unknown>], userId, stillOwner);
+      // Someone who used Incline before, on a phone that is new to them: old news stays in the changelog.
+      if (res.data.name || res.data.onboarding_completed) useSettings.getState().markWhatsNewSeen();
+    }
   }
 
   const cursors = await getTableCursors(PULL_TABLES.map((t) => t.table));

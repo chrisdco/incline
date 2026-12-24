@@ -66,7 +66,7 @@ export default function MonthReportScreen() {
   const defaultStart = previousMonthStart();
   const monthStartMs = monthStartParam ? Number(monthStartParam) : defaultStart;
   const router = useRouter();
-  const { unit, weekStartsOn } = useSettings(useShallow((s) => ({ unit: s.unit, weekStartsOn: s.weekStartsOn })));
+  const { unit, weekStartsOn, showStreaks } = useSettings(useShallow((s) => ({ unit: s.unit, weekStartsOn: s.weekStartsOn, showStreaks: s.showStreaks })));
   const { data: profile } = useProfile();
   const { data: recap, loading, error, refetch } = useMonthlyRecap(
     Number.isFinite(monthStartMs) ? monthStartMs : defaultStart,
@@ -182,7 +182,7 @@ export default function MonthReportScreen() {
           )}
         </Section>
 
-        <Section title="Days trained" action={<Caption className="tabular-nums">{recap.streak} week{recap.streak === 1 ? '' : 's'} in a row</Caption>}>
+        <Section title="Days trained" action={showStreaks ? <Caption className="tabular-nums">{recap.streak} week{recap.streak === 1 ? '' : 's'} in a row</Caption> : undefined}>
           <MonthDayGrid
             monthStartMs={recap.monthStartMs}
             trainedDayMs={recap.trainedDayMs}

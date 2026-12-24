@@ -164,7 +164,7 @@ export async function refreshWidgets(now = Date.now()): Promise<void> {
             trainedDays: week.trainedDays,
             plannedDays: plannedDays(slot, now),
             todayIndex: week.todayIndex,
-            streak: consistency.currentWeeklyStreak,
+            streak: settings.showStreaks ? consistency.currentWeeklyStreak : null,
             plan:
               slot && !slot.finished && slot.startsOn == null
                 ? {

@@ -306,9 +306,14 @@ export function ExercisePickerSheet({
     loadInitial();
   };
 
-  const handleCreated = () => {
+  // Made from here means wanted here: pick it, don't send them back to look for it.
+  const handleCreated = async (id: number) => {
     setCreating(false);
-    loadInitial();
+    const local = await getExercise(id);
+    if (!local) return;
+    onPick(local);
+    onOpenChange(false);
+    setQuery('');
   };
 
   const displayItems = useMemo(() => {
@@ -360,7 +365,7 @@ export function ExercisePickerSheet({
       initialIndex={1}
       scroll>
       {creating ? (
-        <CreateExerciseForm fromSearch={query.trim().length > 0} onCreated={handleCreated} onCancel={() => setCreating(false)} />
+        <CreateExerciseForm searched={query} onCreated={(id) => void handleCreated(id)} onCancel={() => setCreating(false)} />
       ) : (
         <>
           <Button

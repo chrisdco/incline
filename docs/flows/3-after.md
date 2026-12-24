@@ -25,4 +25,5 @@ Screens: /bodyweight, /measurements, /log-measurement, /progress-photos, /health
 - [walk] First body weight, typed with a comma · walk: body-weight
 - [test] A photo that keeps failing to upload is kept, not dropped · test: parks a job after the last failed attempt
 - [phone] Taking a photo; Health Connect allowed, refused, and taken back · last: never
-- [gap] Someone who does not want to see body weight or streaks cannot hide them
+- [test] Body weight and streaks can be turned off, and stay off on the next phone · test: hides body weight and streaks, and keeps them hidden on the next phone · test: has no streak badges
+- [gap] The web still shows streaks and body weight to someone who turned them off in the app

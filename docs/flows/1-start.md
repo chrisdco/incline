@@ -19,7 +19,7 @@ Must hold: their history arrives; they are not asked to sign up again.
 - [test] The same owner signing in again keeps everything · test: reports no switch for the same owner
 - [test] Another account on this phone starts clean, and unsent changes are counted first · test: counts pending outbox rows on switch
 - [phone] Old history appears on a fresh install · last: never
-- [gap] A returning person on a new phone sees five old "What's new" cards: what was seen is kept per phone
+- [test] A returning person on a new phone sees no old "What's new" cards · test: shows no old news to someone who used the app before
 
 ## Moving from another app
 Who: someone leaving Strong or Hevy. Screens: /import

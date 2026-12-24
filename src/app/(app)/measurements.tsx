@@ -176,7 +176,7 @@ export default function MeasurementsScreen() {
     [enabledBodyMetrics],
   );
 
-  const [metric, setMetric] = useState<BodyMetric>('bodyweight');
+  const [metric, setMetric] = useState<BodyMetric>(() => visibleMetrics[0] ?? 'bodyweight');
   const [timeRange, setTimeRange] = useState<TimeRange>('3m');
   const [manageOpen, setManageOpen] = useState(false);
   const router = useRouter();
@@ -334,10 +334,10 @@ export default function MeasurementsScreen() {
         title="Visible metrics"
         footer={<Button onPress={() => setManageOpen(false)}>Done</Button>}>
         <View className="gap-1 py-2">
-          <Caption className="mb-2">Turn metrics off to hide them from logging and charts. Bodyweight stays on.</Caption>
+          <Caption className="mb-2">Turn metrics off to hide them from logging and charts. One stays on.</Caption>
           {BODY_METRICS.map((m) => {
             const enabled = enabledBodyMetrics.includes(m);
-            const locked = m === 'bodyweight';
+            const locked = enabled && visibleMetrics.length === 1;
             return (
               <View key={m} className="flex-row items-center justify-between py-2.5">
                 <Body className="text-foreground">{BODY_METRIC_LABELS[m]}</Body>
