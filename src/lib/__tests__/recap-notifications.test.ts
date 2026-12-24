@@ -17,6 +17,7 @@ vi.mock('@/lib/notifications/core', () => ({
 }));
 
 import { syncWeeklyDigestSchedule } from '@/lib/notifications/digest';
+import { recappedMonth, syncMonthlyRecapSchedule } from '@/lib/notifications/recap';
 
 const prefs = { enabled: true, hour: 18, minute: 30, body: '3 sessions this week' };
 
@@ -53,5 +54,33 @@ describe('weekly digest schedule', () => {
     const first = await sync(now);
     expect(await sync(now)).toHaveLength(first.length);
     expect(await sync(now, { ...prefs, enabled: false })).toHaveLength(0);
+  });
+});
+
+describe('monthly recap schedule', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    scheduled.clear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const month = (d: Date) => recappedMonth(d, 18, 30);
+
+  it('sums up the month that is ending, not the one before it', () => {
+    expect(month(new Date(2026, 11, 23))).toBe(new Date(2026, 11, 1).getTime());
+    // On the 1st, last month is news until the notification has fired.
+    expect(month(new Date(2027, 0, 1, 9))).toBe(new Date(2026, 11, 1).getTime());
+    expect(month(new Date(2027, 0, 1, 19))).toBe(new Date(2027, 0, 1).getTime());
+  });
+
+  it('says those numbers once', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 9));
+    await syncMonthlyRecapSchedule({ ...prefs, body: '12 sessions' });
+    const all = [...scheduled.values()].sort((a, b) => a.trigger.date! - b.trigger.date!);
+    expect(all.map((r) => r.content.body === '12 sessions')).toEqual([true, ...Array(all.length - 1).fill(false)]);
+    expect(all.slice(0, 2).map((r) => r.trigger.date)).toEqual([
+      new Date(2027, 0, 1, 18, 30).getTime(),
+      new Date(2027, 1, 1, 18, 30).getTime(),
+    ]);
   });
 });

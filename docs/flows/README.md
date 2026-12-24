@@ -24,7 +24,7 @@ files like any note. `pnpm flows` checks them.
 | [Doing a workout](2-workout.md) | Interrupted | 4 | 1 | 1 |  |
 | [Doing a workout](2-workout.md) | Finish | 2 | 3 |  | 1 |
 | [Afterwards](3-after.md) | Fix or delete an old workout | 3 | 2 |  |  |
-| [Afterwards](3-after.md) | See progress | 2 | 1 |  | 2 |
+| [Afterwards](3-after.md) | See progress | 4 | 1 |  | 2 |
 | [Afterwards](3-after.md) | Body | 1 | 1 | 1 | 1 |
 | [Routines and plans](4-plan.md) | Make a routine | 1 | 2 |  | 1 |
 | [Routines and plans](4-plan.md) | Follow a plan | 3 | 1 |  | 1 |
@@ -34,9 +34,9 @@ files like any note. `pnpm flows` checks them.
 | [Ask and AI](5-ask.md) | Choose what AI may use | 1 | 1 |  |  |
 | [Other people, account and sync](6-people.md) | Two phones | 3 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | A coach, a friend | 1 |  |  | 1 |
-| [Other people, account and sync](6-people.md) | Tell us, get told | 1 |  | 1 |  |
+| [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 2 |  |  | 1 |
-| | **Total: 101 cases** | **53** | **24** | **11** | **13** |
+| | **Total: 104 cases** | **56** | **24** | **11** | **13** |
 <!-- summary:end -->
 
 ## Using it

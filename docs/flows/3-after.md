@@ -15,6 +15,8 @@ Screens: /(tabs)/progress, /records, /milestones, /muscle-distribution, /exercis
 - [walk] One workout in: no empty comparisons, no broken numbers · walk: first-workout · walk: screens-1 · walk: screens-2 · walk: screens-3
 - [test] A half-done week is compared with the same days · test: compares a half-done week with the same days
 - [test] The same volume on every screen, warm-ups included · test: with warm-ups in it, the volume is the same number on every screen
+- [test] Years of body weight: All time is all of it · test: lists every entry
+- [test] Many sessions: the trend chart ends on the newest one · test: puts the newest point at the right edge
 - [gap] Number of sets still differs between some screens: ticked, working and helper sets are counted differently
 - [gap] Hundreds of workouts: long lists have not been measured on a phone
 
