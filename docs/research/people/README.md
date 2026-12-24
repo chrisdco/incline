@@ -20,4 +20,4 @@ Eight short notes, written on 24 December 2026. **No paper was opened in full:**
 3. **Small things for some are better for all.** Small weight steps, clear labels and an easy start help everyone.
 4. **The app shows what happened. It does not judge health.** Each note lists what must not be said.
 
-Suggested order: set labels, beginner default, ease off, hide switches, small steps.
+Set labels are built on `claude/gym-next`, not yet tried with a real screen reader. Suggested order for the rest: beginner default, ease off, hide switches, small steps.
