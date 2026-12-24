@@ -810,11 +810,23 @@ describe('rest: the header, the timer and the routine agree', () => {
     const logId = await phone.start();
     phone.engine.setRest(BENCH, 0);
     await q.replaceExerciseInWorkout(logId, BENCH, DB_PRESS);
-    phone.engine.carryRest(logId, BENCH, DB_PRESS);
+    phone.engine.onReplaced(logId, BENCH, DB_PRESS);
     await phone.engine.refresh();
     expect(rest(DB_PRESS)).toBe(0);
     await phone.log(DB_PRESS, 0, 30, 8);
     expect(phone.rests).toEqual([]);
+  });
+
+  it('killed during a rest, reopened, Off picked: the resumed rest stops', async () => {
+    await seed();
+    const logId = await phone.start();
+    await phone.log(BENCH, 0, 80, 8);
+    phone.killApp();
+    phone.openApp();
+    await phone.openWorkout(logId);
+    phone.restRunning = true; // the rest bar picked it up again (use-rest-timer.ts)
+    phone.engine.setRest(BENCH, 0);
+    expect(phone.restRunning).toBe(false);
   });
 
   it('the set or exercise that started the rest is removed: the rest ends', async () => {
@@ -869,6 +881,19 @@ describe('odd sets', () => {
     await phone.engine.addDrop(phone.sets()[0].id);
     await settle();
     expect(phone.sets().map((s) => s.setType ?? 'working')).toEqual(['working', 'drop', 'working', 'working']);
+  });
+
+  it('skipped today, then swapped in or added again: it is no longer collapsed as skipped', async () => {
+    await seed();
+    const logId = await phone.start();
+    phone.engine.skipExercise(BENCH);
+    phone.engine.skipExercise(ROW);
+    await phone.engine.removeExercise(ROW, 'Barbell Row');
+    await q.addExerciseToWorkout(logId, ROW);
+    await phone.engine.refresh();
+    await q.replaceExerciseInWorkout(logId, ROW, BENCH);
+    phone.engine.onReplaced(logId, ROW, BENCH);
+    expect(phone.engine.store.getState().skipped).toEqual([]);
   });
 
   it('a failed set of 0 reps: no record, and next time does not ask for 0 reps', async () => {

@@ -102,6 +102,8 @@ export interface VolatileSessionState {
   restSeconds: Record<number, number>;
   restPicked: number[];
   restForAll: number | null;
+  /** The set the last rest belongs to, so Off still ends a rest resumed after a kill. */
+  restSetId: number | null;
   notesDraft: string;
   skipped: number[];
 }
@@ -261,6 +263,7 @@ function parseVolatile(raw: string | null, startedAt: number | undefined): Volat
       // Written by an older version: any of them may have been picked.
       restPicked: ids(v.restPicked) ?? Object.keys(v.restSeconds ?? {}).map(Number),
       restForAll: typeof v.restForAll === 'number' ? v.restForAll : null,
+      restSetId: typeof v.restSetId === 'number' ? v.restSetId : null,
       notesDraft: typeof v.notesDraft === 'string' ? v.notesDraft : '',
       skipped: ids(v.skipped) ?? [],
     };
@@ -365,6 +368,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       restSeconds: s.restSeconds,
       restPicked: s.restPicked,
       restForAll: s.restForAll,
+      restSetId,
       notesDraft: s.notesDraft,
       skipped: s.skipped,
     };
@@ -792,6 +796,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const changed =
         Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0;
       early = null;
+      restSetId ??= saved?.restSetId ?? null;
       set({
         session: s,
         loading: false,
@@ -946,6 +951,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         if (seconds === undefined || seconds <= 0) return;
         set({ restKind: decision.kind });
         restSetId = setId;
+        void persistVolatile();
         // Silent replace, like Strong/Hevy: the timer bar shows the restart.
         ui.startRest(seconds);
       };
@@ -1040,8 +1046,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       void persistVolatile();
     },
 
-    /** An exercise swapped for another: the new one rests as long as the old one did. */
-    carryRest(logId: number, fromId: number, toId: number) {
+    /** An exercise swapped for another: the new one is up today and rests as long as the old one did. */
+    onReplaced(logId: number, fromId: number, toId: number) {
+      if (get().logId === logId) engine.unskipExercise(toId);
       const { logId: open, restSeconds, restPicked } = get();
       const seconds = restSeconds[fromId];
       if (open !== logId || seconds === undefined || restPicked.includes(toId)) return;
@@ -1153,6 +1160,8 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       await deps.removeExerciseFromWorkout(logId, exerciseId).then(
         ({ removed, setIds }) => {
           endRestOf((s) => s.exerciseId === exerciseId);
+          // Added again later, it is wanted: not collapsed as skipped.
+          engine.unskipExercise(exerciseId);
           reloadRows();
           const label = `${name} removed`;
           const entry = engine.pushUndo('exercise', label, setIds);
