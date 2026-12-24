@@ -84,7 +84,7 @@ async function fill(db: TestDbHandle, history = true): Promise<void> {
       await db.runAsync(
         `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, uuid, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-        w, (t - 1) * 5 + Math.floor(s / 4) + 1, s % 4, 40 + (w % 37) + w / 20, 6 + (s % 4), `set-${w}-${s}`, at, at,
+        w, (t - 1) * 5 + Math.floor(s / 4) + 1, s % 4, 60 + Math.floor(w / 40) * 2.5 - (w % 5) * 2.5, 6 + ((s + w) % 5), `set-${w}-${s}`, at, at,
       );
     }
   }
