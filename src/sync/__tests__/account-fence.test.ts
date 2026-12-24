@@ -22,7 +22,7 @@ vi.mock('@/store/active-workout-store', () => ({ useActiveWorkout: { getState: (
 vi.mock('@/ai/byok', () => ({ resetAiSettings: async () => {} }));
 vi.mock('@/lib/messages', () => ({ sendWaiting: async () => {} }));
 vi.mock('@/lib/telemetry/events', () => ({ uploadAppEvents: async () => {} }));
-vi.mock('@/store/settings-store', () => ({ applyRemoteAccountPrefs: vi.fn(), resetAccountPreferences: () => {} }));
+vi.mock('@/store/settings-store', () => ({ applyRemoteAccountPrefs: vi.fn(), useSettings: { getState: () => ({ hiddenSeedTemplates: [], markWhatsNewSeen: () => {} }) }, resetAccountPreferences: () => {} }));
 vi.mock('../photo-blobs', () => ({ drainPhotoBlobs: async () => {}, enqueuePhotoBlob: async () => {}, localPhotoPath: () => '' }));
 
 /** A cloud per account; `onFetch` runs before a table's first page is answered. */
