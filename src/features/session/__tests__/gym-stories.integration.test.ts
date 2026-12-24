@@ -771,3 +771,39 @@ describe('what the coach says next time', () => {
     expect(s.reason!.sentence).toContain('3×8 at 135 lb');
   });
 });
+
+describe('odd sets', () => {
+  it('a set added after a warm-up or a drop starts from the last working set', async () => {
+    await seed();
+    const logId = await phone.start(null, 'Free');
+    await q.addExerciseToWorkout(logId, BENCH);
+    await phone.engine.refresh();
+    await phone.log(BENCH, 0, 80, 8);
+    await phone.engine.addWarmUp(BENCH);
+    await phone.engine.addSet(BENCH);
+    await settle();
+    expect((await storedSets(logId)).at(-1)).toMatchObject({ weight: 80, reps: 8 });
+    await phone.engine.addDrop(phone.sets().at(-1)!.id);
+    await settle();
+    await phone.engine.addSet(BENCH);
+    await settle();
+    expect((await storedSets(logId)).at(-1)).toMatchObject({ weight: 80, reps: 8 });
+  });
+
+  it('a drop set shows right under the set it belongs to, not at the end', async () => {
+    await seed();
+    await phone.start();
+    await phone.engine.addDrop(phone.sets()[0].id);
+    await settle();
+    expect(phone.sets().map((s) => s.setType ?? 'working')).toEqual(['working', 'drop', 'working', 'working']);
+  });
+
+  it('a failed set of 0 reps: no record, and next time does not ask for 0 reps', async () => {
+    await seed();
+    await phone.train([[80, 8], [90, 0]]);
+    expect((await getExercisePRSummaries([BENCH]))[BENCH].heaviestWeight).toBe(80);
+    wait(2 * DAY);
+    const next = await q.startWorkout(PUSH, 'Push');
+    expect((await storedSets(next)).every((s) => s.reps > 0)).toBe(true);
+  });
+});

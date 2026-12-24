@@ -464,7 +464,7 @@ export async function getSessionSets(logId: number): Promise<SessionSet[]> {
             e.is_custom as ex_is_custom, e.uuid as ex_uuid, e.external_id as ex_external_id
      FROM set_entries s JOIN exercises e ON e.id = s.exercise_id
      WHERE s.workout_log_id = ? AND s.deleted_at IS NULL
-     ORDER BY COALESCE(s.sort_order, s.id), s.set_index`,
+     ORDER BY MIN(COALESCE(s.sort_order, s.id)) OVER (PARTITION BY s.exercise_id), s.exercise_id, s.set_index, s.id`,
     logId,
   );
   return rows.map((r) => ({

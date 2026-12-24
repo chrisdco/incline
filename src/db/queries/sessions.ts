@@ -168,6 +168,16 @@ export async function getWorkoutLog(id: number): Promise<SessionWorkout | null> 
   return { ...mapLog(log), sets: await getSessionSets(log.id) };
 }
 
+/** Changes when any other finished workout is edited, moved, deleted or synced in. */
+export async function getHistoryStamp(logId: number): Promise<string> {
+  const db = await openDatabase();
+  const r = await db.getFirstAsync<{ n: number; at: number }>(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(updated_at), 0) AS at FROM workout_logs WHERE id != ? AND ended_at IS NOT NULL',
+    logId,
+  );
+  return `${r?.n ?? 0}:${r?.at ?? 0}`;
+}
+
 export async function getRestDefaultsForSession(logId: number): Promise<Record<number, number>> {
   const db = await openDatabase();
   const log = await db.getFirstAsync<{ template_id: number | null }>(
@@ -285,7 +295,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       for (let s = 0; s < working; s++) {
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-          logId, te.exercise_id, warmups + s, load(last[s]?.weight ?? 0), last[s]?.reps ?? te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
+          logId, te.exercise_id, warmups + s, load(last[s]?.weight ?? 0), last[s]?.reps || te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
         );
         setIds.push(setRes.lastInsertRowId);
       }
@@ -369,6 +379,12 @@ export async function addSet(logId: number, exerciseId: number): Promise<number>
       logId, exerciseId,
     );
     const nextIndex = last ? last.set_index + 1 : 0;
+    // A warm-up or drop at the end is lighter on purpose: copy the last full set.
+    const from = await tx.getFirstAsync<SetRow>(
+      `SELECT * FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL
+       ORDER BY COALESCE(set_type, 'working') IN ('warmup', 'drop'), set_index DESC LIMIT 1`,
+      logId, exerciseId,
+    );
     // Same slot inheritance as warm-ups (see above): keeps the group together.
     const slot = await tx.getFirstAsync<{ sort_order: number | null; superset_group: number | null }>(
       'SELECT MIN(sort_order) as sort_order, MAX(superset_group) as superset_group FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
@@ -376,7 +392,7 @@ export async function addSet(logId: number, exerciseId: number): Promise<number>
     );
     const res = await tx.runAsync(
       `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
-      logId, exerciseId, nextIndex, last?.weight ?? 0, last?.reps ?? 0, slot?.sort_order ?? null, slot?.superset_group ?? null, newUuid(), now, now,
+      logId, exerciseId, nextIndex, from?.weight ?? 0, from?.reps ?? 0, slot?.sort_order ?? null, slot?.superset_group ?? null, newUuid(), now, now,
     );
     await enqueueSetUpserts(tx, [res.lastInsertRowId]);
     return res.lastInsertRowId;
