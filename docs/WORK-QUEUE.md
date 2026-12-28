@@ -34,6 +34,8 @@ features until it is over, unless the owner asks.
   This is also why the tap-throughs failed.
 - [x] A workout left open past the 4-week line changed its target after the
   weights were filled in.
+- [x] "Tired" was forgotten when a workout ran past midnight, so its targets
+  went up halfway.
 - [x] The keyboard covered the row being typed in on Android.
 - [x] A finished exercise you opened could not be closed again.
 - [x] Home's recent workouts are full cards again; routine rows say less.

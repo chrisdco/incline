@@ -54,6 +54,7 @@ vi.mock('@/db/client', () => ({
 
 import { kvStorage } from '@/db/kv';
 import { getExerciseLiftSets, getExercisePRSummaries, getLastSetsForExercises } from '@/db/queries/exercises';
+import { setTodayReadiness } from '@/coaching/readiness-store';
 import { getSessionSuggestions } from '@/db/queries/coaching/suggestions';
 import { getPeriodPrs, getWorkoutPrs } from '@/db/queries/coaching/prs';
 import { getRoutineForSession, restoreTemplateVersion, saveWorkoutAsRoutineCopy, updateRoutineFromWorkout } from '@/db/queries/routine-versions';
@@ -737,6 +738,22 @@ describe('fixing it afterwards', () => {
 });
 
 describe('what the coach says next time', () => {
+  it('"Tired" counts for the whole workout, also past midnight', async () => {
+    await seed();
+    await phone.train([[100, 8], [100, 8], [100, 8]]);
+    wait(3 * DAY);
+    const rested = await nextBench();
+    const started = Date.now();
+    await setTodayReadiness('tired', started);
+    const tired = await nextBench();
+    expect(tired.weight).toBeLessThan(rested.weight);
+    wait(DAY);
+    const [open] = await getSessionSuggestions([BENCH], PUSH, 'metric', {}, { now: started });
+    expect(open!.sets).toEqual(tired.sets);
+    // A workout started now does not carry yesterday's answer.
+    expect((await nextBench()).sets).toEqual(rested.sets);
+  });
+
   it('a workout left open past the comeback line keeps the targets it started with', async () => {
     await seed();
     await phone.train([[100, 8], [100, 8], [100, 8]]);
