@@ -27,6 +27,9 @@ Must hold: a tick is never lost, never blocked, and says when something is missi
 - [test] Warm-ups, drop sets and failed sets land where they belong · test: a drop set shows right under the set it belongs to
 - [test] A number typed and then a button tapped: the number is saved first · test: saves the typed number once, before the action that follows
 - [phone] Keyboard over the row being typed in, on a small phone · last: never
+- [walk] A finished exercise opened again, then closed · walk: finished-exercise
+- [test] Open so long that the comeback line passes: targets stay as they started · test: a workout left open past the comeback line
+- [gap] The app crashes while a number is being typed: that one number is lost (going Home or locking the phone keeps it)
 
 ## Rest
 - [test] Header, timer and routine say the same · test: Off picked while its rest runs

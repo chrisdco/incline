@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   TextInput,
   View,
@@ -357,6 +359,10 @@ export default function SessionScreen() {
   const unfold = useCallback((exerciseId: number) => {
     setFoldedIds((ids) => ids.filter((x) => x !== exerciseId));
   }, []);
+  const fold = useCallback((exerciseId: number) => {
+    commitOpenNumber();
+    setFoldedIds((ids) => (ids.includes(exerciseId) ? ids : [...ids, exerciseId]));
+  }, []);
 
   const scrollToGroup = (exerciseId: number) => {
     const y = spansRef.current.get(exerciseId)?.y;
@@ -550,7 +556,9 @@ export default function SessionScreen() {
         </View>
       </View>
 
-      <View className="flex-1">
+      {/* Android is edge to edge: the window no longer shrinks for the keyboard,
+          so the row being typed in ended up under it. iOS insets the list itself. */}
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'android' ? 'padding' : undefined}>
       <ScrollView
         ref={scrollRef}
         scrollEventThrottle={32}
@@ -624,6 +632,7 @@ export default function SessionScreen() {
                   skipped={skipped.includes(g.exerciseId)}
                   folded={foldedIds.includes(g.exerciseId)}
                   onUnfold={unfold}
+                  onFold={fold}
                   onSkipExercise={engine.skipExercise}
                   onRestoreExercise={engine.unskipExercise}
                   showWarmUpSets={showWarmUpSets}
@@ -710,7 +719,7 @@ export default function SessionScreen() {
       {stickyGroup ? (
         <StickyExerciseBar name={stickyGroup.exerciseName} sets={stickyGroup.sets} onPress={() => scrollToGroup(stickyGroup.exerciseId)} />
       ) : null}
-      </View>
+      </KeyboardAvoidingView>
 
       <SessionDock>
         {rest.visible ? (

@@ -18,7 +18,7 @@ files like any note. `pnpm flows` checks them.
 | [Starting out](1-start.md) | Signing in on a second phone | 3 |  | 1 |  |
 | [Starting out](1-start.md) | Moving from another app | 3 |  |  | 1 |
 | [Doing a workout](2-workout.md) | Decide what to train | 2 | 3 | 1 |  |
-| [Doing a workout](2-workout.md) | Log sets | 6 | 3 | 1 |  |
+| [Doing a workout](2-workout.md) | Log sets | 7 | 4 | 1 | 1 |
 | [Doing a workout](2-workout.md) | Rest | 3 |  | 1 |  |
 | [Doing a workout](2-workout.md) | The gym gets in the way | 2 | 2 |  |  |
 | [Doing a workout](2-workout.md) | Interrupted | 4 | 1 | 1 |  |
@@ -36,7 +36,7 @@ files like any note. `pnpm flows` checks them.
 | [Other people, account and sync](6-people.md) | A coach, a friend | 1 |  |  | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 2 |  |  | 1 |
-| | **Total: 106 cases** | **60** | **27** | **11** | **8** |
+| | **Total: 109 cases** | **61** | **28** | **11** | **9** |
 <!-- summary:end -->
 
 ## Using it

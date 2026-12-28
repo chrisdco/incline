@@ -27,7 +27,7 @@ import type { TargetSet, TrainingSuggestion } from '@/coaching/types';
 import { detectSetFatigue } from '@/coaching/fatigue';
 import { describeTargets } from '@/coaching/targets-text';
 import { targetAt } from '@/contracts/coaching/set-targets';
-import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
+import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ChevronUp, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
 import { SET_TYPE_BADGE, previousSets, setNumbers } from '@/lib/set-marker';
@@ -83,6 +83,7 @@ function ExerciseBlockImpl({
   onRestoreExercise,
   folded = false,
   onUnfold,
+  onFold,
   onChangeUnit,
   showWarmUpSets = true,
   showRpe = true,
@@ -137,6 +138,8 @@ function ExerciseBlockImpl({
   /** Every set done and the next exercise is up: one row, tap to open again. */
   folded?: boolean;
   onUnfold?: (exerciseId: number) => void;
+  /** Close a finished exercise again; offered once every set is done. */
+  onFold?: (exerciseId: number) => void;
   /** Switch this exercise's display unit (stored values stay kg). */
   onChangeUnit?: (exerciseId: number, unit: Unit) => void;
   showWarmUpSets?: boolean;
@@ -347,6 +350,18 @@ function ExerciseBlockImpl({
             className="p-1">
             <Icon icon={MoreVertical} size={18} color="muted-foreground" />
           </Pressable>
+          {/* The way back from opening a finished exercise: same arrow, same edge. */}
+          {onFold && sets.length > 0 && completedCount === sets.length ? (
+            <Pressable
+              onPress={() => onFold(exerciseId)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: true }}
+              accessibilityLabel={`Close ${name}`}
+              className="p-1">
+              <Icon icon={ChevronUp} size={18} color="muted-foreground" />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
