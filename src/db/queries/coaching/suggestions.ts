@@ -52,6 +52,8 @@ interface SuggestionTarget {
 interface SuggestionOptions {
   /** The workout's gym tag (null = none); omitted = the current gym. */
   gymUuid?: string | null;
+  /** The moment to suggest for: an open workout's start, so its targets don't move while it is open. */
+  now?: number;
 }
 
 /** Suggestions for these lifts: batched reads, then the shared rules. */
@@ -70,7 +72,7 @@ async function buildSuggestions(
     resolveGym(opts.gymUuid),
     getResetOverrides(ids),
   ]);
-  const now = Date.now();
+  const now = opts.now ?? Date.now();
   const out: TrainingSuggestion[] = [];
   for (const t of targets) {
     const last = workingSets(lastMap[t.exerciseId] ?? []);

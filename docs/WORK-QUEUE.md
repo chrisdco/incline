@@ -23,6 +23,29 @@ Deferred verification (Tier 3, later): Maestro E2E on an emulator in CI
 `pnpm run test:integration` in CI only. Hardware behaviors (haptics,
 notifications, camera) stay manual gym-smoke.
 
+## Test week: what is open and what is fixed (from 2027-01-04)
+
+One list for everything found while getting ready and during the week. No new
+features until it is over, unless the owner asks.
+
+**Fixed**
+- [x] A new install felt stuck: Finish and taps waited while the exercise
+  library was saved line by line, and every open screen reloaded meanwhile.
+  This is also why the tap-throughs failed.
+- [x] A workout left open past the 4-week line changed its target after the
+  weights were filled in.
+- [x] The keyboard covered the row being typed in on Android.
+- [x] A finished exercise you opened could not be closed again.
+- [x] Home's recent workouts are full cards again; routine rows say less.
+
+**Open**
+- [ ] Days at the top of Home: keep, move or replace. Waits for the owner's reference.
+- [ ] A number pad of our own (next set, plates): decide after the week.
+- [ ] Exercise filters: look at how other apps do it, after the week.
+- [ ] Notifications: one plan for who sends what, and when, before push is switched on.
+- [ ] Redeploy `ai-chat`, `incline-mcp`, `ai-task` together with the next phone update.
+- [ ] Before the week: feature switches, speed on the A33, security report, daily checklist.
+
 ## Now: finish, then one pass at a time (owner, 2026-12-22)
 
 In this order; nothing new starts before 1 is done. Tick a line in the PR

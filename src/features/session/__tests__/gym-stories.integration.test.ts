@@ -318,7 +318,8 @@ describe('the phone lets you down', () => {
       if (left < 0) died += 1;
     }
     expect(died).toBeGreaterThan(5);
-  });
+    // Forty app restarts: some 12 seconds on a busy PC.
+  }, 30_000);
 
   it('a slow phone: a tick made while the workout is still loading stays ticked', async () => {
     await seed();
@@ -736,6 +737,20 @@ describe('fixing it afterwards', () => {
 });
 
 describe('what the coach says next time', () => {
+  it('a workout left open past the comeback line keeps the targets it started with', async () => {
+    await seed();
+    await phone.train([[100, 8], [100, 8], [100, 8]]);
+    wait(26 * DAY);
+    const started = Date.now();
+    const atStart = await nextBench();
+    wait(6 * DAY);
+    const [open] = await getSessionSuggestions([BENCH], PUSH, 'metric', {}, { now: started });
+    expect(open!.sets).toEqual(atStart.sets);
+    expect(open!.reasonCode).not.toBe('comeback');
+    // A workout started now does come back lighter.
+    expect((await nextBench()).reasonCode).toBe('comeback');
+  });
+
   it('stopped after one good set: no extra weight, and the reason says why', async () => {
     await seed();
     await phone.train([[80, 8], [80, 8], [80, 7]]);

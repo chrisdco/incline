@@ -38,6 +38,8 @@ const out = process.env.WALK_OUT ?? join(tmpdir(), 'incline-walk');
 const METRO = 8099;
 const FRONT = 8098;
 const AT_ONCE = 3;
+/** Watching every file (`--keep`) is slow to start on Windows. */
+const START_SECONDS = 240;
 
 /** Playwright lives in web/ (its e2e tests); a global install works too. */
 function chromium() {
@@ -85,13 +87,21 @@ const stop = (code) => {
 };
 process.on('SIGINT', () => stop(130));
 
-if (!(await answers(METRO))) {
+if (await answers(METRO)) {
+  console.log(`Using the app server already on ${METRO}. If it was not started with --keep, it may still hold older code.`);
+} else {
   const env = { ...process.env, INCLINE_WALK: '1', EXPO_PUBLIC_DEV_BYPASS_AUTH: '1', EXPO_PUBLIC_SAMPLE_HISTORY: '0', EXPO_NO_TELEMETRY: '1' };
-  // CI would switch off file watching, and `--keep` would then test old code.
-  delete env.CI;
+  // CI switches off file watching. One run does not need it, and on Windows it
+  // took minutes to start and dropped taps. `--keep` does: it would test old code.
+  if (keep) delete env.CI;
+  else env.CI = '1';
   metro = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--web', '--port', String(METRO), '--offline'], { cwd: root, env, stdio: 'ignore', detached: process.platform !== 'win32' });
   metro.unref();
-  for (let i = 0; i < 60 && !(await answers(METRO)); i++) await new Promise((r) => setTimeout(r, 1000));
+  for (let i = 0; i < START_SECONDS && !(await answers(METRO)); i++) await new Promise((r) => setTimeout(r, 1000));
+}
+if (!(await answers(METRO))) {
+  console.error(`The app server did not answer within ${START_SECONDS} seconds.`);
+  stop(1);
 }
 const html = await (await fetch(`http://127.0.0.1:${METRO}/`)).text();
 const bundle = html.match(/src="([^"]*\.bundle[^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
