@@ -45,4 +45,9 @@ export function invalidateTables(changed: ReadonlySet<string>): void {
   });
 }
 
+/** Every answer read from the database: a new day changes them without a write. */
+export function invalidateAllTables(): void {
+  void queryClient.invalidateQueries({ predicate: (query) => Array.isArray(query.queryKey[0]) });
+}
+
 onTablesChanged(invalidateTables);

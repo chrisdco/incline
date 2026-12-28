@@ -27,9 +27,9 @@ export function ActiveSessionConflictDialog({
       description="If you start a new workout, your old workout will be permanently deleted."
       footer={
         <View className="w-full gap-2">
-          <Button variant="secondary" onPress={onResume}>Resume workout in progress</Button>
-          <Button onPress={onStartNew}>
-            Start new workout
+          <Button onPress={onResume}>Resume workout in progress</Button>
+          <Button variant="destructiveTonal" onPress={onStartNew}>
+            Delete it and start new
           </Button>
           <Button
             variant="outline"

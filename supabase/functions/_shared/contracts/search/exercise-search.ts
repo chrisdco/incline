@@ -22,6 +22,8 @@
  * own recency; the vocabulary is hand-kept.
  */
 
+import { dropTwins, gymAliasesFor, twinOf } from '../catalog/same-lift.ts';
+
 export function normalizeSearchText(raw: string): string {
   return raw
     .toLowerCase()
@@ -238,6 +240,12 @@ export interface SearchDoc {
   pattern?: string | null;
   /** Catalog category; stretches and cardio sink unless asked for. */
   kind?: string | null;
+  /**
+   * Catalog / built-in id ("seed:12", "triceps/cable-pushdown"). When given,
+   * gym-name aliases are added and a catalog twin of a listed built-in
+   * exercise is dropped (contracts/catalog/same-lift).
+   */
+  externalId?: string | null;
 }
 
 /** Categories that aren't lifts; they rank below lifts unless the query names them. */
@@ -329,11 +337,23 @@ export function rankSearch<T>(
   boost?: (item: T) => number,
 ): Ranked<T>[] {
   const query = parseQuery(rawQuery);
-  if (query.length === 0) return items.map((item) => ({ item, score: 0, matchedOn: 'name' as const }));
+  if (query.length === 0) return dropTwins(items, (item) => toDoc(item).externalId).map((item) => ({ item, score: 0, matchedOn: 'name' as const }));
   const wantsNonLift = query.some((t) => NON_LIFT_WORDS.has(t.text));
   const out: (Ranked<T> & { words: number; name: string })[] = [];
-  for (const item of items) {
-    const doc = toDoc(item);
+  const docs = new Map<T, SearchDoc>();
+  for (const item of items) docs.set(item, toDoc(item));
+  // One row per lift: a catalog twin drops when its built-in exercise is listed.
+  const listed = dropTwins(items, (item) => docs.get(item)!.externalId);
+  // A built-in answers to its dropped twin's name and gym names too.
+  const twinNames = new Map<string, string[]>();
+  for (const d of docs.values()) {
+    const twin = d.externalId && !d.externalId.startsWith('seed:') ? twinOf(d.externalId) : null;
+    if (twin) twinNames.set(twin, [d.name, ...gymAliasesFor(d)]);
+  }
+  for (const item of listed) {
+    const raw = docs.get(item)!;
+    const extra = [...gymAliasesFor(raw), ...(raw.externalId ? twinNames.get(raw.externalId) ?? [] : [])];
+    const doc = extra.length ? { ...raw, aliases: [...(raw.aliases ?? []), ...extra] } : raw;
     const hit = scoreDoc(query, doc);
     if (!hit) continue;
     const penalty = !wantsNonLift && doc.kind && NON_LIFT_KINDS.has(doc.kind.toLowerCase()) ? NON_LIFT_PENALTY : 0;

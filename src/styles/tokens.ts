@@ -134,7 +134,7 @@ export interface AccentToken {
   description: string;
   /** Aurora skins restyle the whole palette (tinted base + ambient glow). */
   aurora: boolean;
-  /** CSS overrides emitted under `.theme-<id>` / `.dark.theme-<id>`. */
+  /** CSS overrides emitted under `.theme-<id>` / `.theme-<id>-dark`. */
   vars: Record<Scheme, VarMap>;
   /** Native primary hex (charts, ActivityIndicator, swatches). */
   hex: Record<Scheme, string>;

@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import type { PlanReport } from '@/contracts/plans/plan-report';
 import { useIsFocused } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
@@ -9,6 +10,7 @@ import {
   getExercisePRSummary,
   getExerciseRepRecords,
   getExerciseSeries,
+  getExerciseLiftSets,
   getExerciseGymUuids,
   getGymsState,
   getRecentTopSetsForExercises,
@@ -22,6 +24,8 @@ import {
   getTemplate,
   getTodayProgramSlot,
   getActivePlanProgress,
+  getActivePlanOverview,
+  getActivePlanReport,
   getWeeklyRecap,
   getMonthlyRecap,
   listPrograms,
@@ -33,9 +37,12 @@ import {
   type GymsState,
   type TodayProgramSlot,
   type ActivePlanProgress,
+  type ActivePlanOverview,
   type WorkoutLogFilters,
 } from '@/db/queries';
-import type { Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
+import { getProfilePage, type ProfilePage } from '@/db/queries/profile-page';
+import { getSameLiftCandidate } from '@/db/queries/exercise-merge';
+import type { FeedWorkoutLog, Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
 import { plateauSignal, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
 import type { StalledLift } from '@/coaching/stalled';
 import { getProgressionReview, routinesWithExercise, type ProgressionReview, type RoutineUse } from '@/db/queries/progression';
@@ -100,8 +107,16 @@ export function useSearchExercises(query: string, filters?: ExerciseFilters) {
     () => searchExercises(query, filters),
   );
 }
+/** The other record of this lift (built-in ↔ catalog twin) when it has sets or sits in a routine. */
+export function useSameLiftCandidate(exerciseId: number) {
+  return useDbQuery([...TABLES.logs, 'template_exercises'], ['sameLift', exerciseId], () => (exerciseId ? getSameLiftCandidate(exerciseId) : Promise.resolve(null)));
+}
 export function useExerciseHistory(exerciseId: number) {
   return useDbQuery(TABLES.logs, ['exerciseHistory', exerciseId], () => getExerciseHistory(exerciseId));
+}
+/** Every working set of one lift (day, kg, reps) for the Progress tab; read only when that tab opens. */
+export function useExerciseLiftSets(exerciseId: number) {
+  return useDbQuery(TABLES.logs, ['exerciseLiftSets', exerciseId], () => (exerciseId ? getExerciseLiftSets(exerciseId) : Promise.resolve([])));
 }
 /** PRs, rep records, chart series and plateau signal for exercise detail: one cached read, refreshed by set writes. */
 export function useExerciseStats(exerciseId: number) {
@@ -173,6 +188,16 @@ export function useActivePlanProgress() {
   return useDbQuery<ActivePlanProgress | null>(TABLES.programs, ['activePlanProgress'], () => getActivePlanProgress());
 }
 
+/** The active plan: phases, this week, adherence, sets per muscle vs band (PLANS.md). */
+export function useActivePlanOverview() {
+  return useDbQuery<ActivePlanOverview | null>(TABLES.planOverview, ['activePlanOverview'], () => getActivePlanOverview());
+}
+
+/** The active plan's report, "So far" from week 2 (contracts/plans/plan-report). */
+export function useActivePlanReport() {
+  return useDbQuery<PlanReport | null>(TABLES.planOverview, ['activePlanReport'], () => getActivePlanReport());
+}
+
 /* ---- progress & profile ---- */
 /** Plateau findings + the suggestion inbox (PROGRESSION.md); same contract as MCP and web. */
 export function useProgressionReview() {
@@ -214,16 +239,31 @@ export function useProfile() {
   return useDbQuery<UserProfile>(TABLES.profile, ['profile'], () => getProfile());
 }
 
+/** Profile body: totals, 12 weeks, pinned lifts, Tilt's mood (PROFILE.md §4). */
+export function useProfilePage(pinnedKeys: readonly string[], weekStartsOn: 0 | 1) {
+  return useDbQuery<ProfilePage>(TABLES.progress, ['profilePage', pinnedKeys.join('|'), weekStartsOn], () =>
+    getProfilePage(pinnedKeys, weekStartsOn),
+  );
+}
+
+/** The newest few finished workouts for the profile (the full list is the Workouts tab). */
+export function useProfileWorkouts(limit = 5) {
+  return useDbQuery<FeedWorkoutLog[]>(TABLES.logs, ['profileWorkouts', limit], async () =>
+    (await listWorkoutFeedLogs(0, limit)).items,
+  );
+}
+
 /* ---- paginated history (infinite scroll) ---- */
 
 /** Infinite-scroll page of rows over `useInfiniteQuery`, same shape as before. */
 function usePagedDbQuery<T>(
   key: unknown[],
   fetchPage: (offset: number) => Promise<{ items: T[]; nextOffset: number | null }>,
+  tables: readonly DbTable[] = TABLES.logs,
 ) {
   const focused = useIsFocused();
   const q = useInfiniteQuery({
-    queryKey: dbKey(TABLES.logs, ...key),
+    queryKey: dbKey(tables, ...key),
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextOffset ?? undefined,
@@ -255,6 +295,9 @@ export function useWorkoutLogs(filters: WorkoutLogFilters = {}) {
   );
 }
 
+const FEED_TABLES = [...TABLES.logs, 'workout_photos'] as const;
+
 export function useWorkoutFeedLogs() {
-  return usePagedDbQuery(['workoutFeed'], (offset) => listWorkoutFeedLogs(offset));
+  // Cards show the workout's photo, so a photo added on the summary refreshes them.
+  return usePagedDbQuery(['workoutFeed'], (offset) => listWorkoutFeedLogs(offset), FEED_TABLES);
 }

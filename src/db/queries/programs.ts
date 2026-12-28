@@ -1,10 +1,16 @@
+import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '@/contracts/plans/arcs';
+import { planReport, type PlanReport } from '@/contracts/plans/plan-report';
+import { labelledToCanonical } from '@/lib/units';
 import { openDatabase } from '../client';
+import { exerciseRefFromRow, exerciseRefKey } from '@/sync/exercise-ref';
 import { newUuid } from '@/lib/uuid';
 import { kvStorage } from '../kv';
 import { mutate, type Tx } from '../write';
 import { startOfDay, weekdayMon1 } from '../calc';
-import { programWeek } from '@/contracts/plans/next-workout';
-import { addDays, planProgress, type PlanProgress } from '@/lib/plan-progress';
+import { planIsFinished, programWeek } from '@/contracts/plans/next-workout';
+import { addDays, planProgress, type PlanProgress } from '@/contracts/plans/plan-progress';
+import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '@/contracts/plans/plan-overview';
+import type { PlanExperience } from '@/contracts/plans/rules';
 import { enqueueSync } from '@/sync/outbox';
 import { templateRefForId } from '@/sync/template-ref';
 import {
@@ -17,6 +23,9 @@ import {
   writeTemplateState,
   type TemplateSnapshot,
 } from './templates';
+import { isLight, localDay, localMidnight, NO_ADJUSTMENTS, sanitizeAdjustments, ymdOfDay, type PlanAdjustments } from '@/contracts/plans/plan-shift';
+import { BUNDLED_PLAN_GOALS, isBodyGoal, isPlanGoal, keyLiftProgress, sanitizeKeyLifts, type BodyGoal, type KeyLift, type KeyLiftProgress, type LiftPoint, type PlanGoal } from '@/contracts/plans/plan-goal';
+import { WORKING_PR_PREDICATE } from './coaching/prs';
 import type { MuscleGroup, Program, ProgramWorkout } from '../types';
 import {
   type ProgramRow,
@@ -29,12 +38,22 @@ export const ACTIVE_PROGRAM_KEY = 'active_program';
 
 export interface ActiveProgramState {
   programId: number;
-  /** Local midnight ms when the user activated (week 1 day-alignment anchor). */
+  /** Local midnight ms of the plan's first day: activation, or a later day the person chose. */
   startedAt: number;
+  /** What the person decided about shifting (plan-shift): skips, "not today", keep dates. */
+  adjustments?: PlanAdjustments;
 }
 
 export interface TodayProgramSlot {
   program: Program;
+  /** Session key for skip / not today; null on a rest day. */
+  sessionKey: string | null;
+  /** Local midnight of the day this session was planned for, when it moved here. */
+  movedFrom: number | null;
+  /** Local midnight of the start day while the plan hasn't started; else null. */
+  startsOn: number | null;
+  /** Paused weeks in a row before this one (2+ offers pick up / restart). */
+  away: number;
   week: number;
   day: number;
   workout: ProgramWorkout | null;
@@ -42,6 +61,12 @@ export interface TodayProgramSlot {
   muscles: MuscleGroup[];
   /** True when this calendar day has no programmed session. */
   isRestDay: boolean;
+  /** Today had a session and it's done (isRestDay is then true too: nothing is left). */
+  doneToday: boolean;
+  /** The plan's last week is over: it schedules nothing until run again. */
+  finished: boolean;
+  /** Sessions still to do from today on, soonest first (local midnight each), after shifting. */
+  upcoming: { at: number; templateId: number | null; name: string }[];
 }
 
 const PROGRAM_TABLES = ['programs', 'program_workouts'] as const;
@@ -56,6 +81,10 @@ async function enqueueProgramUpsert(tx: Tx, programId: number): Promise<void> {
     name: p.name,
     description: p.description,
     weeks: p.weeks,
+    goal: p.goal,
+    body_goal: p.body_goal,
+    key_lifts: sanitizeKeyLifts(p.key_lifts),
+    steps_goal: sanitizeStepsGoal(p.steps_goal),
     created_at: p.created_at,
     updated_at: p.updated_at,
     deleted_at: p.deleted_at,
@@ -104,6 +133,8 @@ async function enqueueActiveProgramSync(tx: Tx, state: ActiveProgramState | null
     custom_program_uuid: p.is_custom ? p.uuid : null,
     seed_program_id: p.is_custom ? null : p.id,
     started_at: state.startedAt,
+    starts_on: ymdOfDay(localDay(state.startedAt)),
+    adjustments: sanitizeAdjustments(state.adjustments),
     updated_at: now,
     deleted_at: null,
   }, tx);
@@ -116,6 +147,10 @@ function mapProgram(p: ProgramRow, workouts?: ProgramWorkout[]): Program {
     description: p.description,
     weeks: p.weeks,
     isCustom: !!p.is_custom,
+    goal: isPlanGoal(p.goal) ? p.goal : p.is_custom ? null : BUNDLED_PLAN_GOALS[p.id]?.goal ?? null,
+    bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+    keyLifts: p.is_custom ? sanitizeKeyLifts(p.key_lifts) : BUNDLED_PLAN_GOALS[p.id]?.keyLifts ?? [],
+    stepsGoal: sanitizeStepsGoal(p.steps_goal),
     createdAt: p.created_at,
     updatedAt: p.updated_at,
     workouts,
@@ -195,7 +230,7 @@ export async function createProgram(name: string, description: string, weeks = 4
 
 export async function updateProgram(
   id: number,
-  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks'>>,
+  patch: Partial<Pick<Program, 'name' | 'description' | 'weeks' | 'goal' | 'bodyGoal' | 'keyLifts' | 'stepsGoal'>>,
 ): Promise<void> {
   await mutate(PROGRAM_TABLES, async (tx) => {
     const existing = await tx.getFirstAsync<ProgramRow>(
@@ -205,7 +240,7 @@ export async function updateProgram(
     if (!existing) return;
 
     const sets: string[] = [];
-    const args: (string | number)[] = [];
+    const args: (string | number | null)[] = [];
     if (patch.name !== undefined) { sets.push('name = ?'); args.push(patch.name.trim() || existing.name); }
     if (patch.description !== undefined) { sets.push('description = ?'); args.push(patch.description.trim()); }
     if (patch.weeks !== undefined) {
@@ -213,6 +248,10 @@ export async function updateProgram(
       sets.push('weeks = ?');
       args.push(weeks);
     }
+    if (patch.goal !== undefined) { sets.push('goal = ?'); args.push(isPlanGoal(patch.goal) ? patch.goal : null); }
+    if (patch.bodyGoal !== undefined) { sets.push('body_goal = ?'); args.push(isBodyGoal(patch.bodyGoal) ? patch.bodyGoal : null); }
+    if (patch.keyLifts !== undefined) { sets.push('key_lifts = ?'); args.push(JSON.stringify(sanitizeKeyLifts(patch.keyLifts))); }
+    if (patch.stepsGoal !== undefined) { sets.push('steps_goal = ?'); args.push(sanitizeStepsGoal(patch.stepsGoal)); }
     if (sets.length === 0) return;
     sets.push('updated_at = ?');
     args.push(Date.now());
@@ -369,7 +408,7 @@ function parseActiveProgram(raw: string | null): ActiveProgramState | null {
   try {
     const parsed = JSON.parse(raw) as ActiveProgramState;
     if (!parsed?.programId || !parsed?.startedAt) return null;
-    return parsed;
+    return { programId: parsed.programId, startedAt: parsed.startedAt, adjustments: sanitizeAdjustments(parsed.adjustments) };
   } catch {
     return null;
   }
@@ -391,65 +430,160 @@ export async function getActiveProgramState(): Promise<ActiveProgramState | null
   return parseActiveProgram(await kvStorage.getItem(ACTIVE_PROGRAM_KEY));
 }
 
-export async function setActiveProgram(programId: number): Promise<void> {
+async function writeActiveProgram(tx: Tx, state: ActiveProgramState): Promise<void> {
+  await tx.runAsync(
+    'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    ACTIVE_PROGRAM_KEY,
+    JSON.stringify({ ...state, updatedAt: Date.now() }),
+  );
+  await enqueueActiveProgramSync(tx, state);
+}
+
+/**
+ * Make a plan active. `startsOn` (local midnight) lets a person start on a
+ * later day, e.g. next Monday; weeks run from that day. Returns the previous
+ * state so the caller can offer Undo (restoreActiveProgram).
+ */
+export async function setActiveProgram(programId: number, startsOn?: number): Promise<ActiveProgramState | null> {
   const state: ActiveProgramState = {
     programId,
-    startedAt: startOfDay(Date.now()),
+    startedAt: startOfDay(startsOn ?? Date.now()),
+    adjustments: NO_ADJUSTMENTS,
   };
+  let previous: ActiveProgramState | null = null;
   await mutate(['kv'], async (tx) => {
-    await tx.runAsync(
-      'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      ACTIVE_PROGRAM_KEY,
-      JSON.stringify({ ...state, updatedAt: Date.now() }),
-    );
-    await enqueueActiveProgramSync(tx, state);
+    previous = parseActiveProgram(await readActiveProgram(tx));
+    await writeActiveProgram(tx, state);
   });
+  return previous;
+}
+
+/** Undo for setActiveProgram / restart: put the previous active plan back exactly. */
+export async function restoreActiveProgram(previous: ActiveProgramState | null): Promise<void> {
+  await mutate(['kv'], async (tx) => {
+    if (previous) await writeActiveProgram(tx, previous);
+    else await clearActiveProgramIn(tx, true);
+  });
+}
+
+/**
+ * Change the active plan's adjustments (skip, not today, keep dates) in one
+ * transaction with its sync row. Returns the previous value for Undo.
+ */
+export async function updatePlanAdjustments(change: (a: PlanAdjustments) => PlanAdjustments): Promise<PlanAdjustments | null> {
+  let previous: PlanAdjustments | null = null;
+  await mutate(['kv'], async (tx) => {
+    const active = parseActiveProgram(await readActiveProgram(tx));
+    if (!active) return;
+    previous = active.adjustments ?? NO_ADJUSTMENTS;
+    await writeActiveProgram(tx, { ...active, adjustments: sanitizeAdjustments(change(previous)) });
+  });
+  return previous;
 }
 
 export async function clearActiveProgram(opts?: { sync?: boolean }): Promise<void> {
   await mutate(['kv'], (tx) => clearActiveProgramIn(tx, opts?.sync !== false));
 }
 
+interface ActiveCalendarInputs {
+  active: ActiveProgramState;
+  program: Program;
+  start: number;
+  logs: { started_at: number; name: string; template_id: number | null }[];
+  /** Primary muscles per plan routine, for the 48 h rule when shifting. */
+  musclesOf: (templateId: string | number) => MuscleGroup[] | undefined;
+}
+
 /**
- * Resolve today's programmed slot from the active program.
- * Week cycles through program.weeks from the activation anchor; day is Mon=1..Sun=7.
+ * Everything the shifting calendar needs (plan-shift), in two batched
+ * queries: finished workouts since the start, and the plan routines' primary
+ * muscles. Shared by Today, progress and the overview so they agree.
+ */
+async function activeCalendarInputs(): Promise<ActiveCalendarInputs | null> {
+  const active = await getActiveProgramState();
+  if (!active) return null;
+  const program = await getProgram(active.programId);
+  if (!program || program.weeks < 1) return null;
+  const start = startOfDay(active.startedAt);
+  const db = await openDatabase();
+  const templateIds = [...new Set((program.workouts ?? []).map((w) => w.templateId).filter((t): t is number => !!t))];
+  const [logs, muscleRows] = await Promise.all([
+    db.getAllAsync<{ started_at: number; name: string; template_id: number | null }>(
+      `SELECT started_at, name, template_id FROM workout_logs
+       WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ?`,
+      start,
+    ),
+    templateIds.length
+      ? db.getAllAsync<{ template_id: number; primary_muscle: string }>(
+          `SELECT DISTINCT te.template_id, e.primary_muscle
+           FROM template_exercises te
+           JOIN exercises e ON e.id = te.exercise_id
+           WHERE te.deleted_at IS NULL AND e.deleted_at IS NULL AND te.template_id IN (${inList(templateIds.length)})`,
+          ...templateIds,
+        )
+      : Promise.resolve([]),
+  ]);
+  const byTemplate = new Map<number, MuscleGroup[]>();
+  for (const r of muscleRows) byTemplate.set(r.template_id, [...(byTemplate.get(r.template_id) ?? []), r.primary_muscle as MuscleGroup]);
+  return { active, program, start, logs, musclesOf: (id) => byTemplate.get(Number(id)) };
+}
+
+function progressFrom(inputs: ActiveCalendarInputs, now: number) {
+  const { program, start, logs, active, musclesOf } = inputs;
+  return planProgress<number>({
+    startedAt: start,
+    weeks: program.weeks,
+    schedule: (program.workouts ?? []).map((w) => ({ week: w.week, day: w.day, routineId: w.templateId ?? null, name: w.templateName ?? null })),
+    workouts: logs.map((l) => ({ startedAt: l.started_at, routineId: l.template_id, name: l.name })),
+    now,
+    adjust: active.adjustments,
+    muscles: musclesOf,
+  });
+}
+
+/**
+ * Today's session in the active plan, after shifting (plan-shift): a missed
+ * session moves to the next open day, a missed week pauses the plan, and a
+ * plan can start on a later day.
  */
 export async function getTodayProgramSlot(now = Date.now()): Promise<TodayProgramSlot | null> {
   const active = await getActiveProgramState();
   if (!active) return null;
-  const program = await getProgram(active.programId);
-  if (!program || program.weeks < 1) {
+  const check = await getProgram(active.programId);
+  if (!check || check.weeks < 1) {
     await clearActiveProgram();
     return null;
   }
-
-  const anchor = startOfDay(active.startedAt);
-  const today = startOfDay(now);
-  // Same week rule as the web, Claude and Ask (contracts/plans/next-workout).
-  const week = programWeek(0, Math.floor((today - anchor) / 86_400_000), program.weeks);
-  const day = weekdayMon1(today);
-  const workout = (program.workouts ?? []).find((w) => w.week === week && w.day === day) ?? null;
-
-  let muscles: MuscleGroup[] = [];
-  if (workout?.templateId) {
-    const db = await openDatabase();
-    const muscleRows = await db.getAllAsync<{ primary_muscle: string }>(
-      `SELECT DISTINCT e.primary_muscle
-       FROM template_exercises te
-       JOIN exercises e ON e.id = te.exercise_id
-       WHERE te.template_id = ? AND te.deleted_at IS NULL AND e.deleted_at IS NULL`,
-      workout.templateId,
-    );
-    muscles = muscleRows.map((r) => r.primary_muscle as MuscleGroup);
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { program } = inputs;
+  const progress = progressFrom(inputs, now);
+  const today = localDay(now);
+  const day = weekdayMon1(now);
+  const upcoming = progress.calendar.sessions
+    .filter((x) => (x.status === 'today' || x.status === 'upcoming') && x.date !== null && x.date >= today)
+    .sort((a, b) => a.date! - b.date!)
+    .slice(0, 8)
+    .map((x) => ({ at: localMidnight(x.date!), templateId: x.routineIds[0] ?? null, name: x.name ?? 'Workout' }));
+  const base = { program, week: progress.week, day, away: progress.away, sessionKey: null, movedFrom: null, startsOn: null, doneToday: false, upcoming };
+  if (!progress.started) {
+    return { ...base, workout: null, muscles: [], isRestDay: false, finished: false, startsOn: progress.startsOn };
   }
-
+  if (progress.finished) {
+    return { ...base, workout: null, muscles: [], isRestDay: false, finished: true };
+  }
+  const s = progress.calendar.sessions.find((x) => x.date === today && x.status === 'today') ?? null;
+  const templateId = s?.routineIds[0] ?? null;
+  const workout = templateId !== null ? (program.workouts ?? []).find((w) => w.templateId === templateId && w.week === s!.week) ?? null : null;
   return {
-    program,
-    week,
-    day,
+    ...base,
     workout,
-    muscles,
-    isRestDay: !workout,
+    muscles: templateId !== null ? inputs.musclesOf(templateId) ?? [] : [],
+    isRestDay: !s,
+    doneToday: !s && progress.calendar.sessions.some((x) => x.date === today && x.status === 'done'),
+    finished: false,
+    sessionKey: s?.key ?? null,
+    movedFrom: s?.movedFrom != null ? localMidnight(s.movedFrom) : null,
   };
 }
 
@@ -459,29 +593,271 @@ export interface ActivePlanProgress extends PlanProgress {
   startedAt: number;
 }
 
-/** Progress through the active program, from finished workouts in its window. One query. */
+/** Progress through the active program after shifting. Two batched queries. */
 export async function getActivePlanProgress(now = Date.now()): Promise<ActivePlanProgress | null> {
-  const active = await getActiveProgramState();
-  if (!active) return null;
-  const program = await getProgram(active.programId);
-  if (!program || program.weeks < 1) return null;
-  const start = startOfDay(active.startedAt);
-  const end = addDays(start, program.weeks * 7);
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { calendar: _calendar, ...progress } = progressFrom(inputs, now);
+  return { ...progress, programId: inputs.program.id, programName: inputs.program.name, startedAt: inputs.start };
+}
+
+export interface ActivePlanOverview extends PlanOverview {
+  programId: number;
+  programName: string;
+  startedAt: number;
+  goal: PlanGoal | null;
+  bodyGoal: BodyGoal | null;
+  /** Key lifts with on-track status; exerciseId is the local id (null if not on this device). */
+  keyLifts: (KeyLiftProgress & { exerciseId: number | null })[];
+  /** Bodyweight trend over the plan, when it has a body goal. */
+  bodyTrend: BodyTrend | null;
+  stepsGoal: number | null;
+  /** What the person decided (plan-shift), incl. lighter sessions and dismissed suggestions. */
+  adjustments: PlanAdjustments;
+}
+
+/**
+ * Local exercise ids for stable key-lift keys, in two batched lookups
+ * (catalog external ids, custom uuids) plus legacy seed ids.
+ */
+export async function exerciseIdsForKeys(keys: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!keys.length) return out;
   const db = await openDatabase();
-  const rows = await db.getAllAsync<{ started_at: number }>(
-    `SELECT started_at FROM workout_logs
-     WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ? AND started_at < ?`,
-    start,
-    end,
-  );
-  const progress = planProgress({
-    startedAt: start,
+  const ext = keys.filter((k) => k.startsWith('catalog:')).map((k) => k.slice(8));
+  const uuids = keys.filter((k) => k.startsWith('custom:')).map((k) => k.slice(7));
+  const [extRows, uuidRows] = await Promise.all([
+    ext.length
+      ? db.getAllAsync<{ id: number; external_id: string }>(
+          `SELECT id, external_id FROM exercises WHERE deleted_at IS NULL AND external_id IN (${inList(ext.length)})`,
+          ...ext,
+        )
+      : Promise.resolve([]),
+    uuids.length
+      ? db.getAllAsync<{ id: number; uuid: string }>(
+          `SELECT id, uuid FROM exercises WHERE deleted_at IS NULL AND is_custom = 1 AND uuid IN (${inList(uuids.length)})`,
+          ...uuids,
+        )
+      : Promise.resolve([]),
+  ]);
+  for (const r of extRows) out.set(`catalog:${r.external_id}`, r.id);
+  for (const r of uuidRows) out.set(`custom:${r.uuid}`, r.id);
+  // Legacy seed rows not yet backfilled with an external id (see resolveExerciseRef).
+  const seeds = ext.filter((e) => e.startsWith('seed:') && !out.has(`catalog:${e}`)).map((e) => Number(e.slice(5))).filter(Number.isInteger);
+  if (seeds.length) {
+    const rows = await db.getAllAsync<{ id: number }>(
+      `SELECT id FROM exercises WHERE is_custom = 0 AND source = 'seed' AND external_id IS NULL AND deleted_at IS NULL AND id IN (${inList(seeds.length)})`,
+      ...seeds,
+    );
+    for (const r of rows) out.set(`catalog:seed:${r.id}`, r.id);
+  }
+  return out;
+}
+
+/** Key-lift progress over a plan window: one batched set query for all lifts. */
+async function keyLiftsFor(lifts: readonly KeyLift[], start: number, end: number, now: number): Promise<ActivePlanOverview['keyLifts']> {
+  if (!lifts.length) return [];
+  const ids = await exerciseIdsForKeys(lifts.map((l) => l.key));
+  const local = [...new Set(ids.values())];
+  const db = await openDatabase();
+  const rows = local.length
+    ? await db.getAllAsync<{ exercise_id: number; at: number; weight: number; reps: number }>(
+        `SELECT s.exercise_id, s.created_at AS at, s.weight, s.reps
+         FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
+         WHERE s.exercise_id IN (${inList(local.length)}) AND ${WORKING_PR_PREDICATE}`,
+        ...local,
+      )
+    : [];
+  const byId = new Map<number, LiftPoint[]>();
+  for (const r of rows) {
+    const list = byId.get(r.exercise_id) ?? [];
+    list.push({ at: r.at, weightKg: r.weight, reps: r.reps });
+    byId.set(r.exercise_id, list);
+  }
+  return lifts.map((l) => {
+    const id = ids.get(l.key) ?? null;
+    return { ...keyLiftProgress(l, id ? byId.get(id) ?? [] : [], start, end, now), exerciseId: id };
+  });
+}
+
+const inList = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+/**
+ * Whether starting `templateId` now is today's plan session marked lighter
+ * (plan-adapt): same exercises, half the working sets.
+ */
+export async function isLightPlanStart(templateId: number, now = Date.now()): Promise<boolean> {
+  const [slot, active] = await Promise.all([getTodayProgramSlot(now), getActiveProgramState()]);
+  if (!slot?.sessionKey || slot.workout?.templateId !== templateId) return false;
+  return isLight(active?.adjustments, slot.sessionKey);
+}
+
+/**
+ * The active plan's overview (PLANS.md §3, §5): phases, this week, adherence
+ * and sets per muscle vs the target band. A fixed number of batched queries,
+ * never one per row.
+ */
+export async function getActivePlanOverview(now = Date.now()): Promise<ActivePlanOverview | null> {
+  const inputs = await activeCalendarInputs();
+  if (!inputs) return null;
+  const { program, start, logs, active } = inputs;
+  const db = await openDatabase();
+  const slots = program.workouts ?? [];
+  // Pauses move the weeks, so the current plan week comes from the calendar.
+  const win = planWeekWindow(progressFrom(inputs, now));
+
+  const [profile, doneRows] = await Promise.all([
+    db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
+    db.getAllAsync<{ exercise_id: number; n: number }>(
+      `SELECT s.exercise_id, COUNT(*) AS n FROM set_entries s
+       JOIN workout_logs w ON w.id = s.workout_log_id
+       WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL AND s.completed = 1
+         AND s.set_type = 'working' AND s.reps > 0 AND w.started_at >= ? AND w.started_at < ?
+       GROUP BY s.exercise_id`,
+      win.from,
+      win.to,
+    ),
+  ]);
+
+  // This week's routines, counted once per scheduled slot.
+  const weekTemplates = slots.filter((s) => s.week === win.week && s.templateId).map((s) => s.templateId);
+  const uniqueTemplates = [...new Set(weekTemplates)];
+  const plannedRows = uniqueTemplates.length
+    ? await db.getAllAsync<{ template_id: number; exercise_id: number; target_sets: number }>(
+        `SELECT template_id, exercise_id, target_sets FROM template_exercises
+         WHERE deleted_at IS NULL AND template_id IN (${inList(uniqueTemplates.length)})`,
+        ...uniqueTemplates,
+      )
+    : [];
+
+  const exerciseIds = [...new Set([...doneRows.map((r) => r.exercise_id), ...plannedRows.map((r) => r.exercise_id)])];
+  const primary = new Map<number, string>();
+  const secondary = new Map<number, string[]>();
+  if (exerciseIds.length) {
+    const [prim, sec] = await Promise.all([
+      db.getAllAsync<{ id: number; primary_muscle: string }>(
+        `SELECT id, primary_muscle FROM exercises WHERE id IN (${inList(exerciseIds.length)})`,
+        ...exerciseIds,
+      ),
+      db.getAllAsync<{ exercise_id: number; muscle: string }>(
+        `SELECT exercise_id, muscle FROM exercise_secondary_muscles WHERE exercise_id IN (${inList(exerciseIds.length)})`,
+        ...exerciseIds,
+      ),
+    ]);
+    for (const r of prim) primary.set(r.id, r.primary_muscle);
+    for (const r of sec) secondary.set(r.exercise_id, [...(secondary.get(r.exercise_id) ?? []), r.muscle]);
+  }
+  const muscleRow = (exerciseId: number, sets: number) => ({
+    sets,
+    primary: primary.get(exerciseId) ?? null,
+    secondary: secondary.get(exerciseId) ?? [],
+  });
+  const timesThisWeek = new Map<number, number>();
+  for (const t of weekTemplates) timesThisWeek.set(t, (timesThisWeek.get(t) ?? 0) + 1);
+
+  const level = profile?.experience_level;
+  const experience: PlanExperience = level === 'beginner' || level === 'advanced' ? level : 'intermediate';
+  const overview = planOverview({
     weeks: program.weeks,
-    schedule: (program.workouts ?? []).map((w) => ({ week: w.week, day: w.day })),
-    workouts: rows.map((r) => r.started_at),
+    startedAt: start,
+    slots: slots.map((s) => ({ week: s.week, day: s.day, name: s.templateName ?? null, routineId: s.templateId ?? null })),
+    workouts: logs.map((l) => ({ startedAt: l.started_at, name: l.name, routineId: l.template_id })),
+    now,
+    experience,
+    adjust: active.adjustments,
+    muscles: inputs.musclesOf,
+    doneSets: fractionalSets(doneRows.map((r) => muscleRow(r.exercise_id, r.n))),
+    plannedSets: weekTemplates.length
+      ? fractionalSets(plannedRows.map((r) => muscleRow(r.exercise_id, r.target_sets * (timesThisWeek.get(r.template_id) ?? 1))))
+      : null,
+  });
+  const [keyLifts, weighIns] = await Promise.all([
+    keyLiftsFor(program.keyLifts, start, overview.endsOn, now),
+    program.bodyGoal
+      ? db.getAllAsync<{ weight: number; unit: string; recorded_at: number }>(
+          'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL AND recorded_at >= ? ORDER BY recorded_at',
+          start - 14 * 86_400_000,
+        )
+      : Promise.resolve([]),
+  ]);
+  const bodyTrendNow = program.bodyGoal
+    ? bodyTrend(program.bodyGoal, weighIns.map((w) => ({ at: w.recorded_at, kg: labelledToCanonical(w.weight, w.unit) })), start, now)
+    : null;
+  return {
+    ...overview,
+    programId: program.id,
+    programName: program.name,
+    startedAt: start,
+    goal: program.goal,
+    bodyGoal: program.bodyGoal,
+    keyLifts,
+    bodyTrend: bodyTrendNow,
+    stepsGoal: program.stepsGoal,
+    adjustments: active.adjustments ?? NO_ADJUSTMENTS,
+  };
+}
+
+/**
+ * The active plan's report (PLANS.md §8, contracts/plans/plan-report): the
+ * overview plus every working set of the exercises trained in the plan (any
+ * date, for the record baseline) and the bodyweight in the window. Three
+ * batched queries on top of the overview.
+ */
+export async function getActivePlanReport(now = Date.now()): Promise<PlanReport | null> {
+  const overview = await getActivePlanOverview(now);
+  if (!overview) return null;
+  const db = await openDatabase();
+  const start = overview.progress.startsOn;
+  const [rows, weighIns, profile] = await Promise.all([
+    db.getAllAsync<{ exercise_id: number; name: string; primary_muscle: string | null; at: number; weight: number; reps: number }>(
+      `SELECT s.exercise_id, e.name, e.primary_muscle, s.created_at AS at, s.weight, s.reps
+       FROM set_entries s
+       JOIN workout_logs w ON w.id = s.workout_log_id
+       JOIN exercises e ON e.id = s.exercise_id
+       WHERE s.completed = 1 AND s.deleted_at IS NULL AND s.reps > 0
+         AND (s.set_type IS NULL OR s.set_type = 'working')
+         AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+         AND s.exercise_id IN (
+           SELECT DISTINCT s2.exercise_id FROM set_entries s2
+           JOIN workout_logs w2 ON w2.id = s2.workout_log_id
+           WHERE w2.started_at >= ? AND w2.deleted_at IS NULL AND s2.deleted_at IS NULL
+         )`,
+      start,
+    ),
+    db.getAllAsync<{ weight: number; unit: string; recorded_at: number }>(
+      'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL AND recorded_at >= ? AND recorded_at <= ?',
+      start,
+      now,
+    ),
+    db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
+  ]);
+  const ids = [...new Set(rows.map((r) => r.exercise_id))];
+  const secondary = new Map<number, string[]>();
+  if (ids.length) {
+    const sec = await db.getAllAsync<{ exercise_id: number; muscle: string }>(
+      `SELECT exercise_id, muscle FROM exercise_secondary_muscles WHERE exercise_id IN (${inList(ids.length)})`,
+      ...ids,
+    );
+    for (const r of sec) secondary.set(r.exercise_id, [...(secondary.get(r.exercise_id) ?? []), r.muscle]);
+  }
+  const level = profile?.experience_level;
+  return planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    lifts: overview.keyLifts,
+    sets: rows.map((r) => ({
+      key: String(r.exercise_id),
+      name: r.name,
+      at: r.at,
+      weightKg: r.weight,
+      reps: r.reps,
+      primary: r.primary_muscle,
+      secondary: secondary.get(r.exercise_id) ?? [],
+    })),
+    bodyweight: weighIns.map((w) => ({ at: w.recorded_at, kg: labelledToCanonical(w.weight, w.unit) })),
     now,
   });
-  return { ...progress, programId: program.id, programName: program.name, startedAt: start };
 }
 
 /** One routine of an AI-built plan; rows are already resolved to catalog ids. */
@@ -496,6 +872,12 @@ export interface PlanInsertInput {
   description: string;
   weeks: number;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
+  goal?: PlanGoal | null;
+  bodyGoal?: BodyGoal | null;
+  keyLifts?: KeyLift[];
+  /** Local exercise ids to become key lifts (resolved to stable keys here). */
+  keyLiftExerciseIds?: number[];
+  stepsGoal?: number | null;
   templates: PlanTemplateInput[];
   /** `template` indexes `templates`; `day` is the weekday, 1 = Monday. */
   schedule: { week: number; day: number; template: number }[];
@@ -531,10 +913,21 @@ export async function insertPlan(tx: Tx, plan: PlanInsertInput): Promise<{ progr
     }
   }
   const programUuid = newUuid();
+  const keyLifts = [...(plan.keyLifts ?? [])];
+  for (const id of plan.keyLiftExerciseIds ?? []) {
+    const row = await tx.getFirstAsync<{ name: string; is_custom: number; uuid: string | null; external_id: string | null }>(
+      'SELECT name, is_custom, uuid, external_id FROM exercises WHERE id = ?',
+      id,
+    );
+    const key = row ? exerciseRefKey(exerciseRefFromRow(id, row)) : null;
+    if (row && key) keyLifts.push({ key, name: row.name });
+  }
   const res = await tx.runAsync(
-    `INSERT INTO programs (name, description, weeks, is_custom, uuid, created_at, updated_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?)`,
-    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)), programUuid, now, now,
+    `INSERT INTO programs (name, description, weeks, is_custom, goal, body_goal, key_lifts, steps_goal, uuid, created_at, updated_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+    plan.name, plan.description, Math.max(1, Math.min(16, plan.weeks)),
+    isPlanGoal(plan.goal) ? plan.goal : null, isBodyGoal(plan.bodyGoal) ? plan.bodyGoal : null,
+    JSON.stringify(sanitizeKeyLifts(keyLifts)), sanitizeStepsGoal(plan.stepsGoal), programUuid, now, now,
   );
   const programId = res.lastInsertRowId;
   await enqueueProgramUpsert(tx, programId);

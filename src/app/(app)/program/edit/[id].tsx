@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, Copy } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
@@ -10,6 +10,9 @@ import { SectionLabel } from '@/components/layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PlanGoalEditor, type PlanGoalValue } from '@/components/program/plan-goal-editor';
+import { ARC_PRESETS, arcPreset, seasonName, type ArcId } from '@/contracts/plans/arcs';
+import { useSettings } from '@/store/settings-store';
 import { Label } from '@/components/ui/label';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
@@ -31,7 +34,7 @@ import type { ProgramWorkout } from '@/db/types';
 import type { TemplateSummary } from '@/db/queries';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const WEEK_OPTIONS = [1, 2, 3, 4, 6, 8, 12];
+const WEEK_OPTIONS = [1, 2, 3, 4, 6, 8, 10, 12, 16];
 
 export default function ProgramEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -46,6 +49,15 @@ export default function ProgramEditScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [weeks, setWeeks] = useState(4);
+  const [goalValue, setGoalValue] = useState<PlanGoalValue>({ goal: null, bodyGoal: null, keyLifts: [], stepsGoal: null });
+  const [arc, setArc] = useState<ArcId | null>(null);
+  // Winter or Summer, fixed when the screen opens.
+  const [season] = useState(() => seasonName(Date.now()));
+  const unit = useSettings((s) => s.unit);
+  // What was last saved; leaving with anything else asks first (no silent loss).
+  const snapshot = JSON.stringify({ name, description, weeks, goalValue });
+  const [savedSnap, setSavedSnap] = useState<string | null>(isNew ? snapshot : null);
+  const [leaving, setLeaving] = useState(false);
   const [workouts, setWorkouts] = useState<ProgramWorkout[]>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
@@ -55,19 +67,22 @@ export default function ProgramEditScreen() {
   const [editWeek, setEditWeek] = useState(1);
 
   useEffect(() => {
-    navigation.setOptions({ headerShown: true, title: isNew ? 'New program' : 'Edit program' });
+    navigation.setOptions({ headerShown: true, title: isNew ? 'New plan' : 'Edit plan' });
   }, [navigation, isNew]);
 
   const reload = useCallback(async (idToLoad: number) => {
     const p = await getProgram(idToLoad);
     if (!p || !p.isCustom) {
-      toast({ title: 'Program not found', variant: 'destructive' });
-      router.back();
+      toast({ title: 'That plan can’t be edited', variant: 'warning' });
+      if (router.canGoBack()) router.back();
+      else router.replace(`/program/${idToLoad}` as Href);
       return;
     }
     setName(p.name);
     setDescription(p.description);
     setWeeks(p.weeks);
+    setGoalValue({ goal: p.goal, bodyGoal: p.bodyGoal, keyLifts: p.keyLifts, stepsGoal: p.stepsGoal });
+    setSavedSnap(JSON.stringify({ name: p.name, description: p.description, weeks: p.weeks, goalValue: { goal: p.goal, bodyGoal: p.bodyGoal, keyLifts: p.keyLifts, stepsGoal: p.stepsGoal } }));
     setWorkouts(p.workouts ?? []);
     setLoading(false);
   }, [router, toast]);
@@ -82,13 +97,28 @@ export default function ProgramEditScreen() {
 
   const ensureProgram = async (): Promise<number | null> => {
     if (programId) {
-      await updateProgram(programId, { name, description, weeks });
+      await updateProgram(programId, { name, description, weeks, ...goalValue });
       return programId;
     }
     const idCreated = await createProgram(name, description, weeks);
+    await updateProgram(idCreated, goalValue);
     setProgramId(idCreated);
     return idCreated;
   };
+
+  usePreventRemove(savedSnap !== null && snapshot !== savedSnap && !saving && !leaving, ({ data }) => {
+    Alert.alert('Discard changes?', 'Your plan edits are not saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          navigation.dispatch(data.action);
+        },
+      },
+    ]);
+  });
 
   const saveMeta = async () => {
     setSaving(true);
@@ -96,8 +126,9 @@ export default function ProgramEditScreen() {
       const idSaved = await ensureProgram();
       if (idSaved) {
         impact();
-        toast({ title: 'Program saved', variant: 'success' });
+        toast({ title: 'Plan saved', variant: 'success' });
         if (isNew) {
+          setLeaving(true);
           router.replace(`/program/edit/${idSaved}`);
         } else {
           await reload(idSaved);
@@ -139,7 +170,7 @@ export default function ProgramEditScreen() {
 
   const copyWeek1 = async () => {
     if (!programId) {
-      toast({ title: 'Save the program first', variant: 'info' });
+      toast({ title: 'Save the plan first', variant: 'info' });
       return;
     }
     try {
@@ -155,8 +186,9 @@ export default function ProgramEditScreen() {
   const confirmDelete = async () => {
     if (!programId) return;
     try {
+      setLeaving(true);
       await deleteProgram(programId);
-      toast({ title: 'Program deleted', variant: 'info' });
+      toast({ title: 'Plan deleted', variant: 'info' });
       router.replace('/(app)/(tabs)/workouts');
     } catch {
       toast({ title: 'Could not delete', variant: 'destructive' });
@@ -169,7 +201,7 @@ export default function ProgramEditScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+      <SafeAreaView className="flex-1 bg-background" edges={[]}>
         <View className="flex-1 items-center justify-center">
           <Caption>Loading…</Caption>
         </View>
@@ -178,13 +210,39 @@ export default function ProgramEditScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView
         contentContainerStyle={SCREEN_CONTENT_CTA}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         <View className="gap-4">
+          {isNew && !programId ? (
+            <View>
+              <Label>Start from an arc</Label>
+              <View className="mt-2 flex-row flex-wrap gap-2">
+                {ARC_PRESETS.map((a) => (
+                  <Chip
+                    key={a.id}
+                    label={a.id === 'season' ? season : a.label}
+                    selected={arc === a.id}
+                    onPress={() => {
+                      setArc(a.id);
+                      const arcName = a.id === 'season' ? season : a.label;
+                      // Only fill the name if it's empty or still another arc's name.
+                      const arcNames = ARC_PRESETS.map((p) => (p.id === 'season' ? season : p.label));
+                      if (!name.trim() || arcNames.includes(name.trim())) setName(arcName);
+                      setWeeks(a.weeks);
+                      setGoalValue((v) => ({ ...v, goal: a.goal, bodyGoal: a.bodyGoal, stepsGoal: a.stepsGoal }));
+                    }}
+                  />
+                ))}
+              </View>
+              <Caption className="mt-1.5">
+                {arc ? arcPreset(arc)!.blurb : 'Optional. Sets the goal, length and habits; change anything after.'}
+              </Caption>
+            </View>
+          ) : null}
           <View>
             <Label>Name</Label>
             <Input value={name} onChangeText={setName} placeholder="e.g. Strength block" className="mt-1.5" />
@@ -206,6 +264,8 @@ export default function ProgramEditScreen() {
               ))}
             </View>
           </View>
+
+          <PlanGoalEditor value={goalValue} onChange={setGoalValue} unit={unit} />
 
           <View className="mt-2">
             <View className="mb-2 flex-row items-center justify-between">
@@ -268,7 +328,7 @@ export default function ProgramEditScreen() {
           </View>
 
           <Button onPress={() => void saveMeta()} disabled={saving || !name.trim()}>
-            {saving ? 'Saving…' : 'Save program'}
+            {saving ? 'Saving…' : 'Save plan'}
           </Button>
 
           {programId ? (
@@ -304,7 +364,7 @@ export default function ProgramEditScreen() {
       <Dialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete program?"
+        title="Delete plan?"
         description="This cannot be undone. Your routines stay intact."
         footer={
           <>

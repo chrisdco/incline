@@ -111,7 +111,7 @@ async function evaluateNudges(
       const stats = await getProgressStats(8);
       if (!isCancelled()) {
         const fresh = useSettings.getState();
-        const statuses = evaluateAchievements(stats, unit);
+        const statuses = evaluateAchievements(stats, unit, fresh.showStreaks);
         const ids = newlyUnlockedAchievementIds(fresh.seenAchievementIds, statuses);
         for (const id of ids) {
           const def = statuses.find((a) => a.id === id);
@@ -138,7 +138,7 @@ async function evaluateNudges(
  */
 export function useNudgeSync() {
   const abandonedEnabled = useSettings((s) => s.abandonedNudgeEnabled);
-  const streakEnabled = useSettings((s) => s.streakNudgeEnabled);
+  const streakEnabled = useSettings((s) => s.streakNudgeEnabled && s.showStreaks);
   const milestoneEnabled = useSettings((s) => s.milestoneNudgeEnabled);
   const unit = useSettings((s) => s.unit);
   const syncing = useRef(false);

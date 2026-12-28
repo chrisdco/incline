@@ -1,6 +1,5 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { isoDate, startOfDay, startOfWeek } from '@/db/calc';
-
-const WEEK_MS = 7 * 86_400_000;
 
 /**
  * Local calendar-day key (`YYYY-MM-DD` in the device time zone) for an epoch
@@ -41,13 +40,14 @@ export function computeWeeklyStreak(startedAts: number[], now = Date.now()): num
   if (startedAts.length === 0) return 0;
   const weeks = new Set(startedAts.map((t) => isoDate(startOfWeek(t))));
   const thisWeek = isoDate(startOfWeek(now));
-  const lastWeek = isoDate(startOfWeek(now) - WEEK_MS);
+  // Calendar steps, not 168 hours: a week with a clock change is an hour off.
+  const lastWeek = isoDate(addDays(startOfWeek(now), -7));
   if (!weeks.has(thisWeek) && !weeks.has(lastWeek)) return 0;
-  let cursor = weeks.has(thisWeek) ? now : now - WEEK_MS;
+  let cursor = weeks.has(thisWeek) ? startOfWeek(now) : addDays(startOfWeek(now), -7);
   let streak = 0;
-  while (weeks.has(isoDate(startOfWeek(cursor)))) {
+  while (weeks.has(isoDate(cursor))) {
     streak++;
-    cursor -= WEEK_MS;
+    cursor = addDays(cursor, -7);
   }
   return streak;
 }
@@ -59,9 +59,7 @@ export function computeBestWeeklyStreak(startedAts: number[]): number {
   let best = 1;
   let run = 1;
   for (let i = 1; i < weeks.length; i++) {
-    const prev = new Date(`${weeks[i - 1]}T00:00:00`).getTime();
-    const cur = new Date(`${weeks[i]}T00:00:00`).getTime();
-    if (cur - prev === WEEK_MS) {
+    if (isoDate(addDays(parseLocalDate(weeks[i - 1]).getTime(), 7)) === weeks[i]) {
       run++;
       best = Math.max(best, run);
     } else {

@@ -4,9 +4,8 @@ import { bodyEntriesForDisplay, bodyMetricUnit, sanitizeEnabledBodyMetrics } fro
 import { LB_PER_KG, labelledToCanonical } from '@/lib/units';
 
 describe('sanitizeEnabledBodyMetrics', () => {
-  it('keeps bodyweight and drops unknowns', () => {
+  it('keeps bodyweight off when it was turned off, and drops unknowns', () => {
     expect(sanitizeEnabledBodyMetrics(['waist', 'nope', 'arms'])).toEqual([
-      'bodyweight',
       'waist',
       'arms',
     ]);

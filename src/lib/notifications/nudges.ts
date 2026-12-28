@@ -64,7 +64,7 @@ export async function scheduleAbandonedNudge(sessionId: number, sessionName: str
     delaySeconds,
     identifier: NOTIFICATION_IDS.abandonedSession,
     title: 'Still training?',
-    body: `${sessionName} is still open — pick up where you left off.`,
+    body: `${sessionName} is still open. Pick up where you left off.`,
     data: { type: 'abandoned_session', sessionId },
   });
 }
@@ -73,7 +73,7 @@ export async function scheduleStreakNudge(streakWeeks: number, weekKey: string):
   return scheduleOneShot({
     identifier: NOTIFICATION_IDS.streakNudge,
     title: 'Streak on the line',
-    body: `${streakWeeks}-week streak ends Sunday — one session keeps it alive.`,
+    body: `${streakWeeks}-week streak ends Sunday. One session keeps it alive.`,
     data: { type: 'streak_nudge', weekKey },
   });
 }

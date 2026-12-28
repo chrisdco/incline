@@ -16,6 +16,8 @@
  */
 import { isRunningInExpoGo } from 'expo';
 
+import { getNotifications } from '@/lib/notifications/core';
+
 import {
   REST_ONGOING_ID,
   REST_TARGETS,
@@ -90,6 +92,19 @@ export async function readRestOngoingDeadline(sessionId: number): Promise<number
     return adoptableDeadline(props, sessionId, Date.now());
   } catch {
     return null;
+  }
+}
+
+/**
+ * Whether a running rest would have its notification. If so, no notification
+ * means the rest was skipped there, and the saved one must not come back.
+ */
+export async function restOngoingIsShown(): Promise<boolean> {
+  if (!getFactory()) return false;
+  try {
+    return (await getNotifications()?.getPermissionsAsync())?.granted === true;
+  } catch {
+    return false;
   }
 }
 

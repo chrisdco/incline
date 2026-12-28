@@ -32,7 +32,6 @@ export function sanitizeEnabledBodyMetrics(value: unknown): BodyMetric[] {
       ),
     ),
   ];
-  if (!cleaned.includes('bodyweight')) cleaned.unshift('bodyweight');
   return cleaned.length > 0 ? cleaned : ['bodyweight', 'waist', 'arms', 'chest'];
 }
 

@@ -112,6 +112,7 @@ export const loadProgressionInputs = cache(async () => {
       primaryMuscle: meta?.muscle ?? null,
       secondaryMuscles: [],
       rpe: effectiveRpe(s.rpe, asRepQuality(s.rep_quality)),
+      dirty: asRepQuality(s.rep_quality) === "dirty",
       setType: s.set_type ?? null,
     });
   }

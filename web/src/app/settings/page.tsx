@@ -1,10 +1,15 @@
 import Link from "next/link";
 
+import { IntentLink } from "@/components/intent-link";
+import { sharedText } from "../../../../src/contracts/people/coach";
+import { getMyAccess } from "@/lib/access";
+import { showsFeature } from "../../../../src/contracts/access/features";
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
+import { getCoachLinks } from "@/lib/coach-actions";
 import { getDeletionStatusAction } from "@/lib/account-actions";
 import { setAutonomyAction } from "@/lib/progression-actions";
 import { setMascotAction } from "@/lib/prefs-actions";
-import { DEFAULT_MASCOT, isMascotPref, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
+import { DEFAULT_MASCOT, isMascotPref, MASCOT_ABOUT, MASCOT_STYLE_COPY, MASCOT_STYLES, type MascotPref } from "../../../../src/contracts/visual/mascot";
 import { Mascot } from "@/components/mascot";
 import { AUTONOMY_COPY, PROGRESSION_AUTONOMY, isProgressionAutonomy } from "../../../../src/contracts/coaching/progression";
 import DangerZone from "@/components/danger-zone";
@@ -19,9 +24,11 @@ export default async function SettingsPage() {
   // Shipped dark until real users: no status query, no danger zone, no extra
   // network. Flip ACCOUNT_DELETION_ENABLED to expose the whole flow.
   const deletionEnabled = process.env.ACCOUNT_DELETION_ENABLED === "true";
-  const [profile, prefs, deletion] = await Promise.all([
+  const [{ access }, profile, prefs, coaches, deletion] = await Promise.all([
+    getMyAccess(),
     getProfile(),
     getPrefs(),
+    getCoachLinks(),
     deletionEnabled ? getDeletionStatusAction() : Promise.resolve(null),
   ]);
 
@@ -32,7 +39,7 @@ export default async function SettingsPage() {
       <Card>
         <SectionTitle>Profile</SectionTitle>
         {!profile ? (
-          <p className="text-sm text-zinc-500">No profile yet — finish onboarding in the mobile app first.</p>
+          <p className="text-sm text-zinc-500">No profile yet. Finish setting up in the app first.</p>
         ) : (
           <form action={updateProfileAction} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm">
@@ -78,6 +85,21 @@ export default async function SettingsPage() {
 
       <Card>
         <SectionTitle>Coaching</SectionTitle>
+        {coaches?.length ? (
+          <ul className="mb-4 divide-y divide-hairline border-b border-hairline">
+            {coaches.map((c) => (
+              <li key={c.id}>
+                <IntentLink
+                  href={`/coach/${c.id}`}
+                  className="-mx-2 block rounded-xl px-2 py-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                  <span className="block text-sm font-medium">{c.status === "pending" ? `${c.from_name} wants to coach you` : `${c.from_name}, your coach`}</span>
+                  <span className="block text-xs text-zinc-500">{sharedText(c)}</span>
+                </IntentLink>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <form action={setAutonomyAction} className="flex flex-col gap-3">
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">Plateau fixes</legend>
@@ -108,7 +130,7 @@ export default async function SettingsPage() {
         <SectionTitle>Character</SectionTitle>
         <form action={setMascotAction} className="flex flex-col gap-3">
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm text-zinc-500">Shows up small in Ask, on rest days and on records. Syncs to your phone.</legend>
+            <legend className="mb-1 text-sm text-zinc-500">{MASCOT_ABOUT}</legend>
             {([...MASCOT_STYLES, "off"] as MascotPref[]).map((m) => (
               <label key={m} className="flex items-center gap-3 text-sm">
                 <input
@@ -157,28 +179,42 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
-        <SectionTitle>Connected AI</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
-        <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          Manage connections
+        <SectionTitle>Messages</SectionTitle>
+        <p className="mb-3 text-sm text-zinc-500">Report a problem, share an idea or ask a question, and read the replies.</p>
+        <Link href="/messages" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          Message Incline
         </Link>
       </Card>
 
-      <Card>
-        <SectionTitle>What Incline knows</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
-        <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          See memory
-        </Link>
-      </Card>
+      {showsFeature(access, "mcp") ? (
+        <Card>
+          <SectionTitle>Connected AI</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Connect Claude and other AI apps, choose what they can change, and undo what they did.</p>
+          <Link href="/connected-ai" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            Manage connections
+          </Link>
+        </Card>
+      ) : null}
 
-      <Card>
-        <SectionTitle>AI limits</SectionTitle>
-        <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
-        <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
-          See limits
-        </Link>
-      </Card>
+      {showsFeature(access, "ai.ask") || showsFeature(access, "mcp") ? (
+        <Card>
+          <SectionTitle>What Incline knows</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Facts Ask and Claude use to tailor answers, like an injury or the equipment you have. Edit or delete any of them.</p>
+          <Link href="/memory" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            See memory
+          </Link>
+        </Card>
+      ) : null}
+
+      {(["ai.ask", "ai.narrate", "ai.plans"] as const).some((k) => showsFeature(access, k)) ? (
+        <Card>
+          <SectionTitle>AI limits</SectionTitle>
+          <p className="mb-3 text-sm text-zinc-500">Today&apos;s allowance for each AI feature, and asking for more.</p>
+          <Link href="/ai-limits" className="inline-block rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+            See limits
+          </Link>
+        </Card>
+      ) : null}
 
       <Card>
         <SectionTitle>Synced preferences (read-only)</SectionTitle>

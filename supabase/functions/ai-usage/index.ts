@@ -14,6 +14,7 @@ import {
   type UserUsage,
 } from '../_shared/contracts/ai/usage.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
+import { adminKeyUser, isAdmin } from '../_shared/edge/admin.ts';
 import { routeFor, shouldEscalate, type ModelRow } from '../_shared/contracts/ai/routing.ts';
 import { CHAT_TOOLS } from '../_shared/contracts/ai/chat-tools.ts';
 import { toOpenAiTool } from '../_shared/contracts/ai/chat.ts';
@@ -141,12 +142,6 @@ async function requestMore(db: SupabaseClient, userId: string, body: unknown): P
   if (error?.code === '23505') return json(200, { ok: true, request: await latestRequest(db, userId), existing: true });
   if (error) return json(500, { ok: false, error: 'unavailable' });
   return json(200, { ok: true, request: data });
-}
-
-/** Owner and staff only. Anyone else gets the same 404 as an unknown route. */
-async function isAdmin(db: SupabaseClient, userId: string): Promise<boolean> {
-  const access = await loadAccess(db, userId, []);
-  return access !== 'unavailable' && access.status === 'active' && (access.tier === 'owner' || access.tier === 'staff');
 }
 
 async function adminView(db: SupabaseClient, url: URL): Promise<Response> {
@@ -527,39 +522,6 @@ async function askProbe(db: SupabaseClient, userId: string, body: unknown): Prom
     }
   }
   return json(502, { ok: false, error: 'no_model_answered', tried, decision: picked.decision });
-}
-
-let serviceKeyOk: { key: string; at: number } | null = null;
-
-/**
- * Whether `key` is a service-level key of this project. Asked of the project
- * itself: only a service key reads `ai_pools` past RLS. Works for the legacy
- * service role JWT and the new secret keys alike. Cached for 5 minutes.
- */
-async function isServiceKey(key: string): Promise<boolean> {
-  if (serviceKeyOk && serviceKeyOk.key === key && Date.now() - serviceKeyOk.at < 300_000) return true;
-  const url = Deno.env.get('SUPABASE_URL');
-  if (!url) return false;
-  try {
-    const res = await fetch(`${url}/rest/v1/ai_pools?select=id&limit=1`, {
-      headers: { apikey: key, ...(key.startsWith('ey') ? { Authorization: `Bearer ${key}` } : {}) },
-      signal: AbortSignal.timeout(5_000),
-    });
-    const rows = res.ok ? ((await res.json()) as unknown[]) : [];
-    const ok = Array.isArray(rows) && rows.length > 0;
-    if (ok) serviceKeyOk = { key, at: Date.now() };
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Terminal access for the owner (scripts/ai-check.mjs): the service role key acts as the owner account. */
-async function adminKeyUser(req: Request, db: SupabaseClient): Promise<string | null> {
-  const given = req.headers.get('x-incline-admin')?.trim();
-  if (!given || given.length < 30 || !(await isServiceKey(given))) return null;
-  const { data } = await db.from('account_access').select('user_id').eq('tier', 'owner').eq('status', 'active').limit(1).maybeSingle();
-  return (data as { user_id?: string } | null)?.user_id ?? null;
 }
 
 Deno.serve(async (req) => {

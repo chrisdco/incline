@@ -27,7 +27,8 @@ vi.mock('@/db/client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
-import { resetAccountPreferences, useSettings } from '../settings-store';
+import { pickAccountPrefs } from '@/sync/account-prefs';
+import { applyRemoteAccountPrefs, resetAccountPreferences, useSettings } from '../settings-store';
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -39,6 +40,7 @@ describe('resetAccountPreferences', () => {
     s.setUnit('imperial');
     s.setHaptics(false);
     s.setKeepScreenAwake(false);
+    s.setWidgetHideWeights(true);
     s.setWorkoutRemindersEnabled(true);
     s.setWorkoutReminderDays([0]);
     s.setWorkoutReminderTime(7, 30);
@@ -59,6 +61,7 @@ describe('resetAccountPreferences', () => {
     expect(after.unit).toBe('metric');
     expect(after.hapticsEnabled).toBe(true);
     expect(after.keepScreenAwake).toBe(true);
+    expect(after.widgetHideWeights).toBe(false);
     expect(after.workoutRemindersEnabled).toBe(false);
     expect(after.workoutReminderDays).toEqual([1, 3, 5]);
     expect(after.workoutReminderHour).toBe(18);
@@ -73,5 +76,37 @@ describe('resetAccountPreferences', () => {
     expect(after.exerciseMediaStyle).toBe('auto');
     // Device taste survives.
     expect(after.dismissedAnnouncementIds).toContain('welcome-v1');
+  });
+});
+
+describe('applyRemoteAccountPrefs', () => {
+  it('keeps this phone\'s choice for a pref the cloud row does not mention', () => {
+    useSettings.setState({ mascot: 'off', dumbbellLoadDefault: 'total', weeklyWorkoutGoal: 5 });
+    applyRemoteAccountPrefs({ weeklyWorkoutGoal: 3 });
+    const s = useSettings.getState();
+    expect(s.weeklyWorkoutGoal).toBe(3);
+    expect(s.mascot).toBe('off');
+    expect(s.dumbbellLoadDefault).toBe('total');
+  });
+});
+
+describe('hiding what someone would rather not see', () => {
+  it('hides body weight and streaks, and keeps them hidden on the next phone', () => {
+    resetAccountPreferences();
+    useSettings.getState().setShowStreaks(false);
+    useSettings.getState().toggleBodyMetric('bodyweight');
+    const sent = pickAccountPrefs({ ...useSettings.getState() });
+
+    resetAccountPreferences();
+    expect(useSettings.getState().showStreaks).toBe(true);
+    applyRemoteAccountPrefs(sent);
+    expect(useSettings.getState().showStreaks).toBe(false);
+    expect(useSettings.getState().enabledBodyMetrics).toEqual(['waist', 'arms', 'chest']);
+  });
+
+  it('keeps the last body metric on', () => {
+    useSettings.setState({ enabledBodyMetrics: ['waist'] });
+    useSettings.getState().toggleBodyMetric('waist');
+    expect(useSettings.getState().enabledBodyMetrics).toEqual(['waist']);
   });
 });

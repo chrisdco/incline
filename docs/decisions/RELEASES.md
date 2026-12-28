@@ -52,28 +52,42 @@ only (alpha, beta, preview); Play handles production. One feed read per
 app open, tap opens the always-latest link, ✕ hides it until the next
 build. Web already links the newest APK; MCP and Ask don't install apps.
 
-## Shipping to alpha (automatic)
+## Shipping to alpha (on request, since 2026-12-15)
 
-`.eas/workflows/deploy-alpha.yml` runs on every push to `main` that touches
-the app (`src/`, `assets/`, `plugins/`, `patches/`, `app.json`, `eas.json`,
-`package.json`, the lockfile and bundler config). The rest (docs, `web/`,
-`supabase/`) doesn't touch the app, so it doesn't trigger a run.
+Merging to `main` does **not** reach the phone. Work collects on `main` and
+goes out when the owner says so ("send it to my phone"), or with a release.
+
+- **When:** the owner asks; a release; or an urgent fix (crash, lost data,
+  can't sign in, can't log a set), which is proposed and sent after a yes.
+  Everything else waits.
+- **Before sending:** main is green; say in a line or two what is going out.
+- **After sending:** check that the run made an update. A run that finds no
+  fitting build ends green but sends nothing.
+- **Budget:** 60 free EAS workflow minutes a month, about 3.5 per update, so
+  about 17. Aim for at most 4 a month and keep the rest for urgent fixes.
+  Change these numbers here.
+- **Minutes used up:** `eas update` from the dev PC uses none, but needs an LF
+  checkout and the installed build's runtime version.
+- **Back to automatic:** add the `push` trigger to the workflow again, or
+  publish from GitHub Actions (free for this public repo, needs `EXPO_TOKEN`).
+
+`.eas/workflows/deploy-alpha.yml` does the sending:
 
 1. **Fingerprint** on EAS, with the `preview` environment (the alpha profile's).
    A local Windows fingerprint differs from EAS's, so trust this one.
 2. **Find alpha build** for that Android fingerprint, waiting on one already
    in progress.
-3. Found → **OTA** to channel `alpha` (android). Not found → **new alpha
-   build**, which the webhook and mirror pick up like any other build. The
+3. Found → **OTA** to channel `alpha` (android). Not found → nothing is
+   sent, unless `new_build` is on: then a **new alpha build**, which the webhook and mirror pick up like any other build. The
    update-available row then tells installs to fetch it.
 
-Runs queue and never overlap; merges in between collapse into the newest.
+Runs never overlap.
 
 **Build from git, not from this Windows checkout.** Windows working files are
 CRLF (`core.autocrlf`) while git and EAS checkouts are LF, so a build or
 update uploaded from a Windows tree has a different fingerprint than the
 same commit on EAS. Run by hand with `--ref main`, never a local upload,
-or the next merge won't find a matching build. (Build 2, runtime
+or the next run won't find a matching build. (Build 2, runtime
 `f2a3b842`, was a Windows upload; the first git run on 2026-11-25 rebuilt
 as `18fc7f1e`.)
 Run it by hand from the Workflows tab on expo.dev, or with

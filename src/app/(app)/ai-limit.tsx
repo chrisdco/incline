@@ -77,7 +77,7 @@ export default function AiLimitScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
         <Caption className="mb-2">
           Incline AI is free while we test it, so each feature has a daily allowance. Each one resets 24 hours after its first use.

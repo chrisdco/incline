@@ -131,6 +131,15 @@ describe('routine updates from a workout', () => {
     );
   });
 
+  it('refuses a version it cannot read, instead of emptying the routine', async () => {
+    const db = currentDb!;
+    const applied = await updateRoutineFromWorkout(1, next, 'workout-update');
+    const now = await live(db);
+    await db.runAsync("UPDATE template_versions SET rows_json = '[{\"id\": 1' WHERE id = ?", applied!.versionId!);
+    expect(await restoreTemplateVersion(applied!.versionId!)).toBe(false);
+    expect(await live(db)).toEqual(now);
+  });
+
   it('keeps at most MAX_TEMPLATE_VERSIONS per routine', async () => {
     for (let i = 0; i < MAX_TEMPLATE_VERSIONS + 3; i++) {
       await updateRoutineFromWorkout(1, [{ exerciseId: 1, sets: 1 + (i % 5), restSeconds: 60 }], 'workout-rest');

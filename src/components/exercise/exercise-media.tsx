@@ -88,6 +88,8 @@ export function ExerciseMedia({
               : { uri: source.frames[frameIndex % source.frames.length] ?? source.frames[0] }
           }
           style={{ width: '100%', height }}
+          // The illustrations are plain white shapes: ink them on a light theme.
+          tintColor={source.kind === 'illustration' && !isDark ? colors.foreground : undefined}
           contentFit="contain"
           autoplay
           transition={source.kind === 'illustration' ? 150 : 0}
@@ -134,6 +136,9 @@ export function ExerciseThumb({
   // Rows get the ~1.2 KB still, not the ~280 KB animated GIF (which also kept
   // animating and filled the image disk cache). Missing still: fall back once.
   const [stillFailed, setStillFailed] = useState(false);
+  const colors = useThemeHex();
+  const isDark = useAppColorScheme() === 'dark';
+  const ink = source?.kind === 'illustration' && !isDark ? colors.foreground : undefined;
   const still = source?.kind === 'gif' && !stillFailed ? exerciseThumbUrl(source.uri) : null;
 
   if (!source) {
@@ -156,6 +161,7 @@ export function ExerciseThumb({
       <Image
         source={{ uri }}
         style={{ width: size, height: size }}
+        tintColor={ink}
         contentFit="cover"
         recyclingKey={uri}
         onError={still ? () => setStillFailed(true) : undefined}

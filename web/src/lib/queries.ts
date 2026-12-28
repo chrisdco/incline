@@ -1,10 +1,23 @@
 import { revalidatePath } from "next/cache";
+import { cache } from "react";
 
 import { supabaseForUser } from "./supabase";
 import { toDisplayWeight, weekStart } from "./format";
 import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
+import { gymAliasMatches, twinOf } from "../../../src/contracts/catalog/same-lift";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
+import { typicalDuration } from "../../../src/contracts/templates/last-done";
 import { catalogMuscle, seedIdFromExternal } from "../../../src/contracts/mcp/tools";
+import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from "../../../src/contracts/plans/plan-overview";
+import { keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLiftProgress, type LiftPoint } from "../../../src/contracts/plans/plan-goal";
+import { bodyTrend, type BodyTrend } from "../../../src/contracts/plans/arcs";
+import { planReport, type PlanReport } from "../../../src/contracts/plans/plan-report";
+import { planSuggestions, type PlanSuggestion } from "../../../src/contracts/plans/plan-adapt";
+import { getProgression } from "./progression";
+import { planProgress } from "../../../src/contracts/plans/plan-progress";
+import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
+import { localToday, zoneOffsetMs } from "./viewer-day";
+import type { BodyGoal } from "../../../src/contracts/plans/plan-goal";
 
 const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
 import type {
@@ -22,6 +35,7 @@ import type {
   WorkoutLogRow,
 } from "./types";
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
+import { weekStreak, weeklyBuckets } from "../../../src/contracts/social/profile";
 
 const NOT_DELETED = "deleted_at.is.null";
 
@@ -29,7 +43,8 @@ async function authed() {
   return supabaseForUser();
 }
 
-export async function getProfile(): Promise<ProfileRow | null> {
+/** Cached per request: several sections of a page read it. */
+export const getProfile = cache(async function getProfile(): Promise<ProfileRow | null> {
   const { supabase, userId } = await authed();
   const { data } = await supabase
     .from("profiles")
@@ -38,7 +53,7 @@ export async function getProfile(): Promise<ProfileRow | null> {
     .is("deleted_at", null)
     .maybeSingle();
   return (data as ProfileRow | null) ?? null;
-}
+});
 
 export async function updateProfileAction(formData: FormData): Promise<void> {
   "use server";
@@ -124,8 +139,12 @@ export interface DashboardData {
   /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
   last7: WindowTotals;
   prev7: WindowTotals;
+  /** Finished sessions in the last 30 days (Progress summary, same span as the app's default). */
+  last30Sessions: number;
   /** Volume per day, Monday first: this week (null for days still to come) and last week. */
   weekByDay: { current: (number | null)[]; previous: number[] };
+  /** Workouts per day, Monday first, for the same two weeks. */
+  weekSessionsByDay: { current: number[]; previous: number[] };
 }
 
 export interface WindowTotals {
@@ -259,11 +278,14 @@ export async function getDashboard(): Promise<DashboardData> {
   // This Monday-week and the one before, per day, from the same logs (no extra query).
   const current: (number | null)[] = new Array(7).fill(0);
   const previous: number[] = new Array(7).fill(0);
+  const currentCount = new Array<number>(7).fill(0);
+  const previousCount = new Array<number>(7).fill(0);
   const prevStart = ws - 7 * DAY;
   for (const l of logs) {
     const t = new Date(l.started_at).getTime();
     if (t < prevStart) continue;
     const d = Math.min(6, Math.floor((t - (t >= ws ? ws : prevStart)) / DAY));
+    (t >= ws ? currentCount : previousCount)[d] += 1;
     if (t >= ws) current[d] = (current[d] ?? 0) + vol(l);
     else previous[d] += vol(l);
   }
@@ -275,7 +297,9 @@ export async function getDashboard(): Promise<DashboardData> {
     totalVolume,
     last7: windowTotals(now - 7 * DAY, now + DAY),
     prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
+    last30Sessions: logs.filter((l) => new Date(l.started_at).getTime() >= now - 30 * DAY).length,
     weekByDay: { current, previous },
+    weekSessionsByDay: { current: currentCount, previous: previousCount },
     weekSessions: thisWeek.length,
     weekVolume: thisWeek.reduce((a, l) => a + vol(l), 0),
     streakWeeks,
@@ -327,6 +351,80 @@ export async function getWorkout(id: string): Promise<{ log: WorkoutLogRow; sets
   const setRows = (setsRes.data ?? []) as SetEntryRow[];
   const names = await resolveExercises(setRows);
   return { log: log as WorkoutLogRow, sets: setRows, names };
+}
+
+export interface RoutineFacts {
+  /** Usual minutes from the last five workouts; null until there is one. */
+  minutes: number | null;
+  /** Start of the last finished workout, ms; null when never done. */
+  lastDoneAt: number | null;
+}
+
+/** Usual time and last done per routine, from finished workouts newest first (same rule as the app). */
+export function routineFacts(logs: readonly { template_id: string | null; started_at: string; duration_seconds: number }[]): Map<string, RoutineFacts> {
+  const seconds = new Map<string, number[]>();
+  const last = new Map<string, number>();
+  for (const l of logs) {
+    if (!l.template_id) continue;
+    if (!last.has(l.template_id)) last.set(l.template_id, Date.parse(l.started_at));
+    const list = seconds.get(l.template_id) ?? [];
+    if (list.length < 5 && l.duration_seconds > 0) seconds.set(l.template_id, [...list, l.duration_seconds]);
+  }
+  return new Map([...last].map(([id, at]) => [id, { lastDoneAt: at, minutes: typicalDuration(seconds.get(id) ?? [])?.minutes ?? null }]));
+}
+
+/** App muscle names, as people read them: "Upper back", "Hamstrings". */
+export function muscleLabels(muscles: readonly (string | null | undefined)[]): string[] {
+  const seen = new Set(muscles.filter((m): m is string => !!m).map((m) => catalogMuscle(m)));
+  return [...seen].map((m) => m.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+}
+
+export interface RoutineListItem extends RoutineFacts {
+  routine: RoutineRow;
+  exerciseNames: string[];
+  muscles: string[];
+}
+
+/** The routines page: what each one trains, how long it takes, when it was last done. Two round trips for any number. */
+export async function getRoutineList(): Promise<RoutineListItem[]> {
+  const { supabase, userId } = await authed();
+  const [routines, exercisesRes, logsRes] = await Promise.all([
+    getRoutines(),
+    supabase
+      .from("user_template_exercises")
+      .select("template_id,ref_type,catalog_external_id,user_exercise_id,sort_order")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("sort_order")
+      .limit(5000),
+    supabase
+      .from("workout_logs")
+      .select("template_id,started_at,duration_seconds")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .not("template_id", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(1000),
+  ]);
+  const rows = (exercisesRes.data ?? []) as Pick<RoutineExerciseRow, "template_id" | "ref_type" | "catalog_external_id" | "user_exercise_id">[];
+  const names = await resolveExercises(rows);
+  const facts = routineFacts((logsRes.data ?? []) as { template_id: string; started_at: string; duration_seconds: number }[]);
+  const byRoutine = new Map<string, ResolvedExercise[]>();
+  for (const r of rows) {
+    const ex = names.get(`${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`);
+    if (ex) byRoutine.set(r.template_id, [...(byRoutine.get(r.template_id) ?? []), ex]);
+  }
+  return routines.map((routine) => {
+    const list = byRoutine.get(routine.id) ?? [];
+    return {
+      routine,
+      exerciseNames: list.map((e) => e.name),
+      muscles: muscleLabels(list.map((e) => e.muscle)),
+      minutes: facts.get(routine.id)?.minutes ?? null,
+      lastDoneAt: facts.get(routine.id)?.lastDoneAt ?? null,
+    };
+  });
 }
 
 export async function getRoutines(): Promise<RoutineRow[]> {
@@ -422,7 +520,13 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS).order("name").limit(prefilter ? 1000 : 2000);
     let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(500);
     if (prefilter && terms.length > 0) {
-      catalogQuery = catalogQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
+      const aliasIds = gymAliasMatches(query);
+      catalogQuery = catalogQuery.or(
+        [
+          ...terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]),
+          ...(aliasIds.length ? [`external_id.in.(${aliasIds.map((id) => `"${id}"`).join(",")})`] : []),
+        ].join(","),
+      );
       customQuery = customQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `primary_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
     }
     if (muscle) {
@@ -462,7 +566,7 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
     catalog: rankSearch(
       query,
       candidates.catalog,
-      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category }),
+      (ex) => ({ name: ex.name, muscles: [ex.target_muscle, ...(ex.secondary_muscles ?? [])], equipment: ex.equipment, kind: ex.category, externalId: ex.external_id }),
       (ex) => boost(`catalog:${ex.external_id}`),
     ).map((r) => r.item),
     custom: rankSearch(
@@ -474,10 +578,25 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
   };
 }
 
+/**
+ * A catalog exercise by id. A built-in id ("seed:12") resolves to its exact
+ * catalog twin's picture and steps under the built-in name and id, so history
+ * still reads the built-in's own sets (contracts/catalog/same-lift).
+ */
 export async function getCatalogExercise(externalId: string): Promise<CatalogExerciseRow | null> {
   const { supabase } = await authed();
-  const { data } = await supabase.from("exercises").select("*").eq("external_id", externalId).maybeSingle();
-  return (data as CatalogExerciseRow | null) ?? null;
+  const seed = SEED_BY_ID.get(seedIdFromExternal(externalId) ?? -1);
+  const lookup = seed ? twinOf(externalId) : externalId;
+  const { data } = lookup ? await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle() : { data: null };
+  const row = (data as CatalogExerciseRow | null) ?? null;
+  if (!seed) return row;
+  if (row) return { ...row, external_id: externalId, name: seed[1] };
+  // A built-in exercise with no catalog twin still has a page: its own facts, your history.
+  const [, name, muscle, secondary, equipment] = seed;
+  return {
+    external_id: externalId, name, body_part: muscle, equipment, target_muscle: muscle, secondary_muscles: secondary,
+    movement_pattern: "", category: "strength", is_compound: secondary.length > 1, difficulty: "", instructions: [], gif_url: "", tips: "",
+  } as unknown as CatalogExerciseRow;
 }
 
 export async function getCustomExercise(id: string): Promise<CustomExerciseRow | null> {
@@ -538,51 +657,6 @@ export interface WeekBucket {
   weekStart: string;
   sessions: number;
   volume: number;
-}
-
-export interface TwoWeekData {
-  week: WorkoutLogRow[];
-  prev: WorkoutLogRow[];
-  sets: SetEntryRow[];
-  displayUnit: string;
-}
-
-/** Week vs previous-week logs plus their completed sets in two queries. */
-export async function getTwoWeekData(): Promise<TwoWeekData> {
-  const { supabase, userId } = await authed();
-  const since = new Date();
-  since.setDate(since.getDate() - 14);
-  const [{ data: profile }, { data: logs }] = await Promise.all([
-    supabase.from("profiles").select("unit").eq("user_id", userId).maybeSingle(),
-    supabase
-      .from("workout_logs")
-      .select("id,name,started_at,ended_at,duration_seconds,total_volume,unit,notes,template_id,user_id")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .gte("started_at", since.toISOString())
-      .order("started_at", { ascending: false })
-      .limit(60),
-  ]);
-  const displayUnit = ((profile as { unit: string } | null)?.unit ?? "metric");
-  const rows = (logs ?? []) as WorkoutLogRow[];
-  const ws = weekStart().getTime();
-  const week = rows.filter((l) => new Date(l.started_at).getTime() >= ws);
-  const prev = rows.filter((l) => new Date(l.started_at).getTime() < ws);
-  const ids = rows.map((l) => l.id);
-  let sets: SetEntryRow[] = [];
-  if (ids.length > 0) {
-    const { data } = await supabase
-      .from("set_entries")
-      .select("id,workout_log_id,weight,reps,completed,set_type")
-      .in("workout_log_id", ids)
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .eq("completed", true)
-      .limit(5000);
-    sets = (data ?? []) as SetEntryRow[];
-  }
-  return { week, prev, sets, displayUnit };
 }
 
 export async function getVolumeSeries(weeks = 12): Promise<WeekBucket[]> {
@@ -654,11 +728,12 @@ export async function getMascot(): Promise<MascotPref> {
   return isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
 }
 
-export async function getPrefs(): Promise<Record<string, unknown>> {
+/** Cached per request: the layout (mascot) and Home both read it. */
+export const getPrefs = cache(async function getPrefs(): Promise<Record<string, unknown>> {
   const { supabase, userId } = await authed();
   const { data } = await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle();
   return ((data as { payload: Record<string, unknown> } | null)?.payload ?? {}) as Record<string, unknown>;
-}
+});
 
 export interface MuscleSlice {
   muscle: string;
@@ -736,15 +811,13 @@ export async function getRecords(displayUnit: string): Promise<RecordRow[]> {
   // Chunked parallel: one round trip instead of one per 200 ids.
   const logChunks: string[][] = [];
   for (let i = 0; i < logIds.length; i += 200) logChunks.push(logIds.slice(i, i + 200));
-  const logResults = await Promise.all(
-    logChunks.map((chunk) =>
-      supabase.from("workout_logs").select("id,unit").in("id", chunk).eq("user_id", userId),
-    ),
-  );
+  const [logResults, names] = await Promise.all([
+    Promise.all(logChunks.map((chunk) => supabase.from("workout_logs").select("id,unit").in("id", chunk).eq("user_id", userId))),
+    resolveExercises(rows),
+  ]);
   for (const res of logResults) {
     for (const l of (res.data ?? []) as { id: string; unit: string }[]) unitByLog.set(l.id, l.unit);
   }
-  const names = await resolveExercises(rows);
   const byKey = new Map<string, RecordRow>();
   for (const s of rows) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;
@@ -783,3 +856,377 @@ export async function getTrainingDays(year: number): Promise<Map<string, number>
 }
 
 export { NOT_DELETED };
+
+/**
+ * Profile page body (PROFILE.md §4): totals, week buckets for chart, strip
+ * and streak (the contract's bucketing, same as the app), pinned lifts.
+ * Volume here is in the display unit (web converts per log).
+ */
+export async function getProfilePage(profile: ProfileRow): Promise<{
+  totalWorkouts: number;
+  weeks: ReturnType<typeof weeklyBuckets>;
+  streakWeeks: number;
+  pinned: RecordRow[];
+  recent: WorkoutLogRow[];
+}> {
+  const { supabase, userId } = await authed();
+  const now = Date.now();
+  const since = new Date(now - 104 * 7 * 86_400_000).toISOString();
+  const [{ count }, { data }, recent] = await Promise.all([
+    supabase.from("workout_logs").select("id", { count: "exact", head: true }).eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null),
+    supabase
+      .from("workout_logs")
+      .select("id,started_at,ended_at,total_volume,unit")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .gte("started_at", since)
+      .order("started_at", { ascending: true }),
+    getWorkouts(5),
+  ]);
+  const displayUnit = profile.unit ?? "metric";
+  const logs = (data ?? []) as { id: string; started_at: string; ended_at: string; total_volume: number; unit: string }[];
+  const recentIds = logs.filter((l) => Date.parse(l.started_at) >= now - 13 * 7 * 86_400_000);
+  const working = await getWorkingVolumesForLogs(
+    recentIds.map((l) => l.id),
+    new Map(recentIds.map((l) => [l.id, l.unit])),
+    displayUnit,
+  );
+  const points = logs.map((l) => ({
+    startedAt: Date.parse(l.started_at),
+    volumeKg: working.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit),
+    durationMs: Date.parse(l.ended_at) - Date.parse(l.started_at),
+  }));
+  const streakWeeks = weekStreak(weeklyBuckets(points, now, 1, 104));
+  const pinnedKeys = parsePinned(profile.pinned_lifts);
+  const pinned = pinnedKeys.length ? (await getRecords(displayUnit)) : [];
+  const byKey = new Map(pinned.map((r) => [r.key, r]));
+  return {
+    totalWorkouts: count ?? 0,
+    weeks: weeklyBuckets(points, now, 1),
+    streakWeeks,
+    pinned: pinnedKeys.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])),
+    recent: recent.logs,
+  };
+}
+
+function parsePinned(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").slice(0, 3) : [];
+}
+
+const DAY_MS = 86_400_000;
+
+export interface ActivePlanInputs {
+  programId: string;
+  name: string;
+  weeks: number;
+  /** First day (day number in the viewer's calendar). */
+  startDay: number;
+  adjustments: PlanAdjustments;
+  slots: { week: number; day: number; routineId: string | null; name: string | null }[];
+  /** Finished workouts since the start; startedAt is shifted into the viewer's day (see zoneOffsetMs). */
+  workouts: { startedAt: number; routineId: string | null; name: string | null }[];
+  /** Primary muscles per plan routine, for the 48 h rule when shifting. */
+  muscles: Map<string, string[]>;
+  /** "Now", shifted like the workouts. */
+  now: number;
+  offset: number;
+}
+
+/**
+ * Everything the plan calendar needs (contracts/plans/plan-shift), cached per
+ * request so the dashboard, sidebar and plan page share one read: the active
+ * row, its plan, slots, routines' muscles and the workouts since the start.
+ * Days are the viewer's (Vercel's IP timezone), like the dashboard.
+ */
+export const getActivePlanInputs = cache(async function getActivePlanInputs(): Promise<ActivePlanInputs | null> {
+  const { supabase, userId } = await authed();
+  const [{ data: activeRow }, today] = await Promise.all([
+    supabase.from("user_active_program").select("custom_program_id, started_at, starts_on, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    localToday(),
+  ]);
+  const a = activeRow as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
+  if (!a?.custom_program_id || !a.started_at) return null;
+  const offset = zoneOffsetMs(today.tz);
+  // starts_on is the phone's chosen date; an older row only has the timestamp, read in the viewer's zone.
+  const startDay = startDayOfRow({ started_at: new Date(Date.parse(a.started_at) + offset).toISOString(), starts_on: a.starts_on });
+  if (startDay === null) return null;
+  const since = new Date(startDay * DAY_MS - offset).toISOString();
+  const [progRes, slotsRes, logsRes] = await Promise.all([
+    supabase.from("user_programs").select("name, weeks").eq("id", a.custom_program_id).eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    supabase.from("user_program_workouts").select("week, day, ref_type, user_template_id").eq("program_id", a.custom_program_id).eq("user_id", userId).is("deleted_at", null),
+    supabase
+      .from("workout_logs")
+      .select("started_at, name, template_id")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .gte("started_at", since)
+      .order("started_at")
+      .limit(1000),
+  ]);
+  const prog = progRes.data as { name: string; weeks: number } | null;
+  if (!prog) return null;
+  const slotRows = (slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
+  const routineIds = [...new Set(slotRows.map((r) => (r.ref_type === "custom" ? r.user_template_id : null)).filter((x): x is string => !!x))];
+  const [namesRes, rowsRes] = routineIds.length
+    ? await Promise.all([
+        supabase.from("user_templates").select("id, name").eq("user_id", userId).in("id", routineIds),
+        supabase.from("user_template_exercises").select("template_id, ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("template_id", routineIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const names = new Map(((namesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const exRows = (rowsRes.data ?? []) as { template_id: string; ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null }[];
+  const resolved = exRows.length ? await resolveExercises(exRows) : new Map<string, ResolvedExercise>();
+  const muscles = new Map<string, string[]>();
+  for (const r of exRows) {
+    const ex = resolved.get(`${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`);
+    if (!ex?.muscle) continue;
+    const m = catalogMuscle(ex.muscle);
+    const list = muscles.get(r.template_id) ?? [];
+    if (!list.includes(m)) list.push(m);
+    muscles.set(r.template_id, list);
+  }
+  return {
+    programId: a.custom_program_id,
+    name: prog.name,
+    weeks: prog.weeks,
+    startDay,
+    adjustments: sanitizeAdjustments(a.adjustments),
+    slots: slotRows.map((r) => {
+      const id = r.ref_type === "custom" ? r.user_template_id : null;
+      return { week: r.week, day: r.day, routineId: id, name: id ? names.get(id) ?? null : null };
+    }),
+    workouts: ((logsRes.data ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
+      startedAt: Date.parse(l.started_at) + offset,
+      routineId: l.template_id,
+      name: l.name,
+    })),
+    muscles,
+    now: Date.now() + offset,
+    offset,
+  };
+});
+
+/** Progress on the shared calendar for the active plan's inputs. */
+export function activePlanProgress(p: ActivePlanInputs) {
+  return planProgress<string>({
+    startedAt: p.startDay * DAY_MS,
+    weeks: p.weeks,
+    schedule: p.slots,
+    workouts: p.workouts,
+    now: p.now,
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(id),
+  });
+}
+
+/**
+ * The active plan's overview by the shared contract (PLANS.md): the same
+ * phases, week, shifted sessions, adherence and sets-vs-band the app shows.
+ * Null unless this plan is the active one. A fixed number of queries.
+ */
+export async function getPlanOverview(programId: string): Promise<PlanOverview | null> {
+  const p = await getActivePlanInputs();
+  if (!p || p.programId !== programId) return null;
+  const { supabase, userId } = await authed();
+  // Pauses move the weeks, so this week's window comes from the calendar (shifted ms → real UTC).
+  const win = planWeekWindow(activePlanProgress(p));
+  const weekTemplates = p.slots.filter((s) => s.week === win.week && s.routineId).map((s) => s.routineId as string);
+  const realFrom = win.from - p.offset;
+  const realTo = win.to - p.offset;
+  const [logsRes, profileRes, plannedRes] = await Promise.all([
+    supabase
+      .from("workout_logs")
+      .select("id")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .not("ended_at", "is", null)
+      .gte("started_at", new Date(realFrom).toISOString())
+      .lt("started_at", new Date(realTo).toISOString())
+      .limit(100),
+    supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    weekTemplates.length
+      ? supabase
+          .from("user_template_exercises")
+          .select("template_id, ref_type, catalog_external_id, user_exercise_id, target_sets")
+          .eq("user_id", userId)
+          .is("deleted_at", null)
+          .in("template_id", [...new Set(weekTemplates)])
+      : Promise.resolve({ data: [] }),
+  ]);
+  const weekLogIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
+  const { data: setRows } = weekLogIds.length
+    ? await supabase
+        .from("set_entries")
+        .select("ref_type, catalog_external_id, user_exercise_id, weight, reps, completed, set_type")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .eq("completed", true)
+        .in("workout_log_id", weekLogIds)
+        .limit(5000)
+    : { data: [] };
+  type Ref = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null };
+  const sets = ((setRows ?? []) as (Ref & { reps: number; set_type: string | null })[]).filter(
+    (s) => (s.set_type ?? "working") === "working" && s.reps > 0,
+  );
+  const planned = (plannedRes.data ?? []) as (Ref & { template_id: string; target_sets: number })[];
+  const names = await resolveExercises([...sets, ...planned]);
+  const keyOf = (r: Ref) => `${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`;
+  const muscles = (r: Ref) => {
+    const ex = names.get(keyOf(r));
+    return { primary: ex?.muscle ? catalogMuscle(ex.muscle) : null, secondary: (ex?.secondary ?? []).map(catalogMuscle) };
+  };
+  const times = new Map<string, number>();
+  for (const t of weekTemplates) times.set(t, (times.get(t) ?? 0) + 1);
+  const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
+  return planOverview({
+    weeks: p.weeks,
+    startedAt: p.startDay * DAY_MS,
+    slots: p.slots,
+    workouts: p.workouts,
+    now: p.now,
+    experience: level === "beginner" || level === "advanced" ? level : "intermediate",
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(String(id)),
+    doneSets: fractionalSets(sets.map((s) => ({ sets: 1, ...muscles(s) }))),
+    plannedSets: weekTemplates.length
+      ? fractionalSets(planned.map((r) => ({ sets: (r.target_sets ?? 0) * (times.get(r.template_id) ?? 1), ...muscles(r) })))
+      : null,
+  });
+}
+
+/**
+ * Key-lift progress for the active plan (contracts/plans/plan-goal): the same
+ * status the app and MCP give. Two set queries (catalog and custom refs), no
+ * per-lift round trips. The line runs to the plan's end, pauses included.
+ */
+export async function getKeyLiftProgress(rawLifts: unknown): Promise<KeyLiftProgress[]> {
+  const lifts = sanitizeKeyLifts(rawLifts);
+  if (!lifts.length) return [];
+  const p = await getActivePlanInputs();
+  if (!p) return [];
+  const { supabase, userId } = await authed();
+  const progress = activePlanProgress(p);
+  const start = p.startDay * DAY_MS - p.offset;
+  const end = progress.endsOn - p.offset;
+  const ext = lifts.filter((l) => l.key.startsWith("catalog:")).flatMap((l) => {
+    const e = l.key.slice(8);
+    return e.startsWith("seed:") ? [e, e.replace("seed:", "seed_")] : [e];
+  });
+  const custom = lifts.filter((l) => l.key.startsWith("custom:")).map((l) => l.key.slice(7));
+  // Inner join on the workout so sets from a deleted workout don't count (the app's query does the same).
+  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at)";
+  const base = () =>
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0).limit(5000);
+  const [catRes, cusRes] = await Promise.all([
+    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
+    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
+  ]);
+  type Row = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number; set_type: string | null; created_at: string };
+  const byKey = new Map<string, LiftPoint[]>();
+  for (const r of [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])]) {
+    if ((r.set_type ?? "working") !== "working") continue;
+    const k = normalizeLiftKey(r.ref_type === "custom" ? `custom:${r.user_exercise_id}` : `catalog:${r.catalog_external_id}`);
+    const list = byKey.get(k) ?? [];
+    list.push({ at: Date.parse(r.created_at), weightKg: r.weight, reps: r.reps });
+    byKey.set(k, list);
+  }
+  return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, Date.now()));
+}
+
+/**
+ * The active plan's report (contracts/plans/plan-report): same contract and
+ * sentence as the app, MCP and Ask. Sets are moved into the overview's
+ * viewer-day frame (+offset) so they land in the right plan week. A fixed
+ * number of queries: plan logs, their exercises' sets, names, bodyweight.
+ */
+export async function getPlanReport(overview: PlanOverview, lifts: readonly KeyLiftProgress[]): Promise<PlanReport | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
+  const { supabase, userId } = await authed();
+  const realStart = overview.progress.startsOn - p.offset;
+  const [logsRes, profileRes, bwRes] = await Promise.all([
+    supabase.from("workout_logs").select("id").eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null).gte("started_at", new Date(realStart).toISOString()).limit(300),
+    supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+    supabase.from("bodyweight_entries").select("weight, unit, recorded_at").eq("user_id", userId).is("deleted_at", null).gte("recorded_at", new Date(realStart).toISOString()).limit(400),
+  ]);
+  type Ref = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null };
+  const logIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
+  const { data: planRefs } = logIds.length
+    ? await supabase.from("set_entries").select("ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("workout_log_id", logIds).limit(5000)
+    : { data: [] };
+  const refs = (planRefs ?? []) as Ref[];
+  const ext = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
+  const custom = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
+  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at, ended_at)";
+  const base = () =>
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).not("workout_logs.ended_at", "is", null).eq("completed", true).gt("reps", 0).limit(5000);
+  const [catRes, cusRes] = await Promise.all([
+    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
+    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
+  ]);
+  type Row = Ref & { weight: number; reps: number; set_type: string | null; created_at: string };
+  const rows = [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])].filter((r) => (r.set_type ?? "working") === "working");
+  const names = await resolveExercises(rows);
+  const keyOf = (r: Ref) => `${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`;
+  const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
+  return planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === "beginner" || level === "advanced" ? level : "intermediate",
+    lifts,
+    sets: rows.map((r) => {
+      const ex = names.get(keyOf(r));
+      return {
+        key: keyOf(r),
+        name: ex?.name ?? "Exercise",
+        at: Date.parse(r.created_at) + p.offset,
+        weightKg: r.weight,
+        reps: r.reps,
+        primary: ex?.muscle ? catalogMuscle(ex.muscle) : null,
+        secondary: (ex?.secondary ?? []).map(catalogMuscle),
+      };
+    }),
+    bodyweight: ((bwRes.data ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
+      at: Date.parse(r.recorded_at) + p.offset,
+      kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight,
+    })),
+    now: p.now,
+  });
+}
+
+/**
+ * Plan suggestions for the web plan page (contracts/plans/plan-adapt): stalls
+ * from the same review as /progress, no check-in (that's on the phone).
+ */
+export async function getPlanSuggestions(overview: PlanOverview): Promise<{ suggestions: PlanSuggestion[]; light: string[] } | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
+  const review = await getProgression().catch(() => null);
+  const suggestions = planSuggestions({
+    overview,
+    adjust: p.adjustments,
+    stalls: (review?.findings ?? []).filter((f) => f.status === "open").map((f) => ({ name: f.name, cause: f.cause })),
+    readiness: null,
+  });
+  return { suggestions, light: p.adjustments.light ?? [] };
+}
+
+/** Weigh-in trend for the active plan's body goal (contracts/plans/arcs); UTC days. */
+export async function getPlanBodyTrend(bodyGoal: BodyGoal): Promise<BodyTrend | null> {
+  const p = await getActivePlanInputs();
+  if (!p) return null;
+  const { supabase, userId } = await authed();
+  const start = p.startDay * DAY_MS - p.offset;
+  const { data } = await supabase
+    .from("bodyweight_entries")
+    .select("weight, unit, recorded_at")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .gte("recorded_at", new Date(start - 14 * 86_400_000).toISOString())
+    .order("recorded_at")
+    .limit(400);
+  const rows = (data ?? []) as { weight: number; unit: string | null; recorded_at: string }[];
+  return bodyTrend(bodyGoal, rows.map((r) => ({ at: Date.parse(r.recorded_at), kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight })), start, Date.now());
+}

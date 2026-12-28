@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { NumberStepper, type NumberStepperHandle } from './number-stepper';
 import { SET_CELL, SET_ROW_HEIGHT } from './set-layout';
 import { formatWeight } from '@/db/calc';
+import { commitOpenNumber } from '@/lib/open-number';
 import { createWeightEdit, kgToInput } from '@/lib/units';
 import type { SetType, Unit } from '@/db/types';
 
@@ -121,6 +122,8 @@ export function SetRow({
   const isDrop = setType === 'drop';
   const dirty = repQuality === 'dirty';
   const shownNumber = number ?? index + 1;
+  /** Said out loud by screen readers, so five ticks don't sound the same. */
+  const spokenSet = isDrop ? `drop set after set ${shownNumber}` : `set ${shownNumber}`;
 
   const toggleClass = cn(
     'h-11 w-11 items-center justify-center rounded-full border-2',
@@ -175,6 +178,7 @@ export function SetRow({
         className="flex-1 items-center justify-center"
         disabled={!hasPrevious || !onApplyPrevious}
         onPress={() => {
+          commitOpenNumber();
           selection();
           onApplyPrevious?.();
         }}
@@ -193,7 +197,7 @@ export function SetRow({
             minimumFontScale={0.8}
             style={{ textAlign: 'center', fontSize: 12 }}
             className="text-muted-foreground">
-            {formatWeight(previousWeight!, unit)}×{previousReps}
+            {formatWeight(previousWeight!, unit)} × {previousReps}
           </Text>
         ) : (
           <Text className="text-xs text-muted-foreground">—</Text>
@@ -212,7 +216,7 @@ export function SetRow({
           if (kg != null) onChangeWeight(kg);
         }}
         decimals={2}
-        label={`Weight, set ${index + 1}`}
+        label={`Weight, ${spokenSet}`}
         style={SET_CELL.input}
         onSubmitNext={() => repsRef.current?.focus()}
       />
@@ -220,7 +224,7 @@ export function SetRow({
         ref={repsRef}
         value={reps}
         onChange={onChangeReps}
-        label={`Reps, set ${index + 1}`}
+        label={`Reps, ${spokenSet}`}
         style={SET_CELL.input}
         onSubmitNext={onSubmitReps}
       />
@@ -228,13 +232,14 @@ export function SetRow({
       <View style={SET_CELL.done} className="items-center">
         {onToggleComplete ? (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={completed ? 'Mark incomplete' : 'Complete set'}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Complete ${spokenSet}`}
             accessibilityHint={onLongPressComplete ? 'Long-press to mark dirty reps' : undefined}
             accessibilityState={{ checked: completed }}
             onLongPress={
               onLongPressComplete
                 ? () => {
+                    commitOpenNumber();
                     notify(Haptics.NotificationFeedbackType.Warning);
                     onLongPressComplete();
                   }
@@ -242,6 +247,7 @@ export function SetRow({
             }
             delayLongPress={350}
             onPress={() => {
+              commitOpenNumber();
               if (completed) {
                 impact(Haptics.ImpactFeedbackStyle.Light);
               } else {
@@ -284,7 +290,7 @@ export function SetRow({
             onRemove();
           }}
           accessibilityRole="button"
-          accessibilityLabel="Delete set"
+          accessibilityLabel={`Delete ${spokenSet}`}
           className="w-[72px] items-center justify-center bg-destructive">
           <Icon icon={Trash2} size={18} color="destructive-foreground" />
         </Pressable>

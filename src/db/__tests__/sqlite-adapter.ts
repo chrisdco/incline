@@ -30,7 +30,7 @@ function normalize(params: unknown[]): unknown[] {
 }
 
 export function createTestDatabase(opts?: {
-  failOn?: { failOn: RegExp | null } | RegExp | null;
+  failOn?: RegExp | null;
   /**
    * Custom DDL instead of the full latest schema — lets migration tests start
    * from a genuinely old shape and run the REAL migration up() against it.

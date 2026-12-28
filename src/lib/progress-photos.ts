@@ -1,7 +1,6 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { startOfDay } from '@/db/calc';
 import type { ProgressPhoto, WeekStartsOn } from '@/db/types';
-
-const WEEK_MS = 7 * 86_400_000;
 
 /** Local midnight of the week containing `ms`, using Settings Mon/Sun start. */
 export function startOfWeekForSettings(ms: number, weekStartsOn: WeekStartsOn): number {
@@ -16,7 +15,7 @@ export function startOfWeekForSettings(ms: number, weekStartsOn: WeekStartsOn): 
 export function progressPhotoWeekLabel(ms: number, weekStartsOn: WeekStartsOn): string {
   const startMs = startOfWeekForSettings(ms, weekStartsOn);
   const start = new Date(startMs);
-  const end = new Date(startMs + WEEK_MS - 1);
+  const end = new Date(addDays(startMs, 7) - 1);
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
   return `${start.toLocaleDateString(undefined, opts)}–${end.toLocaleDateString(undefined, opts)}`;
 }

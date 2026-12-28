@@ -20,7 +20,8 @@ describe('suggestNextLoad', () => {
       unit: 'metric',
     });
     expect(s?.weight).toBe(82.5);
-    expect(s?.reps).toBe(8);
+    // What 80 × 12 predicts at 82.5, not the bottom of the range.
+    expect(s?.reps).toBe(10);
     expect(s?.reasonCode).toBe('hit_rep_range_increase_load');
   });
 
@@ -147,5 +148,41 @@ describe('buildHomeContextCards', () => {
       now: Date.parse('2026-09-03T12:00:00'),
     });
     expect(cards.some((c) => c.kind === 'report_month')).toBe(false);
+  });
+});
+
+describe('month target card', () => {
+  const stats: ProgressStats = {
+    totalSessions: 20,
+    totalVolume: 5000,
+    totalSets: 100,
+    streak: 2,
+    weeklyVolume: [{ weekStart: '2026-11-30', volume: 1000, sessions: 3 }],
+    muscleDistribution: [],
+    prs: [],
+    prEventCount: 0,
+    lastSessionAt: Date.now() - 86_400_000,
+  };
+  const base = {
+    stats,
+    unit: 'metric' as const,
+    weeklyGoal: 0,
+    sessionsThisWeek: 0,
+    goalMet: false,
+    sessionsToGoal: 0,
+    dismissedAnnouncementIds: [] as string[],
+    announcements: [],
+  };
+
+  it('counts real months, not weekly buckets', () => {
+    const cards = buildHomeContextCards({ ...base, monthSessions: { thisMonth: 5, lastMonth: 15 } });
+    expect(cards.find((c) => c.kind === 'month_target')?.subtitle).toBe('11 more workouts to pass 15 sessions');
+  });
+
+  it('shows nothing without month counts or once beaten', () => {
+    expect(buildHomeContextCards(base).some((c) => c.kind === 'month_target')).toBe(false);
+    expect(
+      buildHomeContextCards({ ...base, monthSessions: { thisMonth: 16, lastMonth: 15 } }).some((c) => c.kind === 'month_target'),
+    ).toBe(false);
   });
 });

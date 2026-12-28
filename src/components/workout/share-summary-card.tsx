@@ -3,7 +3,7 @@ import { View, type ViewInstance } from 'react-native';
 
 import { Body, Caption } from '@/components/common/text';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
-import { formatDuration } from '@/db/calc';
+import { formatWorkoutTime } from '@/db/calc';
 import { SHARE_BACKGROUNDS, SHARE_TEXT } from '@/lib/share-chrome';
 import type { MuscleGroup } from '@/db/types';
 
@@ -61,7 +61,7 @@ export const ShareSummaryCard = forwardRef<
         <View className="flex-1">
           <Caption style={{ color: SHARE_TEXT.muted }}>Time</Caption>
           <Body className="mt-0.5 font-semibold" style={{ color: SHARE_TEXT.foreground }}>
-            {formatDuration(durationSeconds)}
+            {formatWorkoutTime(durationSeconds)}
           </Body>
         </View>
         <View className="flex-1">

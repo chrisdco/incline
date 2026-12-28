@@ -6,9 +6,11 @@
  *   re-reads always sees the committed rows.
  * - expo-sqlite's update hook (`enableChangeListener`) covers writes that do
  *   not go through `mutate()` yet (sync pull, seeding, legacy query modules).
- *   The hook fires per row and before commit, so events are coalesced per
- *   tick; a read it triggers may see the pre-commit state, which is fine
- *   because every `mutate()` commit emits again afterwards.
+ *   The hook fires per row and before commit, so these are collected for
+ *   ROW_WINDOW_MS: a sync writing thousands of rows would otherwise have the
+ *   open screen reload over and over while it runs. A read it triggers may see
+ *   the pre-commit state, which is fine because every `mutate()` commit emits
+ *   again afterwards.
  *
  * Subscribers get a set of table names, never row ids — invalidation is by
  * table, and a burst of thousands of row events collapses into one call.
@@ -16,7 +18,11 @@
 export type TableChangeListener = (tables: ReadonlySet<string>) => void;
 
 const listeners = new Set<TableChangeListener>();
-let pending: Set<string> | null = null;
+let pending = new Set<string>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let timerIsSoon = false;
+
+const ROW_WINDOW_MS = 100;
 
 /** Subscribe to coalesced table changes. Returns the unsubscribe function. */
 export function onTablesChanged(listener: TableChangeListener): () => void {
@@ -26,19 +32,27 @@ export function onTablesChanged(listener: TableChangeListener): () => void {
   };
 }
 
-/** Queue tables as changed; listeners run once per tick with the union. */
+/** Tables a commit changed; listeners run once per tick with the union. */
 export function emitTablesChanged(tables: Iterable<string>): void {
-  const first = pending === null;
-  pending ??= new Set();
   for (const t of tables) pending.add(t);
-  if (!first) return;
-  setTimeout(flush, 0);
+  if (timerIsSoon) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(flush, 0);
+  timerIsSoon = true;
+}
+
+/** One row written, committed or not (the update hook). */
+export function emitRowChanged(table: string): void {
+  pending.add(table);
+  timer ??= setTimeout(flush, ROW_WINDOW_MS);
 }
 
 function flush(): void {
   const tables = pending;
-  pending = null;
-  if (!tables || tables.size === 0) return;
+  pending = new Set();
+  timer = null;
+  timerIsSoon = false;
+  if (tables.size === 0) return;
   for (const listener of [...listeners]) {
     try {
       listener(tables);

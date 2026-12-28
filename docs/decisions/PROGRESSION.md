@@ -1,5 +1,8 @@
 # Progression: plateaus, fixes, and who decides (2026-11-17)
 
+What counts as progress, a stall or a break is defined in
+[TRAINING-RULES.md](TRAINING-RULES.md), written from the code's own rules file.
+
 Status: adopted. Owner: `src/contracts/coaching/progression.ts`.
 Related: [PROGRAMMING.md](PROGRAMMING.md) (the evidence base), [AI-PLATFORM.md](AI-PLATFORM.md) §0 and §7
 (proposals and grants).

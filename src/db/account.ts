@@ -1,3 +1,5 @@
+import { EVENT_MESSAGE } from '@/contracts/telemetry/events';
+
 import { openDatabase } from './client';
 import { OWNER_KEY, resetUserData } from './reset';
 
@@ -23,15 +25,17 @@ export async function bindLocalAccount(clerkUserId: string): Promise<{ switched:
 /**
  * Local changes a wipe would destroy: outbox rows plus photo uploads and
  * cloud deletes still queued (downloads are re-derivable from the cloud, so
- * they don't count). Sign-out and account switch ask before losing these.
+ * they don't count) and messages not sent yet. Sign-out and account switch ask before losing these.
  */
 export async function pendingLocalChanges(): Promise<number> {
   const db = await openDatabase();
-  const row = await db.getFirstAsync<{ outbox: number; blobs: number }>(
+  const row = await db.getFirstAsync<{ outbox: number; blobs: number; messages: number }>(
     `SELECT (SELECT COUNT(*) FROM sync_outbox) AS outbox,
-            (SELECT COUNT(*) FROM photo_blob_queue WHERE op <> 'download') AS blobs`,
+            (SELECT COUNT(*) FROM photo_blob_queue WHERE op <> 'download') AS blobs,
+            (SELECT COUNT(*) FROM app_events WHERE name = ? AND sent_at IS NULL) AS messages`,
+    EVENT_MESSAGE,
   );
-  return (row?.outbox ?? 0) + (row?.blobs ?? 0);
+  return (row?.outbox ?? 0) + (row?.blobs ?? 0) + (row?.messages ?? 0);
 }
 
 /**

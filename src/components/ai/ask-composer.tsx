@@ -30,6 +30,7 @@ import { useHoldToTalk, type VoiceProblem } from '@/ai/voice';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { Tappable } from '@/components/ui/tappable';
+import { useFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 import { motionDuration } from '@/styles/motion';
 
@@ -47,8 +48,9 @@ const ASK: MenuItem[] = [
   { label: 'This week', text: 'How is my training this week?', icon: BarChart3 },
   { label: 'Muscle balance', text: 'Which muscles am I undertraining?', icon: Dumbbell },
 ];
+const PLAN: MenuItem = { label: 'Build a plan', href: '/(app)/plan-builder' as Href, icon: CalendarRange };
 const TOOLS: MenuItem[] = [
-  { label: 'Build a plan', href: '/(app)/plan-builder' as Href, icon: CalendarRange },
+  PLAN,
   { label: 'Adjust my program', href: '/(app)/program-adjust' as Href, icon: SlidersHorizontal },
   { label: 'Deload check', href: '/(app)/deload' as Href, icon: Gauge },
 ];
@@ -121,6 +123,7 @@ export function AskComposer({
   onImage?: (image: AskImage | null) => void;
 }) {
   const router = useRouter();
+  const tools = useFeature('ai.plans') ? TOOLS : TOOLS.filter((t) => t !== PLAN);
   const { height } = useWindowDimensions();
   const shell = useRef<ComponentRef<typeof View>>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
@@ -193,7 +196,7 @@ export function AskComposer({
           <Icon icon={Plus} size={20} color="foreground" />
         </Tappable>
         <Input
-          className="max-h-32 min-h-10 flex-1 border-0 bg-transparent px-1 py-2"
+          className="h-auto max-h-32 min-h-10 flex-1 border-0 bg-transparent px-1 py-2"
           value={value}
           onChangeText={onChangeText}
           placeholder={voice.listening ? 'Listening…' : placeholder}
@@ -254,7 +257,7 @@ export function AskComposer({
                   <MenuRow key={item.label} item={item} onPress={() => pick(item)} />
                 ))}
                 <View className="mx-3 my-1 h-px bg-divider" />
-                {TOOLS.map((item) => (
+                {tools.map((item) => (
                   <MenuRow key={item.label} item={item} onPress={() => pick(item)} />
                 ))}
               </Pressable>

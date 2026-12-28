@@ -10,14 +10,12 @@ import {
   celebrationKind,
   currentWeekBounds,
   finishCelebrationMessage,
-  type CelebrationKind,
 } from '@/lib/finish-message';
 import { useSettings } from '@/store/settings-store';
 
-function useFinishMoment(active: boolean, prCount: number) {
+function useFinishMoment(active: boolean, prCount: number, short: boolean) {
   const hapticsEnabled = useSettings((s) => s.hapticsEnabled);
   const [message, setMessage] = useState<string | null>(null);
-  const [kind, setKind] = useState<CelebrationKind>('normal');
   const [showFx, setShowFx] = useState(false);
 
   useEffect(() => {
@@ -32,18 +30,16 @@ function useFinishMoment(active: boolean, prCount: number) {
     getWorkoutCountInRange(startMs, endMs)
       .then((weekSessions) => {
         if (cancelled) return;
-        const nextKind = celebrationKind({ prCount, weekSessions });
-        setKind(nextKind);
-        setMessage(finishCelebrationMessage({ prCount, weekSessions }));
-        setShowFx(nextKind === 'meaningful');
+        const kind = celebrationKind({ prCount, weekSessions, short });
+        setMessage(finishCelebrationMessage({ prCount, weekSessions, short }));
+        setShowFx(kind === 'meaningful');
         if (hapticsEnabled) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         }
       })
       .catch(() => {
         if (cancelled) return;
-        setKind('normal');
-        setMessage(finishCelebrationMessage({ prCount, weekSessions: 1 }));
+        setMessage(finishCelebrationMessage({ prCount, weekSessions: 1, short }));
         setShowFx(false);
       });
 
@@ -55,9 +51,9 @@ function useFinishMoment(active: boolean, prCount: number) {
       cancelled = true;
       clearTimeout(hide);
     };
-  }, [active, prCount, hapticsEnabled]);
+  }, [active, prCount, short, hapticsEnabled]);
 
-  return { message, kind, showFx };
+  return { message, showFx };
 }
 
 /** Full-screen confetti (Modal) — Lottie first, Reanimated backup. */
@@ -74,28 +70,30 @@ export function FinishCelebrationOverlay({ active }: { active: boolean }) {
 }
 
 /**
- * Finish moment on summary — message always; overlay only when meaningful.
+ * Finish moment on summary: one plain line (the record card speaks for
+ * itself), confetti only when meaningful.
  */
 export function FinishCelebration({
   active,
   prCount,
+  short,
 }: {
   active: boolean;
   prCount: number;
+  short: boolean;
 }) {
-  const { message, kind, showFx } = useFinishMoment(active, prCount);
+  const { message, showFx } = useFinishMoment(active, prCount, short);
 
-  if (!active || !message) return null;
+  if (!active) return null;
 
   return (
     <>
       <FinishCelebrationOverlay active={showFx} />
-      <Animated.View entering={FadeIn.duration(280)} exiting={FadeOut.duration(200)} className="mb-3">
-        <Body className="text-base font-semibold text-primary-text">{message}</Body>
-        {kind === 'normal' ? (
-          <Body className="mt-0.5 text-sm text-muted-foreground">Nice work — stats below.</Body>
-        ) : null}
-      </Animated.View>
+      {message ? (
+        <Animated.View entering={FadeIn.duration(280)} exiting={FadeOut.duration(200)} className="mb-3">
+          <Body className="text-base font-semibold text-foreground">{message}</Body>
+        </Animated.View>
+      ) : null}
     </>
   );
 }

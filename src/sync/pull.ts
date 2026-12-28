@@ -1,7 +1,7 @@
 /**
  * Per-table paged pull (#140).
  *
- * Each table keeps its own (updated_at, id) cursor and pages until the
+ * Each table keeps its own (synced_at, id) cursor and pages until the
  * server returns a short page, so a big restore lands in one run. Every page
  * is applied in one SQLite transaction (the caller's `applyPage`) and the
  * cursor is saved right after, so a kill mid-restore resumes from the last
@@ -10,7 +10,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { foldPage, settleRetries, type ApplyStatus, type TableCursor } from './cursor';
+import { foldPage, retryDue, settleRetries, type ApplyStatus, type TableCursor } from './cursor';
 import type { SyncTable } from './types';
 
 export const PULL_PAGE = 500;
@@ -25,15 +25,17 @@ export interface PullSpec {
 export type RemoteRow = Record<string, unknown>;
 
 export interface PullSource {
-  /** Rows strictly after the cursor, ordered (updated_at, idCol), at most `limit`. */
+  /** Rows strictly after the cursor, ordered (synced_at, idCol), at most `limit`. */
   fetchPage(spec: PullSpec, cursor: TableCursor, limit: number): Promise<RemoteRow[]>;
   fetchByIds(spec: PullSpec, ids: string[]): Promise<RemoteRow[]>;
 }
 
 export type ApplyPage = (table: SyncTable, rows: RemoteRow[]) => Promise<ApplyStatus[]>;
 
-function rowKey(spec: PullSpec, row: RemoteRow): { ts: string; id: string } {
-  return { ts: String(row.updated_at ?? ''), id: String(row[spec.idCol] ?? '') };
+function rowKey(spec: PullSpec, row: RemoteRow): { ts: string; id: string; by?: 'synced_at' } {
+  const id = String(row[spec.idCol] ?? '');
+  if (typeof row.synced_at === 'string') return { ts: row.synced_at, id, by: 'synced_at' };
+  return { ts: String(row.updated_at ?? ''), id };
 }
 
 export async function pullTable(
@@ -45,8 +47,9 @@ export async function pullTable(
 ): Promise<TableCursor> {
   let cursor = start;
 
-  const retryIds = Object.keys(cursor.retry);
-  if (retryIds.length > 0) {
+  const parked = Object.entries(cursor.retry);
+  if (parked.length > 0) {
+    const retryIds = parked.filter(([, tries]) => retryDue(tries)).map(([id]) => id);
     const results: { id: string; status: ApplyStatus }[] = [];
     for (let i = 0; i < retryIds.length; i += RETRY_FETCH_CHUNK) {
       const rows = await source.fetchByIds(spec, retryIds.slice(i, i + RETRY_FETCH_CHUNK));
@@ -114,20 +117,30 @@ function q(v: string): string {
 /** Tuple filter for "strictly after (ts, id)"; id null = seeded from the legacy ms cursor (inclusive). */
 export function cursorFilter(spec: PullSpec, cursor: TableCursor): string | null {
   if (!cursor.ts) return null;
-  if (cursor.id == null) return `updated_at.gte.${q(cursor.ts)}`;
-  return `updated_at.gt.${q(cursor.ts)},and(updated_at.eq.${q(cursor.ts)},${spec.idCol}.gt.${q(cursor.id)})`;
+  const col = cursor.by ?? 'updated_at';
+  if (cursor.id == null) return `${col}.gte.${q(cursor.ts)}`;
+  return `${col}.gt.${q(cursor.ts)},and(${col}.eq.${q(cursor.ts)},${spec.idCol}.gt.${q(cursor.id)})`;
 }
 
+/** Postgres "undefined column": a server without synced_at yet (sync-schema.sql not re-run). */
+const UNDEFINED_COLUMN = '42703';
+
 export function supabasePullSource(client: SupabaseClient, userId: string): PullSource {
+  const page = async (spec: PullSpec, by: 'synced_at' | undefined, cursor: TableCursor, limit: number) => {
+    let query = client.from(spec.cloud).select('*').eq('user_id', userId);
+    // A cursor kept in the other column's terms means nothing here: read the
+    // table again from the start. Once per table; rows apply by last write.
+    const filter = cursor.by === by ? cursorFilter(spec, cursor) : null;
+    if (filter) query = query.or(filter);
+    return query
+      .order(by ?? 'updated_at', { ascending: true })
+      .order(spec.idCol, { ascending: true })
+      .limit(limit);
+  };
   return {
     async fetchPage(spec, cursor, limit) {
-      let query = client.from(spec.cloud).select('*').eq('user_id', userId);
-      const filter = cursorFilter(spec, cursor);
-      if (filter) query = query.or(filter);
-      const { data, error } = await query
-        .order('updated_at', { ascending: true })
-        .order(spec.idCol, { ascending: true })
-        .limit(limit);
+      let { data, error } = await page(spec, 'synced_at', cursor, limit);
+      if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(spec, undefined, cursor, limit));
       if (error) throw error;
       return (data ?? []) as RemoteRow[];
     },

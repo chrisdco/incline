@@ -33,5 +33,5 @@ export function Caption({ className, children, ...props }: { className?: string;
   return <Text className={cn('text-sm text-muted-foreground', className)} {...props}>{children}</Text>;
 }
 export function Label({ className, children, ...props }: { className?: string; children: ReactNode } & TextProps) {
-  return <Text className={cn('text-xs font-medium uppercase tracking-wide text-muted-foreground', className)} {...props}>{children}</Text>;
+  return <Text className={cn('text-xs font-medium text-muted-foreground', className)} {...props}>{children}</Text>;
 }

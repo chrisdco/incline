@@ -58,7 +58,9 @@ import {
   clearWorkoutHistory,
   discardWorkout,
   finishWorkout,
+  getPreviousTemplateVolume,
   getWorkoutLog,
+  isLatestOfRoutine,
   removeExerciseFromWorkout,
   removeSet,
   reorderWorkoutExercises,
@@ -68,6 +70,10 @@ import {
   updateSet,
   retimeWorkoutLog,
 } from '../queries/sessions';
+import { getAllTimePrLeaderboard, getCelebrationPrExercises, getWorkoutPrs } from '../queries/coaching/prs';
+import { getTemplateSuggestions } from '../queries/coaching/suggestions';
+import { addExerciseToTemplate, createTemplate } from '../queries/templates';
+import { getTypicalDurations } from '../queries/templates';
 import { enqueueSync } from '../../sync/outbox';
 import { volatileKey } from '../../lib/session-volatile';
 
@@ -516,7 +522,7 @@ describe('outbox coalesce (real module)', () => {
       'uuid-1',
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toBe('{"reps":10}');
+    expect(JSON.parse(rows[0].payload)).toMatchObject({ reps: 10 });
     expect(rows[0].attempts).toBe(0);
   });
 });
@@ -727,5 +733,132 @@ describe('routine warm-ups (WORK-QUEUE 7)', () => {
     const r = await rows(await startWorkout(1, 'Push'));
     expect(r[0]).toMatchObject({ set_type: 'warmup', weight: 60, reps: 8 });
     expect(r[1]).toMatchObject({ weight: 100, reps: 5 });
+  });
+});
+
+describe('getTypicalDurations', () => {
+  const log = (template: number, startedAt: number, seconds: number, ended: number | null = startedAt + 1) =>
+    db().runAsync(
+      `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, created_at, updated_at)
+       VALUES (?, 'Push', ?, ?, ?, 0, 'metric', '', 1, 1)`,
+      template,
+      startedAt,
+      ended,
+      seconds,
+    );
+
+  it('uses the last five finished workouts of each routine', async () => {
+    for (const id of [1, 2, 3]) {
+      await db().runAsync(
+        `INSERT INTO workout_templates (id, name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+         VALUES (?, ?, '', 'strength', 'beginner', 45, 1, ?, 1, 1)`,
+        id,
+        `R${id}`,
+        `r-${id}`,
+      );
+    }
+    await log(1, 10, 9000); // sixth newest: left out
+    for (let i = 0; i < 5; i++) await log(1, 20 + i, (40 + i) * 60);
+    await log(1, 99, 60, null); // still running: left out
+    await log(2, 50, 30 * 60);
+    const typical = await getTypicalDurations([1, 2, 3]);
+    expect(typical.get(1)).toEqual({ minutes: 42, sessions: 5 });
+    expect(typical.get(2)).toEqual({ minutes: 30, sessions: 1 });
+    expect(typical.has(3)).toBe(false);
+  });
+});
+
+describe('summary against last time', () => {
+  it('knows the best earlier set, a short session, and when next time has passed', async () => {
+    await db().runAsync(
+      `INSERT INTO workout_templates (id, name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+       VALUES (1, 'Push', '', 'strength', 'beginner', 45, 1, 'r-1', 1, 1)`,
+    );
+    await seedExercise(1, 'Bench');
+    const finished = async (at: number, reps: number[]) => {
+      const { lastInsertRowId: id } = await db().runAsync(
+        `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, created_at, updated_at)
+         VALUES (1, 'Push', ?, ?, 60, 0, 'metric', '', 1, 1)`,
+        at,
+        at + 1,
+      );
+      for (const [i, r] of reps.entries()) {
+        await db().runAsync(
+          `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, created_at, updated_at)
+           VALUES (?, 1, ?, 77.5, ?, 1, ?, 1)`,
+          id,
+          i,
+          r,
+          at + i,
+        );
+      }
+      return Number(id);
+    };
+    const first = await finished(1000, [6, 6, 5, 5, 5]);
+    const second = await finished(2000, [8]);
+
+    expect((await getWorkoutPrs(first))[0].previous).toBeNull();
+    expect((await getWorkoutPrs(second))[0]).toMatchObject({ weight: 77.5, reps: 8, previous: { weight: 77.5, reps: 6 } });
+    expect(await getPreviousTemplateVolume(second)).toMatchObject({ sets: 1, previousSets: 5 });
+    expect(await isLatestOfRoutine(1, 1000)).toBe(false);
+    expect(await isLatestOfRoutine(1, 2000)).toBe(true);
+  });
+});
+
+describe('records', () => {
+  it('are read once until something they rest on changes, then again', async () => {
+    await seedExercise(1);
+    await seedExercise(2);
+    const logId = await startWorkout(null, 'A');
+    await addExerciseToWorkout(logId, 1);
+    const [set] = await setIds(logId);
+    await updateSet(set!, { weight: 100, reps: 5, completed: true });
+    expect(await getAllTimePrLeaderboard()).toEqual([]);
+    await finishWorkout(logId);
+    const best = async () => (await getAllTimePrLeaderboard())[0]?.maxWeight;
+    expect(await best()).toBe(100);
+
+    const reads = vi.spyOn(db(), 'getAllAsync');
+    await Promise.all([best(), getCelebrationPrExercises([logId])]);
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+
+    await updateSet(set!, { weight: 110 });
+    expect(await best()).toBe(110);
+    await removeSet(set!);
+    expect(await best()).toBeUndefined();
+    await restoreSet(set!);
+    expect(await best()).toBe(110);
+    await expect(updateSetFails(set!)).rejects.toThrow();
+    expect(await best()).toBe(110);
+    await discardWorkout(logId);
+    expect(await best()).toBeUndefined();
+  });
+
+  async function updateSetFails(set: number) {
+    faults.failOn = /INTO sync_outbox/;
+    try {
+      await updateSet(set, { weight: 500 });
+    } finally {
+      faults.failOn = null;
+    }
+  }
+});
+
+describe('next time after a set ticked without a weight', () => {
+  it('counts every ticked set, and says which part has no weight', async () => {
+    await seedExercise(1, 'Bench');
+    const routine = await createTemplate('Push', '', 'beginner');
+    await addExerciseToTemplate(routine, 1, 3, 6, 8, 90);
+    const log = await startWorkout(routine, 'Push');
+    const [one, two] = await setIds(log);
+    await updateSet(one, { weight: 60, reps: 8, completed: true });
+    await updateSet(two, { weight: 0, reps: 8, completed: true });
+    await finishWorkout(log);
+
+    const [next] = await getTemplateSuggestions(routine, 'metric');
+    expect(next.weight).toBe(60);
+    expect(next.reasonText).toContain('You did 2 of 3 sets last time, but only 1 has a weight');
+    expect(next.reason?.sentence).toContain('You did 2 of 3 sets');
   });
 });

@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { PlanSuggestions } from '@/components/program/plan-suggestions';
+import { PlanReportSection } from '@/components/program/plan-report';
+import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pencil, Play, Check } from 'lucide-react-native';
+import { Check, ChevronRight, Pencil, RotateCcw } from 'lucide-react-native';
+import { KeyLiftsSection } from '@/components/program/key-lifts';
+import { PlanBodySection } from '@/components/program/plan-body';
+import { PLAN_GOAL_COPY } from '@/contracts/plans/plan-goal';
 import { Icon } from '@/components/common/icon';
 
-import { Heading, Body, Caption } from '@/components/common/text';
-import { SectionLabel } from '@/components/layout';
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Heading, Body, Caption, Text } from '@/components/common/text';
+import { FlushGroup, Section } from '@/components/layout';
+import { IconButton } from '@/components/ui/icon-button';
+import { Tappable } from '@/components/ui/tappable';
+import { ReportProblem } from '@/components/messages/report-problem';
 import { Button } from '@/components/ui/button';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { PlanProgressCard } from '@/components/program/plan-progress-card';
+import { PlanOverviewView, phaseLine } from '@/components/program/plan-overview';
+import { PlanStartSheet } from '@/components/program/plan-start-sheet';
 import { PlanAsk } from '@/components/ai/plan-ask';
-import { useActivePlanProgress } from '@/hooks/use-data';
+import { useActivePlanOverview, useActivePlanProgress } from '@/hooks/use-data';
+import { PHASE_COPY, planPhases, scheduleBlocks } from '@/contracts/plans/plan-overview';
 import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -23,15 +32,17 @@ import {
   getProgram,
   getActiveProgramState,
   setActiveProgram,
+  restoreActiveProgram,
   clearActiveProgram,
   startWorkout,
-  discardWorkout,
   weekdayMon1,
 } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession, TABLES } from '@/lib/query-keys';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { Program, ProgramWorkout } from '@/db/types';
+import { cn } from '@/lib/cn';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -61,7 +72,9 @@ export default function ProgramDetailScreen() {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [pendingStart, setPendingStart] = useState<{ templateId: number; name: string } | null>(null);
   const [todayDay] = useState(() => weekdayMon1(Date.now()));
+  const canEdit = program?.isCustom === true;
   const { data: planProgress } = useActivePlanProgress();
+  const { data: overview } = useActivePlanOverview();
 
   const load = useCallback(async () => {
     try {
@@ -73,17 +86,24 @@ export default function ProgramDetailScreen() {
         setProgram(p);
         const active = await getActiveProgramState();
         setIsActive(isActiveProgram(active, programId));
-        navigation.setOptions({ title: p.name });
       }
     } catch (e) {
       setError(e);
     }
     setLoading(false);
-  }, [programId, navigation]);
+  }, [programId]);
 
   useEffect(() => {
-    navigation.setOptions({ headerShown: true, title: 'Program' });
-  }, [navigation]);
+    navigation.setOptions({
+      headerShown: true,
+      title: 'Plan',
+      headerRight: canEdit
+        ? () => (
+            <IconButton icon={Pencil} size={20} accessibilityLabel="Edit plan" onPress={() => router.push(`/program/edit/${programId}` as Href)} />
+          )
+        : undefined,
+    });
+  }, [navigation, router, programId, canEdit]);
 
   useFocusEffect(
     useCallback(() => {
@@ -126,105 +146,135 @@ export default function ProgramDetailScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
     }
     if (pendingStart) await doStart(pendingStart.templateId, pendingStart.name);
     setPendingStart(null);
   };
 
-  const toggleActive = async () => {
-    try {
-      if (isActive) {
-        await clearActiveProgram();
-        setIsActive(false);
-        toast({ title: 'Program deactivated', variant: 'info' });
-      } else {
-        await setActiveProgram(programId);
-        setIsActive(true);
-        toast({ title: 'Program activated', variant: 'success' });
-      }
-      impact();
-    } catch {
-      toast({ title: 'Could not update program', variant: 'destructive' });
+  // Starting (or restarting) asks which day: weeks run from it (PLANS.md §4a).
+  const [startOpen, setStartOpen] = useState(false);
+
+  const stop = async () => {
+    const previous = await getActiveProgramState();
+    const ok = await clearActiveProgram().then(() => true, () => false);
+    if (!ok) {
+      toast({ title: 'Could not update the plan', variant: 'destructive' });
+      return;
     }
+    setIsActive(false);
+    impact();
+    toast({
+      title: 'Plan stopped',
+      variant: 'info',
+      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => setIsActive(true)) },
+    });
   };
 
-  const restart = async () => {
-    try {
-      await setActiveProgram(programId);
-      impact();
-      toast({ title: 'Plan restarted from today', variant: 'success' });
-    } catch {
-      toast({ title: 'Could not restart the plan', variant: 'destructive' });
+  const startOn = async (startsOn: number) => {
+    setStartOpen(false);
+    // Copy computed outside the try: the compiler can't lower conditionals inside one.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const title = startsOn <= today.getTime()
+      ? 'Plan started from today'
+      : `Plan starts ${new Date(startsOn).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
+    const previous = await setActiveProgram(programId, startsOn).catch(() => undefined);
+    if (previous === undefined) {
+      toast({ title: 'Could not start the plan', variant: 'destructive' });
+      return;
     }
+    setIsActive(true);
+    impact();
+    toast({
+      title,
+      variant: 'success',
+      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => void load()) },
+    });
   };
+
+  const toggleActive = () => {
+    if (isActive) void stop();
+    else setStartOpen(true);
+  };
+
+  const restart = () => setStartOpen(true);
 
   if (loading) return <ListSkeleton count={3} />;
   if (error || !program)
-    return <RecordUnavailable noun="Program" error={error} tables={TABLES.programs} onRetry={() => void load()} />;
+    return <RecordUnavailable noun="Plan" error={error} tables={TABLES.programs} onRetry={() => void load()} />;
 
   const workouts = program.workouts ?? [];
   const weeks = program.weeks ?? 1;
-  const grouped: Record<number, ProgramWorkout[]> = {};
-  for (const w of workouts) {
-    if (!grouped[w.week]) grouped[w.week] = [];
-    grouped[w.week].push(w);
-  }
+  // The overview is the active plan's; this screen may show another one.
+  const live = isActive && overview?.programId === programId ? overview : null;
+  const phases = live?.phases ?? planPhases(weeks, workouts.map((w) => ({ week: w.week, name: w.templateName ?? null })));
+  const blocks = scheduleBlocks(phases, workouts, (w) => String(w.templateId ?? w.templateName ?? ''));
+  const perWeek = weeks > 0 ? Math.round(workouts.length / weeks) : 0;
+  const facts = [
+    program.goal ? PLAN_GOAL_COPY[program.goal].label : null,
+    `${weeks} week${weeks === 1 ? '' : 's'}`,
+    perWeek > 0 ? `${perWeek} day${perWeek === 1 ? '' : 's'} a week` : null,
+    `${workouts.length} session${workouts.length === 1 ? '' : 's'}`,
+    program.isCustom ? 'Custom' : null,
+  ].filter(Boolean);
+  const todaySlot = live && live.today.status === 'session' ? workouts.find((w) => w.week === live.week && w.day === todayDay) : undefined;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1">
-            <Heading>{program.name}</Heading>
-            {program.description ? (
-              <Body className="mt-2 text-muted-foreground">{program.description}</Body>
-            ) : null}
-          </View>
-          {program.isCustom ? (
-            <Pressable
-              onPress={() => router.push(`/program/edit/${programId}` as Href)}
-              accessibilityRole="button"
-              accessibilityLabel="Edit program"
-              className="h-11 w-11 items-center justify-center rounded-xl bg-muted"
-              hitSlop={8}>
-              <Icon icon={Pencil} size={18} color="muted-foreground" />
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View className="mt-3 flex-row flex-wrap gap-2">
-          <Badge variant="outline">{weeks} weeks</Badge>
-          <Badge variant="outline">{workouts.length} sessions</Badge>
-          {program.isCustom ? <Badge variant="neutral">Custom</Badge> : null}
-          {isActive ? <Badge variant="default">Active</Badge> : null}
-        </View>
+        <Heading>{program.name}</Heading>
+        {live ? <Body className="mt-1 font-medium text-primary-text">{phaseLine(live)}</Body> : null}
+        {program.description ? <Body className="mt-1 text-muted-foreground">{program.description}</Body> : null}
+        <Caption className="mt-2">{facts.join(' · ')}</Caption>
 
         <View className="mt-5 gap-2">
-          <Button
+          {live?.finished ? (
+            <>
+              <Button leftIcon={<Icon icon={RotateCcw} size={16} color="primary-foreground" />} onPress={restart}>
+                Run it again
+              </Button>
+              <Caption className="text-center text-muted-foreground">
+                Plan complete. Run it again, or pick another plan.
+              </Caption>
+            </>
+          ) : null}
+          {live?.finished ? null : <Button
             variant={isActive ? 'tonal' : 'default'}
             leftIcon={isActive ? <Icon icon={Check} size={16} color="primary" /> : undefined}
-            onPress={() => void toggleActive()}>
-            {isActive ? 'Active program' : 'Use this program'}
-          </Button>
-          {isActive ? (
+            onPress={toggleActive}>
+            {isActive ? 'Active plan' : 'Start this plan'}
+          </Button>}
+          {isActive && !live?.finished ? (
             <Caption className="text-center text-muted-foreground">
-              Home will highlight today&apos;s session from this plan
+              Home shows today&apos;s session from this plan. Tap to stop it.
             </Caption>
           ) : null}
         </View>
 
+        {live ? (
+          <PlanOverviewView
+            overview={live}
+            light={live.adjustments.light}
+            starting={starting}
+            onRestart={restart}
+            onStartToday={todaySlot?.templateId ? () => handleStart(todaySlot.templateId, todaySlot.templateName ?? program.name) : undefined}
+          />
+        ) : null}
+
+        {live ? <PlanSuggestions overview={live} /> : null}
+
+        {live ? <KeyLiftsSection lifts={live.keyLifts} endsOn={live.endsOn} /> : null}
+
+        {live ? <PlanBodySection bodyGoal={live.bodyGoal} trend={live.bodyTrend} stepsGoal={live.stepsGoal} /> : null}
+
+        {live ? <PlanReportSection onRunAgain={restart} /> : null}
+
         {isActive && planProgress?.programId === programId ? (
-          <View className="mt-6">
-            <SectionLabel>Progress</SectionLabel>
+          <Section title="Check-ins">
             <PlanProgressCard progress={planProgress} />
-            {planProgress.finished ? (
-              <Button variant="tonal" className="mt-3" onPress={() => void restart()}>
-                Run it again
-              </Button>
-            ) : null}
-          </View>
+          </Section>
         ) : null}
 
         {program.isCustom && workouts.length > 0 ? (
@@ -233,55 +283,40 @@ export default function ProgramDetailScreen() {
           </View>
         ) : null}
 
-        <View className="mt-6 gap-4">
-          {Array.from({ length: weeks }, (_, i) => i + 1).map((week) => (
-            <View key={week}>
-              <SectionLabel>Week {week}</SectionLabel>
-              <View className="gap-2">
-                {(grouped[week] ?? []).length === 0 ? (
-                  <Card>
-                    <Caption>No sessions scheduled</Caption>
-                  </Card>
-                ) : (
-                  (grouped[week] ?? []).map((pw) => (
-                    <Card key={pw.id} className={pw.day === todayDay ? 'border border-primary/30' : undefined}>
-                      <View className="flex-row items-center justify-between gap-3">
-                        <View className="flex-1">
-                          <Body className="font-medium text-foreground">
-                            {DAY_LABELS[pw.day - 1] ?? `Day ${pw.day}`} — {pw.templateName ?? 'Workout'}
-                          </Body>
-                          {pw.estimatedMinutes ? (
-                            <Caption className="mt-0.5">{pw.estimatedMinutes} min</Caption>
-                          ) : null}
-                        </View>
-                        {pw.templateId ? (
-                          <View className="flex-row gap-2">
-                            <Pressable
-                              onPress={() => router.push(`/workout/${pw.templateId}`)}
-                              className="rounded-xl bg-muted px-3 py-2"
-                              accessibilityRole="button"
-                              accessibilityLabel="View routine">
-                              <Body className="text-xs font-medium text-foreground">View</Body>
-                            </Pressable>
-                            <Pressable
-                              onPress={() => handleStart(pw.templateId, pw.templateName ?? program.name)}
-                              disabled={starting}
-                              className="h-9 w-9 items-center justify-center rounded-xl bg-primary/10"
-                              accessibilityRole="button"
-                              accessibilityLabel="Start workout">
-                              <Icon icon={Play} size={14} color="primary" />
-                            </Pressable>
-                          </View>
-                        ) : null}
-                      </View>
-                    </Card>
-                  ))
-                )}
-              </View>
-            </View>
-          ))}
-        </View>
+        <Section title="Schedule">
+          <View className="gap-4">
+            {blocks.map((block) => {
+              const current = !!live && !live.finished && live.week >= block.from && live.week <= block.to;
+              return (
+                <View key={block.from}>
+                  <Caption className={cn('font-medium', current && 'text-primary-text')}>
+                    {block.from === block.to ? `Week ${block.from}` : `Weeks ${block.from}–${block.to}`}
+                    {` · ${PHASE_COPY[block.phase].label}`}
+                    {current ? (block.from === block.to ? ' · this week' : ` · now in week ${live.week}`) : ''}
+                  </Caption>
+                  {block.slots.length === 0 ? (
+                    <Caption className="mt-1">Rest week</Caption>
+                  ) : (
+                    <FlushGroup>
+                      {block.slots.map((pw) => (
+                        <ScheduleRow
+                          key={pw.id}
+                          slot={pw}
+                          today={current && pw.day === todayDay}
+                          onPress={pw.templateId ? () => router.push(`/workout/${pw.templateId}` as Href) : undefined}
+                        />
+                      ))}
+                    </FlushGroup>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </Section>
+        <ReportProblem subject={{ type: 'plan', id: String(program.id), label: program.name }} />
       </ScrollView>
+
+      <PlanStartSheet open={startOpen} onOpenChange={setStartOpen} name={program.name} onStart={(d) => void startOn(d)} />
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
@@ -291,5 +326,25 @@ export default function ProgramDetailScreen() {
         onCancel={() => setPendingStart(null)}
       />
     </SafeAreaView>
+  );
+}
+
+/** One session of the plan. The row opens the routine, where Start is. */
+function ScheduleRow({ slot, today, onPress }: { slot: ProgramWorkout; today: boolean; onPress?: () => void }) {
+  const day = DAY_LABELS[slot.day - 1] ?? `Day ${slot.day}`;
+  const name = slot.templateName ?? 'Workout';
+  return (
+    <Tappable
+      onPress={onPress}
+      disabled={!onPress}
+      pressedOpacity={0.7}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${day}, ${name}${slot.estimatedMinutes ? `, ${slot.estimatedMinutes} minutes` : ''}`}
+      className="flex-row items-center gap-3 py-3">
+      <Text className={cn('w-10 text-sm', today ? 'font-semibold text-primary-text' : 'text-muted-foreground')}>{day}</Text>
+      <Body className="min-w-0 flex-1 text-foreground" numberOfLines={1}>{name}</Body>
+      {slot.estimatedMinutes ? <Caption className="tabular-nums">{slot.estimatedMinutes} min</Caption> : null}
+      {onPress ? <Icon icon={ChevronRight} size={18} color="muted-foreground" /> : null}
+    </Tappable>
   );
 }

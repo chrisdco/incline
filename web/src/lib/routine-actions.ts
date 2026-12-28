@@ -77,7 +77,7 @@ export async function saveRoutineAction(id: string | null, input: unknown): Prom
     const { error } = await supabase.from("user_template_exercises").upsert(
       // A row deleted on the phone meanwhile isn't in `stored`, so it comes back
       // under a new id rather than resurrecting the deleted one.
-      upserts.map(({ isNew, ...row }) => (void isNew, { ...row, user_id: userId, template_id: routineId, updated_at: now, deleted_at: null })),
+      upserts.map(({ isNew, ...row }) => ({ ...row, user_id: userId, template_id: routineId, updated_at: now, deleted_at: null })),
     );
     if (error) return { ok: false, error: "Saved the name, but not the exercises. Try again." };
   }

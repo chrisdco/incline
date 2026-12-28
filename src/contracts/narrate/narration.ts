@@ -2,6 +2,7 @@
  * Narration output contract: the soft sanitizer and the hard number gate.
  * One copy for app, edge and evals (AI-PLATFORM D1, closes #189).
  */
+import { findWrongDirection } from './direction';
 import type { FeaturePackV1 } from './feature-pack';
 
 export interface CoachNarration {
@@ -153,6 +154,10 @@ function validateSanitizedNarration(
     if (!allowedNumbers.has(token)) {
       return { ok: false, error: `narration contains number not present in pack: ${token}` };
     }
+  }
+
+  if (findWrongDirection([headline, ...paragraphs], pack) !== null) {
+    return { ok: false, error: 'narration direction does not match the pack' };
   }
 
   return { ok: true, narration: { headline, paragraphs, citedInsightIds } };

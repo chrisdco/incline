@@ -4,6 +4,8 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, Caption } from '@/components/common/text';
+import { Mascot } from '@/components/common/mascot';
+import { MASCOT_NAME } from '@/contracts/visual/mascot';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ListRow, Section } from '@/components/layout';
@@ -74,13 +76,20 @@ export default function DeloadScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Deload week" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Caption className="mb-4">
-          After several hard weeks, cutting sets to about 60% for one week helps you recover. Nothing is applied until you confirm.
-        </Caption>
+        {/* Tilt is concerned for you, not alarmed, and offers a mug: take it easy. The one face on this screen. */}
+        <View className="mb-4 flex-row items-start gap-3">
+          <Mascot mood="concerned" prop="mug" size={24} />
+          <Caption className="flex-1">
+            {detail
+              ? `${MASCOT_NAME} noticed several hard weeks in a row. Cutting sets to about 60% for one week helps you recover.`
+              : 'After several hard weeks, cutting sets to about 60% for one week helps you recover.'}{' '}
+            Nothing is applied until you confirm.
+          </Caption>
+        </View>
 
         {detail ? (
           <View className="mb-6">
@@ -102,7 +111,7 @@ export default function DeloadScreen() {
               </Card>
             </Section>
             <Section title="Rule">
-              <Caption className="px-1">{detail.rule}</Caption>
+              <Caption>{detail.rule}</Caption>
             </Section>
           </View>
         ) : null}

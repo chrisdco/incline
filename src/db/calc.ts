@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import type { Unit } from './types';
 import { kgToDisplay, LB_PER_KG, weightLabel } from '@/lib/units';
 
@@ -29,7 +30,7 @@ export function startOfWeek(ms: number): number {
 
 export function weekBounds(weekStartMs: number): { startMs: number; endMs: number } {
   const startMs = startOfWeek(weekStartMs);
-  return { startMs, endMs: startMs + 7 * 86_400_000 };
+  return { startMs, endMs: addDays(startMs, 7) };
 }
 
 /** Human label e.g. "Aug 4–10" for a Monday-based week. */
@@ -140,6 +141,17 @@ export function formatDuration(seconds: number): string {
   if (h > 0) return `${h}h ${m}m`;
   if (m > 0) return `${m}m ${sec.toString().padStart(2, '0')}s`;
   return `${sec}s`;
+}
+
+/**
+ * How long a finished workout took: "59 min", "1h 12m". Seconds only make a
+ * list harder to read; a running workout still ticks with `formatDuration`.
+ */
+export function formatWorkoutTime(seconds: number): string {
+  const min = Math.round(Math.max(0, seconds) / 60);
+  if (min < 1) return seconds > 0 ? 'under 1 min' : '0 min';
+  if (min < 60) return `${min} min`;
+  return min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${Math.floor(min / 60)}h`;
 }
 
 /** Live ticking clock: "04:09", then "1:30:00" past an hour (never "90:00", #204). */

@@ -1,4 +1,7 @@
 import { SignIn } from "@clerk/nextjs";
+import { redirect } from "next/navigation";
+
+import { DEMO } from "@/lib/demo/flag";
 import { ClipboardList, Dumbbell, TrendingUp } from "lucide-react";
 
 import { BrandAmbient } from "@/components/brand-ambient";
@@ -35,6 +38,8 @@ function SignInSkeleton() {
 // Calm, type-led entry (docs/design/ASK-UI.md). The brand ambient from the
 // app's Ask fades in from the top; the accent appears once, on the button.
 export default function SignInPage() {
+  // Demo mode (lib/demo/flag.ts) is always signed in.
+  if (DEMO) redirect("/");
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 py-6 md:px-8">
       <BrandAmbient scene="mark" week={weekKey()} />
@@ -52,7 +57,7 @@ export default function SignInPage() {
       <div className="relative grid flex-1 items-center gap-10 py-10 md:grid-cols-[1fr_minmax(0,25rem)] md:gap-16">
         <section>
           <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Your training, on a bigger screen.</h1>
-          <p className="mt-3 max-w-md text-muted">Sign in with the same account you use in the Incline app.</p>
+          <p className="mt-3 max-w-md text-muted">Sign in with the same account you use in the Incline app. New accounts are by invitation for now.</p>
           <ul className="mt-8 max-w-md divide-y divide-hairline border-y border-hairline">
             {DOORS.map(({ icon: Icon, title, body }) => (
               <li key={title} className="flex gap-3 py-3.5">
@@ -66,7 +71,7 @@ export default function SignInPage() {
           </ul>
         </section>
         <section aria-label="Sign in" className="w-full">
-          <SignIn routing="hash" withSignUp fallback={<SignInSkeleton />} />
+          <SignIn routing="hash" fallback={<SignInSkeleton />} />
         </section>
       </div>
     </div>

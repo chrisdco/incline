@@ -106,9 +106,10 @@ export default function HealthScreen() {
 
   if (availability && availability !== 'available') {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+      <SafeAreaView className="flex-1 bg-background" edges={[]}>
         <ScrollView contentContainerStyle={SCREEN_CONTENT}>
           <EmptyState
+            mood="concerned"
             icon={<Icon icon={HeartPulse} size={28} color="muted-foreground" />}
             title={availability === 'needs_update' ? 'Health Connect needs an update' : 'Health Connect isn’t available'}
             description={
@@ -125,7 +126,7 @@ export default function HealthScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <Section title="Health Connect" className="mt-4">
           <ListGroup>
@@ -144,7 +145,7 @@ export default function HealthScreen() {
               />
             ) : null}
           </ListGroup>
-          <Caption className="mt-2 px-1">
+          <Caption className="mt-2">
             {on
               ? 'What Incline reads stays on this phone. It writes only workouts, and only if you turn that on below. '
               : 'What Incline reads stays on this phone. '}

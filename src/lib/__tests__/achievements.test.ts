@@ -63,3 +63,11 @@ describe('volume milestones (canonical kg thresholds)', () => {
     expect(evaluateAchievements(null, 'imperial').every((a) => !a.unlocked && a.current === 0)).toBe(true);
   });
 });
+
+describe('someone who hides streaks', () => {
+  it('has no streak badges', () => {
+    const shown = evaluateAchievements({ ...stats(0), streak: 12 }, 'metric', false);
+    expect(shown.map((a) => a.metric)).not.toContain('streak');
+    expect(shown.length).toBeGreaterThan(0);
+  });
+});

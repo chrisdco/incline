@@ -6,7 +6,9 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
-import { NAV, isTyping } from "@/lib/nav";
+import { MascotPeek } from "@/components/mascot";
+import { useNav } from "@/components/access-provider";
+import { isTyping } from "@/lib/nav";
 import { paletteExercisesAction, paletteIndexAction, type PaletteEntry } from "@/lib/palette-actions";
 
 /** Fired by the sidebar's search button; the palette listens once, in the layout. */
@@ -53,7 +55,8 @@ export function CommandPalette() {
   const gAt = useRef(0);
   const searchSeq = useRef(0);
 
-  const signedOut = pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up");
+  const nav = useNav();
+  const signedOut = pathname.startsWith("/sign-in") || pathname.startsWith("/join");
 
   const toggleTheme = useCallback(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"), [resolvedTheme, setTheme]);
 
@@ -101,7 +104,7 @@ export function CommandPalette() {
       const now = performance.now();
       if (now - gAt.current < G_WINDOW_MS) {
         gAt.current = 0;
-        const target = NAV.find((n) => n.key === key);
+        const target = nav.find((n) => n.key === key);
         if (target) {
           e.preventDefault();
           router.push(target.href);
@@ -121,7 +124,7 @@ export function CommandPalette() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     };
-  }, [signedOut, router, show, close, toggleTheme]);
+  }, [signedOut, router, show, close, toggleTheme, nav]);
 
   // Exercise lookup: debounced, last request wins.
   useEffect(() => {
@@ -145,19 +148,19 @@ export function CommandPalette() {
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim();
-    const pages: Item[] = NAV.map((n) => ({ id: `page:${n.href}`, group: "Pages", href: n.href, label: n.label, hint: `G ${n.key.toUpperCase()}` }));
+    const pages: Item[] = nav.map((n) => ({ id: `page:${n.href}`, group: "Pages", href: n.href, label: n.label, hint: `G ${n.key.toUpperCase()}` }));
     const actions: Item[] = [
       { id: "action:theme", group: "Actions", href: "", label: hydrated ? (resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode") : "Switch theme", hint: "D", run: toggleTheme },
     ];
     const rest: Item[] = [
       ...(index?.routines ?? []).map((r) => ({ ...r, id: `r:${r.href}`, group: "Routines" })),
-      ...(index?.programs ?? []).map((p) => ({ ...p, id: `p:${p.href}`, group: "Programs" })),
+      ...(index?.programs ?? []).map((p) => ({ ...p, id: `p:${p.href}`, group: "Plans" })),
       ...(index?.workouts ?? []).map((w) => ({ ...w, id: `w:${w.href}`, group: "Recent workouts" })),
     ];
     if (!q) return [...pages, ...actions, ...rest.filter((i) => i.group === "Recent workouts").slice(0, 5)];
     const ex: Item[] = exercises.map((e) => ({ ...e, id: `e:${e.href}`, group: "Exercises" }));
     return [...pages, ...actions, ...rest].filter((i) => matches(i.label, q)).slice(0, 30).concat(ex);
-  }, [query, index, exercises, resolvedTheme, toggleTheme, hydrated]);
+  }, [query, index, exercises, resolvedTheme, toggleTheme, hydrated, nav]);
 
   const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 
@@ -197,8 +200,9 @@ export function CommandPalette() {
         if (e.target === dialogRef.current) close();
       }}
       aria-label="Command palette"
-      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] max-w-none rounded-2xl border border-hairline bg-surface-1 p-0 text-foreground backdrop:bg-black/40"
+      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] max-w-none overflow-visible rounded-2xl border border-hairline bg-surface-1 p-0 text-foreground backdrop:bg-black/40"
     >
+      {open ? <MascotPeek typing={query.length > 0} act={items.length === 0 ? "search" : undefined} /> : null}
       <div className="flex items-center gap-2 border-b border-hairline px-4">
         <Search size={16} className="shrink-0 text-zinc-500" aria-hidden="true" />
         <input
@@ -223,12 +227,12 @@ export function CommandPalette() {
       </div>
       <ul id={listId} role="listbox" aria-label="Results" className="max-h-[min(24rem,60vh)] overflow-y-auto p-2">
         {items.length === 0 ? (
-          <li className="px-3 py-6 text-center text-sm text-zinc-500">No matches</li>
+          <li className="px-3 py-6 text-center text-sm text-zinc-500">Nothing matches “{query}”</li>
         ) : (
           items.map((item, i) => (
             <li key={item.id} role="presentation">
               {i === 0 || items[i - 1].group !== item.group ? (
-                <p className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase" aria-hidden="true">
+                <p className="px-3 pt-2 pb-1 text-xs font-medium text-zinc-500" aria-hidden="true">
                   {item.group}
                 </p>
               ) : null}

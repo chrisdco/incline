@@ -111,9 +111,9 @@ describe('actionForResponse', () => {
 
 describe('reminderBodyForDay', () => {
   it('names the training day instead of the generic line', () => {
-    expect(reminderBodyForDay(2)).toBe('Tuesday session — ready when you are.');
-    expect(reminderBodyForDay(0)).toBe('Sunday session — ready when you are.');
-    expect(reminderBodyForDay(99)).toBe('Workout session — ready when you are.');
+    expect(reminderBodyForDay(2)).toBe('Tuesday session, ready when you are.');
+    expect(reminderBodyForDay(0)).toBe('Sunday session, ready when you are.');
+    expect(reminderBodyForDay(99)).toBe('Workout session, ready when you are.');
   });
 
   it('stays short and never nags, every day of the week (reminder-copy)', () => {

@@ -28,13 +28,21 @@ describe('planProgress', () => {
     expect(p.days.map((d) => d.date)).toEqual([wed, addDays(wed, 5)]);
   });
 
-  it('counts unscheduled workouts as extra and finishes after the last week', () => {
-    const p = planProgress({ startedAt: MON, weeks: 2, schedule, workouts: [at(1), at(0)], now: at(20) });
+  it('counts unscheduled workouts as extra and finishes after the last week (keep dates)', () => {
+    const p = planProgress({ startedAt: MON, weeks: 2, schedule, workouts: [at(1), at(0)], now: at(20), adjust: { v: 1, skips: [], postpones: [], keepDates: true } });
     expect(p.extra).toBe(1);
     expect(p.finished).toBe(true);
     expect(p.week).toBe(2);
     expect(p.streak).toBe(0);
     expect(p.bestStreak).toBe(1);
+  });
+
+  it('pauses on a week with nothing done instead of finishing', () => {
+    const p = planProgress({ startedAt: MON, weeks: 2, schedule, workouts: [at(0)], now: at(20) });
+    expect(p.pauses).toEqual([addDays(MON, 7)]);
+    expect(p.finished).toBe(false);
+    expect(p.week).toBe(2);
+    expect(p.endsOn).toBe(addDays(MON, 20));
   });
 
   it('treats two routines on one day as one check-in', () => {

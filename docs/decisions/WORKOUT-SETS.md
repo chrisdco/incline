@@ -10,10 +10,10 @@ forced the last reps.
 - **Stored:** `set_entries.rep_quality` is `'dirty'` or NULL (clean). The
   contract is `src/contracts/coaching/rep-quality.ts`.
 - **Coaching:** a dirty set counts as max effort (`effectiveRpe` gives 10).
-  - The next suggestion holds the weight: "Last set was a grind (dirty reps)".
+  - The next suggestion repeats the same weight and reps, clean
+    ([TRAINING-RULES.md](TRAINING-RULES.md)).
   - Plateau detection uses the same effective RPE on every surface.
-  - A lighter set after a dirty set is the right call, so the in-session
-    "Load dropped" cue stays quiet.
+  - Going lighter never triggers a warning, after a dirty set or a clean one.
 - **Records:** the lift still counts. Weight and reps are what happened, and
   the marker only explains them.
 - **How to mark it:**
@@ -42,6 +42,9 @@ set.
   - set numbering skips drops;
   - the columns never move.
 - **Rest:** the timer doesn't start while the next set is an unfinished drop.
+- **Superset rest** starts when a round is done: the others have done as many sets
+  too, or have none left. Rounds are counted, so warm-ups, extra sets and a
+  skipped partner don't shift them.
 - **Coaching:** drops are not working sets. They are excluded from overload,
   plateau and fatigue rules, but count toward volume like any completed set.
 
@@ -57,6 +60,8 @@ you didn't touch stays put (`src/contracts/workout-time.ts`).
 | Finished | start | duration |
 | Duration | start | finish |
 
+- **Left open** (3 hours or more with nothing logged and no pause): Finish ends the
+  workout at its last set and says so; the idle hours are not training time.
 - Duration is **active time**. A paused session has finish − start > duration;
   edits shift duration by the same delta so the paused gap survives, and the
   Duration row says "N min paused not counted".

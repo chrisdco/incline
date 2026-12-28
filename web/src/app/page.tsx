@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/lib/auth";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
-import { getDashboard, getMascot, getMuscleSplit, type WindowTotals } from "@/lib/queries";
+import { getDashboard, getMuscleSplit, getPrefs, type WindowTotals } from "@/lib/queries";
 import { Mascot } from "@/components/mascot";
-import type { MascotPref } from "../../../src/contracts/visual/mascot";
+import { DEFAULT_MASCOT, greetingMood, isMascotPref, type MascotPref } from "../../../src/contracts/visual/mascot";
 import { getNextWorkout, type NextWorkout } from "@/lib/dashboard";
 import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets } from "@/lib/muscle-review";
@@ -14,7 +14,6 @@ import { cn } from "@/lib/cn";
 import { BodyHeatMap } from "@/components/body-heat-map";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import { WhatsNew } from "@/components/whats-new";
-import { Landing } from "@/components/landing/landing";
 import { plateauSentence } from "../../../src/contracts/coaching/progression";
 import { WeekVolumeCard } from "@/components/week-volume-card";
 
@@ -34,15 +33,22 @@ function SectionSkeleton({ className }: { className?: string }) {
 export default async function HomePage() {
   // Signed out, "/" is the landing page; signed in, it's your dashboard.
   const { userId } = await auth();
-  if (!userId) return <Landing />;
+  if (!userId) {
+    // Loaded only when rendered: signed-in visits don't download the landing page (or its animations).
+    const { Landing } = await import("@/components/landing/landing");
+    return <Landing />;
+  }
   return <DashboardPage />;
 }
 
 async function DashboardPage() {
-  const [dashboard, next, look] = await Promise.all([getDashboard(), getNextWorkout(), getMascot()]);
+  const [dashboard, next, prefs] = await Promise.all([getDashboard(), getNextWorkout(), getPrefs().catch(() => ({}) as Record<string, unknown>)]);
+  // One prefs read for both the look and the weekly goal (synced account prefs, src/sync/account-prefs.ts).
+  const look: MascotPref = isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
+  const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 4;
   const unit = dashboard.profile?.unit ?? "metric";
   const name = dashboard.profile?.name?.trim().split(" ")[0] || "Athlete";
-  const headline = next.restDay ? "Rest day today" : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
+  const headline = next.rest ? (next.rest.title === "Rest day" ? "Rest day today" : next.rest.title) : next.routine ? `${next.routine.name} is next` : `Welcome back, ${name}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -51,7 +57,13 @@ async function DashboardPage() {
           {next.routine || next.restDay ? `Welcome back, ${name}` : "Your training at a glance"}
           {dashboard.totalSessions > 0 ? ` · ${dashboard.totalSessions} workouts · ${dashboard.streakWeeks}-week streak` : ""}
         </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-balance md:text-3xl">{headline}</h1>
+        {/* Tilt greets beside the headline, like Home in the app; on a rest day it sleeps on the card instead. */}
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight text-balance md:text-3xl">{headline}</h1>
+          {next.restDay ? null : (
+            <Mascot look={look} mood={greetingMood({ streakWeeks: dashboard.streakWeeks, weekSessions: dashboard.weekSessions, weeklyGoal })} size={28} tappable />
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -64,7 +76,7 @@ async function DashboardPage() {
       ) : (
         <>
           <Card>
-            <SectionTitle action={<Link href="/progress" className={LINK}>Progress</Link>}>Muscles · last 7 days</SectionTitle>
+            <SectionTitle action={<Link href="/progress" className={LINK}>Progress</Link>}>Muscles, last 7 days</SectionTitle>
             <Suspense fallback={<SectionSkeleton className="h-64" />}>
               <MusclesSection />
             </Suspense>
@@ -105,15 +117,22 @@ async function DashboardPage() {
 }
 
 function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: MascotPref; className?: string }) {
-  const eyebrow = next.program ? `Next up · ${next.program.name}, week ${next.program.week}` : "Next up · from your recent sessions";
-  if (next.restDay) {
+  const shortDay = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const eyebrow = next.program?.finished
+    ? `${next.program.name} is complete · next up from your recent sessions`
+    : next.program?.startsOn
+      ? `${next.program.name} starts ${shortDay(next.program.startsOn)} · next up from your recent sessions`
+      : next.program
+        ? `Next up · ${next.program.name}, week ${next.program.week}${next.program.movedFrom ? ` · moved from ${shortDay(next.program.movedFrom).split(" ")[0]}` : ""}`
+        : "Next up · from your recent sessions";
+  if (next.rest && !next.routine) {
     return (
       <Card className={className}>
-        <SectionTitle>{eyebrow}</SectionTitle>
+        <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
         <p className="flex items-center gap-2 text-lg font-semibold">
-          Rest day <Mascot look={look} mood="sleep" size={24} />
+          {next.rest.title} <Mascot look={look} mood="sleep" size={24} />
         </p>
-        <p className="mt-1 text-sm text-zinc-500">Nothing scheduled today. Start something else from the app when you&apos;re ready.</p>
+        <p className="mt-1 text-sm text-zinc-500">{next.rest.line}</p>
       </Card>
     );
   }
@@ -121,25 +140,27 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
     return (
       <Card className={className}>
         <SectionTitle>Next up</SectionTitle>
-        <p className="text-sm text-zinc-500">No routines yet. Build one in the app (or ask Claude to) and it shows here.</p>
-        <Link href="/routines" className={cn(LINK, "mt-3 inline-block")}>Routines</Link>
+        <p className="text-sm text-zinc-500">No routines yet. Create one here, in the app, or ask Claude to, and it shows here.</p>
+        <Link href="/routines/new" className={cn(LINK, "mt-3 inline-block")}>Create a routine</Link>
       </Card>
     );
   }
   const r = next.routine;
   return (
     <Card className={cn("flex flex-col", className)}>
-      <SectionTitle>{eyebrow}</SectionTitle>
+      <p className="mb-1 text-sm text-zinc-500">{eyebrow}</p>
       <div className="flex flex-1 gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate text-lg font-semibold">{r.name}</p>
-            {r.minutes > 0 ? <p className="shrink-0 text-sm text-zinc-500 tabular-nums">~{r.minutes} min</p> : null}
-          </div>
+          {/* Nothing left today: the card already shows what comes next, so the day off has something to look at. */}
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            <span className="min-w-0 truncate">{next.rest ? next.rest.line.replace(/\.$/, "") : r.name}</span>
+            {next.rest ? <Mascot look={look} mood="sleep" size={24} /> : null}
+          </p>
+          <p className="mt-0.5 text-sm">{r.sentence}</p>
           <ul className="mt-3 flex flex-col gap-1.5">
             {r.exercises.map((e, i) => (
               <li key={i} className="flex gap-3 text-sm">
-                <span className="w-14 shrink-0 text-zinc-500 tabular-nums">{e.sets} × {e.reps}</span>
+                <span className="w-[4.5rem] shrink-0 whitespace-nowrap text-zinc-500 tabular-nums">{e.sets} × {e.reps}</span>
                 <span className="min-w-0 truncate">{e.name}</span>
               </li>
             ))}
@@ -156,8 +177,8 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
         ) : null}
       </div>
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-hairline pt-3">
-        <p className="text-xs text-zinc-500">Start it from the app on your phone.</p>
-        <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex items-center gap-0.5")}>
+        <p className="text-xs text-zinc-500">{next.rest ? "Want to train today? Start any routine in the app." : "Start it from the app on your phone."}</p>
+        <Link href={`/routines/${r.id}`} className={cn(LINK, "inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap")}>
           Open routine <ChevronRight size={15} aria-hidden="true" />
         </Link>
       </div>
@@ -166,7 +187,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
 }
 
 function Delta({ now, before, format }: { now: number; before: number; format: (n: number) => string }) {
-  if (before === 0 && now === 0) return <span className="text-xs text-zinc-500">—</span>;
+  if (before === 0 && now === 0) return null;
   const diff = now - before;
   if (diff === 0) return <span className="text-xs text-zinc-500">same as the week before</span>;
   const up = diff > 0;

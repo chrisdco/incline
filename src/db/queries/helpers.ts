@@ -1,4 +1,7 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { twinOf } from '@/contracts/catalog/same-lift';
+import { DEFAULT_ACCOUNT_VISIBILITY, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
+import { PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 import { openDatabase } from '../client';
 import type { Tx } from '../write';
 import { ghostWorkingSql } from '@/lib/session-ghost';
@@ -82,6 +85,10 @@ export interface ProgramRow {
   description: string;
   weeks: number;
   is_custom: number;
+  goal: string | null;
+  body_goal: string | null;
+  key_lifts: string | null;
+  steps_goal: number | null;
   uuid: string | null;
   deleted_at: number | null;
   created_at: number;
@@ -148,6 +155,24 @@ export interface ProfileRow {
   uuid: string | null;
   deleted_at: number | null;
   updated_at: number;
+  handle?: string | null;
+  bio?: string | null;
+  banner_url?: string | null;
+  account_visibility?: string | null;
+  visibility?: string | null;
+  pinned_lifts?: string | null;
+}
+
+export function parsePinnedLifts(raw: unknown): string[] {
+  let v: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, PINNED_LIFTS_MAX) : [];
 }
 
 /* ------------------------------- session types ------------------------------- */
@@ -164,12 +189,46 @@ export interface SessionWorkout extends WorkoutLog {
 /* ------------------------------- helpers ------------------------------- */
 export type DB = Awaited<ReturnType<typeof openDatabase>>;
 
+/**
+ * Built-in exercises have no picture or steps of their own; they borrow them
+ * from their exact catalog twin (contracts/catalog/same-lift), so "Dumbbell
+ * Fly" shows a dumbbell fly. Two queries for the whole list, only when needed.
+ */
+async function withTwinMedia(db: DB, list: Exercise[]): Promise<Exercise[]> {
+  const need = list.filter((e) => (!e.imageUrl || e.instructions.length === 0) && twinOf(e.externalId)?.includes('/'));
+  if (!need.length) return list;
+  const twins = [...new Set(need.map((e) => twinOf(e.externalId)!))];
+  const ph = twins.map(() => '?').join(',');
+  const [imgs, steps] = await Promise.all([
+    db.getAllAsync<{ external_id: string; url: string }>(
+      `SELECT e.external_id, i.url FROM exercises e JOIN exercise_images i ON i.exercise_id = e.id AND i.is_primary = 1 WHERE e.external_id IN (${ph})`,
+      ...twins,
+    ),
+    db.getAllAsync<{ external_id: string; text: string }>(
+      `SELECT e.external_id, s.text FROM exercises e JOIN exercise_instructions s ON s.exercise_id = e.id WHERE e.external_id IN (${ph}) ORDER BY e.external_id, s.step`,
+      ...twins,
+    ),
+  ]);
+  const img = new Map(imgs.map((r) => [r.external_id, r.url]));
+  const text = new Map<string, string[]>();
+  for (const r of steps) text.set(r.external_id, [...(text.get(r.external_id) ?? []), r.text]);
+  return list.map((e) => {
+    const twin = twinOf(e.externalId);
+    if (!twin || !need.includes(e)) return e;
+    return {
+      ...e,
+      imageUrl: e.imageUrl ?? img.get(twin) ?? null,
+      instructions: e.instructions.length ? e.instructions : text.get(twin) ?? [],
+    };
+  });
+}
+
 export async function mapExercise(db: DB, row: ExerciseRow): Promise<Exercise> {
   const aliases = (await db.getAllAsync<AliasRow>('SELECT alias FROM exercise_aliases WHERE exercise_id = ? ORDER BY id', row.id)).map((r) => r.alias);
   const secondaryMuscles = (await db.getAllAsync<MuscleRow>('SELECT muscle FROM exercise_secondary_muscles WHERE exercise_id = ? ORDER BY id', row.id)).map((r) => r.muscle as MuscleGroup);
   const instructions = (await db.getAllAsync<InstructionRow>('SELECT step, text FROM exercise_instructions WHERE exercise_id = ? ORDER BY step', row.id)).map((r) => r.text);
   const imgRow = await db.getFirstAsync<{ url: string }>('SELECT url FROM exercise_images WHERE exercise_id = ? AND is_primary = 1 LIMIT 1', row.id);
-  return {
+  const [mapped] = await withTwinMedia(db, [{
     id: row.id,
     name: row.name,
     aliases,
@@ -190,7 +249,8 @@ export async function mapExercise(db: DB, row: ExerciseRow): Promise<Exercise> {
     refKey: exerciseRefKeyFromRow(row.id, row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
+  }]);
+  return mapped!;
 }
 
 /**
@@ -233,7 +293,7 @@ export async function mapExerciseRows(db: DB, rows: ExerciseRow[]): Promise<Exer
   }
   const imgMap = new Map<number, string>();
   for (const r of imgRows) imgMap.set(r.exercise_id, r.url);
-  return rows.map((row) => ({
+  return withTwinMedia(db, rows.map((row) => ({
     id: row.id,
     name: row.name,
     aliases: aliasMap.get(row.id) ?? [],
@@ -254,7 +314,7 @@ export async function mapExerciseRows(db: DB, rows: ExerciseRow[]): Promise<Exer
     refKey: exerciseRefKeyFromRow(row.id, row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }));
+  })));
 }
 
 export function mapSet(r: SetRow): SetEntry {
@@ -305,6 +365,12 @@ export function mapProfile(r: ProfileRow): UserProfile {
     onboardingCompleted: !!r.onboarding_completed,
     avatarUrl: r.avatar_url ?? null,
     updatedAt: r.updated_at,
+    handle: r.handle ?? null,
+    bio: r.bio ?? '',
+    bannerUrl: r.banner_url ?? null,
+    accountVisibility: isAccountVisibility(r.account_visibility) ? r.account_visibility : DEFAULT_ACCOUNT_VISIBILITY,
+    visibility: resolveVisibility(r.visibility),
+    pinnedLifts: parsePinnedLifts(r.pinned_lifts),
   };
 }
 
@@ -332,10 +398,25 @@ export function isSubsequence(needle: string, hay: string): boolean {
   return i === needle.length;
 }
 
+/**
+ * Weight × reps of a workout's finished sets that the server has and this phone
+ * can't show yet, because their exercise is not here (the catalog comes once a
+ * day). Without them a total worked out here is too low, and it would upload.
+ */
+export function missingSetVolumeSql(logUuid: string): string {
+  return `(SELECT COALESCE(SUM(json_extract(b.row, '$.weight') * json_extract(b.row, '$.reps')), 0) FROM sync_base b
+    WHERE b.table_name = 'set_entries'
+      AND b.row_uuid IN (SELECT r.key FROM schema_meta m, json_each(m.value, '$.retry') r WHERE m.key = 'sync_cursor:set_entries')
+      AND NOT EXISTS (SELECT 1 FROM set_entries x WHERE x.uuid = b.row_uuid)
+      AND json_extract(b.row, '$.workout_log_id') = ${logUuid}
+      AND json_extract(b.row, '$.completed') = 1 AND json_extract(b.row, '$.deleted_at') IS NULL)`;
+}
+
 export async function recomputeVolume(logId: number, tx: Tx): Promise<void> {
   const r = await tx.getFirstAsync<{ v: number }>(
-    'SELECT COALESCE(SUM(weight * reps), 0) as v FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
-    logId,
+    `SELECT COALESCE(SUM(weight * reps), 0) + ${missingSetVolumeSql('(SELECT uuid FROM workout_logs WHERE id = ?)')} as v
+     FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL`,
+    logId, logId,
   );
   await tx.runAsync('UPDATE workout_logs SET total_volume = ?, updated_at = ? WHERE id = ?', r?.v ?? 0, Date.now(), logId);
 }
@@ -383,7 +464,7 @@ export async function getSessionSets(logId: number): Promise<SessionSet[]> {
             e.is_custom as ex_is_custom, e.uuid as ex_uuid, e.external_id as ex_external_id
      FROM set_entries s JOIN exercises e ON e.id = s.exercise_id
      WHERE s.workout_log_id = ? AND s.deleted_at IS NULL
-     ORDER BY COALESCE(s.sort_order, s.id), s.set_index`,
+     ORDER BY MIN(COALESCE(s.sort_order, s.id)) OVER (PARTITION BY s.exercise_id), s.exercise_id, s.set_index, s.id`,
     logId,
   );
   return rows.map((r) => ({

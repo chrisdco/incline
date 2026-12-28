@@ -5,7 +5,9 @@ import {
   accessDenial,
   effectiveFeatures,
   featureForAiTask,
+  parseClientAccess,
   resolveAccess,
+  showsFeature,
   type AccessRow,
 } from '@/contracts/access/features';
 
@@ -42,6 +44,56 @@ describe('effectiveFeatures', () => {
     const noAi = effectiveFeatures('owner', [], [], ['feature:ai.*']);
     expect(noAi.some((k) => k.startsWith('ai.'))).toBe(false);
     expect(noAi).toContain('mcp');
+  });
+});
+
+describe('access profiles', () => {
+  const profile = { tier: 'pro', features_on: ['mcp'], features_off: ['ai.ask', 'social.feed'] };
+
+  it('takes the tier and switches from the profile', () => {
+    const a = resolveAccess(row({ tier: 'free', profile }));
+    expect(a.tier).toBe('pro');
+    expect(a.features).toContain('mcp');
+    expect(a.features).not.toContain('ai.ask');
+  });
+
+  it("lets the account's own switches win", () => {
+    const a = resolveAccess(row({ profile, features_on: ['ai.ask'], features_off: ['mcp'] }));
+    expect(a.features).toContain('ai.ask');
+    expect(a.features).not.toContain('mcp');
+    expect(a.features).not.toContain('social.feed');
+  });
+
+  it('never grants or removes owner or staff', () => {
+    expect(resolveAccess(row({ profile: { ...profile, tier: 'owner' } })).tier).toBe('friend');
+    const owner = resolveAccess(row({ tier: 'owner', profile }));
+    expect(owner.tier).toBe('owner');
+    expect(owner.features).toEqual([...FEATURES]);
+  });
+
+  it('still gives a suspended account nothing', () => {
+    expect(resolveAccess(row({ status: 'suspended', profile })).features).toEqual([]);
+  });
+});
+
+describe('client access', () => {
+  it('reads an answer and drops unknown keys', () => {
+    expect(parseClientAccess({ status: 'active', features: ['mcp', 'later'] })).toEqual({ status: 'active', features: ['mcp'] });
+    expect(parseClientAccess({ status: 'nope', features: [] })).toBeNull();
+    expect(parseClientAccess(null)).toBeNull();
+  });
+
+  it('shows everything until known, then only what is on', () => {
+    expect(showsFeature(null, 'ai.plans')).toBe(true);
+    const a = { status: 'active' as const, features: ['ai.ask' as const] };
+    expect(showsFeature(a, 'ai.plans')).toBe(false);
+    expect(showsFeature(a, 'ai.ask')).toBe(true);
+  });
+
+  it('keeps AI with a personal key, but not MCP', () => {
+    const a = { status: 'active' as const, features: [] };
+    expect(showsFeature(a, 'ai.plans', true)).toBe(true);
+    expect(showsFeature(a, 'mcp', true)).toBe(false);
   });
 });
 

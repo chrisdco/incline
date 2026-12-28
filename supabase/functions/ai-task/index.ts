@@ -11,6 +11,7 @@ import { isMeterId, triggerOf } from '../_shared/contracts/ai/usage.ts';
 import { APP_VERSION_HEADER, providerOf, quotaFor, recordUsage } from '../_shared/edge/usage.ts';
 import { recordTrace } from '../_shared/edge/trace.ts';
 import { TASKS } from './tasks.ts';
+import { AI_CONSENT_HEADER, slotsForConsent } from '../_shared/contracts/ai/consent.ts';
 import { completeJson, NotJsonError, upstreams, UpstreamError, type ChatMessage, type UpstreamUsage } from '../_shared/edge/upstream.ts';
 import { AUTO_POOL_SHARE, routeFor, type ModelUse, type RoutedUpstream } from '../_shared/contracts/ai/routing.ts';
 import { addPoolTokens, catalogRows, refundPool, takePool } from '../_shared/edge/router.ts';
@@ -148,6 +149,12 @@ async function generate(
   return { ok: false, status: 502, error: 'upstream_failed' };
 }
 
+/** The consent version the device sent; null when absent (older clients, server callers). */
+function consentOf(req: Request): number | null {
+  const v = Number(req.headers.get(AI_CONSENT_HEADER));
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json(405, { ok: false, error: 'method_not_allowed' });
@@ -234,7 +241,7 @@ Deno.serve(async (req) => {
     if (!checked.ok) return json(500, { ok: false, error: 'stub_invalid' });
     output = checked.value;
   } else {
-    const routes = routeFor(await catalogRows(db), task.id as ModelUse, { tier: access.tier, slots: upstreams() });
+    const routes = routeFor(await catalogRows(db), task.id as ModelUse, { tier: access.tier, slots: slotsForConsent(upstreams(), consentOf(req)) });
     const maxShare = triggerOf(meter) === 'auto' ? AUTO_POOL_SHARE : 1;
     const result = await generate(db, routes, maxShare, task.messages(input.value), (raw) => task.parseOutput(raw, input.value), task.budgetMs);
     if (!result.ok) {

@@ -21,11 +21,23 @@ import type { Unit } from '@/db/types';
  * shared notes query (one query for every block, never per row), saves on
  * blur, blank notes delete the row. Local-only (no outbox).
  */
-export function ExerciseNoteField({ logId, exerciseId }: { logId: number; exerciseId: number }) {
+export function ExerciseNoteField({
+  logId,
+  exerciseId,
+  startEditing = false,
+  hideEmpty = false,
+}: {
+  logId: number;
+  exerciseId: number;
+  /** Mount straight into the editor (opened from the exercise menu). */
+  startEditing?: boolean;
+  /** No "Add note" row when empty: adding lives in the exercise menu. */
+  hideEmpty?: boolean;
+}) {
   const { data: notes } = useQuery(sessionNotesQuery(logId));
   const saved = notes?.[exerciseId] ?? '';
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState(startEditing);
+  const [draft, setDraft] = useState(() => (startEditing ? saved : ''));
   // Shown until the shared query settles, so the row never pops in (#204).
   const [optimistic, setOptimistic] = useState<string | null>(null);
   const note = optimistic ?? saved;
@@ -50,6 +62,7 @@ export function ExerciseNoteField({ logId, exerciseId }: { logId: number; exerci
   };
 
   if (!editing) {
+    if (!note && hideEmpty) return null;
     return (
       <Pressable
         onPress={open}

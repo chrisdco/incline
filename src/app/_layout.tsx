@@ -1,11 +1,13 @@
 import '@/global.css';
 
+import { track } from '@/lib/telemetry/track';
+import { setTelemetryScreen } from '@/lib/telemetry/events';
 import { useEffect } from 'react';
-import { Platform, Text as RNText, View } from 'react-native';
+import { AppState, Platform, Text as RNText, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -37,16 +39,19 @@ import { useMonthlyRecapSync } from '@/hooks/use-monthly-recap-sync';
 import { useNudgeSync } from '@/hooks/use-nudge-sync';
 import { useCatalogPrefetch } from '@/hooks/use-catalog-prefetch';
 import { useWeeklyDigestSync } from '@/hooks/use-weekly-digest-sync';
+import { useDayClock } from '@/hooks/use-day-clock';
 import { useWidgetRefresh } from '@/hooks/use-widget-refresh';
 import { useRestAlertsGate } from '@/hooks/use-rest-alerts-gate';
 import { usePushSync } from '@/hooks/use-push-sync';
 import { useHealthWrite } from '@/hooks/use-health-write';
 import { useWorkoutReminderSync } from '@/hooks/use-workout-reminder-sync';
+import { usePlanReminderSync } from '@/hooks/use-plan-reminder-sync';
 import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
 import { Image } from 'expo-image';
 import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
 import { armSplashSafety, releaseSplash } from '@/lib/splash';
+import { SplashMorph } from '@/components/brand/splash-morph';
 import { stackHeader } from '@/components/layout/screen-header';
 
 SplashScreen.preventAutoHideAsync();
@@ -65,6 +70,7 @@ function NotificationBootstrap() {
   usePushSync();
   useRestAlertsGate();
   useWorkoutReminderSync();
+  usePlanReminderSync();
   useWeeklyDigestSync();
   useMonthlyRecapSync();
   useNudgeSync();
@@ -74,6 +80,7 @@ function NotificationBootstrap() {
 
 function WidgetBootstrap() {
   useWidgetRefresh();
+  useDayClock();
   return null;
 }
 
@@ -108,6 +115,22 @@ const RUNTIME_FONTS = {
   GeistSerif: require('../../assets/fonts/GeistSerif-Regular.ttf'),
 };
 
+/** App opens (cold and from background) and the current route, for events. */
+function useAppEvents(dbReady: boolean) {
+  const pathname = usePathname();
+  useEffect(() => setTelemetryScreen(pathname), [pathname]);
+  useEffect(() => {
+    if (!dbReady) return;
+    track('app_open', { kind: 'cold' });
+    let last = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (last !== 'active' && next === 'active') track('app_open', { kind: 'resume' });
+      last = next;
+    });
+    return () => sub.remove();
+  }, [dbReady]);
+}
+
 function AppShell() {
   // Android embeds these at build time (expo-font plugin in app.json, same
   // family names), so the first frame needs no font load. iOS keeps runtime
@@ -129,6 +152,7 @@ function AppShell() {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(navBackground).catch(() => {});
   }, [navBackground]);
+  useAppEvents(dbReady);
 
   const dbFailed = db.status === 'error';
   // The first real screen releases the splash (src/lib/splash.ts); a DB
@@ -183,7 +207,7 @@ function AppShell() {
         <NavigationBar style={isDark ? 'light' : 'dark'} />
         <GestureHandlerRootView style={{ flex: 1 }}>
           <BottomSheetModalProvider>
-            <View className={cn('flex-1', isDark && 'dark', `theme-${accentTheme}`)}>
+            <View className={cn('flex-1', isDark && 'dark', isDark ? `theme-${accentTheme}-dark` : `theme-${accentTheme}`)}>
               {/* Inner boundary: themed fallback with the local-reset escape hatch. */}
               <ErrorBoundary onResetLocalData={resetLocalDataForRecovery} onAfterReset={routeThroughGate}>
                 <ToastProvider>
@@ -235,6 +259,8 @@ function AppShell() {
                   <Stack.Screen name="edit-workout/[id]" options={{ headerShown: false }} />
                   <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
                 </Stack>
+                  {/* Over everything until the splash hand-off ends (the i becomes Tilt). */}
+                  <SplashMorph />
               </ToastProvider>
               </ErrorBoundary>
             </View>

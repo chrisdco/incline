@@ -1,3 +1,7 @@
+import type { SoFar, SoFarPeriod } from '@/contracts/progress/so-far';
+import type { BodyGoal, KeyLift, PlanGoal } from '@/contracts/plans/plan-goal';
+import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
+import type { SectionLayout } from '@/contracts/layout/sections';
 import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
@@ -127,6 +131,13 @@ export interface Program {
   description: string;
   weeks: number;
   isCustom: boolean;
+  /** What the plan is for (PLANS.md §12); null when not set. */
+  goal: PlanGoal | null;
+  bodyGoal: BodyGoal | null;
+  /** Up to three lifts the plan is judged by, with optional targets. */
+  keyLifts: KeyLift[];
+  /** Daily steps habit (arcs); null = none. */
+  stepsGoal: number | null;
   createdAt: number;
   updatedAt: number;
   workouts?: ProgramWorkout[];
@@ -229,6 +240,15 @@ export interface UserProfile {
   onboardingCompleted: boolean;
   avatarUrl: string | null;
   updatedAt: number;
+  /** Claimed on the server (claim_handle); null until claimed. */
+  handle: string | null;
+  bio: string;
+  /** Local banner file (device only for now). */
+  bannerUrl: string | null;
+  accountVisibility: AccountVisibility;
+  visibility: VisibilityMap;
+  /** Exercise ref keys (`catalog:…` / `custom:…`), up to 3. */
+  pinnedLifts: string[];
 }
 
 export interface Settings {
@@ -265,6 +285,8 @@ export interface Settings {
   weekStartsOn: WeekStartsOn;
   /** Keep the screen on while an active session is open. */
   keepScreenAwake: boolean;
+  /** Leave weights and volume off the home screen widgets (this phone only). */
+  widgetHideWeights: boolean;
   /** Opt-in local weekly workout reminders. */
   workoutRemindersEnabled: boolean;
   /** JS weekdays Sunday=0 … Saturday=6. */
@@ -283,9 +305,13 @@ export interface Settings {
   musicControlsEnabled: boolean;
   /** Opt-in late-week ping when a live streak has no session yet. Default off. */
   streakNudgeEnabled: boolean;
+  /** Plan-day reminders, phase starts and the Sunday check-in (plans-nudges). */
+  planRemindersEnabled: boolean;
+  /** Product events for improving the app (contracts/telemetry/events.ts); on unless turned off. */
+  usageEventsEnabled: boolean;
   /** Opt-in congrats ping for newly unlocked milestones. Default off. */
   milestoneNudgeEnabled: boolean;
-  /** Which body metrics appear on the Measurements screen (bodyweight always available). */
+  /** Which body metrics appear on the Measurements screen. */
   enabledBodyMetrics: BodyMetric[];
   /** Target finished sessions per week (consistency goal). 0 = off. */
   weeklyWorkoutGoal: number;
@@ -293,6 +319,8 @@ export interface Settings {
   dismissedAnnouncementIds: string[];
   /** Show last-session comparison on workout preview and live session. */
   showSessionGhost: boolean;
+  /** Weeks and sessions in a row, on every screen. Synced. */
+  showStreaks: boolean;
   /** The little character's look, or 'off' (contracts/visual/mascot). Synced. */
   mascot: MascotPref;
   /**
@@ -308,6 +336,8 @@ export interface Settings {
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
   /** Built-in routines the user deleted; synced as their tombstone (#195). */
   hiddenSeedTemplates: number[];
+  /** screenKey → section order/visibility (contracts/layout/sections). Synced. */
+  sectionLayouts: Record<string, SectionLayout>;
   /** Exercise demonstration artwork source preference. */
   exerciseMediaStyle: ExerciseMediaStyle;
   /** Cycle illustration frames on the detail screen vs a single static pose. */
@@ -430,9 +460,11 @@ export interface MonthlyVolume {
   sessions: number;
 }
 
-export interface Trend {
-  volumeDelta: number;
-  sessionsDelta: number;
+/** The running week or month against the same days before (contracts/progress/so-far). */
+export interface VolumeSoFar extends SoFar {
+  period: SoFarPeriod;
+  /** The compared day in words: "Thursday", "Nov 22". */
+  byDay: string;
 }
 
 export interface ProgressStats {
@@ -470,7 +502,7 @@ export interface PeriodStats {
   /** Equal-length window immediately before the selected range (empty for `all`). */
   previousMuscleDistribution: MuscleDistribution[];
   prs: PR[];
-  trend: Trend | null;
+  volumeSoFar: VolumeSoFar;
 }
 
 /** Monday–Sunday training recap for reports + digests. */
@@ -558,9 +590,18 @@ export interface FeedExercise {
   exerciseName: string;
   setCount: number;
   imageUrl: string | null;
+  /** Cross-device key; resolves the per-exercise weight unit. */
+  exerciseRefKey: string | null;
+  /** Best working set (src/contracts/coaching/best-set.ts), weight in kg. */
+  best: { weight: number; reps: number } | null;
+  /** A celebration PR on this exercise in this workout. */
+  isPr: boolean;
 }
 
 export interface FeedWorkoutLog extends WorkoutLog {
+  /** In the order they were done. */
   exercises: FeedExercise[];
   prCount: number;
+  /** Session photos in their own order; the first is the card's cover. */
+  photos: WorkoutPhoto[];
 }

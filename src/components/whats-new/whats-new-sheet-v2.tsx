@@ -32,8 +32,8 @@ export function WhatsNewSheetV2() {
   const router = useRouter();
   const hydrated = useSyncExternalStore(subscribeHydration, isHydrated);
   const inWorkout = useActiveWorkout((s) => s.activeLogId != null);
-  const { seenIds, dismiss } = useSettings(
-    useShallow((s) => ({ seenIds: s.dismissedAnnouncementIds, dismiss: s.dismissAnnouncement })),
+  const { seenIds, markSeen } = useSettings(
+    useShallow((s) => ({ seenIds: s.dismissedAnnouncementIds, markSeen: s.markWhatsNewSeen })),
   );
   // Freeze the list for this open: marking seen must not reshuffle pages mid-swipe.
   const [items, setItems] = useState<WhatsNewItem[] | null>(null);
@@ -50,7 +50,8 @@ export function WhatsNewSheetV2() {
 
   const close = () => {
     setClosed(true);
-    for (const i of list) dismiss(i.id);
+    // Older ones too, or the next five would come up on the next open.
+    markSeen();
   };
   const goTo = (i: number) => {
     setPage(i);

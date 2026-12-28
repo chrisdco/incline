@@ -4,9 +4,13 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { getCatalogExercise, getCustomExercise, getExerciseHistory, getPrefs, getProfile } from "@/lib/queries";
-import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
+import { dumbbellLabel, dumbbellPrefKey } from "@/lib/dumbbell-load";
 import { formatDate, formatWeight, kgToDisplay } from "@/lib/format";
-import { Badge, Card, EmptyState, SectionTitle } from "@/components/ui";
+import { Badge, Card, EmptyState, SectionTitle, StatRow } from "@/components/ui";
+import { Mascot } from "@/components/mascot";
+import { liftFace } from "../../../../../src/contracts/visual/mascot";
+import { resolveSections, sanitizeSectionLayouts, SECTION_SCREENS } from "../../../../../src/contracts/layout/sections";
+import { EXERCISE_PROGRESS_SECTIONS, exerciseProgress, PREVIOUS_SPAN } from "../../../../../src/contracts/progress/exercise-progress";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +35,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         : { ref_type: "catalog", catalog_external_id: (exercise as { external_id: string }).external_id },
     ),
     getProfile(),
-    isDumbbellExercise(exercise.equipment) ? getPrefs() : Promise.resolve({}),
+    getPrefs(),
   ]);
   const weightIs = dumbbellLabel(
     exercise.equipment,
@@ -47,6 +51,19 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     .map((h) => ({ ...h, weight: kgToDisplay(h.weight, unit), oneRm: kgToDisplay(h.oneRm, unit) }));
   const heaviest = working.reduce((m, h) => Math.max(m, h.weight), 0);
   const bestE1rm = working.reduce((m, h) => Math.max(m, h.oneRm), 0);
+  // Same numbers as the app's Progress tab (last 3 months), in the person's
+  // saved section order; sections the web doesn't draw yet are skipped.
+  const progress = exerciseProgress(
+    history.map((h) => ({ date: h.startedAt.slice(0, 10), weightKg: h.weight, reps: h.reps })),
+    "3m",
+    new Date().toISOString().slice(0, 10),
+  );
+  const layout = sanitizeSectionLayouts((prefs as { sectionLayouts?: unknown }).sectionLayouts)[SECTION_SCREENS.exerciseProgress];
+  const webSections = resolveSections(EXERCISE_PROGRESS_SECTIONS, layout)
+    .filter((s) => !s.hidden && (s.id === "overview" || s.id === "repBests" || s.id === "records"))
+    .map((s) => s.id);
+  const fmtKg = (kg: number) => formatWeight(kgToDisplay(kg, unit), unit);
+  const o = progress.overview;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,11 +86,71 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         {weightIs ? <p className="mt-2 text-sm text-zinc-500">Weights are {weightIs}. Change this in the app: the exercise&rsquo;s ⋯ menu in a workout, or Settings.</p> : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Card><p className="text-xs text-zinc-500">Heaviest</p><p className="mt-0.5 text-xl font-bold">{heaviest > 0 ? formatWeight(heaviest, unit) : "—"}</p></Card>
-        <Card><p className="text-xs text-zinc-500">Best e1RM</p><p className="mt-0.5 text-xl font-bold">{bestE1rm > 0 ? formatWeight(bestE1rm, unit) : "—"}</p></Card>
-        <Card><p className="text-xs text-zinc-500">Sessions</p><p className="mt-0.5 text-xl font-bold">{new Set(history.map((h) => h.logId)).size}</p></Card>
-      </div>
+      {history.length > 0 ? (
+        <StatRow
+          stats={[
+            ...(heaviest > 0 ? [{ label: "Heaviest", value: formatWeight(heaviest, unit) }] : []),
+            ...(bestE1rm > 0 ? [{ label: "Best e1RM", value: formatWeight(bestE1rm, unit) }] : []),
+            { label: "Sessions", value: String(new Set(history.map((h) => h.logId)).size) },
+          ]}
+        />
+      ) : null}
+
+      {history.length > 0 && webSections.length > 0 ? (
+        <div>
+          <SectionTitle>Last 3 months</SectionTitle>
+          <Card className="flex flex-col gap-5">
+            {webSections.map((id) =>
+              id === "overview" ? (
+                <p key={id} className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                  <span className="shrink-0"><Mascot {...liftFace({ hasFix: false, latestIsRecord: false, changeKg: o.changeKg })} gaze="down" size={20} /></span>
+                  <span>
+                  {o.sessions} session{o.sessions === 1 ? "" : "s"}, {o.sets} sets
+                  {o.bestE1rm > 0 ? <>, best e1RM <span className="font-semibold text-zinc-900 dark:text-zinc-100">{fmtKg(o.bestE1rm)}</span></> : null}
+                  {o.changeKg != null && o.changeKg !== 0 ? `, ${o.changeKg > 0 ? "up" : "down"} ${fmtKg(Math.abs(o.changeKg))} ${PREVIOUS_SPAN["3m"]}` : null}.
+                  </span>
+                </p>
+              ) : id === "repBests" ? (
+                <div key={id}>
+                  <p className="mb-2 text-sm font-semibold">Best weight by reps</p>
+                  {progress.repBests.length === 0 ? (
+                    <p className="text-sm text-zinc-500">No weighted sets in this range.</p>
+                  ) : (
+                    <table className="w-full text-sm tabular-nums">
+                      <tbody>
+                        {progress.repBests.map((r) => (
+                          <tr key={r.reps} className="border-t border-zinc-100 dark:border-zinc-800">
+                            <td className="py-2">{r.reps}+ reps</td>
+                            <td className="py-2 text-right font-semibold">{fmtKg(r.weightKg)}{r.gainKg ? <span className="ml-2 text-xs font-normal text-emerald-700 dark:text-emerald-400">+{fmtKg(r.gainKg)}</span> : null}</td>
+                            <td className="py-2 text-right text-zinc-500">{formatDate(`${r.date}T12:00:00`)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ) : (
+                <div key={id}>
+                  <p className="mb-2 text-sm font-semibold">Records</p>
+                  {progress.records.length === 0 ? (
+                    <p className="text-sm text-zinc-500">No new records in this range.</p>
+                  ) : (
+                    <ul className="text-sm tabular-nums">
+                      {progress.records.map((r) => (
+                        <li key={r.date} className="flex justify-between gap-3 border-t border-zinc-100 py-2 dark:border-zinc-800">
+                          <span className="text-zinc-500">{formatDate(`${r.date}T12:00:00`)}</span>
+                          <span>{fmtKg(r.weightKg)} × {r.reps}</span>
+                          <span className="font-semibold">{fmtKg(r.e1rm)} <span className="text-xs font-normal text-emerald-700 dark:text-emerald-400">+{fmtKg(r.gainKg)}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ),
+            )}
+          </Card>
+        </div>
+      ) : null}
 
       <div>
         <SectionTitle>Top-set progression</SectionTitle>

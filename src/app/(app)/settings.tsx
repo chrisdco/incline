@@ -3,10 +3,9 @@ import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
+  Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, EyeOff, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
   TrendingUp,
-  Dumbbell,
-} from 'lucide-react-native';
+  Dumbbell, MessageSquare, UserRound } from 'lucide-react-native';
 import { DUMBBELL_LOADS } from '@/contracts/coaching/dumbbell-load';
 import { AiMark } from '@/components/ai/ai-mark';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
@@ -20,9 +19,11 @@ import { PRIVACY_URL } from '@/lib/web-link';
 import { newDotIds } from '@/contracts/releases/whats-new';
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
-import { MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
+import { MASCOT_NAME, MASCOT_STYLE_COPY } from '@/contracts/visual/mascot';
 import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
+import { sharedText } from '@/contracts/people/coach';
+import { useCoachLinks } from '@/lib/coach';
 import { searchSettings } from '@/features/settings-search';
 import { musicControlsSupported } from '@/features/music/native';
 import { MusicControlsRow } from '@/components/workout/music-controls-row';
@@ -99,7 +100,7 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
           <ListRow
             icon={<Icon icon={RefreshCw} size={18} color="muted-foreground" />}
             title="App updates"
-            subtitle={canUpdate ? (ready ? 'Downloaded — restart to apply' : 'Checks automatically on launch') : 'Not available in this build'}>
+            subtitle={canUpdate ? (ready ? 'Downloaded. Restart to apply' : 'Checks automatically on launch') : 'Not available in this build'}>
             {ready ? (
               <Button size="sm" onPress={() => void applyAppUpdate()}>Restart</Button>
             ) : (
@@ -107,6 +108,15 @@ function AboutSection({ show }: { show: (id: string) => boolean }) {
                 Check
               </Button>
             )}
+          </ListRow>
+        ) : null}
+        {show('feedback') ? (
+          <ListRow
+            icon={<Icon icon={MessageSquare} size={18} color="muted-foreground" />}
+            title="Messages"
+            subtitle="Report a problem, share an idea or ask"
+            onPress={() => router.push('/(app)/messages' as Href)}>
+            <Icon icon={ChevronRight} size={18} color="muted-foreground" />
           </ListRow>
         ) : null}
         {show('privacy') ? (
@@ -151,20 +161,20 @@ export default function SettingsScreen() {
   const {
     unit, themeMode, accentTheme, hapticsEnabled,
     restSoundEnabled, autoStartRest, defaultRestSeconds, showWarmUpSets, showRpe,
-    showSessionGhost,
+    showSessionGhost, showStreaks,
     dumbbellLoadDefault, setDumbbellLoadDefault,
     progressionAutonomy,
     aiExplanationsEnabled,
     healthConnectEnabled: healthOn,
-    calendarHeatMetric, weekStartsOn, keepScreenAwake, weeklyWorkoutGoal,
+    calendarHeatMetric, weekStartsOn, keepScreenAwake, widgetHideWeights, weeklyWorkoutGoal,
     workoutRemindersEnabled, weeklyDigestEnabled,
     monthlyRecapEnabled, abandonedNudgeEnabled, streakNudgeEnabled, milestoneNudgeEnabled,
     exerciseMediaStyle, exerciseMediaAnimation, devExerciseMediaOverride,
     mascot,
     setUnit, setThemeMode, setHaptics, setRestSound, setAutoStartRest, setDefaultRestSeconds, setShowWarmUpSets, setShowRpe,
-    setShowSessionGhost,
+    setShowSessionGhost, setShowStreaks,
     setProgressionAutonomy,
-    setCalendarHeatMetric, setWeekStartsOn, setKeepScreenAwake, setWeeklyWorkoutGoal,
+    setCalendarHeatMetric, setWeekStartsOn, setKeepScreenAwake, setWidgetHideWeights, setWeeklyWorkoutGoal,
     setExerciseMediaStyle, setExerciseMediaAnimation, setDevExerciseMediaOverride,
   } = useSettings();
   const router = useRouter();
@@ -177,6 +187,7 @@ export default function SettingsScreen() {
   const showMusic = musicControlsSupported() && show('music');
   const aiByok = useAiSettings((s) => s.byok);
   const { data: profile, refetch } = useProfile();
+  const coaches = useCoachLinks().data ?? [];
   const { toast } = useToast();
   const { status, pending, syncing, enabled, syncNow } = useCloudSync({ auto: false });
   const [clearOpen, setClearOpen] = useState(false);
@@ -222,7 +233,7 @@ export default function SettingsScreen() {
     ? 'Sign in to back up'
     : status?.lastError
       ? pending > 0
-        ? `${status.lastError} • ${pending} waiting — tap retry`
+        ? `${status.lastError} • ${pending} waiting. Tap retry`
         : status.lastError
       : pending > 0
         ? `${pending} change${pending === 1 ? '' : 's'} waiting to upload`
@@ -250,8 +261,8 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
         {query.trim() && found.empty ? (
           <View className="mt-6 items-center gap-3">
@@ -303,7 +314,7 @@ export default function SettingsScreen() {
                 <ListRow
                   icon={<Mascot mood="idle" size={20} fallback={<Icon icon={Smile} size={18} color="muted-foreground" />} />}
                   title="Character"
-                  subtitle={MASCOT_STYLE_COPY[mascot].label}
+                  subtitle={mascot === 'off' ? MASCOT_STYLE_COPY.off.label : `${MASCOT_NAME} · ${MASCOT_STYLE_COPY[mascot].label}`}
                   onPress={() => router.push('/(app)/appearance' as Href)}
                 />
               ) : null}
@@ -311,7 +322,7 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['units', 'weekly-goal', 'week-start', 'calendar-color', 'gyms']) ? (
+        {showAny(['units', 'weekly-goal', 'streaks', 'week-start', 'calendar-color', 'widget-weights', 'gyms']) ? (
           <Section title="Basics">
             <ListGroup>
               {show('units') ? (
@@ -329,6 +340,11 @@ export default function SettingsScreen() {
                       <Chip key={g} size="sm" label={g === 0 ? 'Off' : `${g}×`} selected={weeklyWorkoutGoal === g} onPress={() => setWeeklyWorkoutGoal(g)} />
                     ))}
                   </View>
+                </ListRow>
+              ) : null}
+              {show('streaks') ? (
+                <ListRow icon={<Icon icon={METRIC_ICONS.streak} size={18} color="muted-foreground" />} title="Streaks" subtitle="Weeks in a row. Off hides them on every screen">
+                  <Switch value={showStreaks} onValueChange={setShowStreaks} accessibilityLabel="Streaks" />
                 </ListRow>
               ) : null}
               {show('week-start') ? (
@@ -359,6 +375,14 @@ export default function SettingsScreen() {
                       <Chip key={opt.id} size="sm" label={opt.label} selected={calendarHeatMetric === opt.id} onPress={() => setCalendarHeatMetric(opt.id)} />
                     ))}
                   </View>
+                </ListRow>
+              ) : null}
+              {Platform.OS === 'android' && show('widget-weights') ? (
+                <ListRow
+                  icon={<Icon icon={EyeOff} size={18} color="muted-foreground" />}
+                  title="Hide weights on widgets"
+                  subtitle="Home screen widgets show sets and reps only">
+                  <Switch value={widgetHideWeights} onValueChange={setWidgetHideWeights} accessibilityLabel="Hide weights on widgets" />
                 </ListRow>
               ) : null}
               {show('gyms') ? (
@@ -457,9 +481,20 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        {showAny(['plateau']) ? (
+        {showAny(['plateau']) || (show('coach') && coaches.length) ? (
           <Section title="Coaching">
             <ListGroup>
+              {show('coach')
+                ? coaches.map((c) => (
+                    <ListRow
+                      key={c.id}
+                      icon={<Icon icon={UserRound} size={18} color="muted-foreground" />}
+                      title={c.status === 'pending' ? `${c.from_name} wants to coach you` : `${c.from_name}, your coach`}
+                      subtitle={sharedText(c)}
+                      onPress={() => router.push(`/(app)/coach/${c.id}` as Href)}
+                    />
+                  ))
+                : null}
               {show('plateau') ? (
                 <ListRow stacked
                   icon={<Icon icon={TrendingUp} size={18} color="muted-foreground" />}
@@ -535,7 +570,7 @@ export default function SettingsScreen() {
                 </ListRow>
               ) : null}
             </ListGroup>
-            <Caption className="mt-2 px-1 text-xs">Illustrations by Bryl Lim / Everkinetic · CC BY-SA 4.0</Caption>
+            <Caption className="mt-2 text-xs">Illustrations by Bryl Lim / Everkinetic · CC BY-SA 4.0</Caption>
           </Section>
         ) : null}
 
@@ -544,7 +579,14 @@ export default function SettingsScreen() {
             <ListGroup>
               {show('backup') ? (
                 <ListRow
-                  icon={<Icon icon={Cloud} size={18} color={isSyncError ? 'destructive' : 'muted-foreground'} />}
+                  icon={
+                    isSyncError && !syncing ? (
+                      // Tilt with a wrench on a sync error; Off keeps the red cloud.
+                      <Mascot mood="concerned" prop="wrench" size={18} fallback={<Icon icon={Cloud} size={18} color="destructive" />} />
+                    ) : (
+                      <Icon icon={Cloud} size={18} color="muted-foreground" />
+                    )
+                  }
                   title={syncing ? 'Syncing…' : isSyncError ? 'Sync error' : 'Backup & restore'}
                   subtitle={syncSubtitle}>
                   <Button
@@ -599,7 +641,7 @@ export default function SettingsScreen() {
 
         <AccountSection show={show} />
 
-        {show('version') || show('changelog') || show('updates') || show('privacy') ? <AboutSection show={show} /> : null}
+        {show('version') || show('changelog') || show('updates') || show('feedback') || show('privacy') ? <AboutSection show={show} /> : null}
 
         {__DEV__ ? (
           <Section title="Dev tools">
@@ -607,7 +649,7 @@ export default function SettingsScreen() {
               <ListRow stacked
                 icon={<Icon icon={FlaskConical} size={18} color="muted-foreground" />}
                 title="Force media source"
-                subtitle="Overrides the preference above — testing only">
+                subtitle="Overrides the preference above. Testing only">
                 <View className="flex-row flex-wrap gap-2">
                   <Chip label="Off" selected={devExerciseMediaOverride === 'off'} onPress={() => setDevExerciseMediaOverride('off')} />
                   <Chip label="Auto" selected={devExerciseMediaOverride === 'auto'} onPress={() => setDevExerciseMediaOverride('auto')} />
@@ -628,7 +670,7 @@ export default function SettingsScreen() {
         title="Clear all history?"
         description={
           pending > 0
-            ? `This permanently deletes every completed workout. ${pending} unsynced change${pending === 1 ? '' : 's'} will upload afterward — cleared items sync as deletions.`
+            ? `This permanently deletes every completed workout. ${pending} unsynced change${pending === 1 ? '' : 's'} will upload afterward. Cleared items sync as deletions.`
             : 'This permanently deletes every completed workout. This cannot be undone. Export a copy first if you might want it.'
         }
         footer={

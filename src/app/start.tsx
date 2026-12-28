@@ -1,35 +1,52 @@
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
-import { getActiveWorkout, startWorkout } from '@/db/queries';
+import { getActiveWorkout, getTemplate, getTodayProgramSlot, startWorkout } from '@/db/queries';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
 /**
- * `incline:///start` — the Quick start widget's target. Resumes the running
- * session if there is one (never starts a second), otherwise starts an empty
- * workout and lands in it. Replaces itself so Back returns to Home.
+ * `incline:///start` — the Today widgets' button. Resumes the running session
+ * if there is one (never starts a second), otherwise:
+ * - `?routine=12` starts that routine, exactly what the widget showed;
+ * - without it, today's plan session if one is still due, else an empty workout.
+ * Null when the routine is gone: the person picks one instead of landing in an
+ * empty workout they didn't ask for. Replaces itself so Back returns to Home.
  */
-async function resumeOrStart(): Promise<number> {
+async function resumeOrStart(routine: number | null): Promise<number | null> {
   const active = await getActiveWorkout();
-  return active?.id ?? startWorkout(null, 'Workout');
+  if (active) return active.id;
+  if (routine !== null) {
+    const template = await getTemplate(routine);
+    return template ? startWorkout(template.id, template.name) : null;
+  }
+  const slot = await getTodayProgramSlot();
+  const due = slot?.sessionKey ? slot.workout : null;
+  if (due?.templateId != null) return startWorkout(due.templateId, due.templateName ?? 'Workout');
+  return startWorkout(null, 'Workout');
 }
 
 export default function StartRoute() {
   const router = useRouter();
+  const { routine } = useLocalSearchParams<{ routine?: string }>();
   const ran = useRef(false);
 
   useEffect(() => {
     if (ran.current) return;
     ran.current = true;
-    resumeOrStart().then(
-      (id) => {
-        useActiveWorkout.getState().setActive(id);
-        router.replace(`/session/${id}`);
+    const id = Number(routine);
+    resumeOrStart(Number.isInteger(id) && id > 0 ? id : null).then(
+      (logId) => {
+        if (logId === null) {
+          router.replace('/workouts' as Href);
+          return;
+        }
+        useActiveWorkout.getState().setActive(logId);
+        router.replace(`/session/${logId}`);
       },
       () => router.replace('/'),
     );
-  }, [router]);
+  }, [router, routine]);
 
   return (
     <View className="flex-1 items-center justify-center bg-background">

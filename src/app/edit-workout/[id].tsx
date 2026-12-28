@@ -13,6 +13,7 @@ import { Body, Caption } from '@/components/common/text';
 import { ListGroup, ListRow, SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { NumberStepper } from '@/components/workout/number-stepper';
+import { useCommitNumberOnLeave } from '@/hooks/use-commit-number-on-leave';
 import { SetRow } from '@/components/workout/set-row';
 import { SET_CELL, SET_COL } from '@/components/workout/set-layout';
 import { RpeChips } from '@/components/workout/rpe-chips';
@@ -37,7 +38,7 @@ import {
   type SessionSet,
 } from '@/db/queries';
 import { openDatabase } from '@/db/client';
-import { formatDuration, formatVolume, formatFullDate } from '@/db/calc';
+import { formatWorkoutTime, formatVolume, formatFullDate } from '@/db/calc';
 import {
   pausedMinutes,
   RETIME_ERROR_MESSAGE,
@@ -91,6 +92,8 @@ export default function EditWorkoutScreen() {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     };
   }, []);
+
+  useCommitNumberOnLeave();
 
   // Build groups with image URLs
   const [groups, setGroups] = useState<ExerciseGroup[]>([]);
@@ -224,11 +227,20 @@ export default function EditWorkoutScreen() {
 
   const onChangeDuration = (minutes: number) => void retime({ kind: 'duration', seconds: minutes * 60 });
 
+  // Emptied notes are a change too: skipping them brought the old text back.
+  const savedNotes = useRef<string | null>(null);
+  const saveNotes = async () => {
+    const next = notes.trim();
+    if (next === (savedNotes.current ?? (log?.notes ?? '').trim())) return;
+    await updateWorkoutNotes(logId, next);
+    savedNotes.current = next;
+  };
+
   const handleSave = async () => {
     setSaving(true);
     impact();
     try {
-      if (notes.trim()) await updateWorkoutNotes(logId, notes.trim());
+      await saveNotes();
       toast({ title: 'Changes saved', variant: 'success' });
       router.back();
     } catch (error) {
@@ -305,7 +317,7 @@ export default function EditWorkoutScreen() {
         <View className="mb-5 flex-row gap-3">
           <SummaryStat
             label="Duration"
-            value={formatDuration(log.durationSeconds)}
+            value={formatWorkoutTime(log.durationSeconds)}
             icon={<Icon icon={Clock} size={18} color="primary" />}
           />
           <SummaryStat label="Volume" value={formatVolume(workingSetVolume(log?.sets ?? []), unit)} icon={<Icon icon={METRIC_ICONS.volume} size={18} color="info" />} />
@@ -318,7 +330,7 @@ export default function EditWorkoutScreen() {
           <TextInput
             value={notes}
             onChangeText={setNotes}
-            onBlur={() => { if (notes.trim()) updateWorkoutNotes(logId, notes.trim()); }}
+            onBlur={() => { saveNotes().catch(() => toast({ title: 'Could not save notes', variant: 'destructive' })); }}
             placeholder="How did your workout go? Leave some notes here..."
             placeholderTextColor={PLACEHOLDER_COLOR}
             multiline
@@ -372,7 +384,7 @@ export default function EditWorkoutScreen() {
             </ListRow>
           ) : null}
         </ListGroup>
-        <Caption className="mb-4 mt-2 px-1">
+        <Caption className="mb-4 mt-2">
           Changing the start or finish updates the duration; changing the duration moves the finish. A new date
           moves the whole workout.
         </Caption>
@@ -420,7 +432,7 @@ export default function EditWorkoutScreen() {
               </Tappable>
 
               {/* Add notes placeholder */}
-              <Caption className="mb-2 px-1">Add notes here...</Caption>
+              <Caption className="mb-2">Add notes here...</Caption>
 
               {/* Set table header */}
               <View className="mb-1 flex-row items-center gap-2 px-1">

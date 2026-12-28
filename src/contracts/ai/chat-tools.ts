@@ -15,6 +15,7 @@ const CATEGORIES: Record<string, readonly AiDataCategory[]> = {
   get_profile: ['profile'],
   list_routines: ['routines'],
   list_programs: ['routines'],
+  get_plan_report: ['routines', 'workouts', 'records', 'summaries'],
   get_routine: ['routines', 'exercises'],
   list_workouts: ['workouts'],
   get_workout: ['workouts', 'exercises'],
@@ -79,9 +80,9 @@ export const CHAT_PROPOSE_TOOLS: readonly ToolSpec[] = [
   },
   {
     name: 'propose_program_change',
-    title: 'Suggest a program change',
+    title: 'Suggest a plan change',
     description:
-      "Suggest a change to one of the user's own programs (from list_programs): which routine on which day, rest days, length. Nothing changes: the user sees a card, reviews the exact edit and applies it. Describe the change in plain words, e.g. \"Move Legs from Wednesday to Saturday in every week\".",
+      "Suggest a change to one of the user's own plans (programs, from list_programs): which routine on which day, rest days, length. Nothing changes: the user sees a card, reviews the exact edit and applies it. Describe the change in plain words, e.g. \"Move Legs from Wednesday to Saturday in every week\".",
     inputSchema: {
       type: 'object',
       properties: {

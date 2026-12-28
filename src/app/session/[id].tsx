@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Pressable,
   TextInput,
   View,
@@ -13,23 +14,28 @@ import {
 import { ScrollView } from 'react-native-gesture-handler';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, MessageSquarePlus, Pause, Play, Plus, X } from 'lucide-react-native';
+import { Check, ChevronDown, MessageSquarePlus, Pause, Play, Plus } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
+import type { TargetSet } from '@/coaching/types';
 
-import { Body, Caption } from '@/components/common/text';
+import { Body, Caption, Text } from '@/components/common/text';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { Num, splitUnit } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { IconButton } from '@/components/ui/icon-button';
 import { Dialog } from '@/components/ui/dialog';
 import { Sheet } from '@/components/ui/sheet';
 import { ExerciseBlock } from '@/components/workout/exercise-block';
 import { SessionGymChip, SessionGymSheet } from '@/components/gyms/gym-session';
 import { DiscardSessionDialog } from '@/components/workout/discard-session-dialog';
 import { RestTimerBar } from '@/components/workout/rest-timer';
+import { RpeChips } from '@/components/workout/rpe-chips';
+import { setNumbers } from '@/lib/set-marker';
 import { RestPresetBar } from '@/components/workout/rest-preset-bar';
+import { StickyExerciseBar } from '@/components/workout/sticky-exercise-bar';
 import { SessionDock } from '@/components/workout/session-dock';
 import { MusicBar } from '@/components/workout/music-bar';
 import { useRestTimer } from '@/hooks/use-rest-timer';
@@ -39,16 +45,19 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
 import { useToast } from '@/components/ui/toast';
-import { formatClock, formatDuration, formatVolume } from '@/db/calc';
+import { formatClock, formatWorkoutTime, formatVolume } from '@/db/calc';
 import { workingSetVolume } from '@/lib/session-ghost';
 import { catalogQuery, dropCachedSession, getCachedSession, setCachedSession } from '@/lib/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { finishBlock, pausedMsAt, sessionEngine, useSessionEngine, type RoutineChoice, type RoutinePlan } from '@/features/session';
 import { describeRoutineChange } from '@/contracts/templates/session-changes';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
+import { finishedExercises, stickyExerciseAt, type BlockSpan } from '@/lib/session-focus';
 import { motionDuration } from '@/styles/motion';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { METRIC_ICONS } from '@/lib/metric-icons';
+import { commitOpenNumber } from '@/lib/open-number';
+import { useCommitNumberOnLeave } from '@/hooks/use-commit-number-on-leave';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
 
 import type { MuscleGroup, SetEntry, Unit } from '@/db/types';
@@ -106,14 +115,19 @@ const NO_IDS: number[] = [];
 /** Change lines shown in the finish dialog before "and N more". */
 const MAX_CHANGE_LINES = 4;
 
+/** Equipment where 0 kg means nobody typed a weight (a bare bar is still 20). */
+const LOADED = new Set<string>(['barbell', 'dumbbell', 'machine', 'cable', 'kettlebell']);
+
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const logId = Number(id);
+  const navigation = useNavigation();
   const router = useRouter();
   const { toast } = useToast();
   const { impact, notify } = useHaptics();
+  useCommitNumberOnLeave();
   const clear = useActiveWorkout((s) => s.clear);
-  const { unit, setUnit, restSoundEnabled, keepScreenAwake, showWarmUpSets, showRpe, showSessionGhost, exerciseWeightUnits, setExerciseWeightUnit } = useSettings(useShallow((s) => ({ unit: s.unit, setUnit: s.setUnit, restSoundEnabled: s.restSoundEnabled, keepScreenAwake: s.keepScreenAwake, showWarmUpSets: s.showWarmUpSets, showRpe: s.showRpe, showSessionGhost: s.showSessionGhost, exerciseWeightUnits: s.exerciseWeightUnits, setExerciseWeightUnit: s.setExerciseWeightUnit })));
+  const { unit, restSoundEnabled, keepScreenAwake, showWarmUpSets, showRpe, showSessionGhost, exerciseWeightUnits, setExerciseWeightUnit } = useSettings(useShallow((s) => ({ unit: s.unit, restSoundEnabled: s.restSoundEnabled, keepScreenAwake: s.keepScreenAwake, showWarmUpSets: s.showWarmUpSets, showRpe: s.showRpe, showSessionGhost: s.showSessionGhost, exerciseWeightUnits: s.exerciseWeightUnits, setExerciseWeightUnit: s.setExerciseWeightUnit })));
   const { dumbbellLoadDefault, exerciseDumbbellLoads, setExerciseDumbbellLoad } = useSettings(useShallow((s) => ({ dumbbellLoadDefault: s.dumbbellLoadDefault, exerciseDumbbellLoads: s.exerciseDumbbellLoads, setExerciseDumbbellLoad: s.setExerciseDumbbellLoad })));
 
   // Until open() claims this id (first effect), paint the reopen cache (§7)
@@ -135,6 +149,7 @@ export default function SessionScreen() {
   const notes = useSessionEngine((s) => s.notesDraft);
   const finishing = useSessionEngine((s) => s.finishing);
   const discarding = useSessionEngine((s) => s.discarding);
+  const justDoneSetId = useSessionEngine((s) => s.justDoneSetId);
   // What the lock-screen rest notification shows as "Next" (Android).
   // Skipped exercises are out of the way: never "next", never counted open.
   const allSets = session?.sets;
@@ -153,12 +168,33 @@ export default function SessionScreen() {
   // Equipment per exercise from the cached catalog: one read for every block (#173).
   const { data: catalog } = useQuery(catalogQuery);
   const equipmentById = useMemo(() => new Map((catalog ?? []).map((e) => [e.id, e.equipment ?? null])), [catalog]);
+  // Effort for the set just done, asked in the rest bar (never under the row).
+  const rpeSet = useMemo(() => {
+    if (!showRpe || justDoneSetId == null) return null;
+    const s = allSets?.find((x) => x.id === justDoneSetId);
+    if (!s?.completed || (s.setType ?? 'working') === 'warmup' || s.repQuality === 'dirty') return null;
+    return s;
+  }, [showRpe, justDoneSetId, allSets]);
+  const rpeSetNumber = useMemo(() => {
+    if (!rpeSet) return 0;
+    const own = (allSets ?? []).filter((x) => x.exerciseId === rpeSet.exerciseId);
+    return setNumbers(own)[own.findIndex((x) => x.id === rpeSet.id)] ?? 0;
+  }, [rpeSet, allSets]);
   const rest = useRestTimer({ notify: restSoundEnabled, sessionId: logId, ongoing: restTarget });
   const restSound = useRestTimerSound();
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const groupRefs = useRef<(ViewInstance | null)[]>([]);
   const prevActiveGroupRef = useRef<number | null>(null);
+  // Not cleared when sets change: a save landing mid-wait must not drop the scroll.
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Where each exercise sits, for the bar that keeps its name in view. State
+  // changes only when a different exercise takes the top, not on every scroll.
+  const spansRef = useRef(new Map<number, BlockSpan>());
+  // Finished exercises shown as one row. Set only when the next exercise comes
+  // up, together with the scroll, so rows never move under a tap.
+  const [foldedIds, setFoldedIds] = useState<number[]>(NO_IDS);
+  const [stickyId, setStickyId] = useState<number | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ exerciseId: number; name: string } | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   // How the workout differs from its routine; read when the dialog opens.
@@ -197,8 +233,9 @@ export default function SessionScreen() {
         },
         stopRest,
         celebrate: notify,
+        isLoaded: (id) => LOADED.has(equipmentById.get(id) ?? ''),
       }),
-    [toast, startRest, stopRest, notify],
+    [toast, startRest, stopRest, notify, equipmentById],
   );
 
   // Stale-while-revalidate: cached rows paint synchronously (§7) while the
@@ -223,6 +260,14 @@ export default function SessionScreen() {
       };
     }, [logId]),
   );
+
+  // Locked, or away for a call: the app may never come back, so keep the notes now.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') void engine.commitNotes();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Keep the reopen cache fresh on every state change.
   useEffect(() => {
@@ -281,12 +326,14 @@ export default function SessionScreen() {
     return idx === -1 ? groups.length - 1 : idx;
   })();
 
-  // Auto-scroll to the current exercise when the active group advances.
+  const activeExerciseId = groups[activeGroupIndex]?.exerciseId ?? null;
+
+  // When the next exercise comes up: fold the finished ones, then scroll to it.
   useEffect(() => {
     if (loading || !session || activeGroupIndex < 0) return;
     if (prevActiveGroupRef.current === activeGroupIndex) return;
     prevActiveGroupRef.current = activeGroupIndex;
-    const t = setTimeout(() => {
+    const scrollToActive = () => {
       const target = groupRefs.current[activeGroupIndex];
       const scroller = scrollRef.current;
       const node = scroller?.getNativeScrollRef?.();
@@ -296,27 +343,49 @@ export default function SessionScreen() {
         (x, y) => scroller.scrollTo({ y: Math.max(0, y - 140), animated: true }),
         () => {},
       );
+    };
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    advanceTimer.current = setTimeout(() => {
+      commitOpenNumber();
+      setFoldedIds(finishedExercises(engine.store.getState().session?.sets ?? [], activeExerciseId));
+      // Measured after the fold has laid out, so it lands on the new positions.
+      advanceTimer.current = setTimeout(scrollToActive, 80);
     }, 120);
-    return () => clearTimeout(t);
-  }, [session, activeGroupIndex, loading]);
+  }, [session, activeGroupIndex, activeExerciseId, loading]);
+  useEffect(() => () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+  }, []);
+  const unfold = useCallback((exerciseId: number) => {
+    setFoldedIds((ids) => ids.filter((x) => x !== exerciseId));
+  }, []);
+
+  const scrollToGroup = (exerciseId: number) => {
+    const y = spansRef.current.get(exerciseId)?.y;
+    if (y != null) scrollRef.current?.scrollTo({ y, animated: true });
+  };
+  const stickyGroup = stickyId == null ? null : groups.find((g) => g.exerciseId === stickyId && !skipped.includes(g.exerciseId)) ?? null;
 
   // Id-keyed handlers: stable references, so an ExerciseBlock only re-renders
   // when its own data changes. Completion haptics live in SetRow.
   const onAddSet = useCallback((exerciseId: number) => {
+    commitOpenNumber();
     impact();
     void engine.addSet(exerciseId);
   }, [impact]);
   const onAddWarmUp = useCallback((exerciseId: number) => {
+    commitOpenNumber();
     impact();
     void engine.addWarmUp(exerciseId);
   }, [impact]);
   const onApplyLoad = useCallback((exerciseId: number, weight: number, reps?: number) => {
+    commitOpenNumber();
     impact();
     void engine.applyLoad(exerciseId, weight, reps);
   }, [impact]);
-  const onApplySuggestion = useCallback((exerciseId: number, weight: number, reps?: number) => {
+  const onApplySuggestion = useCallback((exerciseId: number, targets: readonly TargetSet[]) => {
+    commitOpenNumber();
     impact();
-    void engine.applyLoadToRemaining(exerciseId, weight, reps);
+    void engine.applyTargets(exerciseId, targets);
   }, [impact]);
   const openExercise = useCallback((exerciseId: number) => {
     router.push(`/exercise/${exerciseId}` as Href);
@@ -341,7 +410,7 @@ export default function SessionScreen() {
   }, [logId, router]);
   const askRemoveExercise = useCallback((exerciseId: number, name: string) => {
     setRemoveTarget({ exerciseId, name });
-  }, []);
+  }, [setRemoveTarget]);
   const removeTargetExercise = () => {
     if (!removeTarget) return;
     const target = removeTarget;
@@ -350,7 +419,13 @@ export default function SessionScreen() {
     void engine.removeExercise(target.exerciseId, target.name);
   };
 
+  const minimise = () => {
+    commitOpenNumber();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(app)/(tabs)');
+  };
   const openFinish = () => {
+    commitOpenNumber();
     setRoutinePlan(null);
     setPlanReady(false);
     setFinishOpen(true);
@@ -372,6 +447,9 @@ export default function SessionScreen() {
     // Clear everything opened during the workout (picker, search, exercise
     // pages, a second copy of this screen) so back from the summary is home.
     if (router.canDismiss()) router.dismissAll();
+    // Started from a widget with the app closed: there is no Home underneath,
+    // and Done would land back in the finished workout.
+    if (!navigation.getState()?.routes.some((r) => r.name === '(app)')) router.replace('/(app)/(tabs)');
     router.push(`/summary/${logId}?celebrate=1`);
   };
   const discard = async () => {
@@ -429,15 +507,15 @@ export default function SessionScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <Pressable accessibilityRole="button" accessibilityLabel="Discard workout" onPress={() => setDiscardOpen(true)} className="p-1">
-          <Icon icon={X} size={24} color="muted-foreground" />
-        </Pressable>
+        {/* Leaves, never deletes: the workout keeps running in the bar above the
+            tabs (Hevy's down arrow). Discard is at the end of the page. */}
+        <IconButton icon={ChevronDown} accessibilityLabel="Minimise workout, it keeps running" onPress={minimise} className="-ml-2" />
         <View className="items-center">
           <Body className="font-semibold text-foreground">{session.name}</Body>
           {pausedAt ? <Caption className="text-amber-500">Paused</Caption> : null}
           <SessionGymChip logId={logId} onPress={() => setGymSheetOpen(true)} />
         </View>
-        <Button size="sm" variant="success" leftIcon={<Icon icon={Check} size={16} color="success-foreground" />} onPress={openFinish} disabled={finishing || discarding} loading={finishing}>
+        <Button size="sm" leftIcon={<Icon icon={Check} size={16} color="primary-foreground" />} onPress={openFinish} disabled={finishing || discarding} loading={finishing}>
           Finish
         </Button>
       </View>
@@ -454,24 +532,16 @@ export default function SessionScreen() {
             <Caption className="mt-0.5 text-amber-500">Paused</Caption>
           ) : null}
           {ghost && showSessionGhost ? (
-            <Caption className="mt-0.5 text-xs">Last {formatDuration(ghost.durationSeconds)}</Caption>
+            <Caption className="mt-0.5 text-xs">Last {formatWorkoutTime(ghost.durationSeconds)}</Caption>
           ) : null}
         </Pressable>
-        <Pressable
-          onPress={() => {
-            const next = unit === 'metric' ? 'imperial' : 'metric';
-            setUnit(next);
-            toast({ title: `Units: ${next === 'metric' ? 'kg' : 'lb'}`, description: 'Weight display updated for this workout.' });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Toggle units, currently ${unit === 'metric' ? 'kg' : 'lb'}`}
-          className="flex-1 items-center">
+        <View className="flex-1 items-center">
           <Caption>Volume</Caption>
           <Num value={volumeValue} unit={volumeUnit} className="mt-0.5 text-base font-semibold" />
           {ghost && showSessionGhost ? (
             <Caption className="mt-0.5 text-xs">Last {formatVolume(ghost.workingVolume, unit)}</Caption>
           ) : null}
-        </Pressable>
+        </View>
         <View className="flex-1 items-center">
           <Caption>Sets</Caption>
           <Body className="mt-0.5 font-semibold text-foreground">{completedSets}/{totalSets}</Body>
@@ -481,15 +551,16 @@ export default function SessionScreen() {
         </View>
       </View>
 
+      <View className="flex-1">
       <ScrollView
         ref={scrollRef}
+        scrollEventThrottle={32}
+        onScroll={(e) => setStickyId(stickyExerciseAt(e.nativeEvent.contentOffset.y, groups.map((g) => g.exerciseId), spansRef.current))}
         contentContainerStyle={{ ...SCREEN_CONTENT_CTA, paddingTop: 4 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets>
-        {muscleKey ? <SessionMuscleMap muscleKey={muscleKey} /> : null}
-
         {groups.length === 0 ? (
           <View className="items-center py-16">
             <Body className="font-semibold text-foreground">No exercises yet</Body>
@@ -510,6 +581,10 @@ export default function SessionScreen() {
               // blocks below instead of snapping them.
               <Animated.View
                 key={g.exerciseId}
+                onLayout={(e) => {
+                  const { y, height } = e.nativeEvent.layout;
+                  spansRef.current.set(g.exerciseId, { y, height });
+                }}
                 layout={LinearTransition.duration(motionDuration.enter)}>
               <View
                 ref={(el) => { groupRefs.current[i] = el; }}
@@ -529,7 +604,7 @@ export default function SessionScreen() {
                   onChangeUnit={changeExerciseUnit}
                   lastSets={lastSetsMap[g.exerciseId] ?? []}
                   prSummary={prMap[g.exerciseId] ?? null}
-                  restSeconds={restSecondsMap[g.exerciseId] ?? 0}
+                  restSeconds={restSecondsMap[g.exerciseId] ?? null}
                   onChangeRestSeconds={engine.setRest}
                   onChangeWeight={engine.changeWeight}
                   onChangeReps={engine.changeReps}
@@ -548,6 +623,8 @@ export default function SessionScreen() {
                   onRemoveExercise={askRemoveExercise}
                   onReorderExercises={openReorder}
                   skipped={skipped.includes(g.exerciseId)}
+                  folded={foldedIds.includes(g.exerciseId)}
+                  onUnfold={unfold}
                   onSkipExercise={engine.skipExercise}
                   onRestoreExercise={engine.unskipExercise}
                   showWarmUpSets={showWarmUpSets}
@@ -618,7 +695,23 @@ export default function SessionScreen() {
           <Body className="text-sm text-foreground">Plate calculator</Body>
         </Pressable>
 
+        <Button
+          variant="ghost"
+          className="mb-3"
+          onPress={() => { commitOpenNumber(); setDiscardOpen(true); }}
+          disabled={finishing || discarding}>
+          <Text className="font-medium text-destructive">Discard workout</Text>
+        </Button>
+
+        {/* Last, because it appears with the first completed set: anywhere
+            higher it would push the rows down under the next tap. */}
+        {muscleKey ? <SessionMuscleMap muscleKey={muscleKey} /> : null}
+
       </ScrollView>
+      {stickyGroup ? (
+        <StickyExerciseBar name={stickyGroup.exerciseName} sets={stickyGroup.sets} onPress={() => scrollToGroup(stickyGroup.exerciseId)} />
+      ) : null}
+      </View>
 
       <SessionDock>
         {rest.visible ? (
@@ -627,6 +720,7 @@ export default function SessionScreen() {
             caption={restKind === 'superset' ? 'Superset rest' : undefined}
             onAdd={rest.add}
             onSkip={rest.stop}
+            top={rpeSet ? <RpeChips label={`How hard? Set ${rpeSetNumber}`} value={rpeSet.rpe ?? null} onChange={(v) => engine.changeRpe(rpeSet.id, v)} /> : null}
           />
         ) : null}
         <MusicBar />
@@ -636,7 +730,7 @@ export default function SessionScreen() {
         open={removeTarget != null}
         onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}
         title={removeTarget ? `Remove ${removeTarget.name}?` : 'Remove exercise?'}
-        description="Its sets leave this session. Your routine is untouched — finishing saves what you actually did as history."
+        description="Its sets leave this session. Your routine stays as it is; finishing saves what you did."
         footer={
           <>
             <Button variant="outline" onPress={() => setRemoveTarget(null)}>Keep</Button>
@@ -653,7 +747,7 @@ export default function SessionScreen() {
           block
             ? block.message
             : completedSets < totalSets
-              ? `You completed ${completedSets} of ${totalSets} sets — ${totalSets - completedSets} still open. Save this session to your history?`
+              ? `You completed ${completedSets} of ${totalSets} sets, ${totalSets - completedSets} still open. Save this session to your history?`
               : `You completed ${completedSets} of ${totalSets} sets. Save this session to your history.`
         }
         footer={

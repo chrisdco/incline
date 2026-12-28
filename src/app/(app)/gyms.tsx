@@ -25,12 +25,13 @@ export default function GymsScreen() {
   const add = () => router.push('/(app)/gym/new' as Href);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         {loading && data == null ? (
           <ListSkeleton />
         ) : gyms.length === 0 ? (
           <EmptyState
+            mood="idle"
             icon={<Icon icon={MapPin} size={28} color="muted-foreground" />}
             title="No gyms yet"
             description="Train at more than one place? Add each gym's bar and plates so plate math and suggested jumps match the iron you have."
@@ -51,7 +52,7 @@ export default function GymsScreen() {
                   />
                 ))}
               </ListGroup>
-              <Caption className="mt-2 px-1">
+              <Caption className="mt-2">
                 New workouts are tagged with your current gym. Switch it from the workout screen.
               </Caption>
             </Section>

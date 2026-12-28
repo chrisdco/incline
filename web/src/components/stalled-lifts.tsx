@@ -18,7 +18,8 @@ const BTN =
  * and MCP. The web never changes a routine: "Send to app" queues the fix in
  * the app's plateau inbox; the phone applies it (and can undo it).
  */
-export function StalledLifts({ data }: { data: WebProgression }) {
+/** `planContext`: why a stall is expected at this point of the active plan (plan-adapt stallContext). */
+export function StalledLifts({ data, planContext = null }: { data: WebProgression; planContext?: string | null }) {
   const { findings, inbox, decisions, unit, autonomy } = data;
   const keys = new Set(findings.map((f) => f.exerciseKey));
   const loose = inbox.filter((d) => !keys.has(d.exerciseKey));
@@ -44,7 +45,7 @@ export function StalledLifts({ data }: { data: WebProgression }) {
   return (
     <div className="flex flex-col gap-4">
       {findings.map((f) => (
-        <Finding key={f.exerciseKey} f={f} unit={unit} pending={inbox.find((d) => d.exerciseKey === f.exerciseKey) ?? null} />
+        <Finding key={f.exerciseKey} f={f} unit={unit} planContext={planContext} pending={inbox.find((d) => d.exerciseKey === f.exerciseKey) ?? null} />
       ))}
       {loose.map((d) => (
         <div key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
@@ -84,7 +85,7 @@ export function StalledLifts({ data }: { data: WebProgression }) {
   );
 }
 
-function Finding({ f, unit, pending }: { f: PlateauFinding; unit: WebProgression["unit"]; pending: WebProgression["inbox"][number] | null }) {
+function Finding({ f, unit, pending, planContext }: { f: PlateauFinding; unit: WebProgression["unit"]; pending: WebProgression["inbox"][number] | null; planContext: string | null }) {
   const options = [f.fix, ...f.alternatives];
   return (
     <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
@@ -93,6 +94,7 @@ function Finding({ f, unit, pending }: { f: PlateauFinding; unit: WebProgression
           <p className="font-semibold">{f.name}</p>
           <p className="text-sm text-zinc-500">{plateauSentence(f.sessions)}</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{f.causeText}</p>
+          {planContext && f.status === "open" ? <p className="mt-1 text-sm text-zinc-500">In your plan: {planContext}</p> : null}
         </div>
         {f.status === "applied" ? (
           <Badge tone="success">Fix applied</Badge>

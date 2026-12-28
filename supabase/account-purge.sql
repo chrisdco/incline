@@ -52,6 +52,12 @@ begin
   if cardinality(failed) > 0 then
     raise exception 'purge_user_rows: could not clear %', failed;
   end if;
+  -- Links name two people, so they have no user_id column (relationships.sql).
+  if to_regclass('public.relationships') is not null then
+    delete from public.relationships where p_user in (from_user, to_user);
+    get diagnostics n = row_count;
+    total := total + n;
+  end if;
   return total;
 end;
 $$;

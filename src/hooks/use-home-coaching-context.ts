@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { useFocusEffect } from 'expo-router';
 
-import { pickHomeCoachingInsight, topMuscleGap } from '@/coaching/insights';
+import { pickHomeCoachingInsight, recentRecords, topMuscleGap } from '@/coaching/insights';
 import { buildFeaturePackV1 } from '@/coaching/feature-pack';
 import { requestCoachNarration, SAFE_HOME_NARRATE_KINDS } from '@/coaching/narrate-client';
 import { DELOAD_APPLIED_KEY, DELOAD_SNOOZE_KEY } from '@/coaching/deload';
 import { programPlanInsight } from '@/coaching/program-plan';
 import { plateauInsight } from '@/coaching/plateau-insight';
 import { getProgressionReview } from '@/db/queries/progression';
+import { getMonthSessionCounts } from '@/db/queries/recap';
 import { useSettings } from '@/store/settings-store';
 import { getTodayReadiness, setTodayReadiness } from '@/coaching/readiness-store';
 import type { ReadinessLevel } from '@/coaching/types';
@@ -58,7 +59,7 @@ export function useHomeCoachingContext({
 
   const refreshContext = useCallback(async () => {
     const gen = ++contextGen.current;
-    const [cons, muscleDays, appliedRaw, snoozeRaw, planDiff, todayReady, review] = await Promise.all([
+    const [cons, muscleDays, appliedRaw, snoozeRaw, planDiff, todayReady, review, monthSessions] = await Promise.all([
       getWeeklyConsistency(weeklyWorkoutGoal),
       getMuscleExposureDays(),
       kvStorage.getItem(DELOAD_APPLIED_KEY),
@@ -66,6 +67,7 @@ export function useHomeCoachingContext({
       getActiveProgramPlanDiff(),
       getTodayReadiness(),
       getProgressionReview().catch(() => null),
+      getMonthSessionCounts().catch(() => null),
     ]);
     if (gen !== contextGen.current) return;
     setConsistency(cons);
@@ -77,7 +79,8 @@ export function useHomeCoachingContext({
       programPlanInsight: planDiff ? programPlanInsight(planDiff) : null,
       plateauInsight: plateauInsight(review, useSettings.getState().progressionAutonomy),
     });
-    const recentPr = stats?.prs?.find((p) => p.achievedAt >= Date.now() - 14 * 86_400_000);
+    const recentPrs = recentRecords(stats?.prs);
+    const recentPr = recentPrs[0];
     const cards = buildHomeContextCards({
       stats,
       unit,
@@ -85,6 +88,7 @@ export function useHomeCoachingContext({
       sessionsThisWeek: cons.sessionsThisWeek,
       goalMet: cons.goalMet,
       sessionsToGoal: cons.sessionsToGoal,
+      monthSessions,
       dismissedAnnouncementIds,
       announcements: ANNOUNCEMENT_PACK,
       coachingTitle: coaching?.title ?? null,
@@ -113,7 +117,7 @@ export function useHomeCoachingContext({
           sessionsThisWeek: cons.sessionsThisWeek,
           weeklyStreak: cons.currentWeeklyStreak,
           volumeDeltaPct,
-          prCount: stats?.prs?.length,
+          prCount: recentPrs.length,
           readiness: todayReady,
           muscleGap: gap ? { highMuscle: gap.high, lowMuscle: gap.low } : null,
         },

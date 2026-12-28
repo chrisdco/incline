@@ -1,3 +1,7 @@
+import { isBodyGoal, isPlanGoal, sanitizeKeyLifts } from '@/contracts/plans/plan-goal';
+import { shapePlanReport } from '@/contracts/plans/plan-report';
+import { planSuggestions, shapeSuggestions, stallContext } from '@/contracts/plans/plan-adapt';
+import { nextPlanOffer, shapeNextPlanOffer } from '@/contracts/plans/crowds';
 import { isDumbbellExercise, resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import type { Json, ToolSpec } from '@/contracts/ai/chat';
 import { CHAT_READ_TOOLS } from '@/contracts/ai/chat-tools';
@@ -10,12 +14,14 @@ import {
   shapeTrainingSummary,
   shapeWorkoutDetail,
   shapeWorkoutList,
+  shapeProfileIdentity,
   type NormSet,
 } from '@/contracts/mcp/shape';
 import {
   argDays,
   argLimit,
   argText,
+  candidateExternalId,
   matchExercise,
   toUnit,
   unitLabel,
@@ -188,12 +194,12 @@ async function nextWorkout(now: number) {
     import('@/db/queries/templates'),
   ]);
   const slot = await getTodayProgramSlot(now);
-  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day } : null;
+  const program = slot ? { name: slot.program.name, week: slot.week, day: slot.day, finished: slot.finished || undefined } : null;
   if (slot?.isRestDay) return shapeNextWorkout({ source: 'program', program, restDay: true, routineId: null }, null);
   const fromSlot = slot?.workout?.templateId ? await getTemplate(slot.workout.templateId) : null;
   const tpl = fromSlot ?? (await getSuggestedTemplate());
   return shapeNextWorkout(
-    { source: slot ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
+    { source: slot && !slot.finished ? 'program' : 'suggested', program, restDay: false, routineId: tpl?.id ?? null },
     tpl ? { id: tpl.id, name: tpl.name } : null,
   );
 }
@@ -201,8 +207,17 @@ async function nextWorkout(now: number) {
 const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   async get_profile(db) {
     const unit = await unitOf(db);
-    const p = await db.getFirstAsync<{ name: string; goal: string; experience_level: string; bodyweight: number | null }>(
-      'SELECT name, goal, experience_level, bodyweight FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
+    const p = await db.getFirstAsync<{
+      name: string;
+      goal: string;
+      experience_level: string;
+      bodyweight: number | null;
+      handle: string | null;
+      bio: string | null;
+      account_visibility: string | null;
+      visibility: string | null;
+    }>(
+      'SELECT name, goal, experience_level, bodyweight, handle, bio, account_visibility, visibility FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
     );
     const bw = await db.getFirstAsync<{ weight: number; unit: string; recorded_at: number }>(
       'SELECT weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL ORDER BY recorded_at DESC LIMIT 1',
@@ -215,14 +230,15 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       unit: unitLabel(unit),
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: bw ? iso(bw.recorded_at) : null,
+      ...shapeProfileIdentity(p ?? null),
     };
   },
 
   async list_programs(db) {
     // Same shape as incline-mcp: the user's own programs; direct SQL so this
     // module doesn't pull in the programs module (sync, kv) at load.
-    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number }>(
-      'SELECT id, name, description, weeks FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
+    const programs = await db.getAllAsync<{ id: number; name: string; description: string; weeks: number; goal: string | null; body_goal: string | null; key_lifts: string; steps_goal: number | null }>(
+      'SELECT id, name, description, weeks, goal, body_goal, key_lifts, steps_goal FROM programs WHERE deleted_at IS NULL AND is_custom = 1 ORDER BY updated_at DESC LIMIT 30',
     );
     if (!programs.length) return shapeProgramList([], 0);
     const slots = await db.getAllAsync<{ program_id: number; template_id: number | null; week: number; day: number; sort_order: number }>(
@@ -252,6 +268,16 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       const d = new Date(ms);
       return dayNumberOf(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
     };
+    // The active plan's overview, same query as the plan screen (loaded lazily).
+    let overview: Awaited<ReturnType<typeof import('@/db/queries/programs').getActivePlanOverview>> = null;
+    if (active && programs.some((p) => p.id === active?.programId)) {
+      try {
+        const { getActivePlanOverview } = await import('@/db/queries/programs');
+        overview = await getActivePlanOverview();
+      } catch {
+        overview = null;
+      }
+    }
     return shapeProgramList(
       programs.map((p) => ({
         id: String(p.id),
@@ -262,9 +288,44 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
         slots: slots
           .filter((s) => s.program_id === p.id && s.template_id !== null && names.has(s.template_id))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: names.get(s.template_id!)! })),
+        overview: overview && overview.programId === p.id ? overview : null,
+        goal: isPlanGoal(p.goal) ? p.goal : null,
+        bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+        keyLifts: overview && overview.programId === p.id ? overview.keyLifts : sanitizeKeyLifts(p.key_lifts),
+        stepsGoal: p.steps_goal,
+        bodyTrend: overview && overview.programId === p.id ? overview.bodyTrend : null,
       })),
       localDay(Date.now()),
     );
+  },
+
+  async get_plan_report() {
+    // Same query and contract as the plan screen (loaded lazily, like list_programs).
+    const [{ getActivePlanReport, getActivePlanOverview }, { getProgressionReview }, { getTodayReadiness }] = await Promise.all([
+      import('@/db/queries/programs'),
+      import('@/db/queries/progression-read'),
+      import('@/coaching/readiness-store'),
+    ]);
+    const [report, overview, review, readiness] = await Promise.all([
+      getActivePlanReport(),
+      getActivePlanOverview(),
+      getProgressionReview().catch(() => null),
+      getTodayReadiness().catch(() => null),
+    ]);
+    if (!report || !overview) return { active: false, report: null, note: 'No active plan. Start one from Plans to get a report.' };
+    const suggestions = planSuggestions({
+      overview,
+      adjust: overview.adjustments,
+      stalls: (review?.findings ?? []).filter((f) => f.status === 'open').map((f) => ({ name: f.name, cause: f.cause })),
+      readiness,
+    });
+    return {
+      active: true,
+      report: shapePlanReport(report),
+      next_plan: shapeNextPlanOffer(nextPlanOffer(report)),
+      suggestions: shapeSuggestions(suggestions),
+      stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
+    };
   },
 
   async list_routines(db, args) {
@@ -473,6 +534,7 @@ const HANDLERS: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
       aliases: c.aliases,
       muscles: [c.primaryMuscle, ...c.secondaryMuscles],
       equipment: c.equipment,
+      externalId: candidateExternalId(c),
     }))
       .slice(0, argLimit(args, 15))
       .map((r) => r.item);

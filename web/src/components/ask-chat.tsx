@@ -1,19 +1,19 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/client-auth";
 import { ArrowUp, ImagePlus, Square, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskMark, BrandAmbient } from "@/components/brand-ambient";
-import { Mascot } from "@/components/mascot";
-import type { MascotPref } from "../../../src/contracts/visual/mascot";
+import { Mascot, MascotPeek } from "@/components/mascot";
+import { askWorkingAct, type MascotPref } from "../../../src/contracts/visual/mascot";
 import { cn } from "@/lib/cn";
 import { askErrorText, askModel, askTools, readConsent, writeConsent } from "@/lib/ask-client";
 import type { SceneKind } from "../../../src/contracts/ai/ask-brief";
 import type { ModelMessage } from "../../../src/contracts/ai/chat";
 import { ASK_IMAGE_EDGE, ASK_IMAGE_QUALITY, fitImage, PHOTO_EARLIER, userContent } from "../../../src/contracts/ai/images";
-import { INCLINE_AI_PROCESSORS, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
+import { INCLINE_AI_PROCESSORS_TEXT, INCLINE_AI_ROUTER } from "../../../src/contracts/ai/consent";
 import { buildChatSystem, HISTORY_MESSAGES, sourceLabel } from "../../../src/contracts/ai/prompt";
 import { runChatTurn } from "../../../src/contracts/ai/runtime/loop";
 import { helpScreenOf, SCREENS, type HelpScreen } from "../../../src/contracts/help/help";
@@ -30,6 +30,8 @@ interface Msg {
   open?: { label: string; href: string };
   /** Tool currently being read, for the live "Looking at…" line. */
   reading?: string | null;
+  /** The tool behind `reading`, so Tilt can pick its act (askWorkingAct). */
+  tool?: string | null;
   status?: Status;
   error?: string;
   /** The person's own daily allowance ran out: offer the limits page, not a retry. */
@@ -240,7 +242,7 @@ export function AskChat({ context }: { context: AskContext }) {
               patch(answerId, (m) => ({ ...m, text: m.text + ev.delta, reading: null }));
               break;
             case "tool_call_start":
-              patch(answerId, (m) => ({ ...m, reading: TOOL_VERB[ev.name] ?? "Reading your data" }));
+              patch(answerId, (m) => ({ ...m, reading: TOOL_VERB[ev.name] ?? "Reading your data", tool: ev.name }));
               break;
             case "tool_result":
               if (!ev.isError) sources.add(sourceLabel(ev.name, ev.result));
@@ -303,7 +305,7 @@ export function AskChat({ context }: { context: AskContext }) {
           <li>Never your email, account details, photos or passwords.</li>
           <li>Free AI tiers may keep requests to improve their models.</li>
           <li className="text-zinc-500">
-            Processed by {INCLINE_AI_PROCESSORS.join(" and ")}, routed through {INCLINE_AI_ROUTER}.
+            Processed by {INCLINE_AI_PROCESSORS_TEXT}, routed through {INCLINE_AI_ROUTER}.
           </li>
         </ul>
         <div className="flex gap-2">
@@ -364,10 +366,7 @@ export function AskChat({ context }: { context: AskContext }) {
       {idle ? (
         <div className="relative flex flex-1 flex-col justify-end gap-6 pb-6">
           <div>
-            <div className="flex items-end justify-between">
-              <AskMark />
-              <Mascot look={context.mascot} mood="idle" size={24} tappable />
-            </div>
+            <AskMark />
             <p className="mt-4 text-sm text-zinc-500">{context.firstName ? `Hi ${context.firstName}.` : "Hi."} Answers use your logged data.</p>
             <p className="mt-1 text-2xl font-bold tracking-tight text-balance">{context.headline ?? "What do you want to know about your training?"}</p>
           </div>
@@ -399,7 +398,12 @@ export function AskChat({ context }: { context: AskContext }) {
                 {m.text ? <RichText text={m.text} /> : null}
                 {m.status === "streaming" && !m.text ? (
                   <p className="flex items-center gap-2 text-sm text-zinc-500">
-                    <Mascot look={context.mascot} mood="think" size={18} />
+                    <Mascot
+                      look={context.mascot}
+                      mood={m.reading && askWorkingAct(m.tool) ? "idle" : "think"}
+                      act={(m.reading && askWorkingAct(m.tool)) || undefined}
+                      size={18}
+                    />
                     <span className="animate-pulse motion-reduce:animate-none">{m.reading ?? "Thinking"}…</span>
                   </p>
                 ) : null}
@@ -468,7 +472,9 @@ export function AskChat({ context }: { context: AskContext }) {
             {photoError}
           </p>
         ) : null}
-        <div className="flex items-end gap-2 rounded-3xl border border-hairline bg-surface-1 p-2 pl-4 shadow-sm focus-within:border-teal-600">
+        <div className="relative flex items-end gap-2 rounded-3xl border border-hairline bg-surface-1 p-2 pl-4 shadow-sm focus-within:border-teal-600">
+          {/* Only on the start page: in a conversation Tilt sits beside the answer (one face per screen). */}
+          {idle && !photo && !photoError ? <MascotPeek typing={draft.length > 0} /> : null}
           <input
             ref={fileRef}
             type="file"

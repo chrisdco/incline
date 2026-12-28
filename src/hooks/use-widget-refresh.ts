@@ -8,9 +8,14 @@ import { useSettings } from '@/store/settings-store';
 /** Foreground fires on every unlock; re-posting that often would be rude. */
 const FOREGROUND_THROTTLE_MS = 30_000;
 
-/** Tables the widget snapshot reads (active log, weekly count, program, suggestion). */
+/**
+ * Tables the widget snapshot reads (active log, weekly count, volume, program,
+ * suggestion). `set_entries` covers editing a logged workout's sets, which
+ * changes volume without touching its log row.
+ */
 const WIDGET_TABLES = [
   'workout_logs',
+  'set_entries',
   'workout_templates',
   'template_exercises',
   'programs',
@@ -24,7 +29,8 @@ const CHANGE_DEBOUNCE_MS = 1000;
 /**
  * Keep the Android widgets in step with the app: on mount, on foreground, when
  * a table the snapshot reads changes (start/finish/discard/delete, sync pull),
- * and when a setting it renders changes (accent, weekly goal). Write sites
+ * and when a setting it renders changes (accent, weekly goal, units,
+ * the character, hidden weights). Write sites
  * never call refreshWidgets() themselves; never on a timer.
  */
 export function useWidgetRefresh(): void {
@@ -53,7 +59,11 @@ export function useWidgetRefresh(): void {
     const unsubscribe = useSettings.subscribe((state, prev) => {
       if (
         state.accentTheme !== prev.accentTheme ||
-        state.weeklyWorkoutGoal !== prev.weeklyWorkoutGoal
+        state.weeklyWorkoutGoal !== prev.weeklyWorkoutGoal ||
+        state.unit !== prev.unit ||
+        state.exerciseWeightUnits !== prev.exerciseWeightUnits ||
+        state.mascot !== prev.mascot ||
+        state.widgetHideWeights !== prev.widgetHideWeights
       ) {
         run(true);
       }

@@ -1,4 +1,4 @@
-/** Sets per muscle over a window (any weighting; the app counts primary 1, MCP/web 1 + 0.5 secondary). */
+/** Sets per muscle over a window (counted by muscle-sets.ts: primary 1, each secondary 0.5). */
 export interface MuscleSets {
   muscle: string;
   sets: number;

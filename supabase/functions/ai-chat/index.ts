@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-import { AI_CONSENT_HEADER, AI_CONSENT_VERSION } from '../_shared/contracts/ai/consent.ts';
+import { AI_CONSENT_ENFORCED, AI_CONSENT_HEADER, slotsForConsent } from '../_shared/contracts/ai/consent.ts';
 import { aiTaskFlag, isFlagDisabled } from '../_shared/contracts/ai/flags.ts';
 import { attestedLimit, INTEGRITY_NONCE_HEADER, INTEGRITY_TOKEN_HEADER } from '../_shared/contracts/ai/integrity.ts';
 import { accessDenial } from '../_shared/contracts/access/features.ts';
@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
 
   // New endpoint, no legacy clients: consent is required, not just audited.
   const consent = Number(req.headers.get(AI_CONSENT_HEADER));
-  if (!Number.isFinite(consent) || consent < AI_CONSENT_VERSION) return json(412, { ok: false, error: 'consent_required' });
+  if (!Number.isFinite(consent) || consent < AI_CONSENT_ENFORCED) return json(412, { ok: false, error: 'consent_required' });
 
   const text = await req.text();
   if (text.length > MAX_BODY_BYTES) return json(413, { ok: false, error: 'too_large' });
@@ -151,7 +151,8 @@ Deno.serve(async (req) => {
     return json(503, { ok: false, error: 'busy' });
   }
 
-  const slots = upstreams();
+  // A processor joins only once this device's consent names it (consent.ts SLOT_CONSENT).
+  const slots = slotsForConsent(upstreams(), consent);
   if (Deno.env.get('AI_TASK_STUB') === '1' || slots.length === 0) return stubStream();
 
   // Old questions' tool results are cut, so long chats don't resend them in full every step.

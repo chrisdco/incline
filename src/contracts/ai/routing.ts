@@ -20,7 +20,8 @@ export type ModelUse = 'chat' | 'chat_deep' | 'chat_vision' | 'narrate' | 'templ
 
 export interface ModelRow {
   id: string;
-  slot: 'primary' | 'fallback';
+  /** primary = Groq, fallback = Gemini, workers = Cloudflare Workers AI (upstream.ts). */
+  slot: 'primary' | 'fallback' | 'workers';
   model: string | null;
   uses: string[];
   tools: boolean;

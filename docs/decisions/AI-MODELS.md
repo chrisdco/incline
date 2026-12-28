@@ -15,6 +15,7 @@ measure it, and how to test it without a browser**.
 | gemini-flash | gemini-flash-latest | ~20 RPD | 19 | Plan building first |
 | gemini-hydrogen | gemini-4-hydrogen | 20 RPD | 19 | Owner "Think harder" |
 | gemini-decision | gemini-decision-1 | 200 RPM, 50K TPM, 10K RPD | 9,500 | Ask tool picking |
+| cf-workers | @cf/google/gemma-4-26b-a4b-it (Workers AI) | 10K neurons/day for the account (~750K tokens on this model) | 800 / 700K | Ask, when Groq 120B is busy (consent v3+) |
 
 - Caps are **totals across everyone**, not per person.
 - **A failed call still counts** whenever the provider answered, even with a
@@ -31,6 +32,37 @@ measure it, and how to test it without a browser**.
 - Gemini's free tier may use prompts to improve Google's products. Accepted
   for a personal app of ~10 people. Switch a model off with
   `update ai_models set enabled = false where id = '…'`.
+
+## Cloudflare Workers AI (added 2026-12-11)
+
+- **Slot `workers`:** secrets `CF_WORKERS_AI_TOKEN` (API token with Workers AI
+  Read) and `CF_ACCOUNT_ID`; base URL
+  `https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`. Without them the
+  rows are skipped.
+- **Free:** 10,000 neurons a day for the whole account, reset 00:00 UTC. On the
+  free plan calls fail past it; nothing is billed. Neurons per model differ a
+  lot, so the pool caps tokens for the model it serves.
+- **Consent:** only devices on consent v3+ (which names Cloudflare) reach
+  this slot (`SLOT_CONSENT`, consent.ts).
+- **Ask suite on Workers** (2026-12-11, 14 questions, first step only: does it
+  call the right tool). Neurons per step from the measured tokens:
+
+  | Model | Suite | p50 | Neurons/step | Steps/day | Verdict |
+  |---|---|---|---|---|---|
+  | `@cf/google/gemma-4-26b-a4b-it` | 14/14 | 3.3 s | ~13 | ~700 | **Live** (Ask overflow) |
+  | `@cf/zai-org/glm-4.7-flash` | 14/14 | 1.8 s (one 22 s) | ~11 | ~800 | Backup; slow tail |
+  | `@cf/openai/gpt-oss-20b` | 14/14 | 0.65 s | ~20 | ~450 | Fastest; weaker answers than 120B |
+  | `@cf/ibm-granite/granite-4.0-h-micro` | 13/14 | 1.5 s | ~2.5 | ~3,600 | Missed a help question; too small for Ask |
+  | `@cf/qwen/qwen3-30b-a3b-fp8` | failed | | | | Calls failed, Ask fell through to Groq |
+  | `@cf/nvidia/nemotron-3-120b-a12b` | failed | | | | Same |
+  | `@cf/openai/gpt-oss-120b` | not run | | ~38 | ~240 | Same model as Groq; costs 3× Gemma |
+
+  The suite doesn't grade the final answer. Read `ai_trace` detail for
+  Gemma's answers before moving it above Groq. Notes and plans (JSON mode)
+  aren't on Workers yet: test `json_schema` per model first.
+- **Other Workers AI models worth keeping in mind:** embeddings
+  (`@cf/baai/bge-m3`) for Ask memory and exercise search by meaning, and
+  Whisper for voice logging. Both are cheap per call and outside Ask's pool.
 
 ## Routing
 

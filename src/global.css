@@ -17,6 +17,8 @@
  * Brand accent (primary / ring / chart-1) is set by theme-* classes on the root View
  * so Settings can swap accents without touching the rest of the palette.
  * Default accent: teal (:root carries its values; theme-teal on the root View too).
+ * Dark accents are their own class (theme-<id>-dark), never .dark.theme-<id>:
+ * NativeWind ignores compound selectors, so dark mode used to get the light accent.
  */
 :root {
   --background: 240 11% 96.5%;
@@ -109,7 +111,7 @@
   --ring: 246 90% 66%;
   --chart-1: 246 80% 60%;
 }
-.dark.theme-indigo {
+.theme-indigo-dark {
   --primary: 246 85% 72%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 246 85% 72%;
@@ -124,7 +126,7 @@
   --ring: 173 80% 32%;
   --chart-1: 173 70% 38%;
 }
-.dark.theme-teal {
+.theme-teal-dark {
   --primary: 172 66% 50%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 172 66% 50%;
@@ -139,7 +141,7 @@
   --ring: 32 80% 57%;
   --chart-1: 32 75% 52%;
 }
-.dark.theme-copper {
+.theme-copper-dark {
   --primary: 32 85% 62%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 32 85% 62%;
@@ -154,7 +156,7 @@
   --ring: 0 100% 68%;
   --chart-1: 0 85% 62%;
 }
-.dark.theme-coral {
+.theme-coral-dark {
   --primary: 0 90% 72%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 0 90% 72%;
@@ -169,7 +171,7 @@
   --ring: 142 69% 45%;
   --chart-1: 142 64% 45%;
 }
-.dark.theme-emerald {
+.theme-emerald-dark {
   --primary: 142 69% 47%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 142 69% 47%;
@@ -184,7 +186,7 @@
   --ring: 142 68% 48%;
   --chart-1: 142 62% 46%;
 }
-.dark.theme-mint {
+.theme-mint-dark {
   --primary: 142 70% 68%;
   --primary-foreground: 240 10% 4%;
   --primary-text: 142 70% 68%;
@@ -219,7 +221,7 @@
   --ring: 336 80% 50%;
   --chart-1: 336 75% 55%;
 }
-.dark.theme-rose {
+.theme-rose-dark {
   --background: 320 40% 3%;
   --foreground: 330 25% 96%;
   --surface-1: 328 35% 9%;
@@ -280,7 +282,7 @@
   --ring: 187 85% 36%;
   --chart-1: 187 80% 44%;
 }
-.dark.theme-electron {
+.theme-electron-dark {
   --background: 213 50% 3%;
   --foreground: 210 20% 96%;
   --surface-1: 215 44% 8%;

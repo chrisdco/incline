@@ -1,5 +1,9 @@
 import { asRepQuality, type RepQuality } from '@/contracts/coaching/rep-quality';
-import { clampWarmups, warmupSeedWeight } from '@/contracts/templates/warmups';
+import { addDays } from '@/contracts/plans/plan-progress';
+import { comebackLoad } from '@/contracts/plans/crowds';
+import { lightSets } from '@/contracts/plans/plan-adapt';
+import { track } from '@/lib/telemetry/track';
+import { clampWarmups, warmupSeedWeight, warmupStepKg } from '@/contracts/templates/warmups';
 import { openDatabase } from '../client';
 import { PAGINATION } from '@/constants/config';
 import { newUuid } from '@/lib/uuid';
@@ -7,9 +11,10 @@ import { dropSetLoad } from '@/coaching/plates';
 import { enqueueSync } from '@/sync/outbox';
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
+import { closingTimes, retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
 import { mutate, type Tx } from '../write';
 import type {
+  FeedExercise,
   FeedWorkoutLog,
   MuscleGroup,
   Paginated,
@@ -17,8 +22,13 @@ import type {
   Unit,
   WorkoutLog,
 } from '../types';
-import { getCelebrationPrCounts } from './coaching/prs';
-import { deletePhotosForWorkout, deletePhotosForWorkouts } from './photos';
+import { getCelebrationPrExercises } from './coaching/prs';
+import { bestSet } from '@/contracts/coaching/best-set';
+import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
+import { enqueueLogUpserts } from './log-outbox';
+import { undelete } from './restore-workout';
+import { enqueueSetUpserts, type SetSyncRow } from './set-outbox';
+import { deletePhotosForWorkout, deletePhotosForWorkouts, listPhotosForWorkouts } from './photos';
 import { getLastSetsForExercise, getLastSetsForExercises } from './exercises';
 import { readCurrentGymUuid, writeCurrentGymTx } from './gyms';
 import {
@@ -46,100 +56,7 @@ export async function enqueueLogUpsert(tx: Tx, logId: number): Promise<void> {
   await enqueueLogUpserts(tx, [logId]);
 }
 
-/** Enqueue upserts (or deletes, for tombstoned logs) for a batch of logs: one SELECT. */
-export async function enqueueLogUpserts(tx: Tx, logIds: number[]): Promise<void> {
-  if (logIds.length === 0) return;
-  const placeholders = logIds.map(() => '?').join(',');
-  const logs = await tx.getAllAsync<LogRow & { template_uuid: string | null }>(
-    `SELECT w.*, t.uuid as template_uuid
-     FROM workout_logs w
-     LEFT JOIN workout_templates t ON t.id = w.template_id AND t.is_custom = 1
-     WHERE w.id IN (${placeholders})`,
-    ...logIds,
-  );
-  for (const log of logs) {
-    if (!log.uuid) continue;
-    await enqueueSync(
-      'workout_logs',
-      log.uuid,
-      log.deleted_at ? 'delete' : 'upsert',
-      {
-        template_uuid: log.template_uuid,
-        gym_uuid: log.gym_uuid ?? null,
-        name: log.name,
-        started_at: log.started_at,
-        ended_at: log.ended_at,
-        duration_seconds: log.duration_seconds,
-        total_volume: log.total_volume,
-        unit: log.unit,
-        notes: log.notes,
-        created_at: log.created_at,
-        updated_at: log.updated_at,
-        deleted_at: log.deleted_at,
-      },
-      tx,
-    );
-  }
-}
 
-type SetSyncRow = SetRow & {
-  log_uuid: string | null;
-  log_ended_at: number | null;
-  ex_is_custom: number | null;
-  ex_uuid: string | null;
-  ex_external_id: string | null;
-};
-
-/**
- * Enqueue upserts for a batch of sets: one SELECT (sets + log uuid + the
- * exercise columns the sync ref needs) instead of two per set, then the
- * outbox rows on the same tx. Returns the rows so callers can settle volume.
- */
-export async function enqueueSetUpserts(tx: Tx, setIds: number[]): Promise<SetSyncRow[]> {
-  if (setIds.length === 0) return [];
-  const placeholders = setIds.map(() => '?').join(',');
-  const rows = await tx.getAllAsync<SetSyncRow>(
-    `SELECT s.*, w.uuid as log_uuid, w.ended_at as log_ended_at,
-            e.is_custom as ex_is_custom, e.uuid as ex_uuid, e.external_id as ex_external_id
-     FROM set_entries s
-     JOIN workout_logs w ON w.id = s.workout_log_id
-     LEFT JOIN exercises e ON e.id = s.exercise_id
-     WHERE s.id IN (${placeholders})`,
-    ...setIds,
-  );
-  for (const row of rows) {
-    if (!row.uuid || !row.log_uuid) continue;
-    const exRef = exerciseRefFromRow(
-      row.exercise_id,
-      row.ex_is_custom == null
-        ? null
-        : { is_custom: row.ex_is_custom, uuid: row.ex_uuid, external_id: row.ex_external_id },
-    );
-    await enqueueSync(
-      'set_entries',
-      row.uuid,
-      row.deleted_at ? 'delete' : 'upsert',
-      {
-        workout_log_uuid: row.log_uuid,
-        exercise_ref: exRef,
-        set_index: row.set_index,
-        weight: row.weight,
-        reps: row.reps,
-        completed: row.completed,
-        rest_seconds: row.rest_seconds,
-        superset_group: row.superset_group,
-        set_type: row.set_type ?? 'working',
-        rpe: row.rpe ?? null,
-        rep_quality: row.rep_quality ?? null,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-        deleted_at: row.deleted_at,
-      },
-      tx,
-    );
-  }
-  return rows;
-}
 
 /**
  * Stored `total_volume` of an OPEN session is settled once, at finish — the
@@ -196,6 +113,16 @@ export async function getWorkoutLog(id: number): Promise<SessionWorkout | null> 
   return { ...mapLog(log), sets: await getSessionSets(log.id) };
 }
 
+/** Changes when any other finished workout is edited, moved, deleted or synced in. */
+export async function getHistoryStamp(logId: number): Promise<string> {
+  const db = await openDatabase();
+  const r = await db.getFirstAsync<{ n: number; at: number }>(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(updated_at), 0) AS at FROM workout_logs WHERE id != ? AND ended_at IS NOT NULL',
+    logId,
+  );
+  return `${r?.n ?? 0}:${r?.at ?? 0}`;
+}
+
 export async function getRestDefaultsForSession(logId: number): Promise<Record<number, number>> {
   const db = await openDatabase();
   const log = await db.getFirstAsync<{ template_id: number | null }>(
@@ -247,6 +174,14 @@ export async function startWorkout(templateId: number | null, name: string): Pro
 
 const _starting = new Map<string, Promise<number>>();
 
+/** The unit on this person's plates: starting loads are rounded in it. */
+async function readUnit(db: Pick<SQLiteDatabase, 'getFirstAsync'>): Promise<Unit> {
+  const row = await db.getFirstAsync<{ unit: string | null }>(
+    'SELECT unit FROM user_profile WHERE deleted_at IS NULL ORDER BY id LIMIT 1',
+  );
+  return row?.unit === 'imperial' ? 'imperial' : 'metric';
+}
+
 async function startWorkoutInner(templateId: number | null, name: string): Promise<number> {
   const db = await openDatabase();
   const now = Date.now();
@@ -255,11 +190,15 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
   let teRows: TemplateExerciseRow[] = [];
   let lastByExercise: Awaited<ReturnType<typeof getLastSetsForExercises>> = {};
   let lastWarmups: Awaited<ReturnType<typeof getLastSetsForExercises>> = {};
+  let light = false;
   if (templateId != null) {
     teRows = await db.getAllAsync<TemplateExerciseRow>(
       'SELECT * FROM template_exercises WHERE template_id = ? AND deleted_at IS NULL ORDER BY sort_order',
       templateId,
     );
+    // Today's plan session marked lighter (plan-adapt): half the working sets.
+    // Lazy: programs pulls in the plan calendar, which most starts don't need.
+    light = await import('./programs').then((m) => m.isLightPlanStart(templateId, now)).catch(() => false);
     const ids = teRows.map((te) => te.exercise_id);
     const withWarmups = teRows.filter((te) => (te.warmup_sets ?? 0) > 0).map((te) => te.exercise_id);
     [lastByExercise, lastWarmups] = await Promise.all([
@@ -271,6 +210,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
   return mutate(['workout_logs', 'set_entries'], async (tx) => {
     // New workouts are tagged with the current gym (#243); none = untagged.
     const gymUuid = await readCurrentGymUuid(tx);
+    const unit = await readUnit(tx);
     const res = await tx.runAsync(
       `INSERT INTO workout_logs (template_id, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, gym_uuid, uuid, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, 0, 'metric', '', ?, ?, ?, ?)`,
       templateId, name, now, gymUuid, logUuid, now, now,
@@ -279,6 +219,9 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
     const setIds: number[] = [];
     for (const te of teRows) {
       const last = lastByExercise[te.exercise_id] ?? [];
+      // Back after 4+ weeks off this lift (PLANS §7, crowds): start ~10% under last time.
+      const lastAt = last[0]?.createdAt ?? null;
+      const load = (kg: number) => comebackLoad(kg, lastAt, now, unit).weightKg;
       // Routine warm-ups first (WORK-QUEUE 7): last time's warm-ups, else a
       // ramp to the first working weight. Working sets follow, seeded as before.
       const warmups = clampWarmups(te.warmup_sets);
@@ -287,16 +230,17 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?)`,
           logId, te.exercise_id, w,
-          lastW[w]?.weight ?? warmupSeedWeight(last[0]?.weight ?? 0, w, warmups),
+          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(load(last[0]?.weight ?? 0), w, warmups, unit),
           lastW[w]?.reps ?? 10,
           te.superset_group ?? null, newUuid(), now, now,
         );
         setIds.push(setRes.lastInsertRowId);
       }
-      for (let s = 0; s < te.target_sets; s++) {
+      const working = light ? lightSets(te.target_sets) : te.target_sets;
+      for (let s = 0; s < working; s++) {
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-          logId, te.exercise_id, warmups + s, last[s]?.weight ?? 0, last[s]?.reps ?? te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
+          logId, te.exercise_id, warmups + s, load(last[s]?.weight ?? 0), last[s]?.reps || te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
         );
         setIds.push(setRes.lastInsertRowId);
       }
@@ -312,10 +256,10 @@ export async function addExerciseToWorkout(
   exerciseId: number,
   options?: { sortOrder?: number },
 ): Promise<number> {
-  const last = await getLastSetsForExercise(exerciseId);
-  return mutate(['set_entries'], (tx) =>
-    insertExerciseSet(tx, logId, exerciseId, last[0], options?.sortOrder),
-  );
+  const last = (await getLastSetsForExercise(exerciseId))[0];
+  // Same comeback rule as a routine start: 4+ weeks off this lift starts ~10% lighter.
+  const seed = last ? { weight: comebackLoad(last.weight, last.createdAt ?? null, Date.now(), await readUnit(await openDatabase())).weightKg, reps: last.reps } : undefined;
+  return mutate(['set_entries'], (tx) => insertExerciseSet(tx, logId, exerciseId, seed, options));
 }
 
 /** Body of addExerciseToWorkout, composable into a larger mutate(). */
@@ -324,17 +268,18 @@ async function insertExerciseSet(
   logId: number,
   exerciseId: number,
   last: { weight: number; reps: number } | undefined,
-  sortOrder: number | undefined,
+  slot?: { sortOrder?: number | null; supersetGroup?: number | null },
 ): Promise<number> {
   const now = Date.now();
-  const existing = await tx.getFirstAsync<{ c: number }>(
-    'SELECT COUNT(*) as c FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
+  // Past the highest index, not the count: after a deleted set the count is taken.
+  const existing = await tx.getFirstAsync<{ next: number | null }>(
+    'SELECT MAX(set_index) + 1 as next FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
     logId, exerciseId,
   );
-  const setIndex = existing?.c ?? 0;
+  const setIndex = existing?.next ?? 0;
   const res = await tx.runAsync(
-    `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, sort_order, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-    logId, exerciseId, setIndex, last?.weight ?? 0, last?.reps ?? 0, sortOrder ?? null, newUuid(), now, now,
+    `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
+    logId, exerciseId, setIndex, last?.weight ?? 0, last?.reps ?? 0, slot?.sortOrder ?? null, slot?.supersetGroup ?? null, newUuid(), now, now,
   );
   // A new set is incomplete, so volume cannot move: nothing to settle.
   await enqueueSetUpserts(tx, [res.lastInsertRowId]);
@@ -353,17 +298,18 @@ export async function addWarmUpSet(logId: number, exerciseId: number): Promise<n
       logId, exerciseId,
     );
     const workingWeight = heaviest?.weight ?? 0;
-    const warmUpWeight = Math.max(0, Math.round((workingWeight * 0.5) / 2.5) * 2.5);
+    const step = warmupStepKg(await readUnit(tx));
+    const warmUpWeight = Math.max(0, Math.round((workingWeight * 0.5) / step) * step);
     const nextIndex = last ? last.set_index + 1 : 0;
     // Inherit the exercise group's sort slot: without it the new row falls back
     // to COALESCE(id) and splits the group after a reorder.
-    const slot = await tx.getFirstAsync<{ sort_order: number | null }>(
-      'SELECT MIN(sort_order) as sort_order FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
+    const slot = await tx.getFirstAsync<{ sort_order: number | null; superset_group: number | null }>(
+      'SELECT MIN(sort_order) as sort_order, MAX(superset_group) as superset_group FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
       logId, exerciseId,
     );
     const res = await tx.runAsync(
-      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, sort_order, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?)`,
-      logId, exerciseId, nextIndex, warmUpWeight, heaviest?.reps ?? 10, slot?.sort_order ?? null, newUuid(), now, now,
+      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?, ?)`,
+      logId, exerciseId, nextIndex, warmUpWeight, heaviest?.reps ?? 10, slot?.sort_order ?? null, slot?.superset_group ?? null, newUuid(), now, now,
     );
     await enqueueSetUpserts(tx, [res.lastInsertRowId]);
     return res.lastInsertRowId;
@@ -378,14 +324,20 @@ export async function addSet(logId: number, exerciseId: number): Promise<number>
       logId, exerciseId,
     );
     const nextIndex = last ? last.set_index + 1 : 0;
+    // A warm-up or drop at the end is lighter on purpose: copy the last full set.
+    const from = await tx.getFirstAsync<SetRow>(
+      `SELECT * FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL
+       ORDER BY COALESCE(set_type, 'working') IN ('warmup', 'drop'), set_index DESC LIMIT 1`,
+      logId, exerciseId,
+    );
     // Same slot inheritance as warm-ups (see above): keeps the group together.
-    const slot = await tx.getFirstAsync<{ sort_order: number | null }>(
-      'SELECT MIN(sort_order) as sort_order FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
+    const slot = await tx.getFirstAsync<{ sort_order: number | null; superset_group: number | null }>(
+      'SELECT MIN(sort_order) as sort_order, MAX(superset_group) as superset_group FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
       logId, exerciseId,
     );
     const res = await tx.runAsync(
-      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, sort_order, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-      logId, exerciseId, nextIndex, last?.weight ?? 0, last?.reps ?? 0, slot?.sort_order ?? null, newUuid(), now, now,
+      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
+      logId, exerciseId, nextIndex, from?.weight ?? 0, from?.reps ?? 0, slot?.sort_order ?? null, slot?.superset_group ?? null, newUuid(), now, now,
     );
     await enqueueSetUpserts(tx, [res.lastInsertRowId]);
     return res.lastInsertRowId;
@@ -414,9 +366,9 @@ export async function addDropSet(afterSetId: number, unit: Unit): Promise<number
       );
     }
     const res = await tx.runAsync(
-      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, sort_order, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'drop', ?, ?, ?, ?)`,
+      `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'drop', ?, ?, ?, ?, ?)`,
       parent.workout_log_id, parent.exercise_id, parent.set_index + 1, dropSetLoad(parent.weight, unit), parent.reps,
-      parent.sort_order ?? null, newUuid(), now, now,
+      parent.sort_order ?? null, parent.superset_group ?? null, newUuid(), now, now,
     );
     await enqueueSetUpserts(tx, [res.lastInsertRowId, ...laterIds]);
     return res.lastInsertRowId;
@@ -512,7 +464,8 @@ export async function removeExerciseFromWorkout(
 /**
  * Replace one exercise with another in a live session. Completed sets stay
  * under the original (history honesty); only incomplete sets are dropped and
- * the replacement takes the original's slot, prefilled from its own history.
+ * the replacement takes the original's slot and superset, with as many sets as
+ * were left, prefilled from its own history (same comeback rule as a start).
  */
 export async function replaceExerciseInWorkout(
   logId: number,
@@ -524,8 +477,9 @@ export async function replaceExerciseInWorkout(
   // One transaction: drop + insert + outbox rows commit together so a kill
   // cannot strand the old incompletes without the replacement (or vice versa).
   await mutate(['set_entries'], async (tx) => {
-    const oldPos = await tx.getFirstAsync<{ sort_order: number | null }>(
-      'SELECT MIN(sort_order) as sort_order FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
+    const unit = await readUnit(tx);
+    const oldPos = await tx.getFirstAsync<{ sort_order: number | null; superset_group: number | null }>(
+      'SELECT MIN(sort_order) as sort_order, MAX(superset_group) as superset_group FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND deleted_at IS NULL',
       logId, oldExerciseId,
     );
     // Read the display order BEFORE dropping: an old exercise with no
@@ -538,8 +492,8 @@ export async function replaceExerciseInWorkout(
        ORDER BY COALESCE(MIN(sort_order), 9223372036854775807), MIN(id)`,
       logId,
     );
-    const dropped = await tx.getAllAsync<{ id: number }>(
-      'SELECT id FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND completed = 0 AND deleted_at IS NULL',
+    const dropped = await tx.getAllAsync<{ id: number; set_type: string | null }>(
+      'SELECT id, set_type FROM set_entries WHERE workout_log_id = ? AND exercise_id = ? AND completed = 0 AND deleted_at IS NULL',
       logId, oldExerciseId,
     );
     await tx.runAsync(
@@ -547,7 +501,15 @@ export async function replaceExerciseInWorkout(
       now, now, logId, oldExerciseId,
     );
     await enqueueSetUpserts(tx, dropped.map((r) => r.id));
-    await insertExerciseSet(tx, logId, newExerciseId, last[0], oldPos?.sort_order ?? undefined);
+    const left = dropped.filter((d) => d.set_type !== 'warmup' && d.set_type !== 'drop').length;
+    for (let i = 0; i < Math.max(1, left); i++) {
+      const from = last[i] ?? last.at(-1);
+      const seed = from && { weight: comebackLoad(from.weight, from.createdAt, now, unit).weightKg, reps: from.reps };
+      await insertExerciseSet(tx, logId, newExerciseId, seed, {
+        sortOrder: oldPos?.sort_order,
+        supersetGroup: oldPos?.superset_group,
+      });
+    }
     // Renormalize dense 0..n with the replacement at the old slot. Without
     // this the kept completed old sets and the new row share one sort value
     // and the groups interleave. Old completed sets (if any) stay right after.
@@ -630,20 +592,35 @@ export async function retimeWorkoutLog(logId: number, change: RetimeChange): Pro
   });
 }
 
+/**
+ * Close a workout. `endedAtLastSet` is set when it had been left open (over
+ * night, say) and was therefore closed at its last set instead of now.
+ * `restored`: another device had deleted it meanwhile. Finishing it here comes
+ * after that, so it is put back with the sets that were done.
+ */
 export async function finishWorkout(
   logId: number,
   options?: { pausedMs?: number; notes?: string },
-): Promise<void> {
+): Promise<{ endedAtLastSet: number | null; restored?: boolean }> {
   // Notes + tombstone + volume + close + outbox rows + the session's volatile
   // kv entry commit atomically (#141): a kill mid-finish must not push a
   // half-closed log or strand pause state for a closed one. This is also
   // where an open session's stored total_volume is settled (see settleVolume).
-  await mutate(['workout_logs', 'set_entries', 'kv'], async (tx) => {
+  return mutate(['workout_logs', 'set_entries', 'kv'], async (tx) => {
     const log = await tx.getFirstAsync<LogRow>('SELECT * FROM workout_logs WHERE id = ?', logId);
-    if (!log) return;
+    if (!log) return { endedAtLastSet: null };
     const now = Date.now();
-    const pausedMs = Math.max(0, options?.pausedMs ?? 0);
-    const duration = Math.max(0, Math.floor((now - log.started_at - pausedMs) / 1000));
+    const restored = log.deleted_at != null ? await undelete(tx, logId, log.deleted_at) : [];
+    const activity = await tx.getAllAsync<{ at: number }>(
+      'SELECT updated_at AS at FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
+      logId,
+    );
+    const { endedAt, durationSeconds: duration, leftOpen } = closingTimes({
+      startedAt: log.started_at,
+      activity: activity.map((a) => a.at),
+      pausedMs: options?.pausedMs ?? 0,
+      now,
+    });
 
     const incomplete = await tx.getAllAsync<{ id: number }>(
       `SELECT id FROM set_entries
@@ -661,11 +638,18 @@ export async function finishWorkout(
     await recomputeVolume(logId, tx);
     await tx.runAsync(
       'UPDATE workout_logs SET ended_at = ?, duration_seconds = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?',
-      now, duration, options?.notes ?? null, now, logId,
+      endedAt, duration, options?.notes ?? null, now, logId,
     );
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
+    if (log.deleted_at != null) await enqueueSetUpserts(tx, restored, log.deleted_at);
     await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
     await enqueueLogUpsert(tx, logId);
+    const kept = await tx.getFirstAsync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM set_entries WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL',
+      logId,
+    );
+    track('workout_finished', { sets: kept?.n ?? 0, minutes: Math.round(duration / 60) });
+    return { endedAtLastSet: leftOpen ? endedAt : null, ...(log.deleted_at != null ? { restored: true } : {}) };
   });
 }
 
@@ -705,6 +689,14 @@ export async function discardWorkout(logId: number): Promise<void> {
     await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
     await enqueueSetUpserts(tx, sets.map((s) => s.id));
     await enqueueLogUpsert(tx, logId);
+    const log = await tx.getFirstAsync<{ started_at: number; ended_at: number | null }>(
+      'SELECT started_at, ended_at FROM workout_logs WHERE id = ?',
+      logId,
+    );
+    // Only an open session being thrown away; deleting old history is not friction.
+    if (log && log.ended_at == null) {
+      track('workout_discarded', { sets: sets.length, minutes: Math.round((now - log.started_at) / 60000) });
+    }
   });
   await deletePhotosForWorkout(logId);
 }
@@ -776,7 +768,7 @@ export async function listExercisesUsedInHistory(): Promise<{ id: number; name: 
   );
 }
 
-export async function listWorkoutFeedLogs(offset = 0, limit = PAGINATION.pageSize): Promise<Paginated<FeedWorkoutLog>> {
+export async function listWorkoutFeedLogs(offset = 0, limit: number = PAGINATION.pageSize): Promise<Paginated<FeedWorkoutLog>> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<LogRow>(
     'SELECT * FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL ORDER BY started_at DESC LIMIT ? OFFSET ?',
@@ -793,7 +785,7 @@ export async function getWorkoutFeedForDay(dayMs: number): Promise<FeedWorkoutLo
   const db = await openDatabase();
   const rows = await db.getAllAsync<LogRow>(
     `SELECT * FROM workout_logs WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ? ORDER BY started_at DESC`,
-    dayMs, dayMs + 86_400_000,
+    dayMs, addDays(dayMs, 1),
   );
   if (rows.length === 0) return [];
   return enrichWorkoutFeed(db, rows);
@@ -803,11 +795,20 @@ async function enrichWorkoutFeed(db: SQLiteDatabase, rows: LogRow[]): Promise<Fe
   const logIds = rows.map((r) => r.id);
   const placeholders = logIds.map(() => '?').join(',');
 
-  const allSets = await db.getAllAsync<SetRow & { exercise_name: string }>(
-    `SELECT s.*, e.name as exercise_name FROM set_entries s
+  // Same order as the workout itself (getSessionSets), so the card lists
+  // exercises in the order they were done.
+  const allSets = await db.getAllAsync<SetRow & {
+    exercise_name: string;
+    ex_is_custom: number;
+    ex_uuid: string | null;
+    ex_external_id: string | null;
+  }>(
+    `SELECT s.*, e.name as exercise_name,
+            e.is_custom as ex_is_custom, e.uuid as ex_uuid, e.external_id as ex_external_id
+     FROM set_entries s
      JOIN exercises e ON e.id = s.exercise_id
      WHERE s.workout_log_id IN (${placeholders}) AND s.deleted_at IS NULL AND s.completed = 1
-     ORDER BY s.workout_log_id, s.exercise_id, s.set_index`,
+     ORDER BY s.workout_log_id, COALESCE(s.sort_order, s.id), s.set_index`,
     ...logIds,
   );
 
@@ -822,41 +823,72 @@ async function enrichWorkoutFeed(db: SQLiteDatabase, rows: LogRow[]): Promise<Fe
   const imgMap = new Map<number, string>();
   for (const r of imgRows) imgMap.set(r.exercise_id, r.url);
 
-  const exerciseMap = new Map<number, Map<number, { exerciseId: number; exerciseName: string; setCount: number; imageUrl: string | null }>>();
+  type Group = { ex: Omit<FeedExercise, 'best' | 'isPr'>; sets: { weightKg: number; reps: number; setType: string | null }[] };
+  const exerciseMap = new Map<number, Map<number, Group>>();
   for (const s of allSets) {
     if (!exerciseMap.has(s.workout_log_id)) exerciseMap.set(s.workout_log_id, new Map());
     const exMap = exerciseMap.get(s.workout_log_id)!;
-    const existing = exMap.get(s.exercise_id);
-    if (existing) {
-      existing.setCount++;
-    } else {
-      exMap.set(s.exercise_id, {
-        exerciseId: s.exercise_id,
-        exerciseName: s.exercise_name,
-        setCount: 1,
-        imageUrl: imgMap.get(s.exercise_id) ?? null,
-      });
+    let g = exMap.get(s.exercise_id);
+    if (!g) {
+      g = {
+        ex: {
+          exerciseId: s.exercise_id,
+          exerciseName: s.exercise_name,
+          setCount: 0,
+          imageUrl: imgMap.get(s.exercise_id) ?? null,
+          exerciseRefKey: exerciseRefKeyFromRow(s.exercise_id, {
+            is_custom: s.ex_is_custom,
+            uuid: s.ex_uuid,
+            external_id: s.ex_external_id,
+          }),
+        },
+        sets: [],
+      };
+      exMap.set(s.exercise_id, g);
     }
+    g.ex.setCount++;
+    g.sets.push({ weightKg: s.weight, reps: s.reps, setType: s.set_type ?? null });
   }
 
-  const prCounts = await getCelebrationPrCounts(logIds);
-
-  const working = await getWorkingVolumes(logIds);
+  const [prExercises, working, photos] = await Promise.all([
+    getCelebrationPrExercises(logIds),
+    getWorkingVolumes(logIds),
+    listPhotosForWorkouts(logIds),
+  ]);
   return rows.map((r) => {
     const log = { ...mapLog(r), totalVolume: working.get(r.id) ?? 0 };
-    const exMap = exerciseMap.get(r.id);
+    const prs = prExercises.get(r.id) ?? new Set<number>();
+    const groups = exerciseMap.get(r.id);
     return {
       ...log,
-      exercises: exMap ? [...exMap.values()] : [],
-      prCount: prCounts.get(r.id) ?? 0,
+      exercises: groups
+        ? [...groups.values()].map(({ ex, sets }) => {
+            const best = bestSet(sets);
+            return { ...ex, best: best ? { weight: best.weightKg, reps: best.reps } : null, isPr: prs.has(ex.exerciseId) };
+          })
+        : [],
+      prCount: prs.size,
+      photos: photos.get(r.id) ?? [],
     };
   });
 }
 
 /** Working-set volume of the previous completed log with the same template (null if none / no template). */
+/** False once the same routine was done again: "next time" has then already happened. */
+export async function isLatestOfRoutine(templateId: number, startedAt: number): Promise<boolean> {
+  const db = await openDatabase();
+  const newer = await db.getFirstAsync<{ id: number }>(
+    `SELECT id FROM workout_logs
+     WHERE template_id = ? AND started_at > ? AND ended_at IS NOT NULL AND deleted_at IS NULL LIMIT 1`,
+    templateId,
+    startedAt,
+  );
+  return newer == null;
+}
+
 export async function getPreviousTemplateVolume(
   logId: number,
-): Promise<{ previousVolume: number; deltaPct: number | null } | null> {
+): Promise<{ previousVolume: number; deltaPct: number | null; sets: number; previousSets: number } | null> {
   const db = await openDatabase();
   const current = await db.getFirstAsync<{ template_id: number | null; started_at: number }>(
     'SELECT template_id, started_at FROM workout_logs WHERE id = ? AND deleted_at IS NULL',
@@ -882,7 +914,14 @@ export async function getPreviousTemplateVolume(
   if (previousVolume > 0) {
     deltaPct = Math.round(((currentVolume - previousVolume) / previousVolume) * 100);
   }
-  return { previousVolume, deltaPct };
+  const counts = await db.getAllAsync<{ id: number; c: number }>(
+    `SELECT workout_log_id AS id, COUNT(*) AS c FROM set_entries
+     WHERE workout_log_id IN (?, ?) AND completed = 1 AND deleted_at IS NULL GROUP BY workout_log_id`,
+    logId,
+    prev.id,
+  );
+  const setsOf = (id: number) => counts.find((r) => r.id === id)?.c ?? 0;
+  return { previousVolume, deltaPct, sets: setsOf(logId), previousSets: setsOf(prev.id) };
 }
 
 export async function getSessionGhost(opts: {

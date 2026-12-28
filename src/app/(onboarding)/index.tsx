@@ -14,7 +14,8 @@ import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
 import { useToast } from '@/components/ui/toast';
 import { BrandFade, InclineMark } from '@/components/brand/incline-mark';
-import { INCLINE_AI_PROCESSORS, useAiConsent } from '@/ai/consent';
+import { INCLINE_AI_PROCESSORS_TEXT, useAiConsent } from '@/ai/consent';
+import type { StartingDefaults } from '@/contracts/access/invites';
 import { completeOnboarding } from '@/db/queries';
 import { useSettings } from '@/store/settings-store';
 import { GOAL_LABELS } from '@/lib/labels';
@@ -22,6 +23,7 @@ import type { Goal, Unit, ExperienceLevel } from '@/db/types';
 import { Ban, Dumbbell, Target, ChevronRight, ChevronLeft, Check, Send, Settings2, Sparkles } from 'lucide-react-native';
 import { displayToKg } from '@/lib/units';
 import { cleanDecimalInput } from '@/lib/decimal-input';
+import { useStartingDefaults } from '@/lib/access';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -43,28 +45,46 @@ const TOTAL_STEPS = 5;
 
 /** The AI step's disclosure (App Store 5.1.2(i)): what is sent, to whom, and how to change it. */
 const AI_POINTS = [
-  { icon: Send, text: `Only what an answer needs (workouts, routines, records) goes to Incline AI, processed by ${INCLINE_AI_PROCESSORS.join(' and ')}.` },
+  { icon: Send, text: `Only what an answer needs (workouts, routines, records) goes to Incline AI, processed by ${INCLINE_AI_PROCESSORS_TEXT}.` },
   { icon: Ban, text: 'Never your email, account details, photos or passwords.' },
   { icon: Settings2, text: 'Off until you choose. Change it any time in Settings → AI.' },
 ] as const;
+
+/** The profile's settings that onboarding doesn't ask about; all changeable in Settings. */
+function applyStarting(starting: StartingDefaults): void {
+  const s = useSettings.getState();
+  if (starting.showRpe !== undefined) s.setShowRpe(starting.showRpe);
+  if (starting.weeklyGoal !== undefined) s.setWeeklyWorkoutGoal(starting.weeklyGoal);
+  if (starting.restSeconds !== undefined) s.setDefaultRestSeconds(starting.restSeconds);
+}
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const setUnitStore = useSettings((s) => s.setUnit);
+  const markWhatsNewSeen = useSettings((s) => s.markWhatsNewSeen);
   const setAiEnabled = useSettings((s) => s.setAiExplanationsEnabled);
   const setConsent = useAiConsent((s) => s.set);
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [bodyweight, setBodyweight] = useState('');
-  const [goal, setGoal] = useState<Goal>('build_muscle');
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('intermediate');
-  const [unit, setUnit] = useState<Unit>('metric');
+  const [goal, setGoal] = useState<Goal | null>(null);
+  // The invitation's profile fills these in; a tap here always wins.
+  const starting = useStartingDefaults();
+  const [pickedLevel, setExperienceLevel] = useState<ExperienceLevel | null>(null);
+  const [pickedUnit, setUnit] = useState<Unit | null>(null);
+  // Skipped means beginner: that plan is the safe one to be wrong about.
+  const experienceLevel = pickedLevel ?? starting.experience ?? 'beginner';
+  const unit = pickedUnit ?? starting.unit ?? 'metric';
   const [saving, setSaving] = useState(false);
 
   const next = () => {
     if (step === 0 && !name.trim()) {
       toast({ title: 'Add your name', description: 'So we can greet you on Home.', variant: 'warning' });
+      return;
+    }
+    if (step === 2 && !goal) {
+      toast({ title: 'Pick a goal', description: 'You can change it later in your profile.', variant: 'warning' });
       return;
     }
     if (step < TOTAL_STEPS - 1) {
@@ -87,6 +107,10 @@ export default function OnboardingScreen() {
       toast({ title: 'Add your name', variant: 'warning' });
       return;
     }
+    if (!goal) {
+      setStep(2);
+      return;
+    }
     setSaving(true);
     // Computed outside the try: the compiler can't lower conditionals inside one.
     const bw = parseFloat(bodyweight);
@@ -101,6 +125,9 @@ export default function OnboardingScreen() {
         bodyweight: savedBodyweight,
       });
       setUnitStore(unit);
+      // Nothing is news to someone who joined just now.
+      markWhatsNewSeen();
+      applyStarting(starting);
       // Accepting here is the consent screen's 'Allow Incline AI' plus the AI switch, in one tap.
       if (withAi) {
         setConsent({ kind: 'incline' }, true);
@@ -177,7 +204,7 @@ export default function OnboardingScreen() {
                   value={unit}
                   onChange={setUnit}
                 />
-                <Caption className="px-1">You can switch any single exercise later, e.g. lb for dumbbells.</Caption>
+                <Caption>You can switch any single exercise later, e.g. lb for dumbbells.</Caption>
               </View>
               <View className="mt-6 gap-2">
                 <SectionLabel>Bodyweight · optional</SectionLabel>

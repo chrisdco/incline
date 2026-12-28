@@ -9,13 +9,15 @@
  * migration version.
  */
 import { AI_ACTIVITY_DDL } from './migrations/020_ai_activity';
+import { APP_EVENTS_DDL } from './migrations/033_app_events';
+import { SYNC_BASE_DDL } from './migrations/034_sync_merge';
 import { GYMS_DDL } from './migrations/022_gyms';
 import { PROGRESSION_DDL } from './migrations/024_progression';
 import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 34;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -113,6 +115,10 @@ export const SCHEMA_STATEMENTS: string[] = [
     description TEXT NOT NULL DEFAULT '',
     weeks INTEGER NOT NULL DEFAULT 4,
     is_custom INTEGER NOT NULL DEFAULT 0,
+    goal TEXT,
+    body_goal TEXT,
+    key_lifts TEXT NOT NULL DEFAULT '[]',
+    steps_goal INTEGER,
     uuid TEXT,
     deleted_at INTEGER,
     created_at INTEGER NOT NULL,
@@ -208,7 +214,13 @@ export const SCHEMA_STATEMENTS: string[] = [
     avatar_url TEXT,
     uuid TEXT,
     deleted_at INTEGER,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    handle TEXT,
+    bio TEXT NOT NULL DEFAULT '',
+    banner_url TEXT,
+    account_visibility TEXT NOT NULL DEFAULT 'private',
+    visibility TEXT NOT NULL DEFAULT '{}',
+    pinned_lifts TEXT NOT NULL DEFAULT '[]'
   )`,
 
   // ---- bodyweight tracking ----
@@ -247,10 +259,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     payload TEXT,
     created_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at INTEGER NOT NULL DEFAULT 0
+    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+    fields TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_sync_outbox_order ON sync_outbox(id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_outbox_row ON sync_outbox(table_name, row_uuid)`,
+  SYNC_BASE_DDL,
 
   // ---- key/value (Zustand persist + flags) ----
   `CREATE TABLE IF NOT EXISTS kv (
@@ -270,6 +284,7 @@ export const SCHEMA_STATEMENTS: string[] = [
 
   // ---- AI activity log + feedback (local-only, migrations 020–021) ----
   ...AI_ACTIVITY_DDL,
+  ...APP_EVENTS_DDL,
 
   // ---- gym profiles (synced, migration 022) ----
   ...GYMS_DDL,

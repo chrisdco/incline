@@ -2,8 +2,11 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Caption } from '@/components/common/text';
-import { EmptyState } from '@/components/common/states';
-import { AchievementTile } from '@/components/profile/achievement-tile';
+import { Mascot } from '@/components/common/mascot';
+import { milestonesMood } from '@/contracts/visual/mascot';
+import { ErrorState, LoadingState } from '@/components/common/states';
+import { FlushGroup, Section } from '@/components/layout';
+import { AchievementRow } from '@/components/profile/achievement-row';
 import { useProgressStats } from '@/hooks/use-data';
 import { evaluateAchievements } from '@/lib/achievements';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -11,27 +14,56 @@ import { useSettings } from '@/store/settings-store';
 import { ScreenHeader } from '@/components/layout/screen-header';
 
 export default function MilestonesScreen() {
-  const { data: stats } = useProgressStats();
+  const { data: stats, error, refetch } = useProgressStats();
   const unit = useSettings((s) => s.unit);
-  const achievements = evaluateAchievements(stats, unit);
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  const showStreaks = useSettings((s) => s.showStreaks);
+  const achievements = evaluateAchievements(stats, unit, showStreaks);
+  const done = achievements.filter((a) => a.unlocked);
+  // Closest first: the one a next workout can finish is on top.
+  const next = achievements.filter((a) => !a.unlocked).sort((a, b) => b.progress - a.progress);
+  const unlockedCount = done.length;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Milestones" />
 
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
-        <Caption className="mb-4">
-          {unlockedCount}/{achievements.length} unlocked
-        </Caption>
-        {achievements.length === 0 ? (
-          <EmptyState mood="idle" title="No milestones yet" description="Log workouts to unlock badges." />
+        {/* Not read yet is not the same as nothing done. */}
+        {!stats ? (
+          error ? <ErrorState onRetry={() => void refetch()} /> : <LoadingState />
         ) : (
-          <View className="flex-row flex-wrap gap-3">
-            {achievements.map((a) => (
-              <AchievementTile key={a.id} achievement={a} />
-            ))}
-          </View>
+          <>
+            <View className="mb-4 flex-row items-center gap-2">
+              {/* Holds a flag once anything is unlocked and raises it when all are. */}
+              <Mascot
+                mood={milestonesMood(unlockedCount, achievements.length)}
+                size={20}
+                prop={unlockedCount > 0 ? 'flag' : undefined}
+                act={unlockedCount > 0 && unlockedCount >= achievements.length ? 'cheer' : undefined}
+              />
+              <Caption>
+                {unlockedCount} of {achievements.length} done
+              </Caption>
+            </View>
+            {next.length > 0 ? (
+              <Section title="Next" first>
+                <FlushGroup>
+                  {next.map((a) => (
+                    <AchievementRow key={a.id} achievement={a} />
+                  ))}
+                </FlushGroup>
+              </Section>
+            ) : null}
+            {done.length > 0 ? (
+              <Section title="Done" first={next.length === 0}>
+                <FlushGroup>
+                  {done.map((a) => (
+                    <AchievementRow key={a.id} achievement={a} />
+                  ))}
+                </FlushGroup>
+              </Section>
+            ) : null}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>

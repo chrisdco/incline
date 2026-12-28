@@ -53,7 +53,7 @@ describe('removeOutbox', () => {
     const left = await listOutbox();
     expect(left).toHaveLength(1);
     expect(left[0].id).toBe(pushed.id);
-    expect(JSON.parse(left[0].payload ?? '{}')).toEqual({ weight: 105 });
+    expect(JSON.parse(left[0].payload ?? '{}')).toEqual({ weight: 105, updated_at: 2_000 });
   });
 
   it('keeps a same-millisecond edit with a different payload', async () => {

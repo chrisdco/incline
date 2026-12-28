@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
 import { FlashList } from '@shopify/flash-list';
 import { BlurTargetView } from 'expo-blur';
 import { Check, ImageIcon, Paperclip } from 'lucide-react-native';
@@ -9,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/components/common/icon';
 import { Mascot } from '@/components/common/mascot';
+import { askWorkingAct } from '@/contracts/visual/mascot';
 import { cn } from '@/lib/cn';
 import { Body, Caption, Text } from '@/components/common/text';
 import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
@@ -67,7 +71,7 @@ const WORKING: Record<string, string> = {
   get_profile: 'Checking your profile…',
   search_exercises: 'Searching exercises…',
   propose_routine_change: 'Drafting a change…',
-  list_programs: 'Looking at your programs…',
+  list_programs: 'Looking at your plans…',
   propose_program_change: 'Drafting a change…',
   get_readiness: 'Checking your sleep and recovery…',
   get_progression_review: 'Checking for stalled lifts…',
@@ -178,7 +182,7 @@ function SuggestedChange({ part }: { part: ProposalPart }) {
         <Button
           size="sm"
           variant="outline"
-          accessibilityHint="Opens the program to review the exact edit before anything changes"
+          accessibilityHint="Opens the plan to review the exact edit before anything changes"
           onPress={() => router.push(`/program/${plan.programId}?ask=${encodeURIComponent(plan.change)}`)}>
           Review change
         </Button>
@@ -246,7 +250,8 @@ function AssistantRow({ parts, live, onFollowUp }: { parts: readonly ChatPart[];
       {live ? null : opens.slice(0, 2).map((s) => <OpenScreenButton key={s} screen={s} />)}
       {workingLine ? (
         <View className="flex-row items-center gap-2">
-          <Mascot mood="think" size={18} />
+          {/* Magnifier while it searches, pencil while it drafts a change (same as web Ask). */}
+          <Mascot mood={askWorkingAct(working[0]) ? 'idle' : 'think'} act={askWorkingAct(working[0]) ?? undefined} size={18} />
           <ThinkingShimmer label={workingLine} />
         </View>
       ) : null}
@@ -335,6 +340,8 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
   // Chosen before the first message; after that the saved thread decides.
   const [tempChoice, setTempChoice] = useState(false);
   const memoryOff = thread ? thread.memoryOff : tempChoice;
+  // The screen's SafeAreaView already keeps us above the bottom inset.
+  const lift = useKeyboardLift(useSafeAreaInsets().bottom);
   const run = useChatRun({ threadUuid, messages, getToken, userId, memoryOff });
   const [draft, setDraft] = useState('');
   const asked = useRef(false);
@@ -371,11 +378,19 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0} className="flex-1">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}
+      onLayout={lift.onLayout}
+      className="flex-1">
       <BlurTargetView ref={target} style={{ flex: 1 }}>
       {empty ? (
         <View className="flex-1 justify-end gap-3 px-4" style={{ paddingBottom: DOCK_H + 16 }}>
-          <Caption className="px-1">Ask about your training. Answers come from your logged workouts, and nothing changes in the app.</Caption>
+          {/* Tilt is Ask's avatar: here while the chat is empty, then on the "working" line. */}
+          <View className="flex-row items-center gap-3 px-1">
+            <Mascot mood="idle" size={28} tappable />
+            <Caption className="flex-1">Ask about your training. Answers come from your logged workouts, and nothing changes in the app.</Caption>
+          </View>
           <View className="flex-row flex-wrap gap-2">
             {STARTERS.map((s) => (
               <SuggestionChip key={s} label={s} onPress={() => submit(s)} />
@@ -406,7 +421,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
       )}
       </BlurTargetView>
       <EdgeBlur edge="bottom" height={DOCK_H + 28} target={target} />
-      <View className="absolute bottom-2 left-0 right-0 px-3">
+      <Animated.View className="absolute bottom-2 left-0 right-0 px-3" style={lift.style}>
         <AskComposer
           floating
           value={draft}
@@ -418,7 +433,7 @@ export function ChatThread({ threadUuid, initialQuestion, initialAbout = null }:
           image={image}
           onImage={setImage}
         />
-      </View>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }

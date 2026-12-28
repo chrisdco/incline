@@ -13,6 +13,7 @@ import {
   argDays,
   argLimit,
   argText,
+  candidateExternalId,
   catalogEquipment,
   catalogMuscle,
   estimateRoutineMinutes,
@@ -45,10 +46,23 @@ import {
   shapeTrainingSummary,
   shapeWorkoutDetail,
   shapeWorkoutList,
+  shapeProfileIdentity,
+  trainingStreakWeeks,
+  isWorkingSet,
   type NormSet,
 } from '../_shared/contracts/mcp/shape.ts';
+import { shapeCoachTraining, type CoachTraining } from '../_shared/contracts/people/coach.ts';
 import { dayNumberOf, pickNextWorkout, shapeNextWorkout } from '../_shared/contracts/plans/next-workout.ts';
 import { shapeProgramList } from '../_shared/contracts/plans/program-list.ts';
+import { bodyTrend, sanitizeStepsGoal, type BodyTrend } from '../_shared/contracts/plans/arcs.ts';
+import type { BodyGoal } from '../_shared/contracts/plans/plan-goal.ts';
+import { isBodyGoal, isPlanGoal, keyLiftProgress, normalizeLiftKey, sanitizeKeyLifts, type KeyLift, type KeyLiftProgress, type LiftPoint } from '../_shared/contracts/plans/plan-goal.ts';
+import { fractionalSets, planOverview, planWeekWindow, type PlanOverview } from '../_shared/contracts/plans/plan-overview.ts';
+import { planProgress } from '../_shared/contracts/plans/plan-progress.ts';
+import { planReport, shapePlanReport } from '../_shared/contracts/plans/plan-report.ts';
+import { planSuggestions, shapeSuggestions, stallContext } from '../_shared/contracts/plans/plan-adapt.ts';
+import { nextPlanOffer, shapeNextPlanOffer } from '../_shared/contracts/plans/crowds.ts';
+import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from '../_shared/contracts/plans/plan-shift.ts';
 import {
   diffProgramSlots,
   parseProgramForm,
@@ -207,7 +221,7 @@ function nameOf(meta: Map<string, ExerciseCandidate>, r: RefCols): string {
 async function profile(ctx: Ctx): Promise<{ unit: Unit; row: Record<string, unknown> | null }> {
   const { data } = await ctx.db
     .from('profiles')
-    .select('name, goal, experience_level, unit, bodyweight')
+    .select('name, goal, experience_level, unit, bodyweight, handle, bio, account_visibility, visibility')
     .eq('user_id', ctx.userId)
     .is('deleted_at', null)
     .maybeSingle();
@@ -234,6 +248,7 @@ async function getProfile(ctx: Ctx): Promise<ToolResult> {
       unit: unitLabel(unit),
       bodyweight: bwKg ? toUnit(bwKg, unit) : null,
       bodyweight_recorded_at: latest?.recorded_at ?? null,
+      ...shapeProfileIdentity(row ?? null),
     },
   };
 }
@@ -504,11 +519,10 @@ async function editRoutine(ctx: Ctx, args: Args): Promise<ToolResult> {
 // ---------- programs ----------
 
 async function listPrograms(ctx: Ctx): Promise<ToolResult> {
-  const [progRes, activeRes] = await Promise.all([
-    ctx.db.from('user_programs').select('id, name, description, weeks').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
-    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+  const [progRes] = await Promise.all([
+    ctx.db.from('user_programs').select('id, name, description, weeks, goal, body_goal, key_lifts, steps_goal').eq('user_id', ctx.userId).is('deleted_at', null).order('updated_at', { ascending: false }).limit(30),
   ]);
-  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number }[];
+  const programs = (progRes.data ?? []) as { id: string; name: string; description: string | null; weeks: number; goal: string | null; body_goal: string | null; key_lifts: unknown; steps_goal: number | null }[];
   const ids = programs.map((p) => p.id);
   const slots = ids.length
     ? (((
@@ -526,8 +540,19 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
     const { data } = await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', routineIds);
     for (const r of (data ?? []) as { id: string; name: string }[]) names.set(r.id, r.name);
   }
-  const active = activeRes.data as { custom_program_id: string | null; started_at: string | null } | null;
   const now = Date.now();
+  const plan = await activePlanInputs(ctx).catch(() => null);
+  const activeProgram = plan ? programs.find((p) => p.id === plan.programId) : undefined;
+  const overview = activeProgram && plan ? await activePlanOverview(ctx, plan, now).catch(() => null) : null;
+  const start = plan ? plan.startDay * DAY_MS : 0;
+  const end = overview ? overview.endsOn : plan ? start + (plan.weeks * 7 - 1) * DAY_MS : 0;
+  const activeLifts = activeProgram && plan
+    ? await keyLiftsProgress(ctx, sanitizeKeyLifts(activeProgram.key_lifts), start, end, now).catch(() => null)
+    : null;
+  const activeBodyGoal = activeProgram && isBodyGoal(activeProgram.body_goal) ? activeProgram.body_goal : null;
+  const activeTrend = activeProgram && activeBodyGoal && plan
+    ? await bodyTrendFor(ctx, activeBodyGoal, start, now).catch(() => null)
+    : null;
   return {
     ok: true,
     data: shapeProgramList(
@@ -536,14 +561,273 @@ async function listPrograms(ctx: Ctx): Promise<ToolResult> {
         name: p.name,
         description: p.description,
         weeks: p.weeks,
-        activeSinceDay: active?.custom_program_id === p.id && active.started_at ? dayNumberOf(active.started_at.slice(0, 10)) : null,
+        activeSinceDay: plan?.programId === p.id ? plan.startDay : null,
         slots: slots
           .filter((s) => s.program_id === p.id && (s.ref_type !== 'custom' || (s.user_template_id && names.has(s.user_template_id))))
           .map((s) => ({ week: s.week, day: s.day, sortOrder: s.sort_order, name: s.user_template_id ? names.get(s.user_template_id)! : null })),
+        overview: activeProgram?.id === p.id ? overview : null,
+        goal: isPlanGoal(p.goal) ? p.goal : null,
+        bodyGoal: isBodyGoal(p.body_goal) ? p.body_goal : null,
+        keyLifts: activeProgram?.id === p.id && activeLifts ? activeLifts : sanitizeKeyLifts(p.key_lifts),
+        stepsGoal: sanitizeStepsGoal(p.steps_goal),
+        bodyTrend: activeProgram?.id === p.id ? activeTrend : null,
       })),
       dayNumberOf(new Date(now).toISOString().slice(0, 10)),
     ),
   };
+}
+
+/**
+ * get_plan_report: the active plan's report (contracts/plans/plan-report),
+ * from the same overview, key lifts and recent-sets window as list_programs.
+ * Days are UTC like the overview.
+ */
+async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
+  const now = Date.now();
+  const plan = await activePlanInputs(ctx).catch(() => null);
+  if (!plan) return { ok: true, data: { active: false, report: null, note: 'No active plan. Start one in Incline → Plans to get a report.' } };
+  const [overview, progRes, recent, prof, decided] = await Promise.all([
+    activePlanOverview(ctx, plan, now),
+    ctx.db.from('user_programs').select('key_lifts').eq('user_id', ctx.userId).eq('id', plan.programId).maybeSingle(),
+    recentSets(ctx),
+    profile(ctx),
+    decisions(ctx),
+  ]);
+  const start = overview.progress.startsOn;
+  const [lifts, bw] = await Promise.all([
+    keyLiftsProgress(ctx, sanitizeKeyLifts((progRes.data as { key_lifts?: unknown } | null)?.key_lifts), start, overview.endsOn, now),
+    ctx.db
+      .from('bodyweight_entries')
+      .select('weight, unit, recorded_at')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .gte('recorded_at', new Date(start).toISOString())
+      .order('recorded_at')
+      .limit(400),
+  ]);
+  const level = prof.row?.experience_level;
+  const report = planReport({
+    progress: overview.progress,
+    phases: overview.phases,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    lifts,
+    sets: normSets(recent.sets, recent.meta)
+      .filter(isWorkingSet)
+      .map((s) => ({
+        key: s.exerciseKey,
+        name: s.exercise,
+        at: Date.parse(s.startedAt),
+        weightKg: s.weightKg,
+        reps: s.reps,
+        primary: s.primaryMuscle,
+        secondary: s.secondaryMuscles,
+      })),
+    bodyweight: ((bw.data ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
+      at: Date.parse(r.recorded_at),
+      kg: r.unit === 'lb' ? r.weight * 0.45359237 : r.weight,
+    })),
+    now,
+  });
+  // Suggestions (plan-adapt): stalls from the same review get_progression_review gives; no check-in here.
+  const stalls = progressionFindings(normSets(recent.sets, recent.meta), { unit: prof.unit, experience: experienceOf(prof.row), decisions: decided, now })
+    .filter((f) => f.status === 'open')
+    .map((f) => ({ name: f.name, cause: f.cause }));
+  const suggestions = planSuggestions({ overview, adjust: plan.adjustments, stalls, readiness: null });
+  return {
+    ok: true,
+    data: {
+      active: true,
+      report: shapePlanReport(report),
+      next_plan: shapeNextPlanOffer(nextPlanOffer(report)),
+      suggestions: shapeSuggestions(suggestions),
+      stall_context: overview.started && !overview.finished ? stallContext(overview.phase, overview.week, overview.phases) : null,
+    },
+  };
+}
+
+/** Weigh-in trend since the plan started (contracts/plans/arcs); UTC days. */
+async function bodyTrendFor(ctx: Ctx, goal: BodyGoal, start: number, now: number): Promise<BodyTrend> {
+  const { data } = await ctx.db
+    .from('bodyweight_entries')
+    .select('weight, unit, recorded_at')
+    .eq('user_id', ctx.userId)
+    .is('deleted_at', null)
+    .gte('recorded_at', new Date(start - 14 * 86_400_000).toISOString())
+    .order('recorded_at')
+    .limit(400);
+  const rows = (data ?? []) as { weight: number; unit: string | null; recorded_at: string }[];
+  return bodyTrend(goal, rows.map((r) => ({ at: Date.parse(r.recorded_at), kg: r.unit === 'lb' ? r.weight * 0.45359237 : r.weight })), start, now);
+}
+
+/**
+ * Key-lift progress for the active plan (contracts/plans/plan-goal). Uses the
+ * recent-sets window (last 150 workouts), the same one get_exercise_history
+ * reads; days are UTC like the overview.
+ */
+async function keyLiftsProgress(ctx: Ctx, lifts: KeyLift[], start: number, end: number, now: number): Promise<KeyLiftProgress[]> {
+  if (!lifts.length) return [];
+  const { sets, meta } = await recentSets(ctx);
+  const byKey = new Map<string, LiftPoint[]>();
+  for (const s of normSets(sets, meta)) {
+    if (!isWorkingSet(s) || !(s.weightKg > 0)) continue;
+    const k = normalizeLiftKey(s.exerciseKey);
+    const list = byKey.get(k) ?? [];
+    list.push({ at: Date.parse(s.startedAt), weightKg: s.weightKg, reps: s.reps });
+    byKey.set(k, list);
+  }
+  return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, now));
+}
+
+const DAY_MS = 86_400_000;
+
+interface PlanInputs {
+  programId: string;
+  name: string;
+  weeks: number;
+  /** First day (UTC day number; starts_on when the phone sent it). */
+  startDay: number;
+  adjustments: PlanAdjustments;
+  slots: { week: number; day: number; routineId: string | null; name: string | null }[];
+  workouts: { startedAt: number; routineId: string | null; name: string | null }[];
+  muscles: Map<string, string[]>;
+}
+
+const planInputsCache = new WeakMap<Ctx, Promise<PlanInputs | null>>();
+
+/**
+ * Everything the plan calendar needs (contracts/plans/plan-shift) in a fixed
+ * number of queries, once per request: the active row, plan, slots, routine
+ * names and primary muscles, and finished workouts since the start. The server
+ * has no viewer timezone, so days are UTC (starts_on keeps the start exact).
+ */
+function activePlanInputs(ctx: Ctx): Promise<PlanInputs | null> {
+  let hit = planInputsCache.get(ctx);
+  if (!hit) {
+    hit = loadPlanInputs(ctx);
+    planInputsCache.set(ctx, hit);
+  }
+  return hit;
+}
+
+async function loadPlanInputs(ctx: Ctx): Promise<PlanInputs | null> {
+  const { data: activeRow } = await ctx.db
+    .from('user_active_program')
+    .select('custom_program_id, started_at, starts_on, adjustments')
+    .eq('user_id', ctx.userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  const a = activeRow as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
+  if (!a?.custom_program_id) return null;
+  const startDay = startDayOfRow(a);
+  if (startDay === null) return null;
+  const [progRes, slotsRes, logsRes] = await Promise.all([
+    ctx.db.from('user_programs').select('name, weeks').eq('id', a.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+    ctx.db.from('user_program_workouts').select('week, day, ref_type, user_template_id').eq('program_id', a.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null),
+    ctx.db
+      .from('workout_logs')
+      .select('started_at, name, template_id')
+      .eq('user_id', ctx.userId)
+      .is('deleted_at', null)
+      .not('ended_at', 'is', null)
+      .gte('started_at', new Date(startDay * DAY_MS).toISOString())
+      .order('started_at')
+      .limit(1000),
+  ]);
+  const prog = progRes.data as { name: string; weeks: number } | null;
+  if (!prog) return null;
+  const slotRows = (slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
+  const routineIds = [...new Set(slotRows.flatMap((r) => (r.ref_type === 'custom' && r.user_template_id ? [r.user_template_id] : [])))];
+  const [namesRes, exRes] = routineIds.length
+    ? await Promise.all([
+        ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).in('id', routineIds),
+        ctx.db.from('user_template_exercises').select('template_id, ref_type, catalog_external_id, user_exercise_id').eq('user_id', ctx.userId).is('deleted_at', null).in('template_id', routineIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const names = new Map(((namesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const exRows = (exRes.data ?? []) as (RefCols & { template_id: string })[];
+  const meta = exRows.length ? await metaFor(ctx, exRows) : new Map<string, ExerciseCandidate>();
+  const muscles = new Map<string, string[]>();
+  for (const r of exRows) {
+    const ref = rowRef(r);
+    const m = ref ? meta.get(refKey(ref))?.primaryMuscle : undefined;
+    if (!m) continue;
+    const list = muscles.get(r.template_id) ?? [];
+    if (!list.includes(m)) list.push(m);
+    muscles.set(r.template_id, list);
+  }
+  return {
+    programId: a.custom_program_id,
+    name: prog.name,
+    weeks: prog.weeks,
+    startDay,
+    adjustments: sanitizeAdjustments(a.adjustments),
+    slots: slotRows.map((r) => {
+      const id = r.ref_type === 'custom' ? r.user_template_id : null;
+      return { week: r.week, day: r.day, routineId: id, name: id ? names.get(id) ?? null : null };
+    }),
+    workouts: ((logsRes.data ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
+      startedAt: Date.parse(l.started_at),
+      routineId: l.template_id,
+      name: l.name,
+    })),
+    muscles,
+  };
+}
+
+/**
+ * The active plan's overview by the shared contract (PLANS.md): the same
+ * phases, week, shifted sessions, adherence and sets-vs-band the app shows.
+ * Batched: this week's sets and routines in a fixed number of queries.
+ */
+async function activePlanOverview(ctx: Ctx, p: PlanInputs, now: number): Promise<PlanOverview> {
+  const start = p.startDay * DAY_MS;
+  // Pauses move the weeks, so this week comes from the calendar.
+  const win = planWeekWindow(
+    planProgress<string>({ startedAt: start, weeks: p.weeks, schedule: p.slots, workouts: p.workouts, now, adjust: p.adjustments, muscles: (id) => p.muscles.get(id) }),
+  );
+  const weeks = p.weeks;
+  const weekTemplates = p.slots.filter((s) => s.week === win.week && s.routineId).map((s) => s.routineId!);
+  const [prof, recent, plannedRes] = await Promise.all([
+    profile(ctx),
+    recentSets(ctx, new Date(win.from).toISOString()),
+    weekTemplates.length
+      ? ctx.db
+          .from('user_template_exercises')
+          .select('template_id, ref_type, catalog_external_id, user_exercise_id, target_sets')
+          .eq('user_id', ctx.userId)
+          .is('deleted_at', null)
+          .in('template_id', [...new Set(weekTemplates)])
+      : Promise.resolve({ data: [] }),
+  ]);
+  const weekSets = normSets(recent.sets, recent.meta).filter((s) => {
+    const t = Date.parse(s.startedAt);
+    return t >= win.from && t < win.to && isWorkingSet(s);
+  });
+  const planned = (plannedRes.data ?? []) as (RefCols & { template_id: string; target_sets: number })[];
+  const plannedMeta = planned.length ? await metaFor(ctx, planned) : new Map<string, ExerciseCandidate>();
+  const times = new Map<string, number>();
+  for (const t of weekTemplates) times.set(t, (times.get(t) ?? 0) + 1);
+  const level = prof.row?.experience_level;
+  return planOverview({
+    weeks,
+    startedAt: start,
+    slots: p.slots,
+    workouts: p.workouts,
+    now,
+    experience: level === 'beginner' || level === 'advanced' ? level : 'intermediate',
+    adjust: p.adjustments,
+    muscles: (id) => p.muscles.get(String(id)),
+    doneSets: fractionalSets(weekSets.map((s) => ({ sets: 1, primary: s.primaryMuscle, secondary: s.secondaryMuscles }))),
+    plannedSets: weekTemplates.length
+      ? fractionalSets(
+          planned.flatMap((r) => {
+            const ref = rowRef(r);
+            const m = ref ? plannedMeta.get(refKey(ref)) : undefined;
+            return m ? [{ sets: (r.target_sets ?? 0) * (times.get(r.template_id) ?? 1), primary: m.primaryMuscle, secondary: m.secondaryMuscles }] : [];
+          }),
+        )
+      : null,
+  });
 }
 
 /** edit_program: preview by default, write with apply; the web editor's diff (program-form.ts). */
@@ -778,6 +1062,7 @@ function normSets(sets: (SetRow & { startedAt: string })[], meta: Map<string, Ex
       primaryMuscle: m?.primaryMuscle ?? null,
       secondaryMuscles: m?.secondaryMuscles ?? [],
       rpe: effectiveRpe(s.rpe, asRepQuality(s.rep_quality)),
+      dirty: asRepQuality(s.rep_quality) === 'dirty',
       setType: s.set_type ?? null,
     });
   }
@@ -827,8 +1112,8 @@ async function trainingSummary(ctx: Ctx, args: Args): Promise<ToolResult> {
  */
 async function nextWorkout(ctx: Ctx, now: number) {
   const todayYmd = new Date(now).toISOString().slice(0, 10);
-  const [activeRes, logsRes, firstRes] = await Promise.all([
-    ctx.db.from('user_active_program').select('custom_program_id, started_at').eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle(),
+  const [plan, logsRes, firstRes] = await Promise.all([
+    activePlanInputs(ctx),
     ctx.db
       .from('workout_logs')
       .select('template_id, started_at')
@@ -841,42 +1126,25 @@ async function nextWorkout(ctx: Ctx, now: number) {
     ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).order('name').limit(1),
   ]);
   const logs = (logsRes.data ?? []) as { template_id: string; started_at: string }[];
-  const active = activeRes.data as { custom_program_id: string | null; started_at: string } | null;
   const trained = [...new Set(logs.map((l) => l.template_id))];
-  const [programRes, slotsRes, aliveRes] = await Promise.all([
-    active?.custom_program_id
-      ? ctx.db.from('user_programs').select('name, weeks').eq('id', active.custom_program_id).eq('user_id', ctx.userId).is('deleted_at', null).maybeSingle()
-      : Promise.resolve({ data: null }),
-    active?.custom_program_id
-      ? ctx.db
-          .from('user_program_workouts')
-          .select('week, day, ref_type, user_template_id')
-          .eq('program_id', active.custom_program_id)
-          .eq('user_id', ctx.userId)
-          .is('deleted_at', null)
-      : Promise.resolve({ data: [] }),
-    trained.length
-      ? ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const program = programRes.data as { name: string; weeks: number } | null;
+  const { data: aliveRows } = trained.length
+    ? await ctx.db.from('user_templates').select('id, name').eq('user_id', ctx.userId).is('deleted_at', null).in('id', trained)
+    : { data: [] };
   const first = (firstRes.data?.[0] as { id: string; name: string } | undefined) ?? null;
-  const names = new Map(((aliveRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const names = new Map(((aliveRows ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
   if (first) names.set(first.id, first.name);
   const pick = pickNextWorkout<string>({
-    program:
-      program && active
-        ? {
-            name: program.name,
-            weeks: program.weeks,
-            startedDay: dayNumberOf(active.started_at.slice(0, 10)),
-            slots: ((slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[]).map((s) => ({
-              week: s.week,
-              day: s.day,
-              routineId: s.ref_type === 'custom' ? s.user_template_id : null,
-            })),
-          }
-        : null,
+    program: plan
+      ? {
+          name: plan.name,
+          weeks: plan.weeks,
+          startedDay: plan.startDay,
+          slots: plan.slots,
+          workouts: plan.workouts.map((w) => ({ day: Math.floor(w.startedAt / DAY_MS), routineId: w.routineId })),
+          adjust: plan.adjustments,
+          muscles: (id) => plan.muscles.get(id),
+        }
+      : null,
     today: { day: dayNumberOf(todayYmd), weekdayMon1: new Date(now).getUTCDay() || 7 },
     recent: logs.map((l) => ({ routineId: l.template_id, startedAt: Date.parse(l.started_at) })),
     fallbackRoutineId: first?.id ?? null,
@@ -963,6 +1231,54 @@ async function progressionReview(ctx: Ctx): Promise<ToolResult> {
   };
 }
 
+/**
+ * What a coach sees of someone's training (contracts/people/coach). The
+ * `people` function has checked the link; `userId` is the person coached.
+ */
+export async function coachTraining(db: SupabaseClient, userId: string): Promise<CoachTraining> {
+  const ctx: Ctx = { db, userId };
+  const now = Date.now();
+  const [{ unit, row }, recent, decided, logs, plan] = await Promise.all([
+    profile(ctx),
+    recentSets(ctx),
+    decisions(ctx),
+    db.from('workout_logs').select('id, name, started_at, duration_seconds').eq('user_id', userId).is('deleted_at', null).order('started_at', { ascending: false }).limit(50),
+    activePlanInputs(ctx),
+  ]);
+  if (logs.error) throw new Error('workouts');
+  const overview = plan ? await activePlanOverview(ctx, plan, now) : null;
+  const sets = normSets(recent.sets, recent.meta);
+  const count = new Map<string, number>();
+  for (const s of recent.sets) count.set(s.workout_log_id, (count.get(s.workout_log_id) ?? 0) + 1);
+  const workouts = logs.data as { id: string; name: string; started_at: string; duration_seconds: number | null }[];
+  return shapeCoachTraining({
+    week: workouts.filter((w) => now - Date.parse(w.started_at) < 7 * DAY_MS).length,
+    streakWeeks: trainingStreakWeeks(sets, now),
+    lastTrained: workouts[0]?.started_at ?? null,
+    plan: plan && overview && {
+      name: plan.name,
+      week: overview.week,
+      weeks: overview.totalWeeks,
+      weekDone: overview.adherence.weekDone,
+      weekScheduled: overview.adherence.weekScheduled,
+      finished: overview.finished,
+    },
+    stalled: progressionFindings(sets, { unit, experience: experienceOf(row), decisions: decided, now }).map((f) => ({
+      exercise: f.name,
+      sessions: f.sessions,
+      best: `${toUnit(f.best.weightKg, unit)} ${unitLabel(unit)} x ${f.best.reps}`,
+      why: f.causeText,
+    })),
+    workouts: workouts.slice(0, 8).map((w) => ({
+      id: w.id,
+      name: w.name,
+      date: w.started_at,
+      minutes: Math.round((w.duration_seconds ?? 0) / 60),
+      sets: count.get(w.id) ?? 0,
+    })),
+  });
+}
+
 /** Proposals land in the user's inbox; a runaway client can't flood it. */
 const DAILY_PROPOSALS = 20;
 
@@ -1031,6 +1347,7 @@ async function searchExercises(ctx: Ctx, args: Args): Promise<ToolResult> {
     muscles: [c.primaryMuscle, ...c.secondaryMuscles],
     equipment: c.equipment,
     kind: c.kind,
+    externalId: candidateExternalId(c),
   }))
     .slice(0, argLimit(args, 15))
     .map((r) => r.item);
@@ -1107,6 +1424,7 @@ export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResu
   search_exercises: searchExercises,
   create_routine: createRoutine,
   list_programs: listPrograms,
+  get_plan_report: getPlanReport,
   edit_routine: editRoutine,
   edit_program: editProgram,
 };

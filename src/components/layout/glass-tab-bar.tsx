@@ -5,13 +5,16 @@ import { ChartColumn, Dumbbell, House, User, type LucideIcon } from 'lucide-reac
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AiMark } from '@/components/ai/ai-mark';
+import { askActivityOf, useChatRuns } from '@/ai/chat-runs';
+import { AskButtonFace, askButtonLabel } from '@/components/ai/ask-button-face';
+import { AskNoteCard } from '@/components/ai/ask-note-card';
 import { ChartColumnFilled, DumbbellFilled, HomeFilled, UserFilled } from '@/components/layout/tab-icons';
 import { Icon } from '@/components/common/icon';
 import { Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
 import { useHaptics } from '@/hooks/use-haptics';
 import { showTabBar, tabBarHidden } from '@/hooks/use-tab-bar-scroll';
+import { useFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 import { motionDuration } from '@/styles/motion';
 
@@ -52,6 +55,8 @@ export function glassBarInset(bottomInset: number): number {
 
 export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }: BottomTabBarProps & { onAi: () => void }) {
   const insets = useSafeAreaInsets();
+  const askActivity = useChatRuns(askActivityOf);
+  const ask = useFeature('ai.ask');
   const { selection } = useHaptics();
   const routes = state.routes.filter((r) => r.name in TABS);
   const focusedKey = state.routes[state.index]?.key;
@@ -77,6 +82,7 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
   }));
 
   return (
+    <>
     <Animated.View
       pointerEvents="box-none"
       style={[{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + GLASS_BAR_GAP }, slide]}
@@ -125,18 +131,27 @@ export function GlassTabBar({ state, descriptors, emitter, navigateToTab, onAi }
         })}
       </View>
 
-      <Tappable
+      {ask ? <Tappable
         onPress={() => {
           selection();
           onAi();
         }}
         pressedOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel="Ask Incline"
+        accessibilityLabel={askButtonLabel(askActivity)}
         style={{ width: GLASS_BAR_HEIGHT, height: GLASS_BAR_HEIGHT, borderRadius: GLASS_BAR_HEIGHT / 2 }}
         className="items-center justify-center border border-divider bg-surface2 shadow-lg">
-        <Icon icon={AiMark} size={26} color="primary" />
-      </Tappable>
+        <AskButtonFace />
+      </Tappable> : null}
     </Animated.View>
+
+    {/* Today's Ask note grows out of the button, on Home only. Outside the
+        sliding bar so it can take the bar's slot when the bar tucks away. */}
+    {ask ? <AskNoteCard
+      docked={insets.bottom + GLASS_BAR_GAP + GLASS_BAR_HEIGHT + 10}
+      floor={insets.bottom + GLASS_BAR_GAP}
+      visible={state.routes[state.index]?.name === 'index'}
+    /> : null}
+    </>
   );
 }

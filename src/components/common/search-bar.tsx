@@ -18,9 +18,6 @@ export function SearchBar({
 }) {
   return (
     <View className={cn('relative', className)}>
-      <View className="absolute left-3.5 top-0 h-full items-center justify-center">
-        <Icon icon={Search} size={18} color="muted-foreground" />
-      </View>
       <Input
         value={value}
         onChangeText={onChangeText}
@@ -30,6 +27,10 @@ export function SearchBar({
         autoCapitalize="none"
         autoCorrect={false}
       />
+      {/* After the field: drawn first, the field's own fill covered it. */}
+      <View pointerEvents="none" className="absolute left-3.5 top-0 h-full items-center justify-center">
+        <Icon icon={Search} size={18} color="muted-foreground" />
+      </View>
       {value.length > 0 ? (
         <Pressable
           accessibilityLabel="Clear search"

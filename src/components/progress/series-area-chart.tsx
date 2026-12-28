@@ -9,6 +9,7 @@ import { LineChart } from "react-native-gifted-charts";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { Text } from "@/components/common/text";
+import { fitSpacing } from "@/lib/chart-fit";
 import { cn } from "@/lib/cn";
 import { useThemeHex } from "@/lib/theme";
 
@@ -40,6 +41,8 @@ function thinLabels(labels: string[]): string[] {
   );
 }
 
+/** Date label width. Ours, not Gifted's, whose last label ran past the card. */
+const LABEL_W = 52;
 /** Readout bubble width (w-28); clamped so it never leaves the chart. */
 const BUBBLE_W = 112;
 /** Approximate bubble height, for placing it above or below the dot. */
@@ -91,16 +94,13 @@ export const SeriesAreaChart = memo(function SeriesAreaChart({
     const values = points.map((p) => p.value);
     const { yAxisOffset, maxValue } = axisRange(values);
     const labels = thinLabels(points.map((p) => p.label));
-    const data = points.map((p, i) => ({
-      value: p.value,
-      label: labels[i] ?? "",
-    }));
+    const data = points.map((p) => ({ value: p.value }));
     const rangeLabel =
       subtitle ??
       (points[0] && points[points.length - 1]
         ? `${points[0].label} – ${points[points.length - 1].label}`
         : undefined);
-    return { data, yAxisOffset, maxValue, rangeLabel };
+    return { data, labels, yAxisOffset, maxValue, rangeLabel };
   }, [points, subtitle]);
 
   const yAxisLabelWidth = 36;
@@ -108,10 +108,7 @@ export const SeriesAreaChart = memo(function SeriesAreaChart({
   const endSpacing = 12;
   const count = prepared?.data.length ?? 0;
   const plotWidth = Math.max(chartWidth - yAxisLabelWidth, 0);
-  const spacing =
-    count > 1 && plotWidth > 0
-      ? Math.max(22, (plotWidth - initialSpacing - endSpacing) / (count - 1))
-      : 40;
+  const spacing = fitSpacing(count, plotWidth - initialSpacing - endSpacing);
   const firstX = yAxisLabelWidth + initialSpacing;
 
   // Point heights in overlay coordinates, from Gifted's getY.
@@ -236,11 +233,6 @@ export const SeriesAreaChart = memo(function SeriesAreaChart({
           maxValue={prepared.maxValue}
           noOfSections={3}
           yAxisTextStyle={{ fontSize: 11, color: colors.mutedForeground }}
-          xAxisLabelTextStyle={{
-            fontSize: 10,
-            color: colors.mutedForeground,
-            width: 52,
-          }}
           yAxisLabelWidth={yAxisLabelWidth}
           xAxisLabelsHeight={20}
           yAxisThickness={0}
@@ -257,6 +249,29 @@ export const SeriesAreaChart = memo(function SeriesAreaChart({
       ) : (
         <View style={{ height }} />
       )}
+      {chartWidth > 0 ? (
+        <View className="absolute inset-x-0" style={{ top: height + PLOT_TOP_PAD + 6 }}>
+          {prepared.labels.map((label, i) =>
+            label ? (
+              <Text
+                key={i}
+                numberOfLines={1}
+                className="absolute text-center text-2xs text-muted-foreground"
+                // Centred under its point, kept inside the chart at both ends.
+                style={{
+                  width: LABEL_W,
+                  left: Math.min(
+                    Math.max(firstX + i * spacing - LABEL_W / 2, 0),
+                    chartWidth - LABEL_W,
+                  ),
+                }}
+              >
+                {label}
+              </Text>
+            ) : null,
+          )}
+        </View>
+      ) : null}
       {chartWidth > 0 ? (
         <GestureDetector gesture={gesture}>
           <View className="absolute inset-0">

@@ -31,6 +31,8 @@ export function pathForNotificationPayload(payload: NotificationPayload): string
     case 'inbox':
       // The item's own page when the app has one, else the inbox itself.
       return inboxAppHref({ link: payload.link ?? null, data: payload.meter ? { meter: payload.meter } : null }) ?? '/(app)/inbox';
+    case 'plan_reminder':
+      return `/program/${payload.programId}`;
     default:
       return null;
   }

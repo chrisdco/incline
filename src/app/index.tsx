@@ -228,7 +228,7 @@ export default function Gate() {
         title="Switch accounts?"
         description={
           switchGuard
-            ? `${switchGuard.pending} change${switchGuard.pending === 1 ? '' : 's'} from the previous account never uploaded. Switching now loses ${switchGuard.pending === 1 ? 'it' : 'them'} permanently — sign back in as that account on a connection to save ${switchGuard.pending === 1 ? 'it' : 'them'} first.`
+            ? `${switchGuard.pending} change${switchGuard.pending === 1 ? '' : 's'} from the previous account never uploaded. Switching now loses ${switchGuard.pending === 1 ? 'it' : 'them'} permanently. Sign back in as that account on a connection to save ${switchGuard.pending === 1 ? 'it' : 'them'} first.`
             : undefined
         }
         footer={

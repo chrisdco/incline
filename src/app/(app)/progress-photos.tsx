@@ -23,6 +23,7 @@ import {
 } from '@/db/queries';
 import { PAGINATION } from '@/constants/config';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { progressPhotoWeekLabel } from '@/lib/progress-photos';
 import { useSettings } from '@/store/settings-store';
 import type { ProgressPhoto } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
@@ -153,7 +154,7 @@ export default function ProgressPhotosScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title="Photos" />
 
       <View className="flex-1 px-4" style={{ paddingBottom: SCREEN_CONTENT.paddingBottom }}>
@@ -165,6 +166,8 @@ export default function ProgressPhotosScreen() {
           <ErrorState onRetry={() => void reload()} />
         ) : total < 2 || !left || !right ? (
           <EmptyState
+            mood={total === 1 ? 'happy' : 'idle'}
+            act="snap"
             icon={<Icon icon={Camera} size={28} color="muted-foreground" />}
             title={total === 1 ? 'One more photo to compare' : 'Compare your progress'}
             description={
@@ -177,7 +180,11 @@ export default function ProgressPhotosScreen() {
           />
         ) : (
           <View className="mt-2">
-            <Caption className="mb-4">Week vs week, on this device. Tap a photo to change it.</Caption>
+            <Caption className="mb-4">
+              {progressPhotoWeekLabel(left.startedAt, weekStartsOn) === progressPhotoWeekLabel(right.startedAt, weekStartsOn)
+                ? 'Same week, on this device. Tap a photo to change it.'
+                : 'Week vs week, on this device. Tap a photo to change it.'}
+            </Caption>
             <PhotoCompare
               left={left}
               right={right}

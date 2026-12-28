@@ -266,6 +266,25 @@ announcement pack (`src/lib/announcements`), not a new system:
   this.
 - **Making Ask the centre button** (a raised middle tab) reads as "create"
   in fitness apps (log a workout), and people would hit it expecting that.
+- **No permanent pill above the bar** (owner, 2026-12-10, after the Pulso
+  reference). That slot is the live session bar's (the iOS bottom accessory),
+  and a third floating layer eats thumb room mid-workout. Instead the round
+  Ask button carries Tilt's eyes and breathes while Ask thinks. A proactive
+  note (a stall, a missed session) grows out of the button as a small solid
+  card for a few seconds, then tucks back in. Tilt is the face of Ask, not a
+  second bot.
+  - **Now:** the button shows the chat icon at rest and crossfades to Tilt's
+    eyes while Ask is thinking or has a note (about 150 ms, opacity and
+    scale only), then back.
+    Built (2026-12-10, Android glass bar): answers keep running when you
+    leave Ask (`src/ai/chat-runs.ts`); the face shows Tilt thinking, then
+    pleased until you open that thread, and a tap goes straight to it.
+    iOS keeps its native search-tab icon (a template image can't crossfade);
+    the background answer and "opens the waiting thread" work there too.
+  - **Later, as an experiment:** when a note carries more (a chart, a plan
+    change to approve), it can take more space Pulso-style: the card grows
+    from the button into a wide card above the bar, then shrinks back. It
+    must make room for the session bar, never stack on it.
 - **Better use of the existing slot**: the button gets the dither mark and
   stays visible while you scroll. During a workout it opens the Phase 4
   sheet over the session, not a new screen.

@@ -21,6 +21,7 @@ export {
   getExerciseRepRecords,
   getExerciseProgression,
   getExerciseSeries,
+  getExerciseLiftSets,
   getRecentTopSetsForExercises,
   type ExerciseFilters,
   type CreateCustomExerciseInput,
@@ -34,6 +35,7 @@ export {
   listTemplates,
   getTemplate,
   listTemplateSummaries,
+  getTypicalDurations,
   getSuggestedTemplate,
   createTemplate,
   updateTemplate,
@@ -61,13 +63,18 @@ export {
   applyWeek1ToAllWeeks,
   getActiveProgramState,
   setActiveProgram,
+  restoreActiveProgram,
+  updatePlanAdjustments,
   clearActiveProgram,
   getTodayProgramSlot,
   getActivePlanProgress,
+  getActivePlanOverview,
+  getActivePlanReport,
   weekdayMon1,
   type ActiveProgramState,
   type TodayProgramSlot,
   type ActivePlanProgress,
+  type ActivePlanOverview,
 } from './programs';
 
 export {
@@ -96,6 +103,8 @@ export {
   listWorkoutFeedLogs,
   getWorkoutFeedForDay,
   getPreviousTemplateVolume,
+  isLatestOfRoutine,
+  getHistoryStamp,
   getSessionGhost,
   deleteWorkout,
   clearWorkoutHistory,
@@ -133,7 +142,7 @@ export {
 
 export {
   getTemplateSuggestions,
-  getExerciseSuggestion,
+  getSessionSuggestions,
   getMuscleExposureDays,
   getExerciseSubstitutes,
   getStalledLifts,
@@ -144,6 +153,7 @@ export { getActiveProgramPlanDiff } from './coaching/program-plan';
 export {
   getWeeklyRecap,
   getMonthlyRecap,
+  getMonthSessionCounts,
   weekBounds,
   formatWeekRangeLabel,
   monthBounds,
@@ -205,6 +215,7 @@ export {
 
 export {
   listWorkoutPhotos,
+  listPhotosForWorkouts,
   addWorkoutPhotos,
   deleteWorkoutPhoto,
   listProgressPhotos,
@@ -212,3 +223,4 @@ export {
   getProgressPhotoById,
   MAX_SESSION_PHOTOS,
 } from './photos';
+export { getSameLiftCandidate, mergeExerciseHistory, undoExerciseMerge, type MergeResult, type SameLiftCandidate } from './exercise-merge';

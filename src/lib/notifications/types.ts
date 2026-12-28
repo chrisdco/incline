@@ -13,7 +13,8 @@ export type NotificationPayload =
   | { type: 'streak_nudge'; weekKey: string }
   | { type: 'milestone'; achievementId: string }
   /** Remote push for an inbox item (src/contracts/inbox/push.ts `InboxPushData`). */
-  | { type: 'inbox'; id: string; link: string | null; meter?: string };
+  | { type: 'inbox'; id: string; link: string | null; meter?: string }
+  | { type: 'plan_reminder'; programId: number };
 
 export const NOTIFICATION_CHANNELS = {
   restTimer: 'rest-timer',
@@ -51,6 +52,7 @@ export function isNotificationPayload(value: unknown): value is NotificationPayl
     type === 'abandoned_session' ||
     type === 'streak_nudge' ||
     type === 'milestone' ||
-    (type === 'inbox' && typeof (value as { id?: unknown }).id === 'string')
+    (type === 'inbox' && typeof (value as { id?: unknown }).id === 'string') ||
+    type === 'plan_reminder'
   );
 }

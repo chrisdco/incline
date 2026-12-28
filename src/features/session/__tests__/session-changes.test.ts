@@ -21,7 +21,7 @@ function slot(exerciseId: number, over: Partial<SessionSlot> = {}): SessionSlot 
     exerciseId,
     name: r?.name ?? `Ex ${exerciseId}`,
     workingSets: r?.sets ?? 3,
-    avgReps: 10,
+    usualReps: 10,
     restSeconds: r?.restSeconds ?? 90,
     skipped: false,
     ...over,
@@ -69,7 +69,7 @@ describe('nextRoutineRows', () => {
     const session = [
       slot(2, { restSeconds: 75 }),
       slot(1, { skipped: true, workingSets: 1 }),
-      slot(9, { name: 'Dip', workingSets: 2, avgReps: 12, restSeconds: null }),
+      slot(9, { name: 'Dip', workingSets: 2, usualReps: 12, restSeconds: null }),
     ];
     const diff = diffSessionAgainstRoutine(routine, session);
     expect(nextRoutineRows(routine, session, diff, 90)).toEqual([

@@ -1,0 +1,93 @@
+import type { Invite, ProfileOption } from "../../../../src/contracts/access/invites";
+import type { FeatureKey } from "../../../../src/contracts/access/features";
+import type { Person } from "../../../../src/contracts/access/people";
+import type { CoachView } from "../../../../src/contracts/people/coach";
+import type { AdminThreadPage } from "../../../../src/contracts/people/threads";
+
+/** Sample people for demo mode (flag.ts). Not real addresses. */
+const LIFTER = "00000000-0000-4000-8000-000000000001";
+const BEGINNER = "00000000-0000-4000-8000-000000000002";
+const DAY = 86_400_000;
+const profile = { tier: "friend", features_on: [], features_off: [] };
+
+const person: Omit<Person, "id" | "name" | "email" | "joinedAt" | "lastActiveAt"> = {
+  tier: "friend",
+  ownTier: "free",
+  status: "active",
+  profileId: BEGINNER,
+  on: [],
+  off: [],
+  features: ["ai.ask", "ai.narrate"],
+  aiWeek: 0,
+  waiting: 0,
+  coaching: null,
+  editable: true,
+};
+
+export const DEMO_PEOPLE: { invites: Invite[]; profiles: ProfileOption[]; people: Person[]; switchedOff: FeatureKey[]; owner: boolean; me: string } = {
+  me: "user_demo",
+  owner: true,
+  switchedOff: [],
+  people: [
+    { ...person, id: "user_demo", name: "Sam Rivera", email: "sam@example.com", tier: "owner", ownTier: "owner", profileId: null, aiWeek: 42, editable: false, joinedAt: Date.now() - 200 * DAY, lastActiveAt: Date.now() },
+    { ...person, id: "user_demo2", name: "Robin Okafor", email: "robin@example.com", profileId: LIFTER, on: ["mcp"], aiWeek: 9, waiting: 1, coaching: { id: "c0000000-0000-4000-8000-000000000301", status: "active", scopes: ["view_training", "view_friction"] }, joinedAt: Date.now() - 20 * DAY, lastActiveAt: Date.now() - DAY },
+    { ...person, id: "user_demo3", name: null, email: "kim@example.com", status: "suspended", features: [], joinedAt: Date.now() - 50 * DAY, lastActiveAt: null },
+  ],
+  profiles: [
+    { ...profile, id: BEGINNER, name: "Beginner friend", note: "New to lifting" },
+    { ...profile, id: LIFTER, name: "Lifter friend", note: "Knows their way around a gym" },
+  ],
+  invites: [
+    { id: "inv_demo1", email: "alex@example.com", status: "pending", profileId: BEGINNER, createdAt: Date.now() - 2 * DAY, url: "https://example.com/join" },
+    { id: "inv_demo2", email: "a.much.longer.address.than.usual@example.com", status: "accepted", profileId: LIFTER, createdAt: Date.now() - 6 * DAY, url: null },
+    { id: "inv_demo3", email: "jo@example.com", status: "expired", profileId: LIFTER, createdAt: Date.now() - 40 * DAY, url: null },
+  ],
+};
+
+const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+export const DEMO_COACH_VIEW: CoachView = {
+  training: {
+    week: 2,
+    streakWeeks: 5,
+    lastTrained: ago(1),
+    plan: { name: "Push pull legs", week: 3, weeks: 8, weekDone: 2, weekScheduled: 4, finished: false },
+    stalled: [{ exercise: "Overhead press", sessions: 4, best: "40 kg x 6", why: "No progress for 4 sessions in a row." }],
+    workouts: [
+      { id: "w1", name: "Push day", date: ago(1), minutes: 58, sets: 17 },
+      { id: "w2", name: "Pull day", date: ago(3), minutes: 52, sets: 15 },
+      { id: "w3", name: "Leg day", date: ago(6), minutes: 61, sets: 16 },
+    ],
+  },
+  friction: { searches: [{ query: "landmine press", times: 2 }], discarded: 1 },
+};
+
+const THREAD = { user_id: "user_demo2", name: "Robin Okafor", created_at: new Date(Date.now() - 3 * DAY).toISOString() };
+const said = (thread_id: string, seq: number, from_team: boolean, body: string, days: number) => ({
+  id: `${thread_id}-${seq}`,
+  thread_id,
+  seq,
+  from_team,
+  body,
+  created_at: new Date(Date.now() - days * DAY).toISOString(),
+});
+const WAITING = "c0000000-0000-4000-8000-000000000101";
+const ANSWERED = "c0000000-0000-4000-8000-000000000202";
+
+export const DEMO_ADMIN_THREADS: AdminThreadPage[] = [
+  {
+    thread: {
+      ...THREAD,
+      id: WAITING,
+      topic: "bug",
+      subject: { type: "exercise", id: "catalog:seed:1", label: "Bench press" },
+      status: "open",
+      updated_at: new Date(Date.now() - DAY).toISOString(),
+      context: { app_version: "1.0.0", platform: "android 36", screen: "/exercise/1", last_sync: "2026-12-15T18:20:00.000Z" },
+    },
+    messages: [said(WAITING, 1, false, "The chart shows 60 kg but I lifted 62.5 kg.\nIt was right last week.", 1)],
+  },
+  {
+    thread: { ...THREAD, id: ANSWERED, topic: "idea", subject: null, status: "answered", updated_at: new Date(Date.now() - 2 * DAY).toISOString(), context: { platform: "web" } },
+    messages: [said(ANSWERED, 1, false, "Could the plan page show the month?", 3), said(ANSWERED, 2, true, "Good idea, it's on the list.", 2)],
+  },
+];

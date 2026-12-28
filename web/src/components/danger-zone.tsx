@@ -65,10 +65,10 @@ export default function DangerZone({ status, enabled }: { status: DeletionStatus
         <div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             This schedules deletion of <strong>all</strong> your workouts, measurements, routines and photos in 30 days.
-            Wipe happens automatically — re-login before then cancels it and restores everything.
+            The wipe happens by itself. Signing in before then cancels it and restores everything.
           </p>
           <p className="mt-2 text-sm">
-            <Link href="/export" className="font-medium text-teal-700 underline dark:text-teal-300">Export your data first</Link> — deleted data cannot be recovered after the purge.
+            <Link href="/export" className="font-medium text-teal-700 underline dark:text-teal-300">Export your data first</Link>. Deleted data can’t be recovered after the wipe.
           </p>
           <label className="mt-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="h-4 w-4" />

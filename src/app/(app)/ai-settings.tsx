@@ -27,6 +27,7 @@ import { testAiConnection, type ConnectionTestResult } from '@/ai/connection-tes
 import { aiFailureCopy } from '@/ai/copy';
 import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import { useAiDataUse } from '@/ai/data-use';
+import { useFeature } from '@/lib/access';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useSettings } from '@/store/settings-store';
 import { ScreenHeader } from '@/components/layout/screen-header';
@@ -96,6 +97,7 @@ function TestResultLine({ result }: { result: ConnectionTestResult }) {
 
 export default function AiSettingsScreen() {
   const router = useRouter();
+  const mcp = useFeature('mcp');
   const { toast } = useToast();
   const aiEnabled = useSettings((s) => s.aiExplanationsEnabled);
   const setAiEnabled = useSettings((s) => s.setAiExplanationsEnabled);
@@ -179,7 +181,7 @@ export default function AiSettingsScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={AiMark} size={18} color="muted-foreground" />}
             title="AI coaching"
@@ -189,7 +191,7 @@ export default function AiSettingsScreen() {
         </Card>
 
         <SectionLabel className="mt-6">Where AI runs</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <View className="flex-row gap-2 py-3">
             <Chip label="Incline cloud" selected={where === 'cloud'} onPress={() => void switchToCloud()} />
             <Chip label="My own key / local" selected={where === 'byok'} onPress={() => setWhere('byok')} />
@@ -204,7 +206,7 @@ export default function AiSettingsScreen() {
         {where === 'byok' ? (
           <>
             <SectionLabel className="mt-6">Provider</SectionLabel>
-            <Card>
+            <Card className="py-0">
               <View className="flex-row flex-wrap gap-1.5 py-3">
                 {BYOK_PRESETS.map((p) => (
                   <Chip key={p.id} size="sm" label={p.label} selected={presetId === p.id} onPress={() => pickPreset(p.id)} />
@@ -262,7 +264,7 @@ export default function AiSettingsScreen() {
                   <Input
                     value={keyDraft}
                     onChangeText={setKeyDraft}
-                    placeholder={storedKey ? `Saved ${maskKey(storedKey)} — paste to replace` : 'Paste your key'}
+                    placeholder={storedKey ? `Saved ${maskKey(storedKey)}. Paste to replace` : 'Paste your key'}
                     secureTextEntry
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -295,7 +297,7 @@ export default function AiSettingsScreen() {
         ) : null}
 
         <SectionLabel className="mt-6">Usage</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={Gauge} size={18} color="muted-foreground" />}
             title="AI limits"
@@ -305,7 +307,7 @@ export default function AiSettingsScreen() {
         </Card>
 
         <SectionLabel className="mt-6">Privacy</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <ListRow
             icon={<Icon icon={ShieldCheck} size={18} color="muted-foreground" />}
             title="Data sharing"
@@ -321,7 +323,7 @@ export default function AiSettingsScreen() {
           <ListRow
             icon={<Icon icon={History} size={18} color="muted-foreground" />}
             title="AI data use"
-            subtitle={dataUseCount ? `${dataUseCount} recent requests — what was sent, to whom` : 'What was sent, to whom and when'}
+            subtitle={dataUseCount ? `${dataUseCount} recent requests: what was sent, to whom` : 'What was sent, to whom and when'}
             onPress={() => router.push('/(app)/ai-data-use' as Href)}
           />
           <View className="gap-3 py-3">
@@ -346,15 +348,19 @@ export default function AiSettingsScreen() {
           </View>
         </Card>
 
-        <SectionLabel className="mt-6">Connected AI apps</SectionLabel>
-        <Card>
-          <ListRow
-            icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
-            title="Connect Claude and others"
-            subtitle="What they can read and change, and undo what they did"
-            onPress={() => router.push('/(app)/connect-ai' as Href)}
-          />
-        </Card>
+        {mcp ? (
+          <>
+            <SectionLabel className="mt-6">Connected AI apps</SectionLabel>
+            <Card className="py-0">
+              <ListRow
+                icon={<Icon icon={Bot} size={18} color="muted-foreground" />}
+                title="Connect Claude and others"
+                subtitle="What they can read and change, and undo what they did"
+                onPress={() => router.push('/(app)/connect-ai' as Href)}
+              />
+            </Card>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

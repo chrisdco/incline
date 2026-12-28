@@ -10,14 +10,14 @@ export const metadata: Metadata = {
 
 /** The public contact for privacy and deletion requests. */
 const CONTACT = "chrisdcosta.work@gmail.com";
-const UPDATED = "7 December 2026";
+const UPDATED = "17 December 2026";
 
 const LINK = "font-medium text-teal-700 underline underline-offset-2 dark:text-teal-300";
 
 /**
  * Privacy policy, plain words. Facts come from the code, not from habit:
  * Health Connect types from app.json, AI routing from src/ai, processors
- * from the stack (Clerk, Supabase, Vercel, Sentry, Groq). Account deletion
+ * from the stack (Clerk, Supabase, Vercel, Sentry, Groq, Google Gemini, Cloudflare Workers AI). Account deletion
  * is still flagged off (docs/decisions/ACCOUNT-DELETION.md), so deletion is
  * by email until it goes live; update the "Delete" section when it does.
  * Play Console needs this page's URL, and its #delete anchor for deletion.
@@ -62,6 +62,16 @@ export default function PrivacyPage() {
           </ul>
         </section>
 
+        <section>
+          <h2>If someone coaches you</h2>
+          <p>
+            A person can ask to coach you in Incline. They see nothing until you accept, and then only what you switch on: your
+            workouts, stalled lifts and plan progress, and separately the searches and discarded workouts where you got stuck. Your
+            body weight, photos, notes and Ask chats are never shared. You can change it or stop at any time, and their access ends
+            right away.
+          </p>
+        </section>
+
         <section id="health-connect" className="scroll-mt-8">
           <h2>Health Connect (Android)</h2>
           <p>Only if you turn it on, and only the types you allow. You can take any of them back in Health Connect at any time.</p>
@@ -81,7 +91,7 @@ export default function PrivacyPage() {
           <h2>AI features</h2>
           <p>
             Ask, coach notes and plan building send the parts of your log a request needs to an AI model, and nothing
-            else. By default that&apos;s Incline AI, which runs on Groq. If you add your own key for another provider,
+            else. By default that&apos;s Incline AI, which runs on Groq, Google Gemini and Cloudflare Workers AI. If you add your own key for another provider,
             requests go to that provider under your account with them. The app lists every request that left your phone:
             when, to whom, and which kinds of data (Settings, AI data use).
           </p>
@@ -99,7 +109,7 @@ export default function PrivacyPage() {
             <li><strong>Supabase:</strong> the database your log syncs to.</li>
             <li><strong>Vercel:</strong> hosts the website and web app, and counts visits.</li>
             <li><strong>Sentry:</strong> crash and error reports.</li>
-            <li><strong>Groq:</strong> runs Incline AI&apos;s models.</li>
+            <li><strong>Groq, Google Gemini and Cloudflare Workers AI:</strong> run Incline AI&apos;s models.</li>
           </ul>
           <p>Each handles data only to provide that service to us.</p>
         </section>

@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useSignIn } from '@clerk/expo/legacy';
 import * as WebBrowser from 'expo-web-browser';
 
+import { signInErrorText } from '@/auth/auth-error';
 import { useGoogleSignIn } from '@/auth/use-google-sign-in';
 import { Heading, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export default function SignInScreen() {
         router.replace('/');
       }
     } catch (err: any) {
-      setError(err?.message ?? 'Google sign-in failed. Please try again.');
+      setError(signInErrorText(err, 'Google sign-in failed. Please try again.'));
     }
     setGoogleLoading(false);
   }, [signInWithGoogle, router]);
@@ -68,7 +69,7 @@ export default function SignInScreen() {
         router.replace('/');
       }
     } catch (err: any) {
-      setError(err?.errors?.[0]?.message ?? 'Sign in failed. Please try again.');
+      setError(signInErrorText(err, 'Sign in failed. Please try again.'));
     }
     setLoading(false);
   };
@@ -207,9 +208,9 @@ export default function SignInScreen() {
                 onPress={() => router.push('/(auth)/sign-up')}
                 style={LINK_TARGET}
                 accessibilityRole="link"
-                accessibilityLabel="Don't have an account? Sign up">
+                accessibilityLabel="New here? How to join">
                 <Text className="text-sm text-muted-foreground">
-                  Don&apos;t have an account? <Text className="font-semibold text-primary-text">Sign up</Text>
+                  New here? <Text className="font-semibold text-primary-text">How to join</Text>
                 </Text>
               </Pressable>
             </View>

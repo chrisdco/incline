@@ -15,9 +15,11 @@ const LOW = [1, 2, 3, 4, 5] as const;
 export function RpeChips({
   value,
   onChange,
+  label = 'RPE',
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
+  label?: string;
 }) {
   const selected = normalizeRpe(value);
   const [showLow, setShowLow] = useState(() => selected != null && selected < 6);
@@ -30,8 +32,8 @@ export function RpeChips({
 
   return (
     <View className="flex-row flex-wrap items-center gap-1 px-1 pb-1">
-      <Text className="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
-        RPE
+      <Text className="mr-0.5 text-xs text-muted-foreground">
+        {label}
       </Text>
       {chips.map((n) => {
         const isOn = selected === n;

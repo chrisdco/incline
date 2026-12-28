@@ -33,6 +33,7 @@ vi.mock('../photo-blobs', () => ({
   localPhotoPath: (logId: number, uuid: string) => `file:///photos/${logId}/${uuid}.jpg`,
 }));
 
+import { ACCOUNT_PREF_DEFAULTS, ACCOUNT_PREF_KEYS } from '../account-prefs';
 import { applyRemoteRow } from '../engine';
 import { buildPushOp, cloudToExerciseRef, exerciseRefToCloud, isoToMs, msToIso } from '../mappers';
 import { inspectSyncToken } from '../supabase-auth';
@@ -108,6 +109,20 @@ describe('buildPushOp', () => {
       'u',
     );
     expect(op.row).toMatchObject({ user_id: 'u', payload: { themeMode: 'dark', weeklyWorkoutGoal: 4 } });
+  });
+
+  it('uploads every account pref, so a pull never brings one back as its default', () => {
+    const prefs = {
+      ...ACCOUNT_PREF_DEFAULTS,
+      dumbbellLoadDefault: 'total',
+      exerciseDumbbellLoads: { 'catalog:0294': 'each' },
+      mascot: 'off',
+      hiddenSeedTemplates: [3],
+      sectionLayouts: { home: { order: ['week'], hidden: ['tips'] } },
+    };
+    const op = buildPushOp('user_preferences', item('upsert', 'prefs', { ...prefs, updated_at: 9 }), 'u');
+    expect(Object.keys(op.row.payload as object).sort()).toEqual([...ACCOUNT_PREF_KEYS].sort());
+    expect(op.row.payload).toEqual(prefs);
   });
 
   it('throws on an unreadable payload', () => {

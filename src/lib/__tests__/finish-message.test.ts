@@ -3,25 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { celebrationKind, finishCelebrationMessage } from '@/lib/finish-message';
 
 describe('finishCelebrationMessage', () => {
-  it('prioritizes PRs over consistency copy', () => {
-    expect(finishCelebrationMessage({ prCount: 1, weekSessions: 5 })).toBe(
-      "New PR! You're getting stronger.",
-    );
-    expect(finishCelebrationMessage({ prCount: 2, weekSessions: 5 })).toBe(
-      'New PRs! 2 records this session.',
-    );
+  it('leaves records and short sessions to the summary itself', () => {
+    expect(finishCelebrationMessage({ prCount: 2, weekSessions: 5 })).toBeNull();
+    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 5, short: true })).toBeNull();
   });
 
-  it('uses consistency copy when there are no PRs', () => {
-    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 5 })).toBe(
-      'Consistency pays off — 5 workouts this week!',
-    );
-    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 3 })).toBe(
-      'Solid week — keep the streak going.',
-    );
-    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 1 })).toBe(
-      'Great session! You crushed it today.',
-    );
+  it('states facts, never empty praise', () => {
+    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 3 })).toBe('3 workouts this week.');
+    expect(finishCelebrationMessage({ prCount: 0, weekSessions: 1 })).toBe('Workout saved.');
   });
 });
 
@@ -30,5 +19,6 @@ describe('celebrationKind', () => {
     expect(celebrationKind({ prCount: 1, weekSessions: 1 })).toBe('meaningful');
     expect(celebrationKind({ prCount: 0, weekSessions: 3 })).toBe('meaningful');
     expect(celebrationKind({ prCount: 0, weekSessions: 1 })).toBe('normal');
+    expect(celebrationKind({ prCount: 0, weekSessions: 4, short: true })).toBe('normal');
   });
 });

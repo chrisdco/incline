@@ -26,6 +26,8 @@ const googleServicesFile = process.env.GOOGLE_SERVICES_JSON || undefined;
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
   ...(googleServicesFile ? { android: { ...config.android, googleServicesFile } } : {}),
+  // `pnpm walk` runs the real app in a browser: one page, nothing pre-rendered.
+  ...(process.env.INCLINE_WALK === '1' ? { web: { ...config.web, output: 'single' as const } } : {}),
   extra: {
     ...config.extra,
     EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID,

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { formatRest } from '@/lib/format-rest';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_ROUTINE_WARMUPS } from '@/contracts/templates/warmups';
 import { Pressable, View } from 'react-native';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardVisible } from '@/hooks/use-keyboard-visible';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
@@ -23,6 +24,7 @@ import { ExercisePickerSheet } from '@/components/workout/exercise-picker-sheet'
 import { RoutineHistorySheet } from '@/components/workout/routine-history-sheet';
 import { ListRow } from '@/components/layout';
 import { NumberStepper } from '@/components/workout/number-stepper';
+import { commitOpenNumber } from '@/lib/open-number';
 import { useToast } from '@/components/ui/toast';
 import {
   getTemplate,
@@ -36,9 +38,12 @@ import {
   linkTemplateExerciseWithNext,
   unlinkTemplateExercise,
 } from '@/db/queries';
+import { useProfile } from '@/hooks/use-data';
 import { captureError } from '@/lib/error-sink';
 import { DIFFICULTY_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
+import { TABLES } from '@/lib/query-keys';
+import { RecordUnavailable } from '@/components/common/record-unavailable';
 import type { Difficulty, TemplateExercise, WorkoutTemplate } from '@/db/types';
 
 type Exercise = TemplateExercise & { exercise?: { id: number; name: string; primaryMuscle: string; equipment: string } };
@@ -112,12 +117,18 @@ export default function TemplateEditorScreen() {
   const keyboardOpen = useKeyboardVisible();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [difficulty, setDifficulty] = useState<Difficulty>('intermediate');
+  // Null until picked or loaded: a new routine starts at the person's own level.
+  const [pickedDifficulty, setDifficulty] = useState<Difficulty | null>(null);
+  const { data: profile } = useProfile();
+  const difficulty = pickedDifficulty ?? profile?.experienceLevel ?? 'beginner';
   const [estimatedMinutes, setEstimatedMinutes] = useState(45);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const goOn = useRef<(() => void) | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -129,9 +140,12 @@ export default function TemplateEditorScreen() {
     navigation.setOptions({ headerShown: true, title: isNew ? 'New routine' : 'Edit routine' });
   }, [navigation, isNew]);
 
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!templateId) return;
     getTemplate(templateId).then((t) => {
+      setLoadError(null);
       if (t) {
         setTemplate(t);
         setName(t.name);
@@ -141,8 +155,11 @@ export default function TemplateEditorScreen() {
         setExercises((t.exercises ?? []) as Exercise[]);
       }
       setLoading(false);
+    }).catch((e: unknown) => {
+      setLoadError(e);
+      setLoading(false);
     });
-  }, [templateId]);
+  }, [templateId, attempt]);
 
   // After an AI apply or undo: the DB moved, so re-read name + rows.
   const reloadFromDb = async () => {
@@ -211,6 +228,15 @@ export default function TemplateEditorScreen() {
     }
   };
 
+  // Exercises of a saved routine are written at once; the rest waits for Save.
+  const dirty = template
+    ? name !== template.name || description !== template.description || difficulty !== template.difficulty || estimatedMinutes !== template.estimatedMinutes
+    : isNew && (name.trim() !== '' || description.trim() !== '' || exercises.length > 0);
+  usePreventRemove(dirty && !saving && !leaving, ({ repeat }) => {
+    goOn.current = repeat;
+    setLeaveOpen(true);
+  });
+
   const save = async () => {
     if (!name.trim()) {
       toast({ title: 'Add a name', variant: 'warning' });
@@ -219,13 +245,15 @@ export default function TemplateEditorScreen() {
     setSaving(true);
     try {
       if (isNew) {
-        const newId = await createTemplate(name.trim(), description.trim(), difficulty, estimatedMinutes);
+        const newId = await createTemplate(name.trim(), description.trim(), pickedDifficulty, estimatedMinutes);
         await addTemplateExercises(newId, exercises);
         toast({ title: 'Routine created', variant: 'success' });
+        setLeaving(true);
         router.replace(`/workout/${newId}`);
       } else if (templateId) {
         await updateTemplate(templateId, { name: name.trim(), description: description.trim(), difficulty, estimatedMinutes });
         toast({ title: 'Routine saved', variant: 'success' });
+        setLeaving(true);
         router.back();
       }
     } catch {
@@ -236,6 +264,7 @@ export default function TemplateEditorScreen() {
 
   const handleDelete = async () => {
     if (!templateId) return;
+    setLeaving(true);
     await deleteTemplate(templateId);
     setDeleteOpen(false);
     toast({ title: 'Routine deleted', variant: 'success' });
@@ -269,8 +298,13 @@ export default function TemplateEditorScreen() {
     );
   }
 
+  // No row: an empty form with live Save and Delete buttons would be a lie.
+  if (!isNew && !template) {
+    return <RecordUnavailable noun="Routine" error={loadError} tables={TABLES.templates} onRetry={() => setAttempt((n) => n + 1)} />;
+  }
+
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <Animated.ScrollView
         ref={scrollRef}
         contentContainerStyle={SCREEN_CONTENT_CTA}
@@ -333,7 +367,8 @@ export default function TemplateEditorScreen() {
                       <Body className="font-medium text-foreground">{te.exercise?.name ?? 'Exercise'}</Body>
                       <Caption>
                         {te.warmupSets > 0 ? `${te.warmupSets}W + ` : ''}
-                        {te.targetSets} × {te.targetRepsMin}–{te.targetRepsMax} reps · {te.restSeconds}s rest
+                        {te.targetSets} × {te.targetRepsMin === te.targetRepsMax ? te.targetRepsMin : `${te.targetRepsMin}–${te.targetRepsMax}`} reps
+                        {te.restSeconds > 0 ? ` · ${formatRest(te.restSeconds)} rest` : ''}
                         {te.supersetGroup != null ? ' · Superset' : ''}
                       </Caption>
                       {te.notes?.trim() ? (
@@ -346,7 +381,7 @@ export default function TemplateEditorScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${te.exercise?.name ?? 'exercise'}`}
                       className="p-1">
-                      <Icon icon={Trash2} size={16} color="destructive" />
+                      <Icon icon={Trash2} size={16} color="muted-foreground" />
                     </Pressable>
                   </Card>
                 </Pressable>
@@ -367,6 +402,15 @@ export default function TemplateEditorScreen() {
             onPress={() => setHistoryOpen(true)}
           />
         ) : null}
+        {template ? (
+          <ListRow
+            icon={<Icon icon={Trash2} size={18} color="destructive" />}
+            title="Delete routine"
+            subtitle="Past workouts keep their history"
+            tone="destructive"
+            onPress={() => setDeleteOpen(true)}
+          />
+        ) : null}
 
         {template && !suggested ? (
           <>
@@ -385,17 +429,25 @@ export default function TemplateEditorScreen() {
 
       {/* Hidden while typing so it never sits on the field being edited (#186). */}
       {keyboardOpen ? null : (
-      <View className="absolute inset-x-0 bottom-0 border-t border-border bg-background p-5 pb-8">
+      <View className="absolute inset-x-0 bottom-0 border-t border-divider bg-background px-4 pb-4 pt-3">
         <Button size="lg" onPress={save} disabled={saving}>
           {saving ? 'Saving...' : isNew ? 'Create routine' : 'Save changes'}
         </Button>
-        {!isNew && (
-          <Button variant="destructiveTonal" className="mt-2" onPress={() => setDeleteOpen(true)}>
-            Delete routine
-          </Button>
-        )}
       </View>
       )}
+
+      <Dialog
+        open={leaveOpen}
+        onOpenChange={setLeaveOpen}
+        title={isNew ? 'Discard this routine?' : 'Discard changes?'}
+        description={isNew ? 'It is not saved yet.' : 'Your changes to this routine are not saved.'}
+        footer={
+          <>
+            <Button variant="outline" onPress={() => setLeaveOpen(false)}>Keep editing</Button>
+            <Button variant="destructive" onPress={() => { setLeaveOpen(false); setLeaving(true); goOn.current?.(); }}>Discard</Button>
+          </>
+        }
+      />
 
       <ExercisePickerSheet open={pickerOpen} onOpenChange={setPickerOpen} onPick={addExercise} />
       {templateId ? (
@@ -407,8 +459,8 @@ export default function TemplateEditorScreen() {
         />
       ) : null}
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen} title={editingExercise?.exercise?.name ?? 'Edit exercise'}
-        footer={<Button onPress={() => setEditOpen(false)}>Done</Button>}>
+      <Dialog open={editOpen} onOpenChange={(open) => { commitOpenNumber(); setEditOpen(open); }} title={editingExercise?.exercise?.name ?? 'Edit exercise'}
+        footer={<Button onPress={() => { commitOpenNumber(); setEditOpen(false); }}>Done</Button>}>
         {editingExercise && (
           <View className="gap-4 py-2">
             <View className="flex-row items-center justify-between">

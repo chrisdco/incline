@@ -1,33 +1,40 @@
 import { useState, useMemo, useLayoutEffect, type ReactNode } from 'react';
+import { track } from '@/lib/telemetry/track';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
-import { Lightbulb, Minus, Trophy, Plus, Play } from 'lucide-react-native';
+import { ChevronRight, Lightbulb, Minus, Plus, Play } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 
 import { Body, Caption, Text, Title } from '@/components/common/text';
-import { ListRow, Section, StatBlock } from '@/components/layout';
+import { BLEED_MARGIN, Bleed, ListGroup, ListRow, Section, splitUnit, StatRow } from '@/components/layout';
+import { Card } from '@/components/ui/card';
+import { SummarySetTable } from '@/components/workout/summary-set-table';
+import { Tappable } from '@/components/ui/tappable';
+import { displayE1rm } from '@/contracts/coaching/best-set';
+import { cn } from '@/lib/cn';
+import { SCREEN_PAD } from '@/lib/layout';
 import { AskAboutButton } from '@/components/ai/ask-about-button';
+import { ReportProblem } from '@/components/messages/report-problem';
 import { ExerciseMedia, ExerciseThumb } from '@/components/exercise/exercise-media';
 import { progressionHref } from '@/components/progression/stalled-section';
 import { normalizeRefKey } from '@/contracts/mcp/shape';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { EmptyState } from '@/components/common/states';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { TABLES } from '@/lib/query-keys';
 import { ListSkeleton } from '@/components/common/skeleton';
-import { SeriesAreaChart } from '@/components/progress/series-area-chart';
+import { ExerciseProgress } from '@/components/exercise/exercise-progress';
 import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
-import { useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats } from '@/hooks/use-data';
+import { useActivePlanOverview, useExerciseByRouteId, useExerciseGymRecords, useExerciseGymSplit, useExerciseHistory, useExerciseStats, useSameLiftCandidate } from '@/hooks/use-data';
+import { mergeExerciseHistory, undoExerciseMerge } from '@/db/queries/exercise-merge';
+import { KEY_LIFT_STATUS_COPY } from '@/contracts/plans/plan-goal';
 import { GymPrScopeToggle, type PrScope } from '@/components/gyms/gym-pr-scope';
 import {
   addExerciseToWorkout,
   startWorkout,
   type ExercisePRSummary,
   type RepRecord,
-  type ExerciseSeriesPoint,
 } from '@/db/queries';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -35,8 +42,8 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { MOVEMENT_LABELS, MUSCLE_LABELS, EQUIPMENT_LABELS } from '@/lib/labels';
-import { estimated1RM, formatDisplayVolume, formatDisplayWeight, formatWeight, relativeTime } from '@/db/calc';
-import { kgToDisplay } from '@/lib/units';
+import { estimated1RM, formatVolume, formatWeight, relativeTime } from '@/db/calc';
+import { weightLabel } from '@/lib/units';
 import { RULE_LABEL, type CoachingSignal } from '@/coaching/reason';
 import type { Exercise, ExerciseHistoryRow, Unit } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -44,8 +51,10 @@ import { resolveWeightUnit } from '@/lib/units';
 const TABS = ['Summary', 'Progress', 'History', 'How to'] as const;
 type Tab = typeof TABS[number];
 const NO_RECORDS: RepRecord[] = [];
-const NO_SERIES: ExerciseSeriesPoint[] = [];
 const TAB_VALUES = TABS.map((t) => ({ value: t, label: t }));
+/** Media runs edge to edge, 8pt under the tabs (half the scroll padding). */
+const MEDIA_BLEED = { ...BLEED_MARGIN, marginTop: -SCREEN_PAD / 2 } as const;
+const TABLE_HEAD = 'text-xs text-muted-foreground';
 
 interface SessionGroup {
   workoutLogId: number;
@@ -77,15 +86,37 @@ export default function ExerciseDetailScreen() {
   // One query for local and catalog (`supabase:`) ids, so Retry refetches on both (#174).
   const { data: exercise, loading, error, refetch } = useExerciseByRouteId(typeof id === 'string' ? id : '');
   const exerciseId = exercise?.id ?? 0;
+  // A key lift of the active plan shows its target here too (PLANS.md §2).
+  const { data: activePlan } = useActivePlanOverview();
+  const keyLift = activePlan?.keyLifts.find((l) => l.exerciseId === exerciseId && exerciseId > 0) ?? null;
   // This exercise's own display unit (override or global, §15).
   const refKey = exercise && 'refKey' in exercise ? exercise.refKey : null;
   const unit = resolveWeightUnit(exerciseWeightUnits, refKey, globalUnit);
 
   const { data: history } = useExerciseHistory(exerciseId);
+  // One lift, two records (built-in and catalog twin): offer to merge history.
+  const { data: sameLift } = useSameLiftCandidate(exerciseId);
+  const [merging, setMerging] = useState(false);
+  const mergeSameLift = async () => {
+    if (!sameLift || merging || !exercise) return;
+    setMerging(true);
+    const done = await mergeExerciseHistory(sameLift.exerciseId, exerciseId).catch(() => null);
+    setMerging(false);
+    if (!done) {
+      toast({ title: 'Could not merge', variant: 'destructive' });
+      return;
+    }
+    impact();
+    track('exercise_merged', { from: sameLift.name, into: exercise.name });
+    toast({
+      title: `Merged ${sameLift.name} into ${exercise.name}`,
+      variant: 'success',
+      action: { label: 'Undo', onPress: () => void undoExerciseMerge(done) },
+    });
+  };
   const { data: stats } = useExerciseStats(exerciseId);
   const prSummary = stats?.prSummary ?? null;
   const repRecords = stats?.repRecords ?? NO_RECORDS;
-  const series = stats?.series ?? NO_SERIES;
   const plateau = stats?.plateau ?? null;
   // Opt-in per-gym records (#243): offered only when this lift has sets at 2+ gyms.
   const { data: splitGym } = useExerciseGymSplit(exerciseId);
@@ -172,6 +203,11 @@ export default function ExerciseDetailScreen() {
             {exercise.difficulty ? ` · ${exercise.difficulty}` : ''}
             {exercise.secondaryMuscles.length > 0 ? ` · +${exercise.secondaryMuscles.length} secondary` : ''}
           </Caption>
+          {keyLift && activePlan ? (
+            <Caption className="mt-0.5 text-primary-text" numberOfLines={1}>
+              {`Key lift · ${activePlan.programName} · ${KEY_LIFT_STATUS_COPY[keyLift.status]}`}
+            </Caption>
+          ) : null}
         </View>
         {/* Per-exercise unit: applies to every tab; picking the global unit clears the override. */}
         {refKey ? (
@@ -208,6 +244,16 @@ export default function ExerciseDetailScreen() {
             {adding ? 'Starting…' : 'Start workout with this'}
           </Button>
         )}
+        {sameLift ? (
+          <View className="mt-3 flex-row items-center gap-3">
+            <Caption className="flex-1">
+              {`Also logged as ${sameLift.name}${sameLift.sets ? ` · ${sameLift.sets} sets` : ''}${sameLift.routines ? ` · in ${sameLift.routines} routine${sameLift.routines === 1 ? '' : 's'}` : ''}. Same lift: merging puts the history and the next weight in one place.`}
+            </Caption>
+            <Button variant="tonal" size="sm" disabled={merging} onPress={() => { void mergeSameLift(); }}>
+              {merging ? 'Merging…' : 'Merge'}
+            </Button>
+          </View>
+        ) : null}
         {history?.length ? <AskAboutButton className="mt-2" label="Ask about this exercise" about={{ kind: 'exercise', label: exercise.name, ref: String(exercise.id) }} /> : null}
       </View>
 
@@ -217,7 +263,7 @@ export default function ExerciseDetailScreen() {
       </View>
 
       {/* Tab content */}
-      <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+      <ScrollView className="flex-1" contentContainerStyle={{ padding: SCREEN_PAD, paddingBottom: 40 }}>
         {tab === 'Summary' && (
           <SummaryTab
             exercise={exercise}
@@ -231,7 +277,7 @@ export default function ExerciseDetailScreen() {
           />
         )}
         {tab === 'Progress' && (
-          <ProgressTab series={series} unit={unit} />
+          <ExerciseProgress exerciseId={exerciseId} unit={unit} hasFix={plateau != null} />
         )}
         {tab === 'History' && (
           <HistoryTab sessions={sessions} unit={unit} maxWeight={maxWeight} max1RM={max1RM} />
@@ -239,20 +285,13 @@ export default function ExerciseDetailScreen() {
         {tab === 'How to' && (
           <HowToTab exercise={exercise} />
         )}
+        <ReportProblem subject={{ type: 'exercise', id: refKey ?? String(exercise.id), label: exercise.name }} />
       </ScrollView>
     </View>
   );
 }
 
 /* ───────────── Summary Tab ───────────── */
-
-function chartDateLabel(iso: string): string {
-  const parts = iso.split('-');
-  if (parts.length < 3) return iso;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = months[Number(parts[1]) - 1] ?? parts[1];
-  return `${Number(parts[2])} ${month}`;
-}
 
 function SummaryTab({
   exercise, prSummary, repRecords, plateau, unit, prScopeControl,
@@ -269,136 +308,100 @@ function SummaryTab({
   return (
     <View>
       {/* Exercise GIF / illustration */}
-      <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={200} />
+      <View style={MEDIA_BLEED}>
+        <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={200} className="mb-0 rounded-none border-0" />
+      </View>
 
       {/* Records lead: opening an exercise mid-workout is usually "what's my best?". */}
       {prScopeControl ? <View className="mt-4">{prScopeControl}</View> : null}
       {prSummary && prSummary.heaviestWeight > 0 ? (
-        <Section title="Personal records" first className="mb-6">
-          <Card>
-            <View className="flex-row">
-              <StatBlock align="start" label="Heaviest" value={formatWeight(prSummary.heaviestWeight, unit)} tone="primary" />
-              <StatBlock align="start" label="Best e1RM" value={formatWeight(prSummary.best1RM, unit)} />
-            </View>
-            <View className="mt-4 flex-row">
-              <StatBlock align="start" label="Best set" value={formatWeight(prSummary.bestSetVolume, unit)} />
-              <StatBlock align="start" label="Best session" value={formatWeight(prSummary.bestSessionVolume, unit)} />
-            </View>
-          </Card>
+        <Section title="Personal records">
+          <View className="gap-4">
+            <StatRow
+              stats={[
+                { label: 'Heaviest', value: formatWeight(prSummary.heaviestWeight, unit) },
+                { label: 'Best e1RM', value: formatWeight(prSummary.best1RM, unit) },
+              ]}
+            />
+            <StatRow
+              stats={[
+                { label: 'Best set volume', value: formatVolume(prSummary.bestSetVolume, unit) },
+                { label: 'Best session volume', value: formatVolume(prSummary.bestSessionVolume, unit) },
+              ]}
+            />
+          </View>
         </Section>
       ) : null}
 
       {/* Plateau is advisory (same rule as "Why this weight?"): quiet row, no alarm colour. */}
       {plateau ? (
-        <Section title="Coaching" first className="mb-6">
-          <Card className="py-1">
+        <Section title="Coaching">
+          <ListGroup>
             <ListRow
               icon={<Icon icon={Minus} size={18} color="muted-foreground" />}
               title={RULE_LABEL.plateau}
               subtitle={exercise.refKey ? `${plateau.sentence} See fixes.` : plateau.sentence}
               onPress={exercise.refKey ? () => router.push(progressionHref(normalizeRefKey(exercise.refKey!))) : undefined}
             />
-          </Card>
+          </ListGroup>
         </Section>
       ) : null}
 
-      {/* Muscle info */}
-      <View className="mb-4 flex-row flex-wrap gap-2">
-        {exercise.movementPattern ? <Badge variant="outline">{MOVEMENT_LABELS[exercise.movementPattern]}</Badge> : null}
-        {exercise.isCompound ? <Badge variant="default">Compound</Badge> : <Badge variant="secondary">Isolation</Badge>}
-      </View>
-
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>Muscles</CardTitle>
-        </CardHeader>
-        <MuscleBodyMap
-          muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}
-          scale={0.9}
-          className="mt-1"
-        />
-        <View className="mt-3 flex-row flex-wrap gap-2">
-          <Badge variant="default">{MUSCLE_LABELS[exercise.primaryMuscle]}</Badge>
-          {exercise.secondaryMuscles.map((m) => (
-            <Badge key={m} variant="outline">
-              {MUSCLE_LABELS[m]}
-            </Badge>
-          ))}
-        </View>
-      </Card>
-
-      {/* Set Records by rep range */}
+      {/* Rep records: the same column language as a logged workout's sets. */}
       {repRecords.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Rep records</CardTitle>
-          </CardHeader>
-          <View className="mb-2 flex-row border-b border-border pb-2">
-            <Text className="w-16 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Reps</Text>
-            <Text className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Best weight</Text>
-          </View>
-          {repRecords.map((r) => (
-            <View key={r.reps} className="flex-row py-1.5">
-              <Body className="w-16 text-sm tabular-nums text-foreground">{r.reps}</Body>
-              <Body className="text-sm font-medium tabular-nums text-primary-text">{formatWeight(r.weight, unit)}</Body>
+        <Section title="Rep records">
+          <View>
+            <View className="flex-row items-center gap-2 pb-1">
+              <Text className={cn(TABLE_HEAD, 'w-12')}>Reps</Text>
+              <Text className={cn(TABLE_HEAD, 'flex-1 text-right')}>{weightLabel(unit)}</Text>
+              <Text className={cn(TABLE_HEAD, 'flex-1 text-right')}>e1RM</Text>
             </View>
-          ))}
-        </Card>
+            {repRecords.map((r, i) => {
+              const e1rm = displayE1rm(r.weight, r.reps);
+              return (
+                <View key={r.reps}>
+                  {i > 0 ? <View className="h-px bg-hairline" /> : null}
+                  <View className="min-h-11 flex-row items-center gap-2">
+                    <Text className="w-12 text-base font-semibold tabular-nums text-muted-foreground">{r.reps}</Text>
+                    <Text className="flex-1 text-right text-base font-medium tabular-nums text-foreground">
+                      {splitUnit(formatWeight(r.weight, unit))[0]}
+                    </Text>
+                    <Text className="flex-1 text-right text-sm tabular-nums text-muted-foreground">
+                      {e1rm != null ? splitUnit(formatWeight(e1rm, unit))[0] : ''}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </Section>
       ) : null}
+
+      <Section title="Muscles">
+        <View>
+          <Body className="font-medium text-foreground">{MUSCLE_LABELS[exercise.primaryMuscle]}</Body>
+          <Caption className="mt-0.5">
+            {[
+              exercise.secondaryMuscles.length > 0 ? `Also ${exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m].toLowerCase()).join(', ')}` : null,
+              exercise.isCompound ? 'Compound' : 'Isolation',
+              exercise.movementPattern ? MOVEMENT_LABELS[exercise.movementPattern] : null,
+            ].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ')}
+          </Caption>
+          <MuscleBodyMap
+            muscles={[exercise.primaryMuscle, ...exercise.secondaryMuscles]}
+            scale={0.9}
+            className="mt-3"
+          />
+        </View>
+      </Section>
 
       {/* Tips */}
       {exercise.tips ? (
-        <Card className="mt-4 flex-row gap-3">
+        <Card className="mt-6 flex-row gap-3">
           <Icon icon={Lightbulb} size={20} color="warning" />
           <Body className="flex-1 text-sm text-foreground">{exercise.tips}</Body>
         </Card>
       ) : null}
-    </View>
-  );
-}
-
-/* ───────────── Progress Tab ───────────── */
-
-function ProgressTab({
-  series,
-  unit,
-}: {
-  series: ExerciseSeriesPoint[];
-  unit: Unit;
-}) {
-  const chartPoints = series.map((p) => ({
-    label: chartDateLabel(p.date),
-    e1rm: p.estimated1RM,
-    setVolume: p.setVolume,
-    weight: p.heaviestWeight,
-  }));
-
-  if (chartPoints.length < 2) {
-    return (
-      <EmptyState
-        title="Not enough data yet"
-        description="Complete a few sets of this exercise to see 1RM, volume, and weight trends."
-      />
-    );
-  }
-
-  return (
-    <View className="gap-4">
-      <SeriesAreaChart
-        title="Estimated 1RM"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.e1rm, unit) }))}
-        formatValue={(v) => formatDisplayWeight(v, unit)}
-      />
-      <SeriesAreaChart
-        title="Set Volume"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.setVolume, unit) }))}
-        formatValue={(v) => formatDisplayVolume(v, unit)}
-      />
-      <SeriesAreaChart
-        title="Heaviest weight"
-        points={chartPoints.map((p) => ({ label: p.label, value: kgToDisplay(p.weight, unit) }))}
-        formatValue={(v) => formatDisplayWeight(v, unit)}
-      />
     </View>
   );
 }
@@ -413,50 +416,47 @@ function HistoryTab({
   maxWeight: number;
   max1RM: number;
 }) {
+  const router = useRouter();
   if (sessions.length === 0) {
     return <EmptyState title="No history yet" description="Log this exercise in a workout to track your progress." />;
   }
 
+  // Full-width session blocks (SYSTEM.md "Content is full-bleed"), sets in
+  // the same table as a logged workout. The all-time best set carries the
+  // incline mark ↗, never a coloured badge (SYSTEM.md §4).
   return (
-    <View className="gap-4">
-      {sessions.map((s) => (
-        <Card key={s.workoutLogId}>
-          <View className="mb-2">
-            <Body className="font-semibold text-foreground">{s.workoutName}</Body>
-            <Caption>{relativeTime(s.startedAt)}</Caption>
-          </View>
-          <View className="flex-row border-b border-border pb-2 mb-2">
-            <Caption style={{ width: 40 }}>SET</Caption>
-            <Caption>WEIGHT & REPS</Caption>
-          </View>
-          {s.sets.map((set) => {
-            const isWeightPR = set.weight === maxWeight && set.weight > 0;
-            const set1RM = estimated1RM(set.weight, set.reps);
-            const is1RMPR = Math.abs(set1RM - max1RM) < 0.1 && set1RM > 0;
-            return (
-              <View key={set.setId} className="flex-row items-center py-1.5">
-                <Body style={{ width: 40 }} className="text-sm text-foreground">{set.setIndex + 1}</Body>
-                <Body className="text-sm text-foreground">
-                  {formatWeight(set.weight, unit)} × {set.reps}
-                  {set.rpe != null ? ` · RPE ${set.rpe}` : ''}
-                </Body>
-                {isWeightPR ? (
-                  <Badge variant="default" className="ml-2 bg-yellow-500">
-                    <Icon icon={Trophy} size={10} color="white" />
-                    <Caption className="ml-1 text-white">Weight</Caption>
-                  </Badge>
-                ) : null}
-                {is1RMPR && !isWeightPR ? (
-                  <Badge variant="default" className="ml-2 bg-yellow-500">
-                    <Icon icon={Trophy} size={10} color="white" />
-                    <Caption className="ml-1 text-white">1RM</Caption>
-                  </Badge>
-                ) : null}
+    <View className="gap-2">
+      {sessions.map((s) => {
+        const rows = s.sets.map((set) => ({ id: set.setId, weight: set.weight, reps: set.reps, rpe: set.rpe, setType: 'working' as const }));
+        const best = s.sets.find((set) => {
+          if (set.weight <= 0) return false;
+          if (max1RM > 0) return Math.abs(estimated1RM(set.weight, set.reps) - max1RM) < 0.1;
+          return set.weight === maxWeight;
+        });
+        return (
+          <Bleed key={s.workoutLogId} className="pb-1 pt-3">
+            <Tappable
+              onPress={() => router.push(`/summary/${s.workoutLogId}` as Href)}
+              pressedOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.workoutName}, ${relativeTime(s.startedAt)}. Open workout`}
+              className="mb-2 flex-row items-center gap-2">
+              <View className="flex-1">
+                <Body className="font-semibold text-foreground" numberOfLines={1}>{s.workoutName}</Body>
+                <Caption>{relativeTime(s.startedAt)}</Caption>
               </View>
-            );
-          })}
-        </Card>
-      ))}
+              <Icon icon={ChevronRight} size={16} color="muted-foreground" />
+            </Tappable>
+            <SummarySetTable
+              sets={rows}
+              numbers={s.sets.map((set) => set.setIndex + 1)}
+              unit={unit}
+              showRpe
+              prSetId={best?.setId ?? null}
+            />
+          </Bleed>
+        );
+      })}
     </View>
   );
 }
@@ -467,7 +467,9 @@ function HowToTab({ exercise }: { exercise: Exercise }) {
   return (
     <View>
       {/* Exercise GIF / illustration */}
-      <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={220} />
+      <View style={MEDIA_BLEED}>
+        <ExerciseMedia name={exercise.name} aliases={exercise.aliases} imageUrl={exercise.imageUrl} height={220} className="mb-0 rounded-none border-0" />
+      </View>
 
       <Title className="mb-3">{exercise.name}</Title>
 

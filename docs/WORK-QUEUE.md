@@ -23,6 +23,143 @@ Deferred verification (Tier 3, later): Maestro E2E on an emulator in CI
 `pnpm run test:integration` in CI only. Hardware behaviors (haptics,
 notifications, camera) stay manual gym-smoke.
 
+## Now: finish, then one pass at a time (owner, 2026-12-22)
+
+In this order; nothing new starts before 1 is done. Tick a line in the PR
+that finishes it.
+
+1. **Finish what is open**
+   - [x] Training rules (#543) and widgets (#542) merged; `incline-mcp` and `people` redeployed.
+   - [x] Progress (one number, the running week against the same days last week)
+     and workout summary (best result first, short sessions not compared).
+   - [x] Design pass: every app screen in `design/history/screens.json`, Tilt, and the web.
+     - [x] Light mode: exercise pictures are drawn in the text color.
+     - Coach plan screens: not photographed yet, they need a second person
+       (`coach-screens-shots`).
+     Picks from the owner's references ([REFERENCES.md](design/REFERENCES.md)):
+     - [x] Workouts list: routine row with muscle picture, last done and play (Nodge).
+     - [x] Logging: exercise name and "Set 2 of 3" stay in view; a finished
+       exercise folds to the sets you did (Rilke). Its next target is only
+       known once the workout is saved, so that stays on the summary.
+     - [x] Web routines list: "last done" and usual time on each row, same words as the app.
+     - [x] Home, app and web: today's workout as one sentence (Fold), without
+       chips: the title and the picture already open the workout.
+     - [x] Web: Tilt peeks over search and Ask (arene).
+     - `nodge-steps`: "2,760 to go" wording for steps, a square per plan day.
+     - Every pass is kept with before and after pictures, what moved where and
+       how to undo it: [design/history](design/history/README.md).
+2. **Checks that save time**
+   - [x] `pnpm build:emulator -- --js-only`: new app code in the last APK, no full build.
+   - [ ] `dev-app`: live development app, so an edit shows in seconds.
+   - [ ] `replay-check`: made-up lifters (beginner, back from a break, trains to
+     failure) as a test; a rule change shows which suggestions and warnings moved.
+   - [ ] `order-check`: trial of TLA-ts on the sync queue: "a saved set is never
+     lost", in any order of events. Keep it only if it finds something real.
+   - [x] `flows`: [docs/flows](flows/README.md), every flow and case with its proof; `pnpm walk` taps the real
+     screens in a browser (log, add an exercise, finish, reopen halfway and more), before a phone update.
+   - [ ] `maestro-few`: the same on an emulator, for what a browser cannot show: keyboard, alerts, native sheets.
+3. [ ] **One week as the user** (`pnpm flows phone` prints what only a phone can show): start, log, add, skip, finish, summary, next day.
+   Look on a device for what the design pass changed but nobody has seen running (`design-unseen`): Home after
+   training ("Done for today", then the next session), Tilt's flag on a finished plan, Tilt's pencil while a plan
+   is drafted, Ask in light mode.
+4. [ ] **Advice**: every tip, warning and insight: true, useful, worth its space?
+   Built on [TRAINING-RULES.md](decisions/TRAINING-RULES.md).
+5. [ ] **Phone speed**: app start, opening a workout, long lists; measured.
+6. [ ] **Security and privacy**, before other people join.
+
+Then the arc below continues (coach plans, feed, profiles).
+
+Also open:
+- `smaller-apk` (from #404): `useLegacyPackaging` for a smaller download, with
+  Build 4. The rest of #404 is already on main.
+- `mcp-config`: add `incline-mcp` and `send-push` with `verify_jwt = false` to
+  `supabase/config.toml`, so a plain deploy can't change how they check logins.
+- `duplicate-lifts`: lookalike exercises keep separate histories; offer to merge.
+- `exercise-names`: other names and languages from MoveKit's open data
+  (CC BY 4.0, credit needed), for search and `duplicate-lifts`.
+- `voice-cues`: optional spoken cues with the phone's own voice; Caramel-2 clips
+  as a later trial.
+- `equipment-stills`: trial of Gym3D stills in our colours.
+
+## Next arc: plans that pull you in, then friends, then social (owner, 2026-12-10)
+
+Order agreed with the owner. Worked in one session, one slice at a time
+(parallel sessions cost more and fought over the emulator). Each line is a
+PR unless marked.
+
+**A. Plans** ([decisions/PLANS.md](./decisions/PLANS.md) §11–12)
+1. ✅ `plans-goal-end` (#503): goal, body_goal, key lifts; plan ends; on-track on the
+   plan screen, exercise page (summary line is a follow-up). Schema: SQLite migration +
+   `user_programs` columns (live, additive).
+2. ✅ `plans-arcs`: Build muscle / Cut / Get strong / Season arc / Comeback
+   presets in the plan editor (contracts/plans/arcs.ts); bodyweight trend vs
+   the goal's weekly range on the plan screen, web and `list_programs`
+   (`goal.body_trend`, MCP 1.7.0); `steps_goal` habit (steps shown in the
+   app only, from Health Connect). Follow-ups: arcs in the AI builder;
+   Comeback's −10% loads (`plans-crowds`).
+3. ✅ `plans-nudges`: opt-in Plan reminders (Settings → Notifications):
+   session days at the reminder time, the first session of a new phase, a
+   Sunday check-in; one a day, replaces the weekday reminder while a plan
+   runs (contracts/plans/plan-nudges.ts). App-only by nature. Follow-up:
+   server-written inbox items for check-ins (needs a scheduled job), and
+   the web key-lift query should skip sets from deleted workouts.
+4. ✅ `plans-shift` (#523): sessions shift (in order, one a day, 48 h rule,
+   never stacked), Not today / Skip / Put back, pause on an empty week, Keep
+   dates fixed, Welcome back after 2+ weeks, chosen start day (`starts_on`),
+   reminders follow the shifted calendar. App, web, MCP 1.8.0, Ask.
+5. `plans-report`, `plans-adapt`, `plans-crowds` as in PLANS §11.
+
+**B. Tilt, bigger where there's room** ([decisions/CHARACTER.md](./decisions/CHARACTER.md))
+- [x] `tilt-empty-fill` (owner chose small Tilt): 32 px Tilt + ambient dot
+  field on every empty state; first-run Routines/Plans list ways to start
+  (app and web). Home's "No workouts yet" uses the same steps.
+- [x] `tilt-splash`: logo → eyes morph overlay after the native splash (OTA,
+  no native build). Check smoothness on a low-end phone.
+
+**C. Friends you coach** ([decisions/PEOPLE.md](./decisions/PEOPLE.md))
+Steps 2–7 of "People, access and social" below, in order:
+`access-app` → `profiles` → `access-invites` (a friend can join here) →
+`people-web` → `concerns` → `coach-link`. Overlap rules (coach × follow ×
+block × Focus × notifications): PEOPLE.md "Where coaching and social meet";
+each slice implements the rows it touches. Plus two pieces PEOPLE.md lacks:
+- `coach-signals`: with the friend's consent (scope `view_training`), the
+  coach sees friction, not just results: exercise searches that ended with
+  no pick, custom exercises created because search failed, workouts started
+  and discarded, sets edited after finishing. A small local event log
+  (`app_events`, synced, 30-day retention), counted on the person page and
+  in `get_person_summary`. Also fixes our own search gaps (owner sees
+  aggregate misses for every consenting account).
+- `push-remote` (**native build + FCM credentials in EAS**): coach replies,
+  proposals and nudges as real push. Until then they arrive as inbox items
+  and local notifications on next sync.
+
+**C2. Spaces** ([decisions/SPACES.md](./decisions/SPACES.md), proposed): `spaces-model` →
+`projects-home` → `lens` → `coach-cues` → `progress-score`. Switching is
+C + D + B, with other modes kept behind a feature key (SPACES §2).
+
+**Polish toward premium** ([design/REFERENCES.md](./design/REFERENCES.md)):
+`motion-tokens` (SYSTEM.md durations + one ease-out curve), `ask-tilt`
+(keep the floating bar; the Ask button becomes Tilt's eyes, breathes while
+thinking, and proactive notes grow out of it for a moment: ASK-UI.md
+"Where Ask sits"). Now: chat icon ↔ Tilt crossfade while thinking. Later experiment: rich notes grow into a wide card above the bar (`ask-wide-note`). Shipped on Android (#514, #515). `ask-tilt-ios` (iOS-only, run native-sim): the native Ask tab can't host a custom view, so use what UIKit gives: swap the tab icon while thinking (a Tilt-eyes template image, or an SF Symbol with its built-in pulse), a tab badge when an answer is waiting, and a local notification if the answer finishes while the app is in the background, plus the Ask note card (today Android-only; iOS gets a local notification instead). `ask-notes` shipped on Android (contracts/coaching/ask-notes.ts): one note a day on Home growing from the Ask button: a missed session (last 2 days) > a new phase > the longest open stall; 14-day cooldown. Seen on the emulator 2026-12-10 (docs/design/img/ask-note-emulator.png). Nits found then, fixed in #517: the card is now a step brighter and docks into the bar's slot when the bar hides (docs/design/img/ask-note-dock-emulator.png); Ask's composer rides above the Android keyboard and no longer clips its first line. Still open: the emulator build carries an unmerged expo-updates cache patch (e13abdb, not on main). Ops: EAS free CI minutes are used up until 2027-01-01, so `deploy-alpha` fails, and alpha OTAs are manual until then (memory: ota-publish). Follow-ups: `ask-notes-web` (same contract on web Home, reading the plan overview and progression review it already has), a Settings switch for notes, and AI-written wording once the rules have proven which notes people tap, `recovery-map` (three tints, staggered fade), then a
+per-screen detail checklist. iOS checks run on native-sim at the checkpoints.
+Parked by the owner (2026-12-10, "looks very nice anyway"; come back later): `color-unify`: the web hard-codes Tailwind teal
+(about 10 shades, 200–950) and ignores the user's accent; six web screens mix
+in emerald; the app's muscle radar is sky blue (#38bdf8/#0284c7) beside a teal
+body map. Fix: one accent token on web read from the profile, the map's
+three strengths (45/72/100%) as named tokens, radar on the accent.
+Experiments are played in-chat first, then built behind a feature key.
+
+**Later (owner, 2026-12-10):** make the agent / MCP layer easy to build on
+(slot-in tools, shared shapes); extract the reusable pieces (SPACES §5).
+
+**D. Social** (PRODUCT-STRATEGY §3b): `feed-mine` → `social-profiles` →
+`social-feed` → `share-copy`. Plans feed it: an opt-in "finished an arc" card.
+
+Native-build bundle (do together, one build): `tilt-splash`, `push-remote`,
+plan-day widget (PLANS §11), widget follow-ups (dark mode, midnight
+rollover).
+
 ## How to pick up work (one slice per session)
 
 Rules for every slice:
@@ -73,6 +210,15 @@ MCP), facts in the Ask prompt, "Saved to memory · Undo", What Incline knows.
 - `memory-feedback`: rejecting the same exercise twice suggests "avoids X".
 - `memory-decay`: "still true?" for goals/constraints after 8 weeks.
 
+## Training rules — remaining (2026-12-22)
+
+Rules, reasons and sources: `src/contracts/coaching/training-rules.ts` → [TRAINING-RULES.md](decisions/TRAINING-RULES.md).
+
+- `effort-without-rest`: the effort question sits in the rest bar, so someone with rest off is never asked. Give it another spot, or drop it for them.
+- `rules-in-ask`: let Ask and MCP quote a rule with its grade and source (`trainingRule(id)`), and show the list on the web.
+- `rule-sources`: read the papers marked "summary only" and confirm or change their grades.
+- `suggestion-tuning`: once there is data, compare suggested and used weight (`suggestion_override`) per rule.
+
 ## Dumbbell weight — remaining
 
 Shipped: per-exercise "Each / Total" (session ⋯ menu), account default in
@@ -106,8 +252,8 @@ Remaining:
   (`expo run:android` on emulator-5580), never EAS. Skip a build when an OTA
   or a JS check covers it.
 
-- **OTA (JS-only):** continuous. Merged to `main` → alpha via deploy-alpha.
-  Batch a day's merges into one update when checking on the emulator.
+- **OTA (JS-only):** collects on `main`; sent to the phone when the owner asks
+  ([RELEASES.md](./decisions/RELEASES.md) "Shipping to alpha"), never per merge.
 - **Native build:** about **weekly**, whenever `release/build-N` holds native
   work worth a phone install. Cycle, ~7 days:
   1. Days 1–4: features and fixes land (native on `release/build-N`, OTA on `main`).
@@ -167,6 +313,32 @@ quota spent until Dec 1).
 **Gate:** merge `release/build-4` → alpha build → upgrade install over
 Build 3 → update cache ≤ 4 MiB → music: grant, deny, revoke, music stops
 mid-session, app killed and reopened → offline / empty account.
+
+### Next native build — home-screen widgets (logged 2026-12-09, widgets cleanup PR)
+
+Layouts, copy and data ship by OTA; these need the expo-widgets patch or
+config plugin, so they wait for a binary:
+
+- **Follow dark mode without opening the app.** Widgets repaint only when the
+  app posts a snapshot, so a system theme switch leaves them in the old
+  scheme. Fix in the patch: emit day/night `ColorProvider`s (or reload all
+  widgets on `ACTION_CONFIGURATION_CHANGED`).
+- **Roll over at midnight / Monday.** "Today", the week dots and the month
+  stay on yesterday until Incline is opened. Needs a native daily refresh
+  (AlarmManager at local midnight → run the JS snapshot builders, or a
+  `updatePeriodMillis` fallback).
+- **Map `weight`, `border` and `spaceBetween` in the renderer**
+  (`ExpoWidgetEmittableTree.kt`: `defaultWeight()`, a border via nested
+  background). Today they are silently dropped; layouts work around it with
+  explicit widths (docs/design/SYSTEM.md → Home-screen widgets). Optional.
+- **Widgets step 2** ([docs/design/WIDGETS.md](design/WIDGETS.md); step 1, the
+  restyle, is in code): names and previews for Today and Week, Today at 2x2,
+  the Key lift widget, Streak and Volume out of the picker (say so in the
+  changelog: it removes placed ones), and opt out of the lock screen.
+- **Refresh picker previews** (`plugins/widget-previews`): still the old
+  layouts (indigo, "workouts", rolling 7-day volume, outlined routine tiles).
+- **Allow Streak / Quick start to resize vertically** (`resizeMode: both`) once
+  the layouts' short and tall variants have had a walk.
 
 ## MCP / Connected AI — follow-ups (2026-12-01)
 
@@ -310,10 +482,31 @@ test, and inbox notifications for requests, approvals and boosts
 - `mascot-squiggle-range`: give the Squiggle look more range (the user wants
   it to carry more emotion than eyes alone): per-mood wave shapes beyond
   amplitude (a dip for concerned, a spike for a record), maybe a mouth.
-- `mascot-more-places`: sign-in, onboarding, Home, empty/error/not-found
-  states and the web sidebar are done. Still open: the deload screen
-  (concerned), streak milestones (happy), inbox nudges, pull-to-refresh.
-  Keep each one icon-sized, optional, and one per screen.
+- [x] `mascot-more-places`: named **Tilt** (`MASCOT_NAME`) and placed on the
+  Home greeting (28 px), Progress headline, Milestones, deload, inbox digest,
+  Ask's empty chat and the remaining empty states, with web parity for the
+  greeting, Progress line and inbox ([CHARACTER.md](decisions/CHARACTER.md)).
+- `mascot-web-progress-facts`: the web Progress line has sessions, the top
+  muscle and the week so far (2026-12-22). Still missing: records in the
+  last 30 days (one query, no per-row reads).
+- [x] `tilt-gaze-props`: Tilt looks (9-way gaze), points and holds one prop
+  (magnifier, pencil, bulb, flag, envelope, camera, wrench, ruler, mug), with
+  still poses and abrupt 1–3 frame acts; placed on search empties, inbox,
+  Ask's working line, photos, measurements, milestones, deload, progression
+  detail, sync error and sign-up ([CHARACTER.md](decisions/CHARACTER.md)).
+- [x] `tilt-exercise-progress`: on the rebuilt exercise detail Progress tab
+  (`src/app/exercise/[id].tsx`), put Tilt beside the tab's headline
+  sentence (the e1RM/best-set line), 20 px, `gaze="down"` toward the chart;
+  `act="idea"` (bulb) when a plateau finding or fix exists for the lift,
+  `excited` when the latest session set a record, else idle. One face on
+  the tab; web has no exercise detail Progress tab yet.
+- `tilt-web-parity`: web screens for photos, milestones, deload and the
+  progression detail don't exist yet; when they land, use the same poses
+  (snap, flag/cheer, mug, idea). Also the pencil on AI plan drafting
+  outside Ask and the flag on program completion.
+- `mascot-pull-to-refresh`: Tilt thinking while a list refreshes, if it can
+  stay icon-sized inside the native refresh control (probably not on
+  Android; check before building).
 - `landing-showcase`: the web landing page (`web/src/lib/landing.ts`) needs
   real product screenshots or a short screen recording once the UI settles,
   an app-store / alpha sign-up link when there is one, and Open Graph images.
@@ -437,6 +630,100 @@ installed builds).
 and upgrade from Build 2 → offline / empty account / Health read+write /
 music / lock-screen rest / splash → size before/after → cover card ships.
 
+## Workout page + feed card — follow-ups (#487, 2026-12-08)
+
+The summary leads with photos and stats, then sets in columns (Set | kg | Reps | e1RM, record set marked ↗); the
+feed card shows best sets and a cover photo. Best-set rule: `src/contracts/coaching/best-set.ts`.
+Screens: `docs/design/screens/before-pr487/`, `after-pr487/`.
+
+- `mcp-workout-best-set`: add `best_set` and the record set per exercise to MCP `get_workout`
+  (`shapeWorkoutDetail`) from the shared contract. Bump the version and add an eval fixture (MCP-PRACTICE).
+  Ask reads the same shape. Today Claude gets every set and works it out itself.
+- `web-workout-parity`: the web workout page has the e1RM column and best set (#487). Still missing there: photos
+  (needs signed Storage URLs), the records list, muscles, the recap line, and the app's order.
+- [x] `feed-thumbs-contrast` (2026-12-22, tinted in light mode): catalog thumbs are pale line drawings on a light disc, so they read as faded in light
+  mode. Try a darker stroke or a `surface-2` disc at 32 px.
+- `web-local-dates`: Connected AI, account deletion and the usage pages write dates in the browser's own style and
+  timezone while the server wrote its own, so the two can differ (seen and fixed on the web Inbox, 2026-12-23).
+  Work the label out on the server with `localToday().tz`, as `web/src/app/inbox/page.tsx` does.
+- `seed-ppl-copy`: the built-in "Push / Pull / Legs" plan says "6-day split" but has 3 days (`src/db/seed.ts`).
+- [x] `section-label-inset` (2026-12-22, no inset any more): `SectionLabel` added `px-1`, so labels sit 4 px further in than the cards and stat strips
+  under them. This shows on every screen, so fix it app-wide and check each screen.
+- `photo-viewer`: tapping a summary photo does nothing yet. Open it full screen with swipe (and later share).
+- [x] `ui-pass-cards` (2026-12-22, passes `home-logging`, `workout-page` and `app-polish` in the design history): the Home feed cards
+  after #487 feel bigger and less subtle, with a weaker hierarchy than before; the workout detail feels
+  compact. Not wrong, to be revisited together. Before/after: `before-pr487/`, `after-pr487/` and
+  `docs/design/screens/before/` (Nov 4). Pulso notes: [design/REFERENCES.md](design/REFERENCES.md).
+  Hevy/Strong refs to come from the owner.
+
+## Exercise Progress + arrangeable sections — follow-ups (2026-12-09)
+
+The exercise Progress tab is one range (1M/3M/1Y/All) over sections: overview, the three trend charts, best
+weight by reps and records on by default; sets per week and rep ranges off until turned on (Customize).
+Maths: `src/contracts/progress/exercise-progress.ts` (MCP `get_exercise_history.progress`, web exercise page).
+
+- `sections-more-screens`: offer Customize on Home and the main Progress tab (same hook and pref).
+- `web-exercise-charts`: the web exercise page shows overview, rep bests and records in the saved order;
+  it has no range control, and no e1RM/volume/frequency/mix charts yet.
+- `exercise-history-limit`: the History tab reads only the last 10 sets (`getExerciseHistory` default), so it
+  shows two or three sessions. Page it by session in a virtualized list.
+- `progress-utc-day`: MCP and web group sets by the UTC day of the workout start; the app uses the local day.
+  A late-evening session can land on the next day there.
+
+## Web pass (docs/design/WEB-PASS.md, agreed 2026-12-10)
+
+Build in order without asking; each slice updates FLOWS.md and runs the
+screen catalogue (`web/e2e/catalogue.spec.ts`, CATALOGUE=1) before and after.
+
+1. ✅ `web-shell`: sidebar with Today, nesting, rail, inbox count, account
+   menu; phone bottom bar + More sheet.
+2. ✅ `web-language` (2026-12-22): `PageHeader` (title, plain-words line, action),
+   sentence-case section headings, content treatment (stats/charts in
+   cards, lists plain); Home first, then every page.
+3. `web-states`: first-run / filtered / error / loading on every route;
+   Getting started card on Home that ticks itself off.
+4. `web-ask-panel`: Ask as a side panel with page context, IndexedDB
+   thread history (search, rename, delete), dictation.
+5. Screen passes in WEB-PASS §6 order (Workouts month groups + heat strip,
+   Exercises search-first, Body = bodyweight + measurements + plan trend…).
+6. Later, opt-in: synced chat threads (`web-ask-threads`).
+7. `web-perf` (measured 2026-12-10, `pnpm perf`, throttled mid-range phone).
+   Server is fast (TTFB 0.1–0.26 s); the cost is client JavaScript.
+   - Home: LCP 4.5 s, TBT 0.7 s. Progress: TBT 0.9 s, 415 KB JS. Ask: LCP
+     3.8 s.
+   - The largest text only paints after hydration. Ask's consent gate
+     renders after a localStorage read: move consent to a cookie so the
+     server renders the right state.
+   - Trim client components in the shell (palette, sidebar, mascot) and on
+     Progress (charts behind interaction or viewport).
+   - Goal: LCP ≤ 2.5 s, TBT ≤ 300 ms, then tighten the error budgets in
+     `web/lighthouserc.cjs` to match.
+   - Done: long link lists no longer prefetch every row (#507). Body map
+     is a cached sprite: Home HTML went from 63 KB to 18 KB gzipped. The
+     landing page loads only when signed out. The training calendar is one
+     grid, so Progress HTML went from 269 KB to 154 KB and TBT from 937 to
+     683 ms.
+   - Next, in order:
+     1. **Motion.** It's 104 KB on every signed-in page. Use `LazyMotion`
+        + `m` in ui-stacks, with features loaded after hydration (domMax
+        for `layoutId`). Swap the `animate()` count-ups for a small rAF
+        tween that starts from the server-rendered final value, so no "0 kg"
+        shows before JS runs.
+     2. **Home paint.** The headline text is in the DOM at 0.18 s but paints
+        at 1.2 s, behind hydration's long tasks (4× CPU). Less startup JS
+        (item 1) is what moves it.
+     3. **Clerk in production** (owner, 2026-12-10: low priority while the app is in early use). Demo mode doesn't measure it: production
+        also loads clerk-js from Clerk's CDN. Check the bundle with a
+        Vercel preview + Speed Insights, and consider rendering
+        ClerkProvider only around what needs it (account menu, Ask, export).
+     4. **Ask.** Move consent to a cookie, so the server renders the right
+        state instead of a blank gate.
+     5. **Root layout.** It awaits auth() then the mascot lookup before any
+        byte. Pass the mascot as a promise.
+
+Known: the sidebar's live parts load with the layout, so they refresh on
+reload or a server action, not on every client navigation.
+
 ## Web — remaining (2026-11-30)
 
 - `landing-v3-followups` (2026-12-07, docs/design/LANDING-V3.md §4):
@@ -496,24 +783,72 @@ no native build needed. Pick in order; each step is usable alone.
    503 `{ error: 'disabled', access: 'paused' | 'feature_off' }`, so current
    apps stay quiet. Not yet: `ai.memory` has a key but no server check (Ask
    memory rides on `ai.ask`); `ai_user_tiers` table can be dropped next.
-2. `access-app`: `['access']` query (new `access` endpoint returning
-   `resolveAccess`), hide off features, "Access paused", read `access` on 503.
-3. `profiles`: `access_profiles` + `account_access.profile_id`, resolution
-   in the contract (profile → overrides → flags), `defaults` applied on the
-   phone as starting values. Managed in the Supabase table editor at first.
-4. `access-invites`: Clerk restricted sign-up; the invitation's metadata
-   sets the starting profile on first sign-in. (A friend can be onboarded here.)
-5. `people-web`: owner/staff dashboard on web via a `people` edge function:
-   list, profile and overrides, suspend, invites, `ai_flags`.
-6. `concerns`: "Message Chris" / "Report a problem" with context,
-   `threads` + `thread_messages`, web inbox, reply notification.
-7. `coach-link`: `relationships` (coach scopes, accept / end),
-   `coach_proposals`, proposal review on the phone, per-friend auto-apply,
-   web plan editor, MCP `list_people` / `get_person_summary` /
-   `propose_plan_for`.
+2. [x] `access-app`: `people` function `GET /me`, `src/lib/access.ts`
+   (`useFeature`), AI plans / MCP / Ask hidden when off, "Access paused"
+   screen.
+3. [x] `profiles`: `access_profiles` + `account_access.profile_id`
+   (`supabase/access-profiles.sql`), resolution in the contract. A profile
+   can't grant owner or staff. `defaults` are stored, applied with step 4.
+4. [x] `access-invites`: Clerk is Invite-only (2026-12-15); `/admin/people`
+   on web sends, shares and cancels invites; `/join` creates the account,
+   `/welcome` hands over to the app; the profile is claimed on the first
+   request (`_shared/edge/access.ts`) and its `defaults` fill in onboarding.
+   Check: `node scripts/people-check.mjs self-test`. Follow-ups: one real
+   join end to end (needs a second email); Clerk is still a development
+   instance (`clerk-production` before more than a few friends join).
+5. [x] `people-web`: `/admin/people` lists accounts; a person page sets
+   profile, single switches and pause; switches for everyone; the web hides
+   what is off. Rules in `src/contracts/access/people.ts`. Check:
+   `node scripts/people-check.mjs self-test` (and `try-edit <test account>`).
+   Follow-ups: more than 200 accounts needs paging; plan status and open
+   concerns on the list come with steps 6 and 7.
+6. [x] `concerns`: Settings → Messages and "Report a problem" (workout,
+   exercise, plan) with context; `supabase/threads.sql`; `/messages` and
+   `/admin/messages` on web; a reply is an inbox item. Replaces feedback.
+   Checks: `supabase/tests/threads-access.sql` (access, rolls back) and
+   `node scripts/people-check.mjs messages <test thread>`.
+   Surfaces: app and web done; Ask and MCP explain it through `get_help`
+   (`contact`), but can't read or send messages.
+   Follow-ups: a push for replies comes with Build 4; the owner answers on
+   the web only; block and report come with step 7, before two people can
+   write to each other.
+7. [x] `coach-link`: ask to coach from a person's page on the web; the friend
+   accepts, picks what is shared, changes it or ends it (app and web); the
+   coach sees training and stuck points on the person page.
+   `supabase/relationships.sql`, `src/contracts/people/coach.ts`.
+   Checks: `supabase/tests/coach-access.sql` (access, rolls back) and
+   `node scripts/people-check.mjs coach <user id>`.
+   Surfaces: app and web done; Ask and MCP explain it through `get_help`
+   (`coach`), and read other people's training only in 7b.
+   Follow-ups: `coach-hide-workout` (hide one workout from a coach, needs a
+   synced column); last trained and plan status on the people list.
+7b. `coach-plans` (**next**): `coach_proposals`, proposal review on the phone,
+   per-friend auto-apply, web plan editor, messages between coach and friend
+   with block and report, MCP `list_people` / `get_person_summary` /
+   `propose_plan_for`. Adds the `edit_plans` and `message` scopes.
 8. `feed-mine`: Recent workouts as a feed (newest first, type filters), own data only.
 9. `social-profiles`: public/private profile, follow + requests (`follow`
-   relationships), block, RLS.
+   relationships), block, RLS. **Groundwork done 2026-12-08**
+   ([decisions/PROFILE.md](./decisions/PROFILE.md)): visibility + @handle
+   contracts (`src/contracts/social/`), `profiles` columns, `handles` +
+   `claim_handle` / `handle_available` (`supabase/profile.sql`, live), new
+   Profile tab, Edit profile, Privacy, View as, web `/profile`, `get_profile`
+   identity for MCP/Ask. Still for this step: read policies for followers
+   that mirror `canSee` (with a test running the contract truth table
+   against them), follow counts in the counts row, people search by handle.
+   Profile follow-ups (do before or with step 9):
+   - `profile-media`: upload avatar + banner to a `profile-media` bucket via
+     the photo blob queue (today both are device files, so web and a second
+     phone show initials / plain banner).
+   - `profile-item-visibility`: `visibility` on `workout_logs`,
+     `workout_photos`, `user_templates` + the per-item picker (summary screen
+     belongs with the workout-page work; photos never shared unless ticked).
+   - `profile-tools-homes`: Calculators in the session exercise menu and on
+     the exercise page (gym-loop surface: Hevy/Strong side-by-side first).
+   - `profile-mood-inputs`: rest-day input for Tilt (active program), and
+     the recent-PR input on web (`profileMood` gets `recentPr: false` there).
+   - `profile-web-edit`: banner, photo and pinned lifts editable on web
+     (handle, bio and privacy already are).
 10. `social-feed`: Following / All filters, reactions, Focus mode toggle.
 11. `share-copy`: copy a visible workout or routine, with credit.
 12. Later: comments (after report/block), mobile people inbox, group
@@ -530,6 +865,10 @@ Deploy first (both still required):
 - Re-run full `supabase/sync-schema.sql` (idempotent). **Blocking since #259:**
   it creates the `sync_push` RPC; until it is deployed every sync stops with
   “Sync server is out of date” and edits wait in the outbox.
+- The same re-run adds `synced_at` (2026-12-23), which lets a second device get
+  workouts logged offline on the first. Matrix row to add: A logs offline, B logs
+  online and syncs, A comes back online, B syncs: B shows both.
+- Check who sees what after any policy change: `supabase/tests/sync-access.sql`.
 - Confirm tables: `body_measurements`, `user_programs`,
   `user_program_workouts`, `user_active_program`, `user_preferences`,
   `workout_photos` (+ private Storage bucket `workout-photos`).
@@ -687,7 +1026,7 @@ the new protocol before #139/#140/#201 close.
 
 - [#139](https://github.com/chrisdco/incline/issues/139) push batch head-of-line blocking + poison rows — **addressed** (per-row status, quarantine at 8 attempts, keyset paging past 200); close after the matrix
 - [#140](https://github.com/chrisdco/incline/issues/140) shared pull cursor stalls / under-pulls big restores — **addressed** (per-table `(updated_at, id)` cursors, page until exhausted, transactional pages, blocked-row retry set); close after the matrix
-- [#143](https://github.com/chrisdco/incline/issues/143) two-device concurrent edits silently lose one side — **partly**: LWW is now atomic server-side with deterministic ties; still whole-row and device clock (decide server timestamps / field merge from the matrix)
+- [#143](https://github.com/chrisdco/incline/issues/143) two-device concurrent edits silently lose one side — **fixed in code** ([SYNC-MERGE](./decisions/SYNC-MERGE.md)); needs `supabase/sync-schema.sql` run again on the server, before the app update. Left: app settings still merge as one row
 - [#199](https://github.com/chrisdco/incline/issues/199) outbox write amplification per keystroke — **addressed** (one transaction per committed field, volume recomputed at finish, #260); close after a session smoke
 - [#201](https://github.com/chrisdco/incline/issues/201) wrong-audience JWT retries forever — **addressed** (local aud/role/exp/sub pre-flight, auth errors stop the run and never bump attempts); close after the matrix
 
@@ -802,6 +1141,36 @@ step's issue is opened when it starts. Evals live in [evals/](../evals/README.md
     weeks, swap exercise, rename; preview + one undo. `evals/plan-edit`.
   - [ ] Device test of the builder, check-ins and plan edits.
   - [ ] Community/marketplace plans (later).
+  - [ ] **Plans direction** ([decisions/PLANS.md](decisions/PLANS.md) §11), in order:
+    - [x] `plans-overview`: Programs → Plans in copy; plan screen opens on
+      this week, today first; phases (Base/Build/Peak/Deload, derived);
+      adherence; sets per muscle vs the PROGRAMMING band. App, web plan page,
+      MCP/Ask `list_programs` (`plan`, MCP 1.4.0).
+    - [x] `plans-goal-end`: `goal`, `body_goal`, `key_lifts` (SQLite + `user_programs`;
+      the end date is start + weeks, no column). A finished plan schedules
+      nothing (Home, Ask, web, MCP say so) and offers Run it again; editor sets
+      goal, bodyweight goal, key lifts with targets; the builder sets the goal
+      and its main lifts; key lifts show on track on the plan screen, the
+      exercise page, the web plan page and MCP/Ask `list_programs` (`goal`,
+      MCP 1.6.0). Bundled plans get default goals in code.
+      - [ ] Follow-ups: goal and key lifts in the web plan editor and MCP
+        `edit_program`; key-lift line on the workout summary; "by date" in
+        the editor (`weeksUntil` is in the contract). MCP reads key lifts
+        from the recent-sets window (last 150 workouts).
+    - [ ] `plans-shift`: missed sessions move to the next open day, a missed
+      week pauses (`shift_days` on the active plan); replaces the catch-up card.
+    - [ ] `plans-report`: end-of-plan report + phase completion (Tilt), app,
+      web, MCP `get_plan_report`.
+    - [ ] `plans-adapt`: plateau-in-phase context, deload pulled forward,
+      readiness → today at deload volume, autonomy modes.
+    - [ ] `plans-crowds`: builder presets (time-poor, returning, beginner),
+      restart from Base.
+    - [ ] Coach view: proposals carry the plan contract; person page and
+      `get_person_summary` run `planOverview` (PEOPLE step 7).
+    - Known limits of `plans-overview`: web and MCP count days in UTC (no
+      viewer timezone), as `next_workout` already does; bundled (seed)
+      plans have no server overview (not synced); Home's Today card still
+      cycled a finished plan until `plans-goal-end` (fixed).
 - [ ] **4. Smart surfaces + personalisation:**
   - [ ] **Ask chat** — design in [AI-CHAT.md](decisions/AI-CHAT.md): device-side
     agent loop (own OpenAI-compatible adapter), `ai-chat` streaming proxy,

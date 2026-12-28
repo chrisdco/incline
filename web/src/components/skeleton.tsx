@@ -20,14 +20,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 const box = "rounded-2xl border border-hairline bg-surface-1";
 
-/** Title, then a stack of row cards: workouts, routines, programs, exercises. */
-export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+/** Title, then row cards (routines, plans) or, `plain`, hairline rows (workouts, exercises). */
+export function ListSkeleton({ rows = 6, plain = false }: { rows?: number; plain?: boolean }) {
   return (
     <Shell>
       <Bar className="h-8 w-40" />
-      <div className="flex flex-col gap-3">
+      <div className={plain ? "divide-y divide-hairline border-y border-hairline" : "flex flex-col gap-3"}>
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className={cn(box, "h-[74px]")} />
+          <div key={i} className={plain ? "h-[66px]" : cn(box, "h-[74px]")} />
         ))}
       </div>
     </Shell>
@@ -45,7 +45,7 @@ export function DetailSkeleton({ stats = 3, sections = 2 }: { stats?: number; se
       {stats > 0 ? (
         <div className={cn("grid grid-cols-2 gap-3", stats >= 4 ? "md:grid-cols-4" : "md:grid-cols-3")}>
           {Array.from({ length: stats }, (_, i) => (
-            <div key={i} className={cn(box, "h-24")} />
+            <Bar key={i} className="h-12" />
           ))}
         </div>
       ) : null}

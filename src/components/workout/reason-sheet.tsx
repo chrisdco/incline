@@ -3,12 +3,14 @@ import { View } from 'react-native';
 import { Body, Caption, Text } from '@/components/common/text';
 import { ListRow, SectionLabel } from '@/components/layout';
 import { Sheet } from '@/components/ui/sheet';
-import { formatWeight } from '@/db/calc';
-import { describeSets, RULE_LABEL, type CoachingReason } from '@/coaching/reason';
+import { describeSets, registeredRule, RULE_LABEL, type CoachingReason } from '@/coaching/reason';
+import { describeTargets } from '@/coaching/targets-text';
+import { gradeText } from '@/contracts/coaching/training-rules';
 
 /**
  * "Why this weight?" — compact explanation of a load suggestion.
- * Sentence first, then the inputs the rule saw, then the rule name.
+ * Sentence first, then the inputs the rule saw, then the rule: why we use it
+ * and how sure we are (docs/decisions/TRAINING-RULES.md).
  * Read-only: the numbers come from `suggestNextLoad`, this only shows them.
  */
 export function ReasonSheet({
@@ -22,6 +24,7 @@ export function ReasonSheet({
 }) {
   const i = reason.inputs;
   const out = reason.output;
+  const rule = registeredRule(reason.rule);
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Why this weight?">
       <View className="gap-4 pb-4">
@@ -31,21 +34,18 @@ export function ReasonSheet({
         ))}
         {i ? (
           <View>
-            <SectionLabel>Inputs</SectionLabel>
+            <SectionLabel>Based on</SectionLabel>
             <ListRow title="Last session" subtitle={lastSubtitle(reason)}>
               <Text className="text-sm tabular-nums text-muted-foreground">
                 {describeSets(i.lastSets, i.unit)}
               </Text>
             </ListRow>
-            <ListRow title="Target">
+            <ListRow title="Rep range" subtitle={i.rangeSource === 'usual' ? 'The reps you usually do' : 'From your routine'}>
               <Text className="text-sm tabular-nums text-muted-foreground">
-                {i.targetSets} × {i.targetRepsMin}–{i.targetRepsMax}
+                {i.targetRepsMin}–{i.targetRepsMax}
               </Text>
             </ListRow>
-            <ListRow title="Sessions at top of range">
-              <Text className="text-sm tabular-nums text-muted-foreground">{i.sessionsAtTarget}</Text>
-            </ListRow>
-            <ListRow title="Increment" subtitle={i.unitSource === 'exercise' ? 'Plate step, this exercise’s unit' : 'Plate step'}>
+            <ListRow title="Smallest step" subtitle={i.incrementSource === 'gym' ? 'From this gym’s plates' : undefined}>
               <Text className="text-sm tabular-nums text-muted-foreground">
                 {i.increment} {i.unit === 'metric' ? 'kg' : 'lb'}
               </Text>
@@ -61,12 +61,21 @@ export function ReasonSheet({
               </ListRow>
             ) : null}
             {out.kind === 'load' && out.weight > 0 ? (
-              <ListRow title="Suggested">
+              <ListRow title="Today">
                 <Text className="text-sm font-semibold tabular-nums text-foreground">
-                  {formatWeight(out.weight, i.unit)} × {out.reps}
+                  {describeTargets(out.targets, i.unit)}
                 </Text>
               </ListRow>
             ) : null}
+          </View>
+        ) : null}
+        {rule ? (
+          <View className="gap-1">
+            <SectionLabel>Why this rule</SectionLabel>
+            <Body>{rule.why}</Body>
+            <Caption>
+              {gradeText(rule.grade)}. {rule.sources.filter((s) => s.basis !== 'log').map((s) => s.label).join('; ')}.
+            </Caption>
           </View>
         ) : null}
         <Caption>

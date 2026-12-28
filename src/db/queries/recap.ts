@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { openDatabase } from '../client';
 import {
   formatVolume,
@@ -22,7 +23,6 @@ import type {
 import { getStreak } from './progress';
 import { getWorkingVolumes } from './helpers';
 
-const WEEK_MS = 7 * 86_400_000;
 const MONTH_NARROW = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 async function twelveMonthSeries(
@@ -123,7 +123,7 @@ function weekInsightLine(input: {
   if (input.prCount > 0) {
     parts.push(`${input.prCount} PR${input.prCount === 1 ? '' : 's'}`);
   }
-  if (input.sessions === 0) return 'Quiet week — a short session still counts.';
+  if (input.sessions === 0) return 'Quiet week. A short session still counts.';
   if (input.sessions >= 4) return `Strong week · ${parts.join(' · ')}`;
   if (input.prCount > 0) return `New records · ${parts.join(' · ')}`;
   return `Your week · ${parts.join(' · ')}`;
@@ -147,7 +147,7 @@ function monthInsightLine(input: {
   if (input.prCount > 0) {
     parts.push(`${input.prCount} PR${input.prCount === 1 ? '' : 's'}`);
   }
-  if (input.sessions === 0) return 'Quiet month — reset and build again.';
+  if (input.sessions === 0) return 'Quiet month. The next workout starts the new one.';
   if (input.sessions >= 12) return `Big month · ${parts.join(' · ')}`;
   if (input.prCount > 0) return `New records · ${parts.join(' · ')}`;
   return `Your month · ${parts.join(' · ')}`;
@@ -193,7 +193,7 @@ export async function getWeeklyRecap(
 ): Promise<WeeklyRecap> {
   const db = await openDatabase();
   const { startMs, endMs } = weekBounds(weekStartMs);
-  const prevStart = startMs - WEEK_MS;
+  const prevStart = addDays(startMs, -7);
   const weekStart = isoDate(startMs);
 
   const logs = await db.getAllAsync<{ id: number; started_at: number }>(
@@ -258,7 +258,7 @@ export async function getWeeklyRecap(
 /** Short notification body for the Sunday digest. */
 export function weeklyDigestNotificationBody(recap: WeeklyRecap, unit: Unit): string {
   if (recap.sessions === 0) {
-    return 'Quiet week so far — a short session still counts.';
+    return 'Quiet week so far. A short session still counts.';
   }
   const volumeLabel = formatVolume(recap.totalVolume, unit);
   return `${recap.sessions} session${recap.sessions === 1 ? '' : 's'} · ${volumeLabel}. ${recap.insightLine}`;
@@ -268,6 +268,28 @@ export function weeklyDigestNotificationBody(recap: WeeklyRecap, unit: Unit): st
  * Calendar-month recap. Pass any timestamp in the desired month;
  * defaults to the month containing `now`.
  */
+/**
+ * Finished workouts this calendar month and last, by start date. Home's
+ * "Beat last month" card used weekly buckets, which filed a week under the
+ * month it started in and overcounted.
+ */
+export async function getMonthSessionCounts(now = Date.now()): Promise<{ thisMonth: number; lastMonth: number }> {
+  const db = await openDatabase();
+  const cur = monthBounds(now);
+  const prev = monthBounds(cur.startMs - 1);
+  const row = await db.getFirstAsync<{ this_month: number | null; last_month: number | null }>(
+    `SELECT SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) AS this_month,
+            SUM(CASE WHEN started_at < ? THEN 1 ELSE 0 END) AS last_month
+     FROM workout_logs
+     WHERE ended_at IS NOT NULL AND deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+    cur.startMs,
+    cur.startMs,
+    prev.startMs,
+    cur.endMs,
+  );
+  return { thisMonth: row?.this_month ?? 0, lastMonth: row?.last_month ?? 0 };
+}
+
 export async function getMonthlyRecap(
   monthStartMs = Date.now(),
   unit: Unit = 'metric',

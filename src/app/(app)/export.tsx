@@ -86,7 +86,7 @@ export default function ExportScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
         <SectionLabel className="mb-1 mt-1">What to include</SectionLabel>
-        <Card>
+        <Card className="py-0">
           {EXPORT_SECTION_OPTIONS.map((opt, i) => (
             <View
               key={opt.id}
@@ -105,7 +105,7 @@ export default function ExportScreen() {
         </Card>
 
         <SectionLabel className="mb-1 mt-5">Date range</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <View className="flex-row flex-wrap gap-1.5 py-3">
             {EXPORT_RANGES.map((r) => (
               <Chip
@@ -120,7 +120,7 @@ export default function ExportScreen() {
         </Card>
 
         <SectionLabel className="mb-1 mt-5">Format</SectionLabel>
-        <Card>
+        <Card className="py-0">
           <View className="gap-3 py-3">
             <View className="flex-row gap-1.5">
               <Chip label="JSON" selected={format === 'json'} onPress={() => setFormat('json')} />

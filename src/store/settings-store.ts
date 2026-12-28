@@ -9,6 +9,8 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 
 import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
+import { sanitizeSectionLayout, sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
+import { WHATS_NEW } from '@/contracts/releases/whats-new';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
 import { usePushStore } from '@/store/push-store';
@@ -61,6 +63,7 @@ interface SettingsState extends Settings {
   setWeekStartsOn: (day: WeekStartsOn) => void;
   setKeepScreenAwake: (enabled: boolean) => void;
   setMusicControlsEnabled: (enabled: boolean) => void;
+  setWidgetHideWeights: (hide: boolean) => void;
   setWorkoutRemindersEnabled: (enabled: boolean) => void;
   setWorkoutReminderDays: (days: number[]) => void;
   setWorkoutReminderTime: (hour: number, minute: number) => void;
@@ -69,6 +72,8 @@ interface SettingsState extends Settings {
   setMonthlyRecapEnabled: (enabled: boolean) => void;
   setAbandonedNudgeEnabled: (enabled: boolean) => void;
   setStreakNudgeEnabled: (enabled: boolean) => void;
+  setPlanRemindersEnabled: (enabled: boolean) => void;
+  setUsageEventsEnabled: (enabled: boolean) => void;
   setMilestoneNudgeEnabled: (enabled: boolean) => void;
   markAbandonedNudged: (logId: number) => void;
   markStreakNudged: (weekKey: string) => void;
@@ -77,10 +82,15 @@ interface SettingsState extends Settings {
   toggleBodyMetric: (metric: BodyMetric) => void;
   setWeeklyWorkoutGoal: (goal: number) => void;
   dismissAnnouncement: (id: string) => void;
+  /** Every update up to now counts as seen: closing What's new, or signing up today. */
+  markWhatsNewSeen: () => void;
   setShowSessionGhost: (enabled: boolean) => void;
+  setShowStreaks: (enabled: boolean) => void;
   setMascot: (mascot: MascotPref) => void;
   /** Remember a deleted built-in routine so other devices hide it too (#195). */
   hideSeedTemplate: (id: number) => void;
+  /** Save one screen's section order/visibility; null restores the default. */
+  setSectionLayout: (screen: string, layout: SectionLayout | null) => void;
   setProgressionAutonomy: (mode: ProgressionAutonomy) => void;
   setExerciseMediaStyle: (style: ExerciseMediaStyle) => void;
   setExerciseMediaAnimation: (animation: ExerciseMediaAnimation) => void;
@@ -182,6 +192,7 @@ export const useSettings = create<SettingsState>()(
       calendarHeatMetric: 'volume',
       weekStartsOn: 'monday',
       keepScreenAwake: true,
+      widgetHideWeights: false,
       workoutRemindersEnabled: false,
       workoutReminderDays: [...DEFAULT_WORKOUT_REMINDER_DAYS],
       workoutReminderHour: 18,
@@ -194,6 +205,8 @@ export const useSettings = create<SettingsState>()(
       musicControlsEnabled: false,
       streakNudgeEnabled: false,
       milestoneNudgeEnabled: false,
+      planRemindersEnabled: false,
+      usageEventsEnabled: true,
       // Nudge caps live next to the toggles: device-local helpers, not prefs.
       lastAbandonedNudgeLogId: null,
       lastStreakNudgeWeekKey: null,
@@ -202,8 +215,10 @@ export const useSettings = create<SettingsState>()(
       weeklyWorkoutGoal: 4,
       dismissedAnnouncementIds: [],
       showSessionGhost: true,
+      showStreaks: true,
       mascot: DEFAULT_MASCOT,
       hiddenSeedTemplates: [],
+      sectionLayouts: {},
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -259,6 +274,7 @@ export const useSettings = create<SettingsState>()(
       setCalendarHeatMetric: (calendarHeatMetric) => set({ calendarHeatMetric }),
       setWeekStartsOn: (weekStartsOn) => set({ weekStartsOn }),
       setKeepScreenAwake: (keepScreenAwake) => set({ keepScreenAwake }),
+      setWidgetHideWeights: (widgetHideWeights) => set({ widgetHideWeights }),
       setWorkoutRemindersEnabled: (workoutRemindersEnabled) => set({ workoutRemindersEnabled }),
       setWorkoutReminderDays: (days) => set({ workoutReminderDays: sanitizeReminderDays(days) }),
       setWorkoutReminderTime: (hour, minute) =>
@@ -276,6 +292,8 @@ export const useSettings = create<SettingsState>()(
       setAbandonedNudgeEnabled: (abandonedNudgeEnabled) => set({ abandonedNudgeEnabled }),
       setMusicControlsEnabled: (musicControlsEnabled) => set({ musicControlsEnabled }),
       setStreakNudgeEnabled: (streakNudgeEnabled) => set({ streakNudgeEnabled }),
+      setPlanRemindersEnabled: (planRemindersEnabled) => set({ planRemindersEnabled }),
+      setUsageEventsEnabled: (usageEventsEnabled) => set({ usageEventsEnabled }),
       setMilestoneNudgeEnabled: (milestoneNudgeEnabled) => set({ milestoneNudgeEnabled }),
       markAbandonedNudged: (logId: number) => set({ lastAbandonedNudgeLogId: logId }),
       markStreakNudged: (weekKey: string) => set({ lastStreakNudgeWeekKey: weekKey }),
@@ -287,12 +305,12 @@ export const useSettings = create<SettingsState>()(
         set({ enabledBodyMetrics: sanitizeEnabledBodyMetrics(metrics) }),
       toggleBodyMetric: (metric) =>
         set((s) => {
-          if (metric === 'bodyweight') return s;
           const has = s.enabledBodyMetrics.includes(metric);
           const next = has
             ? s.enabledBodyMetrics.filter((m) => m !== metric)
             : [...s.enabledBodyMetrics, metric];
-          return { enabledBodyMetrics: sanitizeEnabledBodyMetrics(next) };
+          // The last one stays: a page with nothing to measure has no way on.
+          return next.length > 0 ? { enabledBodyMetrics: sanitizeEnabledBodyMetrics(next) } : s;
         }),
       setWeeklyWorkoutGoal: (weeklyWorkoutGoal) =>
         set({ weeklyWorkoutGoal: sanitizeWeeklyGoal(weeklyWorkoutGoal) }),
@@ -300,8 +318,21 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({
           dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, id]),
         })),
+      markWhatsNewSeen: () =>
+        set((s) => ({
+          dismissedAnnouncementIds: sanitizeDismissedIds([...s.dismissedAnnouncementIds, ...WHATS_NEW.map((i) => i.id)]),
+        })),
       setShowSessionGhost: (showSessionGhost) => set({ showSessionGhost }),
+      setShowStreaks: (showStreaks) => set({ showStreaks }),
       setMascot: (mascot) => set({ mascot }),
+      setSectionLayout: (screen, layout) =>
+        set((s) => {
+          const next = { ...s.sectionLayouts };
+          const clean = layout ? sanitizeSectionLayout(layout) : null;
+          if (clean) next[screen] = clean;
+          else delete next[screen];
+          return { sectionLayouts: next };
+        }),
       hideSeedTemplate: (id) => set((s) => ({ hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, id]) })),
       setProgressionAutonomy: (progressionAutonomy) => set({ progressionAutonomy }),
       setExerciseMediaStyle: (exerciseMediaStyle) => set({ exerciseMediaStyle }),
@@ -331,6 +362,7 @@ export const useSettings = create<SettingsState>()(
         calendarHeatMetric: s.calendarHeatMetric,
         weekStartsOn: s.weekStartsOn,
         keepScreenAwake: s.keepScreenAwake,
+        widgetHideWeights: s.widgetHideWeights,
         workoutRemindersEnabled: s.workoutRemindersEnabled,
         workoutReminderDays: s.workoutReminderDays,
         workoutReminderHour: s.workoutReminderHour,
@@ -342,6 +374,8 @@ export const useSettings = create<SettingsState>()(
         abandonedNudgeEnabled: s.abandonedNudgeEnabled,
         musicControlsEnabled: s.musicControlsEnabled,
         streakNudgeEnabled: s.streakNudgeEnabled,
+        planRemindersEnabled: s.planRemindersEnabled,
+        usageEventsEnabled: s.usageEventsEnabled,
         milestoneNudgeEnabled: s.milestoneNudgeEnabled,
         lastAbandonedNudgeLogId: s.lastAbandonedNudgeLogId,
         lastStreakNudgeWeekKey: s.lastStreakNudgeWeekKey,
@@ -350,8 +384,10 @@ export const useSettings = create<SettingsState>()(
         weeklyWorkoutGoal: s.weeklyWorkoutGoal,
         dismissedAnnouncementIds: s.dismissedAnnouncementIds,
         showSessionGhost: s.showSessionGhost,
+        showStreaks: s.showStreaks,
         mascot: s.mascot,
         hiddenSeedTemplates: s.hiddenSeedTemplates,
+        sectionLayouts: s.sectionLayouts,
         exerciseWeightUnits: s.exerciseWeightUnits,
         dumbbellLoadDefault: s.dumbbellLoadDefault,
         exerciseDumbbellLoads: s.exerciseDumbbellLoads,
@@ -383,6 +419,7 @@ export const useSettings = create<SettingsState>()(
             : 'volume',
           weekStartsOn: isWeekStartsOn(p.weekStartsOn) ? p.weekStartsOn : 'monday',
           keepScreenAwake: typeof p.keepScreenAwake === 'boolean' ? p.keepScreenAwake : true,
+          widgetHideWeights: typeof p.widgetHideWeights === 'boolean' ? p.widgetHideWeights : false,
           showRpe: typeof p.showRpe === 'boolean' ? p.showRpe : true,
           aiExplanationsEnabled:
             typeof p.aiExplanationsEnabled === 'boolean' ? p.aiExplanationsEnabled : false,
@@ -407,6 +444,9 @@ export const useSettings = create<SettingsState>()(
           musicControlsEnabled: p.musicControlsEnabled === true,
           streakNudgeEnabled:
             typeof p.streakNudgeEnabled === 'boolean' ? p.streakNudgeEnabled : false,
+          planRemindersEnabled:
+            typeof p.planRemindersEnabled === 'boolean' ? p.planRemindersEnabled : false,
+          usageEventsEnabled: typeof p.usageEventsEnabled === 'boolean' ? p.usageEventsEnabled : true,
           milestoneNudgeEnabled:
             typeof p.milestoneNudgeEnabled === 'boolean' ? p.milestoneNudgeEnabled : false,
           lastAbandonedNudgeLogId:
@@ -418,8 +458,10 @@ export const useSettings = create<SettingsState>()(
           weeklyWorkoutGoal: sanitizeWeeklyGoal(p.weeklyWorkoutGoal),
           dismissedAnnouncementIds: sanitizeDismissedIds(p.dismissedAnnouncementIds),
           showSessionGhost: typeof p.showSessionGhost === 'boolean' ? p.showSessionGhost : true,
+          showStreaks: p.showStreaks !== false,
           mascot: isMascotPref(p.mascot) ? p.mascot : DEFAULT_MASCOT,
           hiddenSeedTemplates: sanitizeSeedIds(p.hiddenSeedTemplates),
+          sectionLayouts: sanitizeSectionLayouts(p.sectionLayouts),
           progressionAutonomy: isProgressionAutonomy(p.progressionAutonomy) ? p.progressionAutonomy : DEFAULT_PROGRESSION_AUTONOMY,
           exerciseMediaStyle: isExerciseMediaStyle(p.exerciseMediaStyle) ? p.exerciseMediaStyle : 'auto',
           exerciseMediaAnimation: isExerciseMediaAnimation(p.exerciseMediaAnimation)
@@ -488,6 +530,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
     hapticsEnabled: true,
     restSoundEnabled: true,
     keepScreenAwake: true,
+    widgetHideWeights: false,
     workoutRemindersEnabled: false,
     workoutReminderDays: [...DEFAULT_WORKOUT_REMINDER_DAYS],
     workoutReminderHour: 18,
@@ -500,6 +543,8 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
     musicControlsEnabled: false,
     streakNudgeEnabled: false,
     milestoneNudgeEnabled: false,
+    planRemindersEnabled: false,
+    usageEventsEnabled: true,
     exerciseMediaStyle: 'auto' as const,
     exerciseMediaAnimation: 'cycle' as const,
     devExerciseMediaOverride: 'off' as const,
@@ -521,8 +566,10 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       autoStartRest: ACCOUNT_PREF_DEFAULTS.autoStartRest,
       defaultRestSeconds: ACCOUNT_PREF_DEFAULTS.defaultRestSeconds,
       showSessionGhost: ACCOUNT_PREF_DEFAULTS.showSessionGhost,
+      showStreaks: ACCOUNT_PREF_DEFAULTS.showStreaks,
       mascot: ACCOUNT_PREF_DEFAULTS.mascot,
       hiddenSeedTemplates: [],
+      sectionLayouts: {},
       exerciseWeightUnits: {},
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
@@ -546,7 +593,9 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
 }
 
 export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void {
-  const prefs = pickAccountPrefs(payload);
+  // A row written by an older app or by the web may lack a key: that says
+  // nothing about it, so keep what this phone has instead of the default.
+  const prefs = pickAccountPrefs({ ...pickAccountPrefs({ ...useSettings.getState() }), ...payload });
   const remoteAccent = isAccentTheme(prefs.accentTheme) ? prefs.accentTheme : DEFAULT_ACCENT_THEME;
   suppressPrefSync = true;
   try {
@@ -568,6 +617,7 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       autoStartRest: prefs.autoStartRest,
       defaultRestSeconds: prefs.defaultRestSeconds,
       showSessionGhost: prefs.showSessionGhost,
+      showStreaks: prefs.showStreaks,
       mascot: prefs.mascot,
       exerciseWeightUnits: sanitizeExerciseWeightUnits(prefs.exerciseWeightUnits),
       progressionAutonomy: prefs.progressionAutonomy,
@@ -576,6 +626,7 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       // A union, never a replace: a device holding an older list must not
       // bring a deleted built-in routine back.
       hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, ...prefs.hiddenSeedTemplates]),
+      sectionLayouts: prefs.sectionLayouts,
     }));
   } finally {
     suppressPrefSync = false;

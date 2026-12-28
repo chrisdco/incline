@@ -1,4 +1,8 @@
+import { suggestRoutine } from '@/contracts/plans/next-workout';
+import { typicalDuration, type TypicalDuration } from '@/contracts/templates/last-done';
 import { openDatabase } from '../client';
+import { usualRepRange } from '@/contracts/coaching/set-targets';
+import { countsAsRoutineSet } from '@/contracts/templates/session-changes';
 import { clampWarmups } from '@/contracts/templates/warmups';
 import { newUuid } from '@/lib/uuid';
 import { enqueueSync } from '@/sync/outbox';
@@ -65,6 +69,37 @@ export interface TemplateSummary {
   muscleFocus: MuscleGroup[];
   /** First few exercise names (for previews). */
   exerciseNames: string[];
+  /** Start of the last finished workout from this routine; null when never done. */
+  lastDoneAt: number | null;
+  /** From the last few finished workouts; null until there is one. */
+  typical: TypicalDuration | null;
+}
+
+/** Workouts the usual time is taken from: recent enough to follow a changed routine. */
+const TYPICAL_FROM = 5;
+
+/** Usual time per routine, in one query for any number of routines. */
+export async function getTypicalDurations(templateIds: readonly number[]): Promise<Map<number, TypicalDuration>> {
+  const out = new Map<number, TypicalDuration>();
+  if (templateIds.length === 0) return out;
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ template_id: number; s: number }>(
+    `SELECT template_id, s FROM (
+       SELECT template_id, duration_seconds AS s,
+              ROW_NUMBER() OVER (PARTITION BY template_id ORDER BY started_at DESC) AS rn
+       FROM workout_logs
+       WHERE template_id IN (${templateIds.map(() => '?').join(',')})
+         AND ended_at IS NOT NULL AND deleted_at IS NULL AND duration_seconds > 0
+     ) WHERE rn <= ${TYPICAL_FROM}`,
+    ...templateIds,
+  );
+  const byId = new Map<number, number[]>();
+  for (const r of rows) byId.set(r.template_id, [...(byId.get(r.template_id) ?? []), r.s]);
+  for (const [id, seconds] of byId) {
+    const t = typicalDuration(seconds);
+    if (t) out.set(id, t);
+  }
+  return out;
 }
 
 export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
@@ -73,7 +108,7 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     'SELECT * FROM workout_templates WHERE deleted_at IS NULL ORDER BY name',
   );
   if (rows.length === 0) return [];
-  // Three batched queries total (was three per template). Rows arrive in
+  // Five batched queries total (was three per template). Rows arrive in
   // template sort order so per-template muscles/names keep their order.
   const ids = rows.map((t) => t.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -89,6 +124,14 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
      WHERE template_id IN (${placeholders}) AND deleted_at IS NULL GROUP BY template_id`,
     ...ids,
   );
+  const lastRows = await db.getAllAsync<{ template_id: number; at: number }>(
+    `SELECT template_id, MAX(started_at) as at FROM workout_logs
+     WHERE template_id IN (${placeholders}) AND ended_at IS NOT NULL AND deleted_at IS NULL
+     GROUP BY template_id`,
+    ...ids,
+  );
+  const typicalById = await getTypicalDurations(ids);
+  const lastById = new Map(lastRows.map((r) => [r.template_id, r.at]));
   const countById = new Map(countRows.map((r) => [r.template_id, r.c]));
   const musclesById = new Map<number, Set<MuscleGroup>>();
   const namesById = new Map<number, string[]>();
@@ -104,34 +147,27 @@ export async function listTemplateSummaries(): Promise<TemplateSummary[]> {
     exerciseCount: countById.get(t.id) ?? 0,
     muscleFocus: [...(musclesById.get(t.id) ?? [])],
     exerciseNames: namesById.get(t.id) ?? [],
+    lastDoneAt: lastById.get(t.id) ?? null,
+    typical: typicalById.get(t.id) ?? null,
   }));
   return out;
 }
 
-export async function getSuggestedTemplate(): Promise<WorkoutTemplate | null> {
+export async function getSuggestedTemplate(now = Date.now()): Promise<WorkoutTemplate | null> {
   const db = await openDatabase();
-  const last = await db.getFirstAsync<{ template_id: number | null }>(
-    'SELECT template_id FROM workout_logs WHERE ended_at IS NOT NULL AND template_id IS NOT NULL AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1',
+  const recent = await db.getAllAsync<{ routineId: number; startedAt: number }>(
+    `SELECT w.template_id AS routineId, w.started_at AS startedAt FROM workout_logs w
+     JOIN workout_templates t ON t.id = w.template_id AND t.deleted_at IS NULL
+     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL
+     ORDER BY w.started_at DESC LIMIT 60`,
   );
-  if (last?.template_id) {
-    const recent = await getTemplate(last.template_id);
-    if (recent) return recent;
-  }
-  const frequent = await db.getFirstAsync<{ template_id: number }>(
-    `SELECT template_id, COUNT(*) as c FROM workout_logs
-     WHERE ended_at IS NOT NULL AND template_id IS NOT NULL AND deleted_at IS NULL
-       AND started_at >= ?
-     GROUP BY template_id ORDER BY c DESC LIMIT 1`,
-    Date.now() - 30 * 86_400_000,
-  );
-  if (frequent?.template_id) {
-    const t = await getTemplate(frequent.template_id);
-    if (t) return t;
-  }
-  const first = await db.getFirstAsync<{ id: number }>(
-    'SELECT id FROM workout_templates WHERE deleted_at IS NULL ORDER BY is_custom DESC, name ASC LIMIT 1',
-  );
-  return first ? getTemplate(first.id) : null;
+  const first = recent.length
+    ? null
+    : await db.getFirstAsync<{ id: number }>(
+        'SELECT id FROM workout_templates WHERE deleted_at IS NULL ORDER BY is_custom DESC, name ASC LIMIT 1',
+      );
+  const id = suggestRoutine(recent, now, first?.id ?? null);
+  return id == null ? null : getTemplate(id);
 }
 
 export async function enqueueTemplateUpsert(tx: Tx, templateId: number): Promise<void> {
@@ -351,17 +387,19 @@ export function sanitizeEstimatedMinutes(value: unknown, fallback = 45): number 
   return Math.min(240, Math.max(5, Math.round(value)));
 }
 
+/** `difficulty` null = the person's own level. */
 export async function createTemplate(
   name: string,
   description: string,
-  difficulty: Difficulty,
+  difficulty: Difficulty | null,
   estimatedMinutes = 45,
 ): Promise<number> {
   const now = Date.now();
   const uuid = newUuid();
   return mutate(TEMPLATE_TABLES, async (tx) => {
     const res = await tx.runAsync(
-      `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at) VALUES (?, ?, 'strength', ?, ?, 1, ?, ?, ?)`,
+      `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+       VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, 1, ?, ?, ?)`,
       name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), uuid, now, now,
     );
     await enqueueTemplateUpsert(tx, res.lastInsertRowId);
@@ -601,7 +639,8 @@ export async function createDeloadTemplate(sourceId: number): Promise<number> {
 
 /**
  * Create a custom template from a finished workout's completed exercises.
- * Target sets/reps come from what was logged (avg reps, set count).
+ * Sets, warm-ups and reps come from what was logged; drops don't count, and
+ * one odd set doesn't move the rep range (TRAINING-RULES.md "Your usual reps").
  */
 export async function createTemplateFromWorkoutLog(logId: number): Promise<number> {
   const db = await openDatabase();
@@ -611,42 +650,47 @@ export async function createTemplateFromWorkoutLog(logId: number): Promise<numbe
   );
   if (!log) throw new Error('Workout not found');
 
-  const rows = await db.getAllAsync<{
+  const logged = await db.getAllAsync<{
     exercise_id: number;
-    set_count: number;
-    avg_reps: number;
+    reps: number;
+    set_type: string | null;
     rest_seconds: number | null;
   }>(
-    `SELECT s.exercise_id,
-            COUNT(*) as set_count,
-            CAST(ROUND(AVG(s.reps)) AS INTEGER) as avg_reps,
-            MAX(s.rest_seconds) as rest_seconds
-     FROM set_entries s
-     WHERE s.workout_log_id = ? AND s.completed = 1 AND s.deleted_at IS NULL
-     GROUP BY s.exercise_id
-     ORDER BY MIN(s.id)`,
+    `SELECT exercise_id, reps, set_type, rest_seconds FROM set_entries
+     WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL
+     ORDER BY id`,
     logId,
   );
+  const byExercise = new Map<number, { reps: number[]; warmups: number; rest: number | null }>();
+  for (const s of logged) {
+    const row = byExercise.get(s.exercise_id) ?? { reps: [], warmups: 0, rest: null };
+    if (countsAsRoutineSet(s.set_type)) row.reps.push(s.reps);
+    else if (s.set_type === 'warmup') row.warmups += 1;
+    if (s.rest_seconds != null) row.rest = Math.max(row.rest ?? 0, s.rest_seconds);
+    byExercise.set(s.exercise_id, row);
+  }
+  const rows = [...byExercise].map(([exerciseId, r]) => ({ exerciseId, ...r }));
   if (rows.length === 0) throw new Error('No completed sets to save');
 
   const name = log.name?.trim() ? `${log.name} template` : 'Saved workout';
   const templateId = await createTemplate(
     name,
     'Saved from a completed workout',
-    'intermediate',
+    null,
     log.duration_seconds > 0 ? log.duration_seconds / 60 : 45,
   );
 
   for (const row of rows) {
-    const reps = Math.max(1, row.avg_reps || 8);
-    await addExerciseToTemplate(
+    const range = usualRepRange(row.reps) ?? usualRepRange([8])!;
+    const teId = await addExerciseToTemplate(
       templateId,
-      row.exercise_id,
-      Math.max(1, row.set_count),
-      Math.max(1, reps - 2),
-      reps + 2,
-      row.rest_seconds ?? 90,
+      row.exerciseId,
+      Math.max(1, row.reps.length),
+      range.min,
+      range.max,
+      row.rest ?? 90,
     );
+    if (row.warmups > 0) await updateTemplateExercise(teId, { warmupSets: row.warmups });
   }
   return templateId;
 }

@@ -35,7 +35,9 @@ import { EdgeBlur, useBlurTarget } from '@/components/ui/edge-blur';
 import { Tappable } from '@/components/ui/tappable';
 import { hasAnyConsent, useAiConsent } from '@/ai/consent';
 import type { Insight } from '@/ai/ask-brief';
-import { useSuggestedTemplate, useTodayProgramSlot } from '@/hooks/use-data';
+import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
+import { useSuggestedTemplate, useTemplate, useTodayProgramSlot } from '@/hooks/use-data';
+import { useFeature } from '@/lib/access';
 import { askBriefQuery, chatThreadsQuery } from '@/lib/query-keys';
 import { cn } from '@/lib/cn';
 import { newUuid } from '@/lib/uuid';
@@ -137,10 +139,11 @@ function exerciseLine(te: TemplateExercise): string | null {
 function NextCard({ id, minutes, exercises }: { id: number; minutes?: number; exercises: TemplateExercise[] }) {
   const router = useRouter();
   const lines = exercises.map(exerciseLine).filter((l): l is string => !!l);
-  const meta = [`${exercises.length} exercises`, minutes ? `~${minutes} min` : null].filter(Boolean).join(' · ');
+  const count = exercises.length ? `${exercises.length} ${exercises.length === 1 ? 'exercise' : 'exercises'}` : null;
+  const meta = [count, minutes ? `~${minutes} min` : null].filter(Boolean).join(' · ');
   return (
     <View className="rounded-2xl border border-hairline bg-surface1 p-4">
-      <Label>{meta}</Label>
+      {meta ? <Label>{meta}</Label> : null}
       {lines.length ? (
         <View className="mt-2 gap-1">
           {lines.slice(0, 3).map((l) => (
@@ -170,6 +173,7 @@ function NextCard({ id, minutes, exercises }: { id: number; minutes?: number; ex
  */
 export function AskScreen({ onClose }: { onClose?: () => void }) {
   const router = useRouter();
+  const plans = useFeature('ai.plans');
   const insets = useSafeAreaInsets();
   const from = useAiEntry((s) => s.from);
   const consented = useAiConsent(hasAnyConsent);
@@ -182,6 +186,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
   const [now] = useState(stamp);
   const target = useBlurTarget();
   const scrollY = useSharedValue(0);
+  const lift = useKeyboardLift(insets.bottom);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
@@ -208,12 +213,14 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
   };
 
   const programWorkout = slot && !slot.isRestDay ? slot.workout : null;
+  // The plan's slot names the routine without its lifts: load those here.
+  const { data: planned } = useTemplate(programWorkout?.templateId ?? 0);
   const next = programWorkout
     ? {
         id: programWorkout.templateId,
         name: programWorkout.templateName ?? 'Workout',
         minutes: programWorkout.estimatedMinutes,
-        exercises: programWorkout.template?.exercises ?? [],
+        exercises: programWorkout.template?.exercises ?? planned?.exercises ?? [],
       }
     : suggested
       ? { id: suggested.id, name: suggested.name, minutes: suggested.estimatedMinutes, exercises: suggested.exercises ?? [] }
@@ -228,7 +235,7 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
     <View className="flex-1 bg-background">
       <AskDrawer open={drawer} onOpenChange={setDrawer} onNewChat={() => openChat()}>
       <AskAmbient scene={brief?.scene ?? 'mark'} scrollY={scrollY} />
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined} onLayout={lift.onLayout}>
         <BlurTargetView ref={target} style={{ flex: 1 }}>
           <Animated.ScrollView
             className="flex-1"
@@ -324,12 +331,14 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
             </View>
 
             <View className="mt-8">
-              <AiHero
-                compact
-                title="Build a plan"
-                subtitle="A few weeks of training, made for you"
-                onPress={() => router.push('/(app)/plan-builder' as Href)}
-              />
+              {plans ? (
+                <AiHero
+                  compact
+                  title="Build a plan"
+                  subtitle="A few weeks of training, made for you"
+                  onPress={() => router.push('/(app)/plan-builder' as Href)}
+                />
+              ) : null}
               <Caption className="mt-6 text-center">Answers use your logged data and can be wrong.</Caption>
             </View>
           </Animated.ScrollView>
@@ -346,9 +355,9 @@ export function AskScreen({ onClose }: { onClose?: () => void }) {
         </View>
 
         <EdgeBlur edge="bottom" height={insets.bottom + DOCK_H + 28} target={target} />
-        <View className="absolute left-0 right-0 px-3" style={{ bottom: insets.bottom + 8 }}>
+        <Animated.View className="absolute left-0 right-0 px-3" style={[{ bottom: insets.bottom + 8 }, lift.style]}>
           <AskComposer value={draft} onChangeText={setDraft} onSend={send} floating image={image} onImage={setImage} />
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
       </AskDrawer>
     </View>

@@ -6,6 +6,7 @@ import { Caption, Body, Text } from '@/components/common/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/common/chip';
+import { track } from '@/lib/telemetry/track';
 import { createCustomExercise, type CreateCustomExerciseInput } from '@/db/queries';
 import type { MuscleGroup, MovementPattern, Equipment, Category } from '@/db/types';
 
@@ -21,11 +22,14 @@ function label(s: string) {
 export function CreateExerciseForm({
   onCreated,
   onCancel,
+  searched = '',
 }: {
-  onCreated: () => void;
+  /** What was typed in the search that found nothing: becomes the name. */
+  searched?: string;
+  onCreated: (id: number) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(searched.trim());
   const [primaryMuscle, setPrimaryMuscle] = useState<MuscleGroup>('chest');
   const [equipment, setEquipment] = useState<Equipment>('barbell');
   const [pattern, setPattern] = useState<MovementPattern>('horizontal_push');
@@ -53,8 +57,9 @@ export function CreateExerciseForm({
       tips: tips.trim() || undefined,
     };
     try {
-      await createCustomExercise(input);
-      onCreated();
+      const id = await createCustomExercise(input);
+      track('exercise_created', { from_search: searched.trim().length > 0 });
+      onCreated(id);
     } catch {
       setError('Failed to save exercise');
     }

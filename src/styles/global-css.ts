@@ -24,6 +24,8 @@ const HEADER = `/*
  * Brand accent (primary / ring / chart-1) is set by theme-* classes on the root View
  * so Settings can swap accents without touching the rest of the palette.
  * Default accent: ${DEFAULT_ACCENT} (:root carries its values; theme-${DEFAULT_ACCENT} on the root View too).
+ * Dark accents are their own class (theme-<id>-dark), never .dark.theme-<id>:
+ * NativeWind ignores compound selectors, so dark mode used to get the light accent.
  */
 `;
 
@@ -35,7 +37,7 @@ function block(selector: string, vars: Readonly<Record<string, string>>, radius 
 
 function accentBlocks(ids: AccentTheme[]): string {
   return ids
-    .map((id) => block(`.theme-${id}`, ACCENT_TOKENS[id].vars.light) + block(`.dark.theme-${id}`, ACCENT_TOKENS[id].vars.dark))
+    .map((id) => block(`.theme-${id}`, ACCENT_TOKENS[id].vars.light) + block(`.theme-${id}-dark`, ACCENT_TOKENS[id].vars.dark))
     .join('\n');
 }
 

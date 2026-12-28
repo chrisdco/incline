@@ -15,7 +15,7 @@ import { useProfile } from '@/hooks/use-data';
 import { workingSetVolume } from '@/lib/session-ghost';
 import { useSettings } from '@/store/settings-store';
 import { useToast } from '@/components/ui/toast';
-import { formatDuration, formatVolume } from '@/db/calc';
+import { formatWorkoutTime, formatVolume } from '@/db/calc';
 import {
   captureSharePng,
   announceSave,
@@ -36,7 +36,7 @@ function buildShareMessage(opts: {
   prCount: number;
 }): string {
   const stats = [
-    formatDuration(opts.durationSeconds),
+    formatWorkoutTime(opts.durationSeconds),
     opts.volumeLabel,
     `${opts.completedSets} sets`,
   ];

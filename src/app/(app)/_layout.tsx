@@ -44,14 +44,16 @@ export default function AppLayout() {
         <Stack.Screen name="ai-consent" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="ai-data-use" options={{ headerShown: true, title: 'AI data use' }} />
         <Stack.Screen name="ai-limit" options={{ headerShown: true, title: 'AI limits' }} />
+        <Stack.Screen name="access-paused" options={{ headerShown: false }} />
         <Stack.Screen name="inbox" options={{ headerShown: true, title: 'Inbox' }} />
         <Stack.Screen name="ai-memory" options={{ headerShown: true, title: 'What Incline knows' }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: 'Ask' }} />
         <Stack.Screen name="import" options={{ headerShown: false }} />
         <Stack.Screen name="template/[id]" options={{ headerShown: true, title: 'Routine' }} />
-        <Stack.Screen name="program/[id]" options={{ headerShown: true, title: 'Program' }} />
-      <Stack.Screen name="program/edit/[id]" options={{ headerShown: true, title: 'Edit program' }} />
+        <Stack.Screen name="program/[id]" options={{ headerShown: true, title: 'Plan' }} />
+      <Stack.Screen name="program/edit/[id]" options={{ headerShown: true, title: 'Edit plan' }} />
         <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Measurements' }} />
+        <Stack.Screen name="log-measurement" options={{ headerShown: false }} />
         <Stack.Screen name="calendar" options={{ headerShown: false }} />
         <Stack.Screen name="calculators" options={{ headerShown: false }} />
         {/* Old names → redirect stubs, so existing links keep working. */}
@@ -66,6 +68,7 @@ export default function AppLayout() {
         <Stack.Screen name="report/week" options={{ headerShown: false }} />
         <Stack.Screen name="report/month" options={{ headerShown: false }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+        <Stack.Screen name="privacy" options={{ headerShown: false }} />
         <Stack.Screen name="day/[ms]" options={{ headerShown: false }} />
       </Stack>
     </CloudSyncProvider>

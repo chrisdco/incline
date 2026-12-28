@@ -2,6 +2,7 @@
  * Session engine logic against in-memory fakes: no RN, no SQLite. The real
  * query functions are covered by db/__tests__/session-flows.integration.
  */
+import type { TrainingSuggestion } from '@/coaching/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSessionEngine, UNDO_LIMIT, volatileKey, type SessionEngineDeps } from '../engine';
@@ -62,7 +63,7 @@ function harness(
       Object.fromEntries(ids.map((x) => [x, [set(900 + x, x, { weight: 40 })]])),
     ),
     getExercisePRSummaries: vi.fn(async () => ({})),
-    getTemplateSuggestions: vi.fn(async () => []),
+    getSessionSuggestions: vi.fn(async () => []),
     getSessionGhost: vi.fn(async () => null),
     updateSet: vi.fn(async (setId: number, patch: SetPatch) => {
       calls.push(`update:${setId}:${JSON.stringify(patch)}`);
@@ -172,6 +173,70 @@ describe('session engine: open + rest seeding', () => {
   });
 });
 
+describe('session engine: rest set to Off in the routine', () => {
+  it('starts no timer when the workout was opened before its rows could be read', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) }, { rest: { 1: { 10: 0 } } });
+    // The rest read runs beside the rows and finds no sets yet.
+    vi.mocked(h.deps.getWorkoutLog).mockResolvedValueOnce(null);
+    vi.mocked(h.deps.getRestDefaultsForSession).mockResolvedValueOnce({});
+    await h.engine.open(1);
+    h.engine.toggleComplete(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.engine.store.getState().restSeconds).toEqual({ 10: 0 });
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, 0],
+    [120, 1],
+  ])('a set ticked while rest times (%i s) still load follows them, not the default', async (rest, timers) => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) });
+    let release!: () => void;
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    h.deps.getRestDefaultsForSession = vi.fn(() => slow.then(() => ({ 10: rest })));
+    const opening = h.engine.open(1, workout(1, [set(1, 10), set(2, 10)]));
+    await tick();
+    h.engine.toggleComplete(1);
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+    release();
+    await opening;
+    await tick();
+    expect(h.ui.startRest).toHaveBeenCalledTimes(timers);
+    if (timers) expect(h.ui.startRest).toHaveBeenCalledWith(rest);
+  });
+
+  it('never runs a timer the screen shows as Off, even if rest times cannot be read', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10)]) });
+    await h.engine.open(1);
+    h.engine.toggleComplete(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.ui.startRest).not.toHaveBeenCalled();
+  });
+});
+
+describe('session engine: opening on cached rows', () => {
+  it('a tick made after the rows were read, before the rest has loaded, is kept', async () => {
+    const stored = workout(1, [set(1, 10)]);
+    const h = harness({ 1: stored });
+    (h.deps.updateSet as ReturnType<typeof vi.fn>).mockImplementation(async (_id: number, p: SetPatch) => {
+      Object.assign(stored.sets[0], p);
+    });
+    let release!: () => void;
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    h.deps.getRestDefaultsForSession = vi.fn(() => slow.then(() => ({})));
+    const opening = h.engine.open(1, structuredClone(stored));
+    await tick(); // the rows are in, the rest defaults are not
+    h.engine.toggleComplete(1);
+    release();
+    await opening;
+    expect(h.engine.store.getState().session?.sets[0].completed).toBe(true);
+  });
+});
+
 describe('session engine: pause (#171)', () => {
   it('banks paused ms and survives relaunch while paused', async () => {
     const logs = { 1: workout(1, [set(1, 10)]) };
@@ -189,6 +254,17 @@ describe('session engine: pause (#171)', () => {
     const s = b.engine.store.getState();
     expect(s.totalPausedMs).toBe(30_000);
     expect(s.pausedAt).not.toBeNull();
+  });
+
+  it('ticking a set while paused starts the clock again, taking it off does not', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10), set(2, 10, { completed: true })]) });
+    await h.engine.open(1);
+    h.engine.pause();
+    h.advance(20_000);
+    h.engine.toggleComplete(2);
+    expect(h.engine.store.getState().pausedAt).not.toBeNull();
+    h.engine.toggleComplete(1);
+    expect(h.engine.store.getState()).toMatchObject({ pausedAt: null, totalPausedMs: 20_000 });
   });
 
   it('finish passes accumulated + in-progress pause to finishWorkout', async () => {
@@ -256,6 +332,7 @@ describe('session engine: per-set write order (#164)', () => {
       order.push(p.completed!);
     });
     h.engine.toggleComplete(1);
+    h.advance(1000); // sooner would be a double tap, which counts once
     h.engine.toggleComplete(1);
     h.engine.toggleComplete(1);
     expect(h.engine.store.getState().session?.sets[0].completed).toBe(true);
@@ -387,14 +464,11 @@ describe('session engine: assist read failures', () => {
     expect(h.engine.store.getState().lastSets[10]?.[0]?.weight).toBe(40);
   });
 
-  it('a failed rest-defaults read still opens the session, refresh fills it', async () => {
+  it('a failed rest-defaults read still opens the session and is read again', async () => {
     const h = harness({ 1: workout(1, [set(1, 10)]) }, { rest: { 1: { 10: 120 } } });
     vi.mocked(h.deps.getRestDefaultsForSession).mockRejectedValueOnce(new Error('database is locked'));
     await h.engine.open(1);
     expect(h.engine.store.getState().session?.id).toBe(1);
-    expect(h.engine.store.getState().restSeconds).toEqual({});
-
-    await h.engine.refresh();
     expect(h.engine.store.getState().restSeconds).toEqual({ 10: 120 });
   });
 });
@@ -460,7 +534,7 @@ describe('session engine: apply suggestion to remaining sets', () => {
       ]),
     });
     await h.engine.open(1);
-    const n = await h.engine.applyLoadToRemaining(10, 105, 5);
+    const n = await h.engine.applyTargets(10, [{ weight: 105, reps: 5 }]);
     expect(n).toBe(2);
     const byId = () => Object.fromEntries(h.engine.store.getState().session!.sets.map((s) => [s.id, [s.weight, s.reps]]));
     expect(byId()).toMatchObject({ 1: [50, 8], 2: [100, 5], 3: [105, 5], 4: [105, 5], 5: [60, 10] });
@@ -479,8 +553,46 @@ describe('session engine: apply suggestion to remaining sets', () => {
   it('does nothing when every working set is done', async () => {
     const h = harness({ 1: workout(1, [set(1, 10, { completed: true })]) });
     await h.engine.open(1);
-    expect(await h.engine.applyLoadToRemaining(10, 105, 5)).toBe(0);
+    expect(await h.engine.applyTargets(10, [{ weight: 105, reps: 5 }])).toBe(0);
     expect(h.ui.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('session engine: rows start at their targets', () => {
+  const sug = (exerciseId: number, sets: { weight: number; reps: number }[]): TrainingSuggestion => ({
+    exerciseId,
+    exerciseName: 'Lift',
+    weight: sets[0]!.weight,
+    reps: sets[0]!.reps,
+    sets,
+    targetSets: sets.length,
+    reasonCode: 'hold_weight_add_reps',
+    reasonText: '',
+    ruleVersion: 'test',
+  });
+  const rows = (h: ReturnType<typeof harness>) =>
+    h.engine.store.getState().session!.sets.map((s) => [s.weight, s.reps]);
+
+  it('gives each set its own target, once', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10, { weight: 75, reps: 6 }), set(2, 10, { weight: 70, reps: 7 })]) });
+    vi.mocked(h.deps.getSessionSuggestions).mockResolvedValue([sug(10, [{ weight: 75, reps: 7 }, { weight: 70, reps: 8 }])]);
+    await h.engine.open(1);
+    await vi.waitFor(() => expect(rows(h)).toEqual([[75, 7], [70, 8]]));
+    h.engine.patchSet(1, { weight: 60 });
+    await h.engine.refreshAssist();
+    await h.engine.flushWrites();
+    expect(h.calls.filter((c) => c.startsWith('update:1'))).toHaveLength(1);
+  });
+
+  it('fills an exercise added mid-workout, and leaves the others alone', async () => {
+    const logs = { 1: workout(1, [set(1, 10, { weight: 100, reps: 5, completed: true })]) };
+    const h = harness(logs);
+    await h.engine.open(1);
+    logs[1] = workout(1, [set(1, 10, { weight: 100, reps: 5, completed: true }), set(2, 20, { weight: 30, reps: 8 })]);
+    vi.mocked(h.deps.getSessionSuggestions).mockResolvedValue([sug(20, [{ weight: 30, reps: 9 }])]);
+    await h.engine.refresh();
+    await vi.waitFor(() => expect(rows(h)).toEqual([[100, 5], [30, 9]]));
+    expect(h.deps.getSessionSuggestions).toHaveBeenLastCalledWith([20], null, 'metric', undefined, { gymUuid: null });
   });
 });
 
@@ -568,5 +680,124 @@ describe('session engine: skip for today + routine changes at finish', () => {
     h.engine.store.setState((s) => ({ session: s.session && { ...s.session, sets: s.session.sets.filter((x) => x.exerciseId !== 20) } }));
     await h.engine.finish('copy');
     expect(h.deps.routines.saveCopy).toHaveBeenCalledWith(1, 5, [{ exerciseId: 10, sets: 2, restSeconds: 120, warmups: 0 }], 45);
+  });
+});
+
+describe('session engine: not read yet is not empty', () => {
+  const routine: RoutineForSession = {
+    templateId: 5,
+    name: 'Push',
+    estimatedMinutes: 45,
+    slots: [{ exerciseId: 10, name: 'Ex 10', sets: 1, restSeconds: 120 }],
+  };
+  /** Holds the stored rows back until `release()`: a slow phone, with last time's rows on screen. */
+  function slowOpen(h: ReturnType<typeof harness>, cached: SessionWorkout) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const read = vi.mocked(h.deps.getWorkoutLog).getMockImplementation()!;
+    vi.mocked(h.deps.getWorkoutLog).mockImplementation(async (id) => {
+      await gate;
+      return read(id);
+    });
+    return { release, opened: h.engine.open(cached.id, cached) };
+  }
+  const kept = (extra: object) =>
+    JSON.stringify({ startedAt: 1_000, pausedAt: null, totalPausedMs: 0, restSeconds: {}, notesDraft: '', skipped: [], ...extra });
+
+  it('a rest time that cannot be read stays unknown instead of turning into Off', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10)]) });
+    vi.mocked(h.deps.getRestDefaultsForSession).mockRejectedValue(new Error('busy'));
+    await h.engine.open(1);
+    expect(h.engine.store.getState().restSeconds[10]).toBeUndefined();
+    vi.mocked(h.deps.getRestDefaultsForSession).mockResolvedValue({ 10: 0 });
+    await h.engine.refresh();
+    expect(h.engine.store.getState().restSeconds).toEqual({ 10: 0 });
+  });
+
+  it('leaving a workout that is still opening does not wipe its notes', async () => {
+    const w = workout(1, [set(1, 10)], { notes: 'left knee sore' });
+    const h = harness({ 1: w });
+    const { release, opened } = slowOpen(h, w);
+    await h.engine.commitNotes();
+    release();
+    await opened;
+    expect(h.deps.updateWorkoutNotes).not.toHaveBeenCalled();
+    expect(h.engine.store.getState().notesDraft).toBe('left knee sore');
+  });
+
+  it('a rest picked while it opens is kept, and so are the notes and pause from before', async () => {
+    const w = workout(1, [set(1, 10), set(2, 20)]);
+    const h = harness({ 1: w }, { rest: { 1: { 10: 120, 20: 90 } } });
+    h.kv.set(volatileKey(1), kept({ totalPausedMs: 5_000, notesDraft: 'slow today', restSeconds: { 20: 30 } }));
+    const { release, opened } = slowOpen(h, w);
+    h.engine.setRest(10, 45);
+    await tick();
+    expect(JSON.parse(h.kv.get(volatileKey(1))!).notesDraft).toBe('slow today');
+    release();
+    await opened;
+    await tick();
+    const want = { totalPausedMs: 5_000, notesDraft: 'slow today', restSeconds: { 10: 45, 20: 30 } };
+    expect(h.engine.store.getState()).toMatchObject(want);
+    expect(JSON.parse(h.kv.get(volatileKey(1))!)).toMatchObject(want);
+  });
+
+  it('Finish while it is still opening keeps the notes and the paused time', async () => {
+    const w = workout(1, [set(1, 10, { completed: true })], { notes: 'old' });
+    const h = harness({ 1: w });
+    h.kv.set(volatileKey(1), kept({ totalPausedMs: 5_000, notesDraft: 'new' }));
+    const { release, opened } = slowOpen(h, w);
+    const done = h.engine.finish();
+    release();
+    await opened;
+    expect(await done).toBe(true);
+    expect(h.deps.finishWorkout).toHaveBeenCalledWith(1, { pausedMs: 5_000, notes: 'new' });
+  });
+
+  it('a busy database on reopen does not drop the unsaved notes', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10)]) });
+    h.kv.set(volatileKey(1), kept({ notesDraft: 'typed, not saved' }));
+    const read = h.deps.kvGet;
+    let busy = 2;
+    h.deps.kvGet = async (k) => {
+      if (k === volatileKey(1) && busy-- > 0) throw new Error('database is locked');
+      return read(k);
+    };
+    await h.engine.open(1);
+    expect(h.engine.store.getState().notesDraft).toBe('typed, not saved');
+  });
+
+  it('an exercise added with its rest still unread goes to the routine with its own rest, not 90 s', async () => {
+    const w = workout(1, [set(1, 10, { completed: true }), set(2, 20, { completed: true })], { templateId: 5 });
+    const h = harness({ 1: w }, { routine });
+    const rest = vi.mocked(h.deps.getRestDefaultsForSession).mockRejectedValue(new Error('busy'));
+    await h.engine.open(1);
+    rest.mockResolvedValue({ 10: 120, 20: 0 });
+    await h.engine.finish('update');
+    expect(vi.mocked(h.deps.routines.update).mock.calls[0][1]).toEqual([
+      expect.objectContaining({ exerciseId: 10, restSeconds: 120 }),
+      expect.objectContaining({ exerciseId: 20, restSeconds: 0 }),
+    ]);
+  });
+
+  it('says so when the routine could not be read, instead of a plain "saved"', async () => {
+    const w = workout(1, [set(1, 10, { completed: true })], { templateId: 5 });
+    const h = harness({ 1: w }, { routine, rest: { 1: { 10: 60 } } });
+    await h.engine.open(1);
+    vi.mocked(h.deps.routines.get).mockRejectedValue(new Error('busy'));
+    expect(await h.engine.finish()).toBe(true);
+    expect(h.ui.toast.mock.calls.at(-1)?.[0]).toMatchObject({
+      title: 'Workout saved',
+      description: 'Your routine could not be read, so it is unchanged.',
+    });
+  });
+
+  it('says so when the workout had been deleted on another device', async () => {
+    const h = harness({ 1: workout(1, [set(1, 10, { completed: true })]) });
+    await h.engine.open(1);
+    vi.mocked(h.deps.finishWorkout).mockResolvedValue({ endedAtLastSet: null, restored: true });
+    await h.engine.finish();
+    expect(h.ui.toast.mock.calls.at(-1)?.[0].description).toBe('It was deleted on another device. Your sets are back.');
   });
 });

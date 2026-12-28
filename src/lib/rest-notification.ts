@@ -10,6 +10,20 @@ import {
 } from '@/lib/notifications/types';
 
 /**
+ * Scheduling takes several steps (permission, channel, cancel, schedule), so a
+ * Skip a moment after a tick could cancel first and still get the alert. Calls
+ * run one after another and an outdated one does nothing.
+ */
+let latest = 0;
+let queue: Promise<void> = Promise.resolve();
+
+function enqueue(run: (outdated: () => boolean) => Promise<void>): Promise<void> {
+  const mine = ++latest;
+  queue = queue.then(() => run(() => mine !== latest)).catch(() => {});
+  return queue;
+}
+
+/**
  * Schedule (or replace) a local alert that fires when rest should end.
  *
  * Android uses a wall-clock DATE trigger with `delivery: 'alarmClock'` so the
@@ -18,19 +32,23 @@ import {
  * (declared in app.json); without the grant Android falls back to best-effort
  * delivery, which is what the "Precise rest alerts" settings row fixes.
  */
-export async function scheduleRestCompleteNotification(
+export function scheduleRestCompleteNotification(
   seconds: number,
   opts?: { sessionId?: number },
 ): Promise<void> {
-  if (seconds < 1) return;
-  const mod = await prepareNotifications(NOTIFICATION_CHANNELS.restTimer);
-  if (!mod) return;
-  try {
+  if (seconds < 1) return Promise.resolve();
+  // Fixed now: the first rest may wait for the permission question.
+  const due = Date.now() + Math.round(seconds) * 1000;
+  return enqueue(async (outdated) => {
+    if (outdated()) return;
+    const mod = await prepareNotifications(NOTIFICATION_CHANNELS.restTimer);
+    if (!mod || outdated()) return;
     await cancelNotification(NOTIFICATION_IDS.restComplete);
+    if (due <= Date.now()) return;
     const data: NotificationPayload = { type: 'rest_complete', sessionId: opts?.sessionId };
     const trigger: DateTriggerInput = {
       type: mod.SchedulableTriggerInputTypes.DATE,
-      date: new Date(Date.now() + Math.round(seconds) * 1000),
+      date: new Date(due),
       ...(Platform.OS === 'android'
         ? { channelId: NOTIFICATION_CHANNELS.restTimer, delivery: 'alarmClock' as const }
         : {}),
@@ -46,12 +64,10 @@ export async function scheduleRestCompleteNotification(
       },
       trigger,
     });
-  } catch {
-    // Permissions / unsupported env — ignore
-  }
+  });
 }
 
 /** Cancel any pending rest-complete alert. */
-export async function cancelRestCompleteNotification(): Promise<void> {
-  await cancelNotification(NOTIFICATION_IDS.restComplete);
+export function cancelRestCompleteNotification(): Promise<void> {
+  return enqueue(() => cancelNotification(NOTIFICATION_IDS.restComplete));
 }

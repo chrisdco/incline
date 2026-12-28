@@ -4,7 +4,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { formatClock } from '@/db/calc';
 import { Text } from '@/components/common/text';
@@ -23,6 +23,8 @@ export function RestTimerBar(props: {
   caption?: string;
   /** In a layout host (SessionDock) instead of absolutely pinned. */
   docked?: boolean;
+  /** Above the bar: the effort question for the set just done. */
+  top?: ReactNode;
 }) {
   const remaining = useRestTimerStore((s) => s.remaining);
   const total = useRestTimerStore((s) => s.total);
@@ -40,6 +42,7 @@ export function RestTimer({
   onSkip,
   caption,
   docked = false,
+  top,
 }: {
   remaining: number;
   total: number;
@@ -47,6 +50,7 @@ export function RestTimer({
   onSkip: () => void;
   caption?: string;
   docked?: boolean;
+  top?: ReactNode;
 }) {
   const done = remaining <= 0 && total > 0;
   const progress = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0;
@@ -86,6 +90,7 @@ export function RestTimer({
         'border-t border-border bg-background px-4 py-3 pb-6',
       )}
       style={{ boxShadow: '0 -4px 12px rgba(0, 0, 0, 0.25)' }}>
+      {top ? <View className="mb-2">{top}</View> : null}
       <View
         onLayout={(e) => {
           rowW.set(e.nativeEvent.layout.width);

@@ -20,7 +20,8 @@ export function RestTimerPickerSheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  currentValue: number;
+  /** null = not read yet: no preset is marked. */
+  currentValue: number | null;
   exerciseId?: number;
   onSelect: (seconds: number) => void;
 }) {

@@ -40,6 +40,30 @@ export async function listWorkoutPhotos(logId: number): Promise<WorkoutPhoto[]> 
   return rows.map(mapPhoto);
 }
 
+/**
+ * Photos of several workouts in one query, in each workout's own order.
+ * Feed cards take the first as a cover; the profile banner can pick from the
+ * same lists. Workouts without photos are absent from the map.
+ */
+export async function listPhotosForWorkouts(logIds: readonly number[]): Promise<Map<number, WorkoutPhoto[]>> {
+  const out = new Map<number, WorkoutPhoto[]>();
+  if (logIds.length === 0) return out;
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<PhotoRow>(
+    `SELECT id, workout_log_id, uri, sort_order, created_at
+     FROM workout_photos
+     WHERE workout_log_id IN (${logIds.map(() => '?').join(',')}) AND deleted_at IS NULL
+     ORDER BY workout_log_id, sort_order, id`,
+    ...logIds,
+  );
+  for (const r of rows) {
+    const list = out.get(r.workout_log_id) ?? [];
+    list.push(mapPhoto(r));
+    out.set(r.workout_log_id, list);
+  }
+  return out;
+}
+
 async function persistPhotoFile(logId: number, sourceUri: string, photoUuid: string): Promise<{
   uri: string;
   byteSize: number;

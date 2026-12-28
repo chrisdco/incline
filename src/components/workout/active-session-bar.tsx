@@ -9,6 +9,7 @@ import { Icon } from '@/components/common/icon';
 import { Text } from '@/components/common/text';
 import { formatDuration } from '@/db/calc';
 import { getWorkoutLog } from '@/db/queries';
+import { pausedMsAt, useSessionEngine } from '@/features/session';
 import { setCachedSession } from '@/lib/query-keys';
 
 /**
@@ -39,15 +40,22 @@ export function ActiveSessionBar({
   className?: string;
 }) {
   const router = useRouter();
+  // Pauses count here as they do inside the workout (known once it was opened).
+  const pausedAt = useSessionEngine((s) => (s.logId === logId ? s.pausedAt : null));
+  const totalPausedMs = useSessionEngine((s) => (s.logId === logId ? s.totalPausedMs : 0));
   const [elapsed, setElapsed] = useState(() => (startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0));
 
   useEffect(() => {
     if (!startedAt) return;
-    const tick = () => setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    const tick = () => {
+      const now = Date.now();
+      setElapsed(Math.floor((now - startedAt - pausedMsAt({ pausedAt, totalPausedMs }, now)) / 1000));
+    };
     tick();
+    if (pausedAt != null) return;
     const iv = setInterval(tick, 1000);
     return () => clearInterval(iv);
-  }, [startedAt]);
+  }, [startedAt, pausedAt, totalPausedMs]);
 
   useEffect(() => {
     if (!refetch) return;
@@ -118,7 +126,7 @@ export function ActiveSessionBar({
           hitSlop={8}
           pressedOpacity={0.6}
           className={cn('items-center justify-center rounded-full bg-muted', embedded ? 'h-9 w-9' : 'h-14 w-14')}>
-          <Icon icon={Trash2} size={embedded ? 18 : 28} color="destructive" />
+          <Icon icon={Trash2} size={embedded ? 18 : 20} color="muted-foreground" />
         </Tappable>
       ) : null}
     </View>

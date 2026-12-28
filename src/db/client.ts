@@ -2,13 +2,14 @@ import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 
 import { DB_NAME } from '@/constants/config';
-import { emitTablesChanged } from './changes';
+import { isDevAuthBypassEnabled } from '@/lib/env';
+import { emitRowChanged } from './changes';
 import { ensureSyncSchema } from './ensure-sync-schema';
 import { ensureProgramBuilderSchema } from './ensure-program-schema';
 import { ensureSyncUuids } from './ensure-uuids';
 import { LATEST_SCHEMA_VERSION, runMigrations } from './migrations';
 import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from './schema';
-import { seedDatabase } from './seed';
+import { removeSampleHistory, seedDatabase } from './seed';
 import { seedFromSupabase } from './seed-supabase';
 let _db: SQLite.SQLiteDatabase | null = null;
 let _ready: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -65,17 +66,20 @@ export async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
       await ensureSyncSchema(database);
       await ensureProgramBuilderSchema(database);
 
+      // Made-up workouts only in the development app and the test emulator.
+      const sampleHistory = isDevAuthBypassEnabled() && process.env.EXPO_PUBLIC_SAMPLE_HISTORY !== '0';
       const seeded = await database.getFirstAsync<{ value: string }>(
         "SELECT value FROM schema_meta WHERE key = 'seeded'",
       );
       if (!seeded) {
-        await seedDatabase(database);
+        await seedDatabase(database, { sampleHistory });
         await database.runAsync(
           "INSERT INTO schema_meta (key, value) VALUES ('seeded', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         );
       }
 
       await ensureSyncUuids(database);
+      if (!sampleHistory) await removeSampleHistory(database);
 
       // Once per device: stored loads become canonical kg/cm (§15). Lazy
       // import keeps the query modules out of this module's load cycle.
@@ -92,7 +96,7 @@ export async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
       );
 
       _db = database;
-      _changeSub ??= SQLite.addDatabaseChangeListener((e) => emitTablesChanged([e.tableName]));
+      _changeSub ??= SQLite.addDatabaseChangeListener((e) => emitRowChanged(e.tableName));
 
       // Catalog sync is offline-friendly and idempotent — do not block DB
       // readiness. It downloads the whole catalog (1300+ rows), which rarely

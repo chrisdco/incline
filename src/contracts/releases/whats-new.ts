@@ -67,6 +67,32 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'widgets-today',
+    kind: 'improved',
+    addedAt: '2026-12-21',
+    icon: 'widget',
+    title: 'Widgets that know your day',
+    body: 'Next workout and Quick start now show today’s session, your next set or a rest day, and start the right workout.',
+    bullets: ['One mark per set, filled as you log', 'Make This week wider to see your plan', 'Hide weights in Settings → Basics'],
+  },
+  {
+    id: 'coach-link',
+    addedAt: '2026-12-17',
+    icon: 'shield',
+    title: 'Train with a coach',
+    body: 'Someone you trust can ask to coach you, and you decide what they see.',
+    bullets: ['The invite arrives in your inbox', 'Change it or stop any time in Settings', 'Body weight, photos, notes and Ask chats are never shared'],
+  },
+  {
+    id: 'messages',
+    addedAt: '2026-12-16',
+    icon: 'heart',
+    title: 'Message Incline',
+    body: 'Report a problem, share an idea or ask a question, and get a reply in the app.',
+    bullets: ['Start from Settings, or from the workout, exercise or plan it is about', 'Works offline: it goes when you are back online'],
+    href: '/messages',
+  },
+  {
     id: 'fix-builtin-routine-delete',
     kind: 'fixed',
     addedAt: '2026-12-08',

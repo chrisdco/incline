@@ -16,6 +16,7 @@
  *   picks update, keep or save as new.
  */
 
+import { usualRepRange } from '../coaching/set-targets.ts';
 import { describeRoutineSets } from './warmups.ts';
 
 /** One routine row as the routine has it now. */
@@ -36,8 +37,8 @@ export interface SessionSlot {
   workingSets: number;
   /** Live warm-up rows (done or still open); missing = 0. */
   warmupSets?: number;
-  /** Mean reps over those rows; seeds the rep range of an added exercise. */
-  avgReps: number;
+  /** Middle rep count over those rows; seeds the rep range of an added exercise. */
+  usualReps: number;
   /** The exercise's rest in this workout; null when the session never set one. */
   restSeconds: number | null;
   skipped: boolean;
@@ -143,12 +144,12 @@ export function nextRoutineRows(
         warmups: counted ? (s.warmupSets ?? 0) : (r.warmups ?? 0),
       });
     } else if (added.has(s.exerciseId)) {
-      const reps = Math.max(1, Math.round(s.avgReps) || 8);
+      const range = usualRepRange([s.usualReps || 8])!;
       rows.push({
         exerciseId: s.exerciseId,
         sets: s.workingSets,
-        repsMin: Math.max(1, reps - 2),
-        repsMax: reps + 2,
+        repsMin: range.min,
+        repsMax: range.max,
         restSeconds: s.restSeconds ?? defaultRestSeconds,
         warmups: s.warmupSets ?? 0,
       });

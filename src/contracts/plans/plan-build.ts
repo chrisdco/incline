@@ -27,7 +27,7 @@ import {
   type WeekPlan,
 } from './rules';
 
-export const PLAN_BUILD_PROMPT_VERSION = 'plan-build-1.0.0';
+export const PLAN_BUILD_PROMPT_VERSION = 'plan-build-1.1.0';
 
 export const MAX_PLAN_INTENT = 300;
 export const MAX_PLAN_NAME = 40;

@@ -44,3 +44,13 @@ describe('AI consent (5.1.2(i))', () => {
     expect(chainBlockedByConsent(inputs({}))).toBe(false);
   });
 });
+
+describe('slotsForConsent', () => {
+  const slots = [{ id: 'primary' }, { id: 'fallback' }, { id: 'workers' }];
+  it('keeps Workers AI only for consent v3+', async () => {
+    const { slotsForConsent } = await import('@/contracts/ai/consent');
+    expect(slotsForConsent(slots, 2).map((s) => s.id)).toEqual(['primary', 'fallback']);
+    expect(slotsForConsent(slots, 3).map((s) => s.id)).toEqual(['primary', 'fallback', 'workers']);
+    expect(slotsForConsent(slots, null).map((s) => s.id)).toEqual(['primary', 'fallback']);
+  });
+});

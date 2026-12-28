@@ -50,7 +50,7 @@ export default function ChangelogScreen() {
         contentContainerStyle={SCREEN_CONTENT}
         renderItem={({ item: r }) =>
           r.kind === 'day' ? (
-            <Caption className="pb-2 pt-5 font-semibold uppercase tracking-wide">{dayLabel(r.date)}</Caption>
+            <Caption className="pb-2 pt-5 font-semibold">{dayLabel(r.date)}</Caption>
           ) : (
             <ChangelogRow
               item={r.item}

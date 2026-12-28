@@ -5,8 +5,9 @@ import { create } from 'zustand';
  * re-renders subscribers of `remaining` (the timer bar), never the whole
  * session tree. Control logic stays in `useRestTimer`; this is just the cell.
  *
- * In-memory only: a wall-clock `deadline` lets a remounted session screen
- * resume the countdown, but a cold start begins with no rest running.
+ * A wall-clock `deadline` lets a remounted session screen resume the
+ * countdown; after a cold start `useRestTimer` restores it from kv
+ * (`lib/rest-saved`).
  */
 export interface RestTimerState {
   /** Session the countdown belongs to; another session's mount resets it. */

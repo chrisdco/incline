@@ -28,12 +28,14 @@ import { useToast } from '@/components/ui/toast';
 import { catalogQuery } from '@/lib/query-keys';
 import {
   addExerciseToWorkout,
+  getExercise,
   getExerciseSubstitutes,
   getRecentExercises,
   replaceExerciseInWorkout,
   searchExercises,
 } from '@/db/queries';
 import type { Exercise } from '@/db/types';
+import { sessionEngine } from '@/features/session';
 
 type Params = {
   logId: string;
@@ -144,6 +146,7 @@ export default function PickExerciseScreen() {
       try {
         if (replaceTarget != null) {
           await replaceExerciseInWorkout(sessionId, replaceTarget, ex.id);
+          sessionEngine.onReplaced(sessionId, replaceTarget, ex.id);
           toast({
             title: `Replaced with ${ex.name}`,
             description: 'Completed sets on the original stay in the log.',
@@ -151,6 +154,7 @@ export default function PickExerciseScreen() {
           });
         } else {
           await addExerciseToWorkout(sessionId, ex.id);
+          sessionEngine.unskipExercise(ex.id);
           toast({ title: `${ex.name} added`, variant: 'success' });
         }
         router.back();
@@ -227,10 +231,9 @@ export default function PickExerciseScreen() {
       {creating ? (
         <View className="flex-1 px-4">
           <CreateExerciseForm
-            onCreated={() => {
-              setCreating(false);
-              toast({ title: 'Exercise created', description: 'Tap it in the list to add.', variant: 'success' });
-            }}
+            searched={query}
+            // Made from here means wanted here: into the workout, not back to the list.
+            onCreated={(id) => void getExercise(id).then((ex) => (ex ? applyExercise(ex) : setCreating(false)))}
             onCancel={() => setCreating(false)}
           />
         </View>

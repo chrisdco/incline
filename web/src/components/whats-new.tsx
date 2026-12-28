@@ -67,7 +67,7 @@ export function WhatsNew() {
         <div className="mt-4 flex flex-col gap-3" aria-label="Recent changes">
           {recent.map((d) => (
             <div key={d.date}>
-              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              <p className="text-xs font-medium text-zinc-500">
                 {new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
               </p>
               <ul className="mt-1 flex flex-col gap-1">

@@ -4,21 +4,22 @@ import { enqueueSync } from '@/sync/outbox';
 import { mutate } from '../write';
 import { labelledToCanonical } from '@/lib/units';
 
-/** Log bodyweight typed in `inputLabel` ('kg' | 'lb'); stored canonical kg. */
-export async function addBodyweightEntry(value: number, inputLabel: string): Promise<void> {
+/** Log bodyweight typed in `inputLabel` ('kg' | 'lb'); stored canonical kg. `recordedAt` defaults to now (a missed day can be back-dated). */
+export async function addBodyweightEntry(value: number, inputLabel: string, recordedAt?: number): Promise<void> {
   const weight = labelledToCanonical(value, inputLabel);
   const unit = 'kg';
   const now = Date.now();
+  const at = recordedAt ?? now;
   const uuid = newUuid();
   await mutate(['bodyweight_entries'], async (tx) => {
     await tx.runAsync(
       'INSERT INTO bodyweight_entries (weight, unit, recorded_at, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      weight, unit, now, uuid, now, now,
+      weight, unit, at, uuid, now, now,
     );
     await enqueueSync('bodyweight_entries', uuid, 'upsert', {
       weight,
       unit,
-      recorded_at: now,
+      recorded_at: at,
       created_at: now,
       updated_at: now,
       deleted_at: null,
@@ -26,8 +27,8 @@ export async function addBodyweightEntry(value: number, inputLabel: string): Pro
   });
 }
 
-/** Entries in canonical kg (rows synced from an older build may still carry 'lb'). */
-export async function getBodyweightEntries(limit = 90): Promise<{ id: number; weight: number; unit: string; recordedAt: number }[]> {
+/** Newest first, all of them unless `limit` is given. Canonical kg (rows synced from an older build may still carry 'lb'). */
+export async function getBodyweightEntries(limit = -1): Promise<{ id: number; weight: number; unit: string; recordedAt: number }[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<{ id: number; weight: number; unit: string; recorded_at: number }>(
     'SELECT id, weight, unit, recorded_at FROM bodyweight_entries WHERE deleted_at IS NULL ORDER BY recorded_at DESC LIMIT ?',

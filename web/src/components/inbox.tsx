@@ -5,9 +5,11 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 
 import { updateInboxAction } from "@/lib/inbox-actions";
+import { Mascot } from "@/components/mascot";
+import { EmptyState } from "@/components/ui";
 import {
   filterInbox,
-  inboxAge,
+  inboxDigest,
   inboxFilters,
   inboxGroupLabel,
   inboxGroupOf,
@@ -21,8 +23,11 @@ const btn =
 
 type Op = { ids: string[]; action: "read" | "unread" | "delete" | "restore" };
 
-/** Filter chips, open-to-read, delete with Undo, mark all read. Updates show at once and settle on the server. */
-export default function InboxClient({ items }: { items: InboxItem[] }) {
+/**
+ * Filter chips, open-to-read, delete with Undo, mark all read. Updates show at once and settle on the server.
+ * `ages` ("5 h", "Dec 14") come from the server in the viewer's timezone: worked out here too, the two could disagree.
+ */
+export default function InboxClient({ items, ages }: { items: InboxItem[]; ages: Record<string, string> }) {
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [undo, setUndo] = useState<string[] | null>(null);
   const [error, setError] = useState(false);
@@ -46,9 +51,18 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
   const list = filterInbox(shownItems, filter);
   const unread = shownItems.filter((i) => !i.read_at).map((i) => i.id);
 
-  if (!shownItems.length && !undo) return <p className="text-sm text-zinc-500">All caught up.</p>;
+  const digest = inboxDigest(shownItems);
+
+  if (!shownItems.length && !undo) return <EmptyState mood="happy" title="All caught up" description="Replies and notes about your account arrive here." />;
   return (
     <section aria-label="Inbox" className="flex flex-col gap-3">
+      {/* Same line as the app (inboxDigest); hidden when a filter is empty, which shows its own face. */}
+      {digest && list.length ? (
+        <p className="flex items-center gap-2 text-sm text-zinc-500">
+          <Mascot mood={digest.mood} size={20} gaze="right" act={digest.act} />
+          {digest.line}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Filter" className="flex flex-wrap gap-1.5">
           {filters.map((f) => (
@@ -82,7 +96,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
                 <span className="flex items-baseline justify-between gap-2 text-xs text-zinc-500">
                   <span>{inboxGroupLabel(inboxGroupOf(item.kind))}</span>
                   <time dateTime={item.created_at} className="tabular-nums">
-                    {inboxAge(item.created_at)}
+                    {ages[item.id]}
                   </time>
                 </span>
                 <span className={`block text-sm ${unreadItem ? "font-semibold" : "font-medium"}`}>{item.title}</span>
@@ -115,7 +129,7 @@ export default function InboxClient({ items }: { items: InboxItem[] }) {
           })}
         </ul>
       ) : (
-        <p className="text-sm text-zinc-500">Nothing here. Try another filter.</p>
+        <EmptyState mood="idle" act="search" title="Nothing here" description="Try another filter." />
       )}
 
       <div role="status" aria-live="polite" className="text-xs text-zinc-500">

@@ -1,0 +1,152 @@
+[
+  {
+    "id": "refresh-2026-11", "title": "Neutral colours and grouped lists", "date": "2026-11-04",
+    "commits": ["08e05e4", "3878930", "fa9db7b", "964fa1b", "65fd4e8", "ed169b9"],
+    "why": "Teal was everywhere and every row was its own box, so nothing stood out.",
+    "changed": ["Neutral greys with four visible steps", "One filled button per screen", "Rows grouped in one container", "Exercise filters fold away"],
+    "refs": ["Hevy, Strong"],
+    "pairs": [
+      ["before/_sheet_dark.png", "after-pr2/_sheet_dark.png", "Main screens, dark"],
+      ["before/_sheet_light.png", "after-pr2/_sheet_light.png", "Main screens, light"],
+      ["before/workouts_dark.png", "after-pr2/workouts_dark.png", "Workouts"],
+      ["before/exercises_dark.png", "after-pr2/exercises_dark.png", "Exercises"],
+      ["before-pr3/session_dark.png", "after-pr3/session_dark.png", "Logging"],
+      ["before-pr3/picker_dark.png", "after-pr3/picker_dark.png", "Add an exercise"],
+      ["before-pr6/profile_light.png", "after-pr6/profile_light.png", "Profile"],
+      ["before-pr5/settings_light.png", "after-pr5/settings_chips_rows_light.png", "Settings"]
+    ],
+    "moved": [
+      { "what": "Unit, theme and account rows on Profile", "now": "Settings, opened by the gear on Profile" }
+    ]
+  },
+  {
+    "id": "workout-page", "title": "Finished workout and feed card", "date": "2026-12-08",
+    "commits": ["f9f0625"],
+    "why": "The page explained the workout before showing it.",
+    "changed": ["Photos and totals first", "Sets in columns with the record set marked", "Feed card shows best sets and a cover photo"],
+    "refs": ["Hevy, Strong"],
+    "pairs": [
+      ["before-pr487/summary.png", "after-pr487/summary.png", "Finished workout"],
+      ["before-pr487/feed.png", "after-pr487/feed_photo.png", "Feed card"]
+    ],
+    "moved": []
+  },
+  {
+    "id": "home-logging", "title": "Calmer Home, tidier logging", "date": "2026-12-18",
+    "commits": ["a09ffc6", "8a8a3d9"],
+    "why": "Home said \"0 sessions this week\" four ways, and rating a set pushed the next set down under your thumb.",
+    "changed": ["The week is one strip of days", "Recent workouts are short rows", "One \"Aim for\" line per exercise, and sets start there", "Effort is asked in the rest bar"],
+    "refs": ["Hevy, Strong", "Pulso Q4 2026 (below)"],
+    "pairs": [
+      ["../img/ui-pass/home2.jpg", "before-polish/home_dark.webp", "Home"],
+      ["../img/ui-pass/s3.jpg", "before-workouts/session_dark.png", "Logging"]
+    ],
+    "moved": [
+      { "what": "Sessions, volume and streak boxes on Home", "now": "Sessions and weeks in a row are in the week strip; volume is the big number on Progress" },
+      { "what": "Weekly goal card", "now": "The week strip: \"N of goal this week\"" },
+      { "what": "Quick start", "now": "\"Something else\" under Start workout" },
+      { "what": "Big workout cards on Home", "now": "The workout's own page, and your profile" },
+      { "what": "\"Last: 77.5 × 5\" badge while logging", "now": "The Previous column in each set row" },
+      { "what": "\"PR pace\" next to the exercise", "now": "\"Record pace\" beside the \"Aim for\" line. It was missing from Dec 18 to 22" },
+      { "what": "Note and plates above the sets", "now": "The exercise's ⋯ menu; a saved note stays under the name" },
+      { "what": "Dirty reps and + Drop chips", "now": "The set's menu, and a long press on its tick" }
+    ]
+  },
+  {
+    "id": "workouts-tab", "title": "Workouts tab and logging header", "date": "2026-12-22",
+    "commits": ["94b57a4", "5d642f6", "5b34d3b", "102ceba", "4a72dd4", "494b371", "947baa9", "c55e230"],
+    "why": "Each routine was a tall card with its own button, so few fitted on a screen.",
+    "changed": ["Routine rows with a muscle picture, last done, usual time and play", "Exercises is a third tab", "The exercise name stays in view while you log", "Finished exercises fold to one row", "The top-left arrow leaves the workout running"],
+    "refs": ["Nodge", "Rilke sticky header"],
+    "pairs": [
+      ["before-workouts/workouts_dark.png", "after-workouts/workouts_v2_dark.png", "Workouts"],
+      ["before-workouts/session_dark.png", "after-workouts/session_v2_dark.png", "Logging"]
+    ],
+    "moved": [
+      { "what": "Start empty workout button", "now": "A row in the top card" },
+      { "what": "New routine button", "now": "\"+ New\" beside My routines" },
+      { "what": "Exercises button", "now": "The Exercises tab, with search and filters" },
+      { "what": "⋯ on every routine (edit, duplicate, delete)", "now": "The ⋯ on the routine's page, and a long press in the list. Between Dec 22's two passes only the long press was left" },
+      { "what": "Routine description and level", "now": "The routine's page" },
+      { "what": "Discard as the X at the top of logging", "now": "\"Discard workout\" at the end of the list; it still asks first" },
+      { "what": "A dot per set in the top bar", "now": "The words \"Set 2 of 3\"" }
+    ]
+  },
+  {
+    "id": "progress-summary", "title": "Progress and workout summary", "date": "2026-12-22",
+    "commits": ["cd87cd9", "43bd1e6"],
+    "why": "Half a week was compared with a full one, and a one-set workout got \"You crushed it\".",
+    "changed": ["One big number, compared with the same days before", "The summary leads with the best result", "Short sessions aren't compared"],
+    "refs": ["Nodge", "NOOP (Ankur)"],
+    "pairs": [
+      ["before-progress/progress_dark.png", "after-progress/progress_dark.png", "Progress, dark"],
+      ["before-progress/progress_light.png", "after-progress/progress_light.png", "Progress, light"],
+      ["before-progress/summary_dark.png", "after-progress/summary_dark.png", "Workout summary"]
+    ],
+    "moved": [
+      { "what": "Volume against the period before", "now": "The line under the big number" },
+      { "what": "Sessions against the period before", "now": "The second line under the big number: \"9 workouts, 13 by then\". It was missing in the first version" },
+      { "what": "\"By day / by week / by month\" under the chart title", "now": "The chart's heading names the period; the axis names each bar" },
+      { "what": "\"You crushed it\"", "now": "Gone on purpose: the summary states what happened instead" }
+    ]
+  },
+  {
+    "id": "app-polish", "title": "The rest of the app", "date": "2026-12-22", "surface": "app",
+    "commits": ["f1d960f", "a75bc23", "17c2a72", "7e58228", "f98a66e", "321885b", "e90d99c", "5ce8255", "8def784", "aaf82a1", "a4f30e6", "217250b", "ed34833", "30457fd", "bca915b", "75903d2", "132c54a", "046ec13", "8205f09", "55c97e9", "d347efa"],
+    "why": "The earlier passes covered four screens; the others still had rows of boxes, badges and buttons that said things twice.",
+    "changed": ["Routine and plan pages read top to bottom, with one Start", "Totals are a row of numbers, not boxes", "Home says today's workout in one sentence", "Milestones show what is next", "Exercise pictures are visible in light mode", "The last week of a month sits under the right weekdays"],
+    "refs": ["Nodge", "Fold (the sentence)", "Hevy, Strong"],
+    "before": "before-polish", "after": "after-polish",
+    "moved": [
+      { "what": "Suggested targets card on the routine page", "now": "Under each exercise's own row: \"Aim for\", with the reason" },
+      { "what": "Level, goal, time and exercise count badges on the routine page", "now": "The facts line under the name" },
+      { "what": "Duplicate, share and delete on the routine page's footer", "now": "The ⋯ in the header, the same menu as a long press in the list" },
+      { "what": "View and Start on every plan day", "now": "Tap the day: the routine opens, with Start at the bottom. Today's Start is also on Home" },
+      { "what": "The same plan week listed again and again", "now": "Once, with the weeks it covers in the heading" },
+      { "what": "Plan badges (goal, level, days)", "now": "The facts line under the plan's name" },
+      { "what": "Delete button in the routine editor's footer", "now": "A row under Version history, and the ⋯ menu" },
+      { "what": "Red bin on the running workout's bar", "now": "A quiet bin in the same place; it still asks first" },
+      { "what": "Four boxes on the calendar (goal, weeks, days, month)", "now": "Two lines above the month: the month, then goal, weeks and days in a row with their bests" },
+      { "what": "Stat boxes with coloured icons in the reports and muscles", "now": "One row of numbers on the page" },
+      { "what": "\"-100% vs prior week\" in a week that is still running", "now": "Progress compares the same days. A finished week still says the difference" },
+      { "what": "\"Congrats\" and \"Celebrate\" lines in the monthly report", "now": "Gone on purpose; the totals and Share stay" },
+      { "what": "Milestone tiles", "now": "Rows: Next with how far along, Done with a tick" },
+      { "what": "The three choices under \"How do you feel?\"", "now": "After you answer: one line with Change" },
+      { "what": "Minutes at the corner of today's workout", "now": "In the sentence under its name, with the muscles and when you last did it" },
+      { "what": "Seconds on finished workouts (58m 48s)", "now": "Rounded: 59 min. A running workout still ticks" },
+      { "what": "\"Best set\" and \"Best session\" on an exercise", "now": "Same numbers, now called volume, which is what they were" },
+      { "what": "Muscle badges on an exercise", "now": "Words above the body picture" },
+      { "what": "An error message that stayed on every screen until tapped", "now": "It leaves when you go to another screen" }
+    ]
+  },
+  {
+    "id": "tilt", "title": "Tilt where it helps", "date": "2026-12-22", "surface": "app",
+    "commits": ["eb53f48"],
+    "why": "Tilt was on Home and empty screens, but not beside the sentences that judge your training.",
+    "changed": ["Beside the sentence about a lift: a bulb when a fix waits, excited on a record", "Beside the title of the weekly and monthly report", "The pencil while AI drafts a plan or routine, and on the empty memory page", "The flag when a plan is finished"],
+    "refs": ["Pulso (one mark, tiny in the UI)", "arene (small, never in the way)"],
+    "before": "after-polish", "after": "after-tilt",
+    "moved": []
+  },
+  {
+    "id": "web-polish", "title": "The website speaks like the app", "date": "2026-12-22", "surface": "web",
+    "commits": ["55a0365", "714c7e0", "178735c", "8255612", "5420bbf", "04556c8", "47b7ec9", "f62583e", "aba2f5f", "c8a23dd", "49978e0", "88dbd7c", "203ed2e", "27d9f7c", "f9abd9b"],
+    "why": "Grey capitals above every block, a box around every row, and less said than in the app.",
+    "changed": ["Headings in sentence case, one header on every list page", "Home says the next workout in one sentence", "Routines show exercises, muscles, usual time and last done", "Progress and Reports compare the week with the same days", "Lists are rows with hairlines; boxes are for charts and things you act on", "Tilt looks over search and Ask at what you type", "A rest day names the next session and when it is; after training it says \"Done for today\" (app too)", "Built-in exercises without a catalogue match have a page", "Inbox dates are the reader's own day"],
+    "refs": ["arene (peeking mascot)", "Fold (the sentence)", "Nodge (routine rows)"],
+    "before": "before-web", "after": "after-web",
+    "moved": [
+      { "what": "\"~50 min\" at the corner of the next workout", "now": "In the sentence under its name, from your own workouts" },
+      { "what": "Level on the routines list", "now": "On the routine's own page. The list has muscles and last done instead" },
+      { "what": "\"vs last week\" percent in Reports", "now": "A sentence comparing the same days, and last week's totals below it" },
+      { "what": "Every week of a plan listed again", "now": "Once, with the weeks it covers in the heading" },
+      { "what": "Boxes around totals and list rows", "now": "The same numbers and rows, plain on the page" },
+      { "what": "Muscle badges on exercises", "now": "The same words at the end of the row" },
+      { "what": "Dashes for numbers that don't exist", "now": "Left out, or said in words" },
+      { "what": "Tilt beside Ask's first question", "now": "Looking over the box you type in" },
+      { "what": "\"Nothing scheduled today\" in an empty box", "now": "The next session, its muscles, time and exercises, in the same box" },
+      { "what": "Volume counting up from 0 on Home", "now": "The real number at once" },
+      { "what": "\"16/16\" sets on a workout", "now": "\"16\". It says \"14 of 16\" when some were skipped" }
+    ]
+  }
+]

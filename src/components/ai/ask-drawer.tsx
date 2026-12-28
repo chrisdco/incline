@@ -13,6 +13,7 @@ import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
 import { deleteChatThread } from '@/db/queries/chat';
+import { useFeature } from '@/lib/access';
 import { chatSearchQuery, chatThreadsQuery } from '@/lib/query-keys';
 import { useInbox } from '@/lib/inbox';
 import { useAiEntry, type AskContext } from '@/store/ai-entry-store';
@@ -117,6 +118,7 @@ export function AskDrawer({
   const { width } = useWindowDimensions();
   const panelW = Math.min(width * 0.8, 384);
   const from = useAiEntry((s) => s.from);
+  const plans = useFeature('ai.plans');
   const { data: threads = [] } = useQuery(chatThreadsQuery);
   const { unread } = useInbox({ enabled: open });
   const [query, setQuery] = useState('');
@@ -226,7 +228,7 @@ export function AskDrawer({
             {q ? null : (
               <>
                 <GroupLabel>Tools</GroupLabel>
-                {TOOLS[from].map((t) => (
+                {TOOLS[from].filter((t) => plans || t !== PLAN).map((t) => (
                   <Row key={t.title} label={t.title} icon={t.icon} onPress={() => go(t.href)} />
                 ))}
               </>

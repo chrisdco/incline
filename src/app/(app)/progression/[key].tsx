@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskAboutLink } from '@/components/ai/ask-about-button';
 import { Icon } from '@/components/common/icon';
+import { Mascot } from '@/components/common/mascot';
 import { Body, Caption, Text } from '@/components/common/text';
 import { ListRow, Section } from '@/components/layout';
 import { Badge } from '@/components/ui/badge';
@@ -31,7 +32,8 @@ import { getExerciseSubstitutes } from '@/db/queries';
 import { declineFix, type StoredDecision } from '@/db/queries/progression';
 import type { Exercise } from '@/db/types';
 import { applyFix, undoFix } from '@/features/progression/apply';
-import { useProgressionReview, useRoutinesWithExercise } from '@/hooks/use-data';
+import { useActivePlanOverview, useProgressionReview, useRoutinesWithExercise } from '@/hooks/use-data';
+import { stallContext } from '@/contracts/plans/plan-adapt';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
 const VERDICT_COPY = {
@@ -52,6 +54,9 @@ export default function ProgressionScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const { data: review } = useProgressionReview();
+  const { data: plan } = useActivePlanOverview();
+  // PLANS.md §4b: a stall in the peak weeks or just before a deload is expected.
+  const planContext = plan?.started && !plan.finished ? stallContext(plan.phase, plan.week, plan.phases) : null;
 
   const finding = review?.findings.find((f) => f.exerciseKey === key) ?? null;
   const pending = review?.inbox.find((d) => d.exerciseKey === key) ?? null;
@@ -152,18 +157,23 @@ export default function ProgressionScreen() {
     );
   };
 
-  if (!review) return <SafeAreaView className="flex-1 bg-background" edges={['bottom']} />;
+  if (!review) return <SafeAreaView className="flex-1 bg-background" edges={[]} />;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView contentContainerStyle={SCREEN_CONTENT} showsVerticalScrollIndicator={false}>
         <Text className="text-2xl font-bold text-foreground">{name}</Text>
-        <Caption className="mt-1">{headline(finding, unit)}</Caption>
+        {/* Tilt has the idea: the bulb flicks on beside the fix it's about (the one face here). */}
+        <View className="mt-1 flex-row items-start gap-2">
+          {finding ? <Mascot mood={applied ? 'happy' : 'idle'} act="idea" size={20} /> : null}
+          <Caption className="flex-1">{headline(finding, unit)}</Caption>
+        </View>
 
         {finding ? (
           <Section title="Why" first={false}>
             <Card>
               <Body className="text-foreground">{finding.causeText}</Body>
+              {planContext ? <Caption className="mt-2">In your plan: {planContext}</Caption> : null}
             </Card>
           </Section>
         ) : null}
@@ -195,7 +205,7 @@ export default function ProgressionScreen() {
               disabled={assessment?.verdict === 'unsafe'}
             />
             {assessment?.verdict === 'unsafe' ? (
-              <Caption className="mt-2 px-1 text-destructive">{assessment.problems.join('; ')}</Caption>
+              <Caption className="mt-2 text-destructive">{assessment.problems.join('; ')}</Caption>
             ) : null}
           </Section>
         ) : null}
@@ -236,7 +246,7 @@ export default function ProgressionScreen() {
 
         {selectedPlan && !applied ? (
           <Section title="What changes">
-            <Caption className="px-1">{effectLine(selectedPlan, routines?.map((r) => r.name) ?? [], noRoutine)}</Caption>
+            <Caption>{effectLine(selectedPlan, routines?.map((r) => r.name) ?? [], noRoutine)}</Caption>
             <View className="mt-4 gap-3">
               <Button onPress={onApply} disabled={busy || noRoutine || (needsSub && !substitute) || (assessment?.verdict === 'unsafe' && choice === 'pending')}>
                 {selectedPlan.remedy === 'deload' ? 'Plan a deload week' : 'Apply'}
@@ -250,7 +260,7 @@ export default function ProgressionScreen() {
 
         {!finding && !pending && !applied ? (
           <Section title="Status">
-            <Caption className="px-1">This lift is moving again, or there is not enough recent training to judge it.</Caption>
+            <Caption>This lift is moving again, or there is not enough recent training to judge it.</Caption>
           </Section>
         ) : null}
 
@@ -268,8 +278,8 @@ export default function ProgressionScreen() {
         ) : null}
 
         <Section title="About this rule">
-          <Caption className="px-1">
-            {`A plateau is ${PLATEAU_SESSIONS} sessions in a row without beating your best estimated 1RM. Incline's pick is a default from the evidence, not a rule: you, Ask or a connected AI can choose another fix. Changes past the safe range (more than a 30% cut, more than 10 sets) are made by hand. Rules ${finding?.ruleVersion ?? PROGRESSION_RULE_VERSION}.`}
+          <Caption>
+            {`A plateau is ${PLATEAU_SESSIONS} sessions in a row with no better estimated 1RM, no more reps at the same weight and no cleaner sets. Incline's pick is a default from the evidence, not a rule: you, Ask or a connected AI can choose another fix. Changes past the safe range (more than a 30% cut, more than 10 sets) are made by hand. Rules ${finding?.ruleVersion ?? PROGRESSION_RULE_VERSION}.`}
           </Caption>
           <View className="mt-2 px-1">
             <AskAboutLink about={{ kind: 'insight', label: `Plateau: ${name}`.slice(0, 80) }} question={`What should I do about my ${name} plateau?`} />

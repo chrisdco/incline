@@ -1,3 +1,5 @@
+import type { TopSetSample } from '@/coaching/reason';
+import { gymAliasMatches } from '@/contracts/catalog/same-lift';
 import { openDatabase } from '../client';
 import { newUuid } from '@/lib/uuid';
 import { buildSearchText, prefilterTerms, rankExercises } from '@/lib/exercise-search';
@@ -23,6 +25,7 @@ import {
   type SetRow,
 } from './helpers';
 import { WORKING_PR_PREDICATE } from './coaching/prs';
+import type { LiftSet } from '@/contracts/progress/exercise-progress';
 
 export async function listExercises(): Promise<Exercise[]> {
   const db = await openDatabase();
@@ -117,12 +120,17 @@ export async function searchExercises(
   let sql = 'SELECT * FROM exercises';
   // Tokens are [a-z0-9]+ by construction (normalizer strips the rest), so
   // LIKE needs no ESCAPE clause.
-  const prefilter = tokens.map(() => `search_text LIKE '%' || ? || '%'`).join(' OR ');
+  // Gym names the catalog doesn't use ("pec deck") reach their exercise by id.
+  const aliasIds = tokens.length ? gymAliasMatches(query) : [];
+  const prefilter = [
+    ...tokens.map(() => `search_text LIKE '%' || ? || '%'`),
+    ...(aliasIds.length ? [`external_id IN (${aliasIds.map(() => '?').join(',')})`] : []),
+  ].join(' OR ');
   const clauses = [...where, 'deleted_at IS NULL'];
   if (prefilter) clauses.push(`(search_text IS NULL OR (${prefilter}))`);
   sql += ' WHERE ' + clauses.join(' AND ');
   sql += ' ORDER BY name';
-  let rows = await db.getAllAsync<ExerciseRow>(sql, ...args, ...tokens);
+  let rows = await db.getAllAsync<ExerciseRow>(sql, ...args, ...tokens, ...aliasIds);
   if (rows.length === 0 && tokens.length > 0) {
     // Prefilter is substring-only, so a fully-typo'd query matches nothing.
     // Fall back to the full set and let the fuzzy ranker decide — bounded
@@ -351,29 +359,32 @@ export async function getLastSetsForExercises(
 
   const db = await openDatabase();
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await db.getAllAsync<SetRow>(
-    `SELECT s.*
-     FROM set_entries s
-     JOIN workout_logs w ON w.id = s.workout_log_id
-     WHERE s.exercise_id IN (${placeholders})
-       AND s.completed = 1 AND s.deleted_at IS NULL
-       AND ${kind === 'warmup' ? "s.set_type = 'warmup'" : "(s.set_type IS NULL OR s.set_type = 'working')"}
-       AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
-       AND w.started_at = (
-         SELECT MAX(w2.started_at)
-         FROM set_entries s2
-         JOIN workout_logs w2 ON w2.id = s2.workout_log_id
-         WHERE s2.exercise_id = s.exercise_id
-           AND s2.completed = 1 AND s2.deleted_at IS NULL
-           ${kind === 'warmup' ? "AND s2.set_type = 'warmup'" : ''}
-           AND w2.ended_at IS NOT NULL AND w2.deleted_at IS NULL
-       )
-     ORDER BY s.exercise_id, s.set_index`,
+  const done = (set: string, log: string) =>
+    `${set}.completed = 1 AND ${set}.deleted_at IS NULL
+       AND ${kind === 'warmup' ? `${set}.set_type = 'warmup'` : `(${set}.set_type IS NULL OR ${set}.set_type = 'working')`}
+       AND ${log}.ended_at IS NOT NULL AND ${log}.deleted_at IS NULL`;
+  // The last day is worked out once per exercise. As a subquery on every set
+  // it read the whole history again for each one (300 ms after three years).
+  const rows = await db.getAllAsync<SetRow & { done_at: number }>(
+    `WITH last AS (
+       SELECT s2.exercise_id, MAX(w2.started_at) AS at
+       FROM set_entries s2 JOIN workout_logs w2 ON w2.id = s2.workout_log_id
+       WHERE s2.exercise_id IN (${placeholders}) AND ${done('s2', 'w2')}
+       GROUP BY s2.exercise_id
+     )
+     SELECT s.*, w.started_at AS done_at
+     FROM last
+     JOIN workout_logs w ON w.started_at = last.at
+     JOIN set_entries s ON s.workout_log_id = w.id AND s.exercise_id = last.exercise_id
+     WHERE ${done('s', 'w')}
+     ORDER BY s.exercise_id, s.set_index, s.created_at DESC, s.id`,
     ...ids,
   );
 
   for (const row of rows) {
-    (out[row.exercise_id] ??= []).push(mapSet(row));
+    // The day of the workout, not of the typing: a set added or moved later
+    // must not make an old lift look recent (comeback rule).
+    (out[row.exercise_id] ??= []).push({ ...mapSet(row), createdAt: row.done_at });
   }
   return out;
 }
@@ -385,17 +396,26 @@ export async function getLastSetsForExercises(
 export async function getRecentTopSetsForExercises(
   exerciseIds: number[],
   sessions: number,
-): Promise<Record<number, { startedAt: number; weight: number; reps: number }[]>> {
-  const out: Record<number, { startedAt: number; weight: number; reps: number }[]> = {};
+): Promise<Record<number, TopSetSample[]>> {
+  const out: Record<number, TopSetSample[]> = {};
   const ids = [...new Set(exerciseIds.filter((id) => id > 0))];
   for (const id of ids) out[id] = [];
   if (ids.length === 0 || sessions <= 0) return out;
 
   const db = await openDatabase();
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await db.getAllAsync<{ exercise_id: number; started_at: number; weight: number; reps: number }>(
+  const rows = await db.getAllAsync<{
+    exercise_id: number;
+    started_at: number;
+    weight: number;
+    reps: number;
+    top_reps: number;
+    top_dirty: number;
+  }>(
     `WITH per AS (
        SELECT s.exercise_id, w.started_at, s.weight, s.reps,
+         SUM(s.reps) OVER (PARTITION BY s.exercise_id, w.id, s.weight) AS top_reps,
+         SUM(CASE WHEN s.rep_quality = 'dirty' THEN 1 ELSE 0 END) OVER (PARTITION BY s.exercise_id, w.id, s.weight) AS top_dirty,
          ROW_NUMBER() OVER (PARTITION BY s.exercise_id, w.id ORDER BY s.weight DESC, s.reps DESC) AS rn_set
        FROM set_entries s
        JOIN workout_logs w ON w.id = s.workout_log_id
@@ -404,18 +424,18 @@ export async function getRecentTopSetsForExercises(
          AND (s.set_type IS NULL OR s.set_type = 'working')
          AND w.ended_at IS NOT NULL AND w.deleted_at IS NULL
      ), tops AS (
-       SELECT exercise_id, started_at, weight, reps,
+       SELECT exercise_id, started_at, weight, reps, top_reps, top_dirty,
          ROW_NUMBER() OVER (PARTITION BY exercise_id ORDER BY started_at DESC) AS rn_sess
        FROM per WHERE rn_set = 1
      )
-     SELECT exercise_id, started_at, weight, reps FROM tops
+     SELECT exercise_id, started_at, weight, reps, top_reps, top_dirty FROM tops
      WHERE rn_sess <= ?
      ORDER BY exercise_id, started_at DESC`,
     ...ids,
     sessions,
   );
   for (const r of rows) {
-    (out[r.exercise_id] ??= []).push({ startedAt: r.started_at, weight: r.weight, reps: r.reps });
+    (out[r.exercise_id] ??= []).push({ startedAt: r.started_at, weight: r.weight, reps: r.reps, topReps: r.top_reps, topDirty: r.top_dirty });
   }
   return out;
 }
@@ -519,7 +539,7 @@ export async function getExercisePRSummaries(
 
   // When the heaviest weight was (most recently) achieved.
   const atMax = await db.getAllAsync<{ exercise_id: number; at: number }>(
-    `SELECT s.exercise_id, MAX(s.created_at) as at
+    `SELECT s.exercise_id, MAX(w.started_at) as at
      FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
      JOIN (
        SELECT s.exercise_id as eid, MAX(s.weight) as mw
@@ -574,6 +594,24 @@ export async function getExerciseProgression(exerciseId: number): Promise<Progre
   return series.map((p) => ({ date: p.date, weight: p.heaviestWeight }));
 }
 
+/**
+ * Every completed working set of one lift as (local day, kg, reps): the input
+ * for contracts/progress/exercise-progress. The day is the workout's, so a set
+ * added later or a workout moved to another date still counts there. Three narrow columns, one query.
+ */
+export async function getExerciseLiftSets(exerciseId: number): Promise<LiftSet[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ d: string; weight: number; reps: number }>(
+    `SELECT strftime('%Y-%m-%d', w.started_at / 1000, 'unixepoch', 'localtime') as d,
+            s.weight as weight, s.reps as reps
+     FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
+     WHERE s.exercise_id = ? AND ${WORKING_PR_PREDICATE}
+     ORDER BY w.started_at, s.set_index, s.id`,
+    exerciseId,
+  );
+  return rows.map((r) => ({ date: r.d, weightKg: r.weight ?? 0, reps: r.reps ?? 0 }));
+}
+
 /** Daily bests for heaviest weight, estimated 1RM, and best set volume (completed sets only). */
 export async function getExerciseSeries(exerciseId: number): Promise<ExerciseSeriesPoint[]> {
   const db = await openDatabase();
@@ -583,7 +621,7 @@ export async function getExerciseSeries(exerciseId: number): Promise<ExerciseSer
     e1rm: number;
     set_vol: number;
   }>(
-    `SELECT strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch', 'localtime') as w,
+    `SELECT strftime('%Y-%m-%d', w.started_at / 1000, 'unixepoch', 'localtime') as w,
             MAX(s.weight) as weight,
             MAX(CASE WHEN s.reps <= 1 THEN s.weight
                      ELSE s.weight * (1.0 + s.reps / 30.0) END) as e1rm,

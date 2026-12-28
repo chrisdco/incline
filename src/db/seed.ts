@@ -122,10 +122,11 @@ function roundTo(value: number, step: number): number {
 }
 
 /**
- * Seed the catalog (exercises, templates, programs) and a realistic ~8 week
- * training history, then a default profile. Runs once, guarded by schema_meta.
+ * Seed the catalog (exercises, templates, programs) and an empty profile. Runs
+ * once, guarded by schema_meta. `sampleHistory` adds 8 made-up weeks of
+ * training: for screenshots and walks only, never for a person.
  */
-export async function seedDatabase(db: SQLiteDatabase): Promise<void> {
+export async function seedDatabase(db: SQLiteDatabase, opts: { sampleHistory: boolean }): Promise<void> {
   const now = Date.now();
 
   await db.withTransactionAsync(async () => {
@@ -187,7 +188,7 @@ export async function seedDatabase(db: SQLiteDatabase): Promise<void> {
       }
     }
 
-    await generateHistory(db, now);
+    if (opts.sampleHistory) await generateHistory(db, now);
 
     await db.runAsync(
       `INSERT INTO user_profile (id, name, goal, bodyweight, unit, experience_level, onboarding_completed, updated_at) VALUES (1, '', 'build_muscle', NULL, 'metric', 'intermediate', 0, ?)`,
@@ -196,13 +197,57 @@ export async function seedDatabase(db: SQLiteDatabase): Promise<void> {
   });
 }
 
+const SAMPLE_SESSIONS = 25;
+const SAMPLE_GAP_MS = 2 * DAY_MS;
+const sampleSeconds = (i: number) => 2400 + ((i * 97) % 1200);
+
+/**
+ * Every install before 2026-12 got the made-up workouts below as its own
+ * history: streaks, records and suggested weights came from them. Take them out
+ * again, once. Only rows that are exactly what the generator wrote and hang on
+ * one start time to the millisecond, seconds added as if they were milliseconds
+ * (a slip in the generator, kept so these rows stay recognisable), so nothing a person logged can match. One
+ * they changed, sent or put a photo on is theirs now and stays.
+ */
+export async function removeSampleHistory(db: SQLiteDatabase): Promise<number> {
+  const FLAG = 'sample_history_removed';
+  if (await db.getFirstAsync('SELECT value FROM schema_meta WHERE key = ?', FLAG)) return 0;
+  const rows = await db.getAllAsync<{ id: number; name: string; template_id: number; started_at: number; duration_seconds: number }>(
+    `SELECT id, name, template_id, started_at, duration_seconds FROM workout_logs w
+     WHERE template_id BETWEEN 1 AND 6 AND notes = '' AND deleted_at IS NULL
+       AND created_at = started_at AND updated_at = ended_at AND ended_at = started_at + duration_seconds
+       AND NOT EXISTS (SELECT 1 FROM set_entries s WHERE s.workout_log_id = w.id AND s.created_at <> w.ended_at)
+       AND NOT EXISTS (SELECT 1 FROM workout_photos p WHERE p.workout_log_id = w.id)
+       AND NOT EXISTS (SELECT 1 FROM sync_base b WHERE b.row_uuid = w.uuid)
+       AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.row_uuid = w.uuid
+         OR o.row_uuid IN (SELECT s.uuid FROM set_entries s WHERE s.workout_log_id = w.id))`,
+  );
+  const byStart = new Map<number, number[]>();
+  for (const r of rows) {
+    for (let i = r.template_id - 1; i < SAMPLE_SESSIONS; i += 6) {
+      if (r.duration_seconds !== sampleSeconds(i) || r.name !== TEMPLATES.find((t) => t.id === r.template_id)?.name) continue;
+      const first = r.started_at - i * SAMPLE_GAP_MS;
+      byStart.set(first, [...(byStart.get(first) ?? []), r.id]);
+    }
+  }
+  const ids = [...byStart.values()].filter((group) => group.length >= 3).flat();
+  await db.withTransactionAsync(async () => {
+    if (ids.length > 0) {
+      const marks = ids.map(() => '?').join(',');
+      await db.runAsync(`DELETE FROM set_entries WHERE workout_log_id IN (${marks})`, ...ids);
+      await db.runAsync(`DELETE FROM workout_logs WHERE id IN (${marks})`, ...ids);
+    }
+    await db.runAsync('INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', FLAG, String(ids.length));
+  });
+  return ids.length;
+}
+
 async function generateHistory(db: SQLiteDatabase, now: number): Promise<void> {
-  const sessionCount = 25;
-  for (let i = 0; i < sessionCount; i++) {
+  for (let i = 0; i < SAMPLE_SESSIONS; i++) {
     const templateId = (i % 6) + 1;
     const tmpl = TEMPLATES.find((t) => t.id === templateId)!;
-    const startedAt = now - (sessionCount - 1 - i) * 2 * DAY_MS;
-    const durationSeconds = 2400 + ((i * 97) % 1200);
+    const startedAt = now - (SAMPLE_SESSIONS - 1 - i) * SAMPLE_GAP_MS;
+    const durationSeconds = sampleSeconds(i);
     const endedAt = startedAt + durationSeconds;
 
     let totalVolume = 0;

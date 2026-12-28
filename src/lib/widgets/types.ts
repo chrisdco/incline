@@ -2,25 +2,51 @@
  * Shared shape for the Android home-screen widgets.
  *
  * The widget runtime is isolated: no hooks, no timers, no module-scope values,
- * and on Android `environment` only carries `colorScheme`. Everything a layout
- * renders — copy, numbers and *both* colour palettes — therefore arrives in
- * props. Snapshot builders stay pure (`build-next-up.ts` / `build-this-week.ts`)
- * so formatting is unit-tested here instead of being duplicated inside the
- * widget bundle, and the widget only picks a palette.
+ * and on Android `environment` carries only `colorScheme` plus the widget's
+ * `width`/`height` in dp (expo-widgets patch). Everything a layout renders —
+ * copy, numbers, *both* colour palettes and the spacing/type scale — therefore
+ * arrives in props. Snapshot builders stay pure (`build-*.ts`) so formatting is
+ * unit-tested here instead of being duplicated inside the widget bundle.
  */
+import type { WidgetUi } from './scale';
 
 export interface WidgetPalette {
+  /** Screen background (unused by cards, kept for parity with the app). */
   background: string;
+  /** Widget card fill (`surface-1`). */
   card: string;
   foreground: string;
+  /** Labels, units, captions (`muted-foreground`). */
   muted: string;
+  /** Accent fill: trained days, bars, the one action. */
   primary: string;
+  /** Legacy outline colour; new layouts use `hairline` / `track`. */
   border: string;
+  /** Accent as text on the card (`primary-text`, ≥ 4.5:1). */
+  primaryText: string;
+  /** Label on an accent fill (`primary-foreground`: white or ink). */
+  onPrimary: string;
+  /** Empty dots, zero bars, untrained-day rings (`muted`). */
+  track: string;
+  /** Tappable tiles inside the card (`surface-2`). */
+  tile: string;
+  /** Dividers between columns (`hairline`). */
+  hairline: string;
 }
 
 export interface WidgetPalettes {
   light: WidgetPalette;
   dark: WidgetPalette;
+}
+
+/** Palettes plus the shared scale: what every widget's props carry. */
+export interface WidgetTheme extends WidgetPalettes {
+  ui: WidgetUi;
+}
+
+/** The theme part of a builder's input, copied onto its props. */
+export function themeOf(input: WidgetTheme): WidgetTheme {
+  return { light: input.light, dark: input.dark, ui: input.ui };
 }
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {

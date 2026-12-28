@@ -22,14 +22,15 @@ export async function resolveTemplateRef(ref: TemplateRef): Promise<number | nul
   const db = await openDatabase();
   if (ref.ref === 'custom') {
     const row = await db.getFirstAsync<{ id: number }>(
-      'SELECT id FROM workout_templates WHERE uuid = ? AND is_custom = 1 AND deleted_at IS NULL',
+      // Deleted ones too: a plan day keeps its place, as on the phone that deleted the routine.
+      'SELECT id FROM workout_templates WHERE uuid = ? AND is_custom = 1',
       ref.templateUuid,
     );
     return row?.id ?? null;
   }
   if (ref.ref === 'seed') {
     const row = await db.getFirstAsync<{ id: number }>(
-      'SELECT id FROM workout_templates WHERE id = ? AND is_custom = 0 AND deleted_at IS NULL',
+      'SELECT id FROM workout_templates WHERE id = ? AND is_custom = 0',
       ref.seedTemplateId,
     );
     return row?.id ?? null;

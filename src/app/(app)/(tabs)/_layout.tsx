@@ -4,11 +4,13 @@ import { Tabs, useRouter, type Href } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAccessPaused, useFeature } from '@/lib/access';
 import { resolveIconColor } from '@/lib/icon-color';
 import { themeHex } from '@/lib/theme';
 import { useAppColorScheme } from '@/lib/use-color-scheme';
 import { useSettings } from '@/store/settings-store';
 import { isAskContext, useAiEntry } from '@/store/ai-entry-store';
+import { readyThread } from '@/ai/chat-runs';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { GlassTabBar, GLASS_BAR_HEIGHT, glassBarInset } from '@/components/layout/glass-tab-bar';
@@ -16,7 +18,7 @@ import { tabBarHidden } from '@/hooks/use-tab-bar-scroll';
 import { ActiveSessionBar } from '@/components/workout/active-session-bar';
 import { DiscardSessionDialog, ResumeSessionDialog } from '@/components/workout/discard-session-dialog';
 import { useActiveSession } from '@/hooks/use-active-session';
-import { discardWorkout } from '@/db/queries';
+import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
@@ -24,6 +26,7 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 // router.replace home after discarding), and the still-cached session then
 // re-triggered this prompt: discard asked twice.
 let coldStartPrompted = false;
+let pausedShown = false;
 
 export default function TabsLayout() {
   const router = useRouter();
@@ -39,7 +42,16 @@ export default function TabsLayout() {
   const colors = themeHex(scheme, accent);
   // Selected tab = accent as text on a neutral bar, so the readable text tone.
   const tint = resolveIconColor('primary', scheme === 'dark', accent);
+  const ask = useFeature('ai.ask');
   const android = Platform.OS === 'android';
+
+  // Once per launch, and never over a workout in progress: say plainly that access is paused.
+  const paused = useAccessPaused();
+  useEffect(() => {
+    if (!paused || pausedShown || loading || session) return;
+    pausedShown = true;
+    router.push('/access-paused' as Href);
+  }, [paused, loading, session, router]);
   // When the glass bar tucks away on scroll, the session bar drops into its
   // slot (iOS docks its accessory the same way).
   const sessionDrop = useAnimatedStyle(() => ({ transform: [{ translateY: tabBarHidden.value * GLASS_BAR_HEIGHT }] }));
@@ -60,18 +72,10 @@ export default function TabsLayout() {
       router.push(`/session/${session.id}`);
     }
   };
-  const discardFromPrompt = async () => {
-    setOpen(false);
-    if (session) {
-      await discardWorkout(session.id);
-      clear();
-      refetch();
-    }
-  };
   const handleDiscard = async () => {
     setDiscardOpen(false);
     if (session) {
-      await discardWorkout(session.id);
+      await discardOpenWorkout(session.id);
       clear();
       refetch();
     }
@@ -102,7 +106,11 @@ export default function TabsLayout() {
               if (isAskContext(route.name)) setFrom(route.name);
             },
           })}
-          tabBar={(props) => <GlassTabBar {...props} onAi={() => router.push('/(app)/ai' as Href)} />}>
+          tabBar={(props) => <GlassTabBar {...props} onAi={() => {
+            // An answer that finished while you were away opens straight to its thread.
+            const ready = readyThread();
+            router.push((ready ? `/(app)/chat/${ready}` : '/(app)/ai') as Href);
+          }} />}>
           <Tabs.Screen name="index" options={{ title: 'Home' }} />
           <Tabs.Screen name="workouts" options={{ title: 'Workouts' }} />
           <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
@@ -140,7 +148,7 @@ export default function TabsLayout() {
             <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} />
             <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="ask" role="search" prominent>
+          <NativeTabs.Trigger name="ask" role="search" prominent hidden={!ask}>
             {/* Custom template image (tints like an SF Symbol): the bubble-spark AI mark. */}
             <NativeTabs.Trigger.Icon src={require('../../../../assets/images/tab-ai.png')} renderingMode="template" />
             <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
@@ -174,7 +182,6 @@ export default function TabsLayout() {
         open={open}
         onOpenChange={setOpen}
         onResume={resume}
-        onDiscard={discardFromPrompt}
       />
 
       <DiscardSessionDialog

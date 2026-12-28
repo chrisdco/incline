@@ -35,21 +35,23 @@ type ResumeProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onResume: () => void;
-  onDiscard: () => void;
 };
 
-/** Cold-start prompt when an unfinished session is found. */
-export function ResumeSessionDialog({ open, onOpenChange, onResume, onDiscard }: ResumeProps) {
+/**
+ * Cold-start prompt when an unfinished session is found. It never deletes: one
+ * stray tap on launch must not lose a workout. The session bar's discard asks.
+ */
+export function ResumeSessionDialog({ open, onOpenChange, onResume }: ResumeProps) {
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="Resume your workout?"
-      description="You have an unfinished session. Pick up where you left off, or discard it to start fresh."
+      description="You have an unfinished session. Pick up where you left off, or find it later in the bar above the tabs."
       footer={
         <>
-          <Button variant="destructiveTonal" onPress={onDiscard}>
-            Discard
+          <Button variant="outline" onPress={() => onOpenChange(false)}>
+            Not now
           </Button>
           <Button onPress={onResume}>Resume</Button>
         </>

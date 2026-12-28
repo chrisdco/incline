@@ -1,3 +1,4 @@
+import { addDays } from '@/contracts/plans/plan-progress';
 import { formatVolume, startOfWeek } from '@/db/calc';
 import type { ProgressStats, Unit } from '@/db/types';
 
@@ -26,7 +27,7 @@ export function weekInsightFromStats(stats: ProgressStats | null | undefined, un
     // A week in progress against a finished one always looks "down"
     // (Wednesday read -39%). Show the delta once it means something:
     // already ahead, or the week is over.
-    const weekOver = now >= weekStart + 7 * 86_400_000;
+    const weekOver = now >= addDays(weekStart, 7);
     if (volumeDeltaPct < 0 && !weekOver) volumeDeltaPct = null;
   }
 

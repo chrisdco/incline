@@ -73,7 +73,7 @@ export function Landing() {
         <h2 id="cta-title" className="font-display mx-auto mt-5 max-w-3xl text-5xl md:text-6xl">
           Your next set is waiting.
         </h2>
-        <p className="mx-auto mt-4 max-w-md text-muted">The Android app is in alpha. One account works on your phone and on the web.</p>
+        <p className="mx-auto mt-4 max-w-md text-muted">The Android app is in alpha and accounts are by invitation for now. One account works on your phone and on the web.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <a href={ANDROID_URL} className={`${PRIMARY} gap-2`}>
             <Download size={16} aria-hidden="true" /> Get it for Android

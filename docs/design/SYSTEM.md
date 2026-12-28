@@ -3,6 +3,8 @@
 The rules screens follow so hierarchy and spacing stay consistent. Lint
 enforces the token part (`eslint.config.js`, `no-restricted-syntax`).
 
+What changed when, with before and after pictures and how to undo it: [history/](history/README.md).
+
 ## 2026-11 refresh — direction (v2 — agreed 2026-11-04)
 
 Audit: `docs/design/screens/before/` (emulator, 56-workout sample history).
@@ -78,6 +80,28 @@ Deltas = coloured text + arrow, no pill.
 - **Comfortable** rows `py-3`; **compact** (history, records, sets) `py-2`,
   44 pt min height, dividers not gaps.
 - Group rows in one container; no card-per-row.
+- **Content treatment: pick per element, not per screen** (reference: Hevy's
+  exercise screen). Full width is for things that *are* the screen's content
+  and gain from width; boxes are for things that read as one object.
+  - *Full width* (`<Bleed>`, `BLEED_MARGIN`): exercise media and photos;
+    repeated top-level blocks (a logged workout's exercises, past sessions in
+    History, feed posts, a profile's workouts), 8pt background gap between.
+  - *Inset card* (`<Card>`, `ListGroup`): charts, stat groups (Personal
+    records, the Progress overview), callouts (coaching row, tips, coach
+    notes). A chart floating on the background with no edge reads unfinished.
+  - *Plain on the page* (`<FlushGroup>`, a `View` under a `Section`
+    heading): tables and bars (rep records, best weight by reps, records
+    list, rep ranges, muscle split, "Next time"). Hairlines between rows,
+    16pt inset, no band and no box, like Hevy's Set Records.
+  - Never a card per repeated item inside the 16pt inset (the old boxed
+    History). Never stretch a table or bar list into a coloured band.
+- **Sections the person can arrange.** A screen made of independent sections
+  (exercise Progress first) opens calm, with extra analyses off by default,
+  and offers a Customize icon (sliders) beside its range control. The sheet
+  (`SectionCustomizer`, `useSectionLayout` in `components/layout`) moves a
+  section up or down and turns it on or off. It saves on every change to the
+  synced `sectionLayouts` pref (`contracts/layout/sections`), so web honours it
+  too. One section always stays on. New screens add a key to `SECTION_SCREENS`.
 - Cards: `rounded-2xl`, no border in dark (fill step does the work), border
   in light only when on `surface-1`-coloured backgrounds.
 
@@ -138,7 +162,7 @@ only, layout untouched until a side-by-side reference check.
 | Display | Hero numbers (recap totals, timer sheet) | `text-display` / `<Hero>` |
 | Screen title | One per screen | `<Heading>` (24 bold) |
 | Section title | Large grouping on dashboards | `<Title>` / `<SectionHeader>` |
-| Section label | Group label above cards/lists | `<SectionLabel>` (12 semibold uppercase) |
+| Section label | Group label above cards/lists | `<SectionLabel>` (16 semibold, sentence case, flush with the cards; no all-caps labels anywhere, matching web) |
 | Row title | List/row primary text | `<ListRow>` title (16 medium) |
 | Body | Prose | `<Body>` (16) |
 | Meta | Secondary lines, comparisons | `<Caption>` (14 muted) |
@@ -187,7 +211,7 @@ Text tiers: `text-foreground` → `text-foreground-secondary` →
 
 ## Components
 
-`src/components/layout`: `Section`, `SectionLabel`, `ListRow` (`stacked`,
+`src/components/layout`: `Section`, `SectionLabel`, `Bleed`, `FlushGroup`, `ListRow` (`stacked`,
 `onPress`), `ListGroup` (rows in one card), `RowIcon`, `StatBlock`, `Num`
 (value + muted unit). Existing: `Card`, `PressableCard`,
 `SectionHeader`, `EmptyState` / `ErrorState`, `Chip`, `SegmentedControl`.
@@ -223,6 +247,43 @@ through `applyAiChange` (`src/ai/activity.ts`) so every change is logged and rev
 - **Third-party components** (bottom sheet, gesture-handler inputs) only take
   `className` if registered with `cssInterop`; otherwise use `style`.
 
+## Home-screen widgets (Android)
+
+Layouts in `src/widgets/*.tsx`, data in `src/lib/widgets/build-*.ts`, both
+shipped by OTA (the layout is a JS string the app registers on refresh).
+Picker previews, sizes and resize modes (app.json) need a native build.
+
+- **One scale, from props.** The widget runtime has no module scope, so
+  spacing and type arrive as `props.ui` from `src/lib/widgets/scale.ts`:
+  inset 16 (12 when one row tall), gaps 4 · 8 · 12, card radius 24, tiles
+  48 high / radius 12, type 11 · 12 · 14 · 16 · 20 · 24 · 30. No literal sizes
+  in a layout.
+- **Colour roles** (`palette.ts`, both schemes in props): `card` fill,
+  `foreground` value, `muted` labels, `primary` marks only (trained days,
+  bars, the one action), `primaryText` for accent text (deltas up),
+  `onPrimary` on a fill, `track` for empty dots and zero bars, `tile` for
+  tappable tiles, `hairline` between columns. No outlines.
+- **The renderer is not Compose.** We use Box / Row / Column / Text / Button /
+  Spacer with padding, size, width, height, fillMax*, background and
+  cornerRadius (images, progress bars and lists work too). `weight`, `border`,
+  `spaceBetween`, `lineHeight` and `letterSpacing` are dropped silently, and
+  weights below 700 draw as regular. A Row, Column or Box shows 10 children at
+  most. `src/widgets/__tests__/layouts.test.ts` runs every layout at real sizes.
+  So: column widths come from `environment.width`/`height` (dp); a top and a
+  bottom block are two full-size Boxes aligned top and bottom; a ring is a
+  fill Box inside a fill Box.
+- **Adapt, don't stretch.** Each layout picks what fits its size (hero 24 →
+  30 when roomy, title 1–3 lines, the plan column only when wide, Month's
+  grid → a count when short, Routines 1–2 columns and as many rows as
+  fit). Text is `sp`, so size estimates allow 1.15× for larger system fonts.
+- **Same facts as the app.** Week is Monday–Sunday everywhere (This week,
+  Volume, Today); weekly goal counts "sessions" like Home; compare like
+  with like (the same workout last time, this Wednesday vs last Wednesday).
+- **Freshness.** Snapshots post on app start/foreground, writes to the tables
+  they read (logs, sets, routines, program, settings) and accent / goal / unit /
+  character / hide-weights changes. Name days, never "tomorrow". Dark-mode switches and midnight need the app opened until the
+  next native build (WORK-QUEUE).
+
 ## Gym-loop surfaces
 
 Session rows, cards and pickers still need the side-by-side reference check
@@ -236,10 +297,15 @@ boxes. Accent stays on the suggestion, the next-set tick and supersets.
 
 ## Profile and Settings (2026-11 pass)
 
-- **Profile** is identity + stats + one grouped `Training` list (Milestones,
-  Exercises, Measurements, Calendar, Calculators) + `Account`. No tile
-  grids, no card per link. Stats live in the Progress tab, backup and
-  clearing history in Settings.
+- **Profile** is an identity page (2026-12, [PROFILE.md](../decisions/PROFILE.md)):
+  banner + overlapping avatar, name with Tilt (own view), @username, bio,
+  goal and privacy chips; counts row (`StatBlock`), 12-week chart (the shared
+  `VolumeChart`, Volume / Duration / Sessions), pinned lifts, weekly-goal
+  strip, a six-icon Tools row (own view only) and recent workouts as feed
+  cards. "View as" renders the same screen through
+  `src/contracts/social/visibility.ts`. No settings-style menu: tools live
+  where they're used (Progress → Records / Body / Milestones / Photos) and in
+  Settings search.
 - **Settings** is a hub: Workout, Units, App (→ Appearance, Notifications,
   AI coaching sub-screens), Display, Backup, Your data, About. A topic gets
   its own screen once it has more than a few rows.

@@ -6,6 +6,7 @@ import {
   sanitizeDumbbellLoads,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { DEFAULT_ACCENT_THEME } from '@/lib/accent-themes';
 
@@ -21,12 +22,14 @@ export const ACCOUNT_PREF_KEYS = [
   'autoStartRest',
   'defaultRestSeconds',
   'showSessionGhost',
+  'showStreaks',
   'exerciseWeightUnits',
   'progressionAutonomy',
   'dumbbellLoadDefault',
   'exerciseDumbbellLoads',
   'mascot',
   'hiddenSeedTemplates',
+  'sectionLayouts',
 ] as const;
 
 export const ACCOUNT_PREFS_ROW = 'prefs';
@@ -46,6 +49,8 @@ export type AccountPrefsPayload = {
   autoStartRest: boolean;
   defaultRestSeconds: number;
   showSessionGhost: boolean;
+  /** Weeks and sessions in a row, on every screen. */
+  showStreaks: boolean;
   /** exerciseRefKey → 'metric' | 'imperial' (display only). */
   exerciseWeightUnits: Record<string, 'metric' | 'imperial'>;
   /** Plateau fixes: ask first, auto-apply low-risk coach fixes, or off (PROGRESSION.md §6). */
@@ -61,6 +66,8 @@ export type AccountPrefsPayload = {
    * so this list is their tombstone; devices merge it as a union.
    */
   hiddenSeedTemplates: number[];
+  /** screenKey → the person's section order and visibility (contracts/layout/sections). */
+  sectionLayouts: Record<string, SectionLayout>;
 };
 
 export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
@@ -75,12 +82,14 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   autoStartRest: true,
   defaultRestSeconds: 90,
   showSessionGhost: true,
+  showStreaks: true,
   exerciseWeightUnits: {},
   progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
   dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
   exerciseDumbbellLoads: {},
   mascot: DEFAULT_MASCOT,
   hiddenSeedTemplates: [],
+  sectionLayouts: {},
 };
 
 export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPayload {
@@ -118,6 +127,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
       typeof state.showSessionGhost === 'boolean'
         ? state.showSessionGhost
         : ACCOUNT_PREF_DEFAULTS.showSessionGhost,
+    showStreaks: typeof state.showStreaks === 'boolean' ? state.showStreaks : ACCOUNT_PREF_DEFAULTS.showStreaks,
     exerciseWeightUnits: sanitizeExerciseWeightUnits(state.exerciseWeightUnits),
     progressionAutonomy: isProgressionAutonomy(state.progressionAutonomy)
       ? state.progressionAutonomy
@@ -128,6 +138,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
     exerciseDumbbellLoads: sanitizeDumbbellLoads(state.exerciseDumbbellLoads),
     mascot: isMascotPref(state.mascot) ? state.mascot : DEFAULT_MASCOT,
     hiddenSeedTemplates: sanitizeSeedIds(state.hiddenSeedTemplates),
+    sectionLayouts: sanitizeSectionLayouts(state.sectionLayouts),
   };
 }
 

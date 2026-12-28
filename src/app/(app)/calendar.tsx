@@ -23,9 +23,7 @@ import {
   computeYearFrequency,
   formatFrequencyLabel,
 } from '@/lib/consistency';
-import type { IconColor } from '@/lib/icon-color';
 import { SCREEN_CONTENT, SCREEN_HEADER } from '@/lib/layout';
-import { METRIC_ICONS } from '@/lib/metric-icons';
 import { useSettings } from '@/store/settings-store';
 import { IconButton } from '@/components/ui/icon-button';
 import { motionControl } from '@/styles/motion';
@@ -56,30 +54,6 @@ const HEAT_LEGEND_LABEL: Record<Exclude<CalendarHeatMetric, 'presence'>, string>
 
 /** Background classes for heat intensity (relative to global max). Month view only. */
 const HEAT_BG = ['', 'bg-primary/15', 'bg-primary/30', 'bg-primary/50', 'bg-primary/70'] as const;
-
-function CalendarStat({
-  icon,
-  iconColor,
-  label,
-  accessibilityLabel,
-}: {
-  icon: (typeof METRIC_ICONS)[keyof typeof METRIC_ICONS];
-  iconColor: IconColor;
-  label: string;
-  accessibilityLabel?: string;
-}) {
-  return (
-    <View
-      accessible
-      accessibilityLabel={accessibilityLabel ?? label}
-      className="min-w-0 flex-1 flex-row items-center gap-2 rounded-xl bg-surface1 px-4 py-3">
-      <Icon icon={icon} size={16} color={iconColor} />
-      <Caption className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
-        {label}
-      </Caption>
-    </View>
-  );
-}
 
 type CalendarMode = 'month' | 'year';
 
@@ -119,7 +93,7 @@ interface MonthItem {
 }
 
 function weekGoalLabel(c: { goal: number; sessionsThisWeek: number }): string | null {
-  return c.goal > 0 ? `${c.sessionsThisWeek}/${c.goal} this week` : null;
+  return c.goal > 0 ? `${c.sessionsThisWeek} of ${c.goal} this week` : null;
 }
 
 function toDateKey(d: Date): string {
@@ -186,6 +160,8 @@ const MonthGrid = memo(function MonthGrid({
   const cells: (number | null)[] = [];
   for (let i = 0; i < firstDay; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  // Fill the last week, or its days spread out over the wrong weekdays.
+  while (cells.length % 7 !== 0) cells.push(null);
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
 
   return (
@@ -223,7 +199,7 @@ const MonthGrid = memo(function MonthGrid({
                     }}
                     disabled={isFuture}
                     accessibilityRole="button"
-                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}`}
+                    accessibilityLabel={`${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${hasWorkout ? ', has workout' : ''}${level > 0 ? `, ${heatMetric} ${level} of 4` : ''}`}
                     accessibilityState={{ disabled: isFuture, selected: isToday }}
                     style={{ height: DAY_CELL_HEIGHT }}
                     className="flex-1 items-center justify-center"
@@ -241,7 +217,7 @@ const MonthGrid = memo(function MonthGrid({
                           'text-sm',
                           isToday && 'font-bold text-primary-foreground',
                           !isToday && isFuture && 'text-muted-foreground/40',
-                          !isToday && !isFuture && hasWorkout && 'font-semibold text-primary-text',
+                          !isToday && !isFuture && hasWorkout && 'font-semibold text-foreground', // teal on a teal tint was unreadable
                           !isToday && !isFuture && !hasWorkout && 'text-foreground',
                         )}>
                         {day}
@@ -353,6 +329,7 @@ export default function CalendarScreen() {
   const router = useRouter();
   const calendarHeatMetric = useSettings((s) => s.calendarHeatMetric);
   const weekStartsOn = useSettings((s) => s.weekStartsOn);
+  const showStreaks = useSettings((s) => s.showStreaks);
   const weeklyWorkoutGoal = useSettings((s) => s.weeklyWorkoutGoal);
   const [today] = useState(() => new Date());
   const [now] = useState(() => Date.now());
@@ -519,11 +496,11 @@ export default function CalendarScreen() {
   );
   const frequencyLabel =
     mode === 'year'
-      ? `${yearViewYear} · ${formatFrequencyLabel(yearFreq)}`
-      : `${MONTH_SHORT[visible.month]} · ${formatFrequencyLabel(visibleMonthFreq)}`;
+      ? `${yearViewYear}: ${formatFrequencyLabel(yearFreq)}`
+      : `${MONTH_NAMES[visible.month]}: ${formatFrequencyLabel(visibleMonthFreq)}`;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <View className={`${SCREEN_HEADER} gap-3`}>
         <View className="flex-row items-center justify-between">
           {mode === 'month' ? (
@@ -592,25 +569,16 @@ export default function CalendarScreen() {
         />
       ) : null}
 
-      <View className="mx-4 mt-2 gap-2">
-        <View className="flex-row gap-3">
-          <CalendarStat
-            icon={METRIC_ICONS.streak}
-            iconColor="warning"
-            label={`${streak}w streak${bestStreak > streak ? ` · best ${bestStreak}w` : ''}`}
-          />
-          <CalendarStat
-            icon={METRIC_ICONS.streak}
-            iconColor="warning"
-            label={`${dayStreak}d streak${bestDayStreak > dayStreak ? ` · best ${bestDayStreak}d` : ''}`}
-          />
-        </View>
-        <View className="flex-row gap-3">
-          {weekGoalProgress ? (
-            <CalendarStat icon={METRIC_ICONS.sessions} iconColor="info" label={weekGoalProgress} />
-          ) : null}
-          <CalendarStat icon={METRIC_ICONS.sessions} iconColor="info" label={frequencyLabel} />
-        </View>
+      {/* The same four facts as the boxes this replaces: the month in view first, then how you're doing now. */}
+      <View className="mx-4 mt-2">
+        <Body className="font-medium text-foreground">{frequencyLabel}</Body>
+        <Caption className="mt-0.5">
+          {[
+            weekGoalProgress,
+            showStreaks ? `${streak} week${streak === 1 ? '' : 's'} in a row${bestStreak > streak ? ` (best ${bestStreak})` : ''}` : null,
+            showStreaks && (dayStreak > 1 || bestDayStreak > 1) ? `${dayStreak} days in a row${bestDayStreak > dayStreak ? ` (best ${bestDayStreak})` : ''}` : null,
+          ].filter(Boolean).join(' · ')}
+        </Caption>
       </View>
 
       {mode === 'month' && calendarHeatMetric !== 'presence' && maxMetric > 0 ? (

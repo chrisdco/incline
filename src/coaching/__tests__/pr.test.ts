@@ -7,6 +7,7 @@ import {
   bestsFromPrSummary,
   celebrationEventCount,
   celebrationPrCountByLog,
+  celebrationPrExercisesByLog,
   collapseRecordsByExercise,
   detectSetRecords,
   emptyExerciseBests,
@@ -115,5 +116,21 @@ describe('foldRecords', () => {
     expect(celebrationEventCount(records)).toBe(1);
     expect(celebrationPrCountByLog(records).get(1)).toBe(1);
     expect(celebrationPrCountByLog(records).get(2) ?? 0).toBe(0);
+  });
+});
+
+describe('record set id', () => {
+  it('pins the collapsed session record to the set that made it', () => {
+    const { records } = foldRecords([
+      set({ exerciseId: 1, weight: 80, reps: 5, workoutLogId: 1, createdAt: 1_000, setId: 10 }),
+      set({ exerciseId: 1, weight: 90, reps: 5, workoutLogId: 2, createdAt: 2_000, setIndex: 0, setId: 20 }),
+      set({ exerciseId: 1, weight: 95, reps: 3, workoutLogId: 2, createdAt: 2_000, setIndex: 1, setId: 21 }),
+      set({ exerciseId: 1, weight: 95, reps: 3, workoutLogId: 2, createdAt: 2_000, setIndex: 2, setId: 22 }),
+    ]);
+    const session = collapseRecordsByExercise(records.filter((r) => r.workoutLogId === 2));
+    expect(session).toHaveLength(1);
+    // 95 x 3 is the heaviest; the repeat at set 22 ties, so it is not a record.
+    expect(session[0]?.setId).toBe(21);
+    expect(celebrationPrExercisesByLog(records).get(2)).toEqual(new Set([1]));
   });
 });

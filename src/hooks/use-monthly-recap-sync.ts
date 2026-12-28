@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { getMonthlyRecap, monthlyRecapNotificationBody } from '@/db/queries';
-import { syncMonthlyRecapSchedule } from '@/lib/notifications/recap';
+import { recappedMonth, syncMonthlyRecapSchedule } from '@/lib/notifications/recap';
 import { runExclusive } from '@/lib/run-exclusive';
 import { useSettings } from '@/store/settings-store';
 
 /**
  * Keep the 1st-of-month recap schedule aligned with Settings + fresh copy
- * from the previous month. Time follows the Sunday digest setting so the
+ * from the month it closes. Time follows the Sunday digest setting so the
  * digest card needs no extra time picker.
  */
 export function useMonthlyRecapSync() {
@@ -24,15 +24,13 @@ export function useMonthlyRecapSync() {
     const run = () =>
       runExclusive(syncing, async () => {
         if (cancelled) return;
-        let body = 'Open Incline for your monthly training report.';
+        let body = '';
         if (enabled) {
           try {
-            const now = new Date();
-            const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-            const recap = await getMonthlyRecap(prevMonthStart, unit);
+            const recap = await getMonthlyRecap(recappedMonth(new Date(), hour, minute), unit);
             body = monthlyRecapNotificationBody(recap, unit);
           } catch {
-            // keep fallback body
+            // The recap falls back to its generic line.
           }
         }
         if (cancelled) return;
@@ -42,7 +40,8 @@ export function useMonthlyRecapSync() {
     void run();
 
     const onAppState = (state: AppStateStatus) => {
-      if (state === 'active') void run();
+      // Leaving too: the workout just logged belongs in the recap.
+      if (state === 'active' || state === 'background') void run();
     };
     const sub = AppState.addEventListener('change', onAppState);
     return () => {

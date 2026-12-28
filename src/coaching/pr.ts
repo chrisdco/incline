@@ -17,10 +17,14 @@ export interface PrSetInput {
   createdAt: number;
   workoutLogId?: number;
   setIndex?: number;
+  /** Local set_entries id, so a record can be pinned to the exact set. */
+  setId?: number;
 }
 
 export interface ExerciseBests {
   heaviestWeight: number;
+  /** Most reps done at that weight. */
+  heaviestReps: number;
   estimated1RM: number;
   bestSetVolume: number;
   /** Heaviest load at each rep count (rep records). */
@@ -36,10 +40,12 @@ export interface DetectedPr {
   estimated1RM: number;
   setVolume: number;
   createdAt: number;
+  /** The set that made the record, when the input carried one. */
+  setId?: number;
 }
 
 export function emptyExerciseBests(): ExerciseBests {
-  return { heaviestWeight: 0, estimated1RM: 0, bestSetVolume: 0, heaviestByReps: {} };
+  return { heaviestWeight: 0, heaviestReps: 0, estimated1RM: 0, bestSetVolume: 0, heaviestByReps: {} };
 }
 
 export function hasPriorPrHistory(bests: ExerciseBests): boolean {
@@ -53,6 +59,7 @@ export function bestsFromPrSummary(pr: {
 }): ExerciseBests {
   return {
     heaviestWeight: pr.heaviestWeight,
+    heaviestReps: 0,
     estimated1RM: pr.best1RM,
     bestSetVolume: pr.bestSetVolume ?? 0,
     heaviestByReps: {},
@@ -93,6 +100,12 @@ export function applySetToBests(prior: ExerciseBests, set: PrSetInput): Exercise
   if (set.weight > (heaviestByReps[set.reps] ?? 0)) heaviestByReps[set.reps] = set.weight;
   return {
     heaviestWeight: Math.max(prior.heaviestWeight, set.weight),
+    heaviestReps:
+      set.weight > prior.heaviestWeight
+        ? set.reps
+        : set.weight === prior.heaviestWeight
+          ? Math.max(prior.heaviestReps, set.reps)
+          : prior.heaviestReps,
     estimated1RM: Math.max(prior.estimated1RM, e1rm),
     bestSetVolume: Math.max(prior.bestSetVolume, vol),
     heaviestByReps,
@@ -127,6 +140,7 @@ export function foldRecords(sets: PrSetInput[]): { records: DetectedPr[]; bests:
         estimated1RM: estimated1RM(set.weight, set.reps),
         setVolume: setVolume(set.weight, set.reps),
         createdAt: set.createdAt,
+        ...(set.setId != null ? { setId: set.setId } : {}),
       });
     }
     bests.set(set.exerciseId, applySetToBests(prior, set));
@@ -164,8 +178,8 @@ export function collapseRecordsByExercise(
   return [...map.values()];
 }
 
-/** Unique exercise count per finished session for celebration PRs. */
-export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, number> {
+/** Exercises with a celebration PR, per finished session. */
+export function celebrationPrExercisesByLog(records: DetectedPr[]): Map<number, Set<number>> {
   const byLog = new Map<number, Set<number>>();
   for (const r of records) {
     if (r.workoutLogId == null) continue;
@@ -177,8 +191,13 @@ export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, numb
     }
     ids.add(r.exerciseId);
   }
+  return byLog;
+}
+
+/** Unique exercise count per finished session for celebration PRs. */
+export function celebrationPrCountByLog(records: DetectedPr[]): Map<number, number> {
   const out = new Map<number, number>();
-  for (const [logId, ids] of byLog) out.set(logId, ids.size);
+  for (const [logId, ids] of celebrationPrExercisesByLog(records)) out.set(logId, ids.size);
   return out;
 }
 
@@ -226,12 +245,12 @@ export function allTimeLeaderboard(
     const exRecords = records.filter((r) => r.exerciseId === exerciseId);
     const heavy = [...exRecords].reverse().find((r) => r.kinds.includes('heaviest_weight'));
     const e1 = [...exRecords].reverse().find((r) => r.kinds.includes('estimated_1rm'));
-    const display = e1 ?? heavy ?? exRecords.at(-1);
     out.push({
       exerciseId,
       exerciseName: nameOf(exerciseId, names),
       maxWeight: b.heaviestWeight,
-      maxReps: display?.reps ?? 0,
+      // A set that was really done, never two sets mixed (TRAINING-RULES.md "Records").
+      maxReps: b.heaviestReps,
       estimated1RM: b.estimated1RM,
       bestSetVolume: b.bestSetVolume,
       achievedAt: Math.max(heavy?.createdAt ?? 0, e1?.createdAt ?? 0),

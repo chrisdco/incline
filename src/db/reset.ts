@@ -72,6 +72,12 @@ async function deletePhotoFiles(): Promise<void> {
 async function resetInMemoryAccountState(keepDeviceSettings: boolean): Promise<void> {
   useActiveWorkout.getState().clear();
   try {
+    const { useMessageDrafts } = await import('@/lib/message-drafts');
+    useMessageDrafts.getState().clear();
+  } catch {
+    // Nothing typed yet.
+  }
+  try {
     const { resetAiSettings } = await import('@/ai/byok');
     await resetAiSettings();
   } catch {

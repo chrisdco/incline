@@ -170,7 +170,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
       }
       setResult({ workouts, sets, skipped, created, failed });
     } catch (e) {
-      setParseError(e instanceof Error ? e.message : "Import failed partway — re-running skips what already landed.");
+      setParseError(e instanceof Error ? e.message : "The import stopped partway. Run it again: what already landed is skipped.");
     } finally {
       setImporting(false);
     }
@@ -237,7 +237,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
 
       {parsed && preview ? (
         <Card>
-          <SectionTitle>2 · Dry run — check before importing</SectionTitle>
+          <SectionTitle>2 · Check before importing</SectionTitle>
           <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
             <div><p className="text-xs text-zinc-500">Workouts</p><p className="text-xl font-bold">{preview.workouts.length}</p></div>
             <div><p className="text-xs text-zinc-500">Sets</p><p className="text-xl font-bold">{preview.sets}</p></div>
@@ -250,7 +250,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
               <li key={ex.name} className="flex items-center justify-between gap-2">
                 <span className="truncate">{ex.name} <span className="text-zinc-500">· {ex.sets} sets</span></span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${ex.matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"}`}>
-                  {ex.matched ? "Matched" : "New — will be created"}
+                  {ex.matched ? "Matched" : "New, will be created"}
                 </span>
               </li>
             ))}
@@ -264,7 +264,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
             </div>
           ) : null}
           {parsed.warnings.length > 0 ? (
-            <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">{parsed.warnings.length} warnings (timed sets, skipped markers) — counts above already reflect them.</p>
+            <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">{parsed.warnings.length} warnings (timed sets, skipped markers). The counts above already include them.</p>
           ) : null}
           <button
             onClick={() => void onImport()}

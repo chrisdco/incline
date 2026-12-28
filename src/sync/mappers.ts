@@ -1,4 +1,5 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { ACCOUNT_PREF_KEYS } from './account-prefs';
 import type { ExerciseRef, SyncOp, SyncTable, TemplateRef } from './types';
 import { isSetType, type SetType } from '@/db/types';
 
@@ -280,6 +281,10 @@ export function buildCloudUpsertRow(
       name: payload.name,
       description: payload.description ?? '',
       weeks: payload.weeks ?? 4,
+      goal: payload.goal ?? null,
+      body_goal: payload.body_goal ?? null,
+      key_lifts: payload.key_lifts ?? [],
+      steps_goal: payload.steps_goal ?? null,
       created_at: msToIso(payload.created_at as number) ?? msToIso(updatedAt),
     };
   }
@@ -316,6 +321,14 @@ export function buildCloudUpsertRow(
 export interface PushOp {
   op: SyncOp;
   row: Record<string, unknown>;
+  /** Column → when this phone changed it. Absent: the whole row counts as changed (older app versions). */
+  changed?: Record<string, string>;
+}
+
+function pickPresent(payload: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (payload[k] !== undefined) out[k] = payload[k];
+  return out;
 }
 
 function singletonPushOp(
@@ -346,6 +359,9 @@ function singletonPushOp(
         experience_level: payload.experience_level ?? 'intermediate',
         onboarding_completed: !!payload.onboarding_completed,
         avatar_url: payload.avatar_url ?? null,
+        // Identity/visibility (PROFILE.md) only when the payload carries them,
+        // so an older queued op never resets them. `handle` is never pushed.
+        ...pickPresent(payload, ['bio', 'account_visibility', 'visibility', 'pinned_lifts']),
         updated_at,
         deleted_at: msToIso(deletedAt),
       },
@@ -375,6 +391,7 @@ function singletonPushOp(
         custom_program_id: payload.custom_program_uuid ?? null,
         seed_program_id: payload.seed_program_id ?? null,
         started_at: msToIso(payload.started_at as number),
+        ...pickPresent(payload, ['starts_on', 'adjustments']),
         updated_at,
         deleted_at: null,
       },
@@ -385,21 +402,9 @@ function singletonPushOp(
     op: 'upsert',
     row: {
       user_id: userId,
-      payload: {
-        themeMode: payload.themeMode,
-        accentTheme: payload.accentTheme,
-        calendarHeatMetric: payload.calendarHeatMetric,
-        weekStartsOn: payload.weekStartsOn,
-        weeklyWorkoutGoal: payload.weeklyWorkoutGoal,
-        enabledBodyMetrics: payload.enabledBodyMetrics,
-        showWarmUpSets: payload.showWarmUpSets,
-        showRpe: payload.showRpe,
-        autoStartRest: payload.autoStartRest,
-        defaultRestSeconds: payload.defaultRestSeconds,
-        showSessionGhost: payload.showSessionGhost,
-        exerciseWeightUnits: payload.exerciseWeightUnits ?? {},
-        progressionAutonomy: payload.progressionAutonomy,
-      },
+      // From the key list, so a pref added there can't be left behind here:
+      // a missing one comes back on the next pull as its default.
+      payload: { ...pickPresent(payload, ACCOUNT_PREF_KEYS), exerciseWeightUnits: payload.exerciseWeightUnits ?? {} },
       updated_at,
       deleted_at: msToIso(deletedAt),
     },

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { Mascot } from '@/components/common/mascot';
 import { Body, Caption } from '@/components/common/text';
 import { Skeleton } from '@/components/common/skeleton';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,10 @@ export function AiThinking({
 
   return (
     <View className="gap-3" accessibilityRole="progressbar" accessibilityLabel={steps[step] ?? 'Working'}>
-      <Body className="text-muted-foreground">{steps[step] ?? 'Working…'}</Body>
+      <View className="flex-row items-center gap-2">
+        <Mascot mood="idle" act="draft" size={20} />
+        <Body className="flex-1 text-muted-foreground">{steps[step] ?? 'Working…'}</Body>
+      </View>
       <Skeleton className="h-4 w-11/12" />
       <Skeleton className="h-4 w-2/3" />
       {slow && !dismissedSlow && onManual ? (

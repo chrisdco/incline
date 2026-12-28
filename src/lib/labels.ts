@@ -54,10 +54,10 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 };
 
 export const GOAL_LABELS: Record<Goal, string> = {
-  build_muscle: 'Build Muscle',
-  gain_strength: 'Gain Strength',
-  lose_fat: 'Lose Fat',
-  improve_endurance: 'Improve Endurance',
+  build_muscle: 'Build muscle',
+  gain_strength: 'Gain strength',
+  lose_fat: 'Lose fat',
+  improve_endurance: 'Improve endurance',
 };
 
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {

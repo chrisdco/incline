@@ -1,12 +1,14 @@
 name: CI
 
+# web/** is skipped too: web.yml reports the required "quality" check for
+# web-only PRs. A PR touching web and app code still runs both.
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '**/*.md', 'web/**']
   pull_request:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
+    paths-ignore: ['docs/**', '**/*.md', 'web/**']
 
 # A new push to a PR cancels its older run; main keeps every run.
 concurrency:
