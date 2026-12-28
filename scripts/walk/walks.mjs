@@ -29,6 +29,17 @@ export const WALKS = {
     await me.dontSee('0 by then');
   },
 
+  async 'finished-exercise'(me) {
+    await me.signUp();
+    await me.start();
+    for (const n of [1, 2, 3]) await me.log(n, 40);
+    await me.tap('Barbell Back Squat, done');
+    await me.see('3/3');
+    await me.tap('Close Barbell Back Squat');
+    await me.see('Barbell Back Squat, done');
+    await me.shot('closed');
+  },
+
   async 'killed-halfway'(me) {
     await me.signUp();
     await me.start();
