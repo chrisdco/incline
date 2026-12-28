@@ -10,7 +10,9 @@
  *   ROW_WINDOW_MS: a sync writing thousands of rows would otherwise have the
  *   open screen reload over and over while it runs. A read it triggers may see
  *   the pre-commit state, which is fine because every `mutate()` commit emits
- *   again afterwards.
+ *   again afterwards. Rows of tables a running `mutate()` declared are not
+ *   reported at all (`holdRowEvents`): it emits them itself when it is done, and
+ *   a first launch had every screen reload ten times a second meanwhile.
  *
  * Subscribers get a set of table names, never row ids — invalidation is by
  * table, and a burst of thousands of row events collapses into one call.
@@ -41,8 +43,28 @@ export function emitTablesChanged(tables: Iterable<string>): void {
   timerIsSoon = true;
 }
 
+let held: { tables: ReadonlySet<string>; seen: boolean } | null = null;
+
+/**
+ * Keep quiet about rows of these tables until released. The caller emits the
+ * tables when it is done; the release says if there was anything to report, for
+ * a caller that failed (another writer's rows may be among them).
+ */
+export function holdRowEvents(tables: Iterable<string>): () => boolean {
+  const mine = { tables: new Set(tables), seen: false };
+  held = mine;
+  return () => {
+    if (held === mine) held = null;
+    return mine.seen;
+  };
+}
+
 /** One row written, committed or not (the update hook). */
 export function emitRowChanged(table: string): void {
+  if (held?.tables.has(table)) {
+    held.seen = true;
+    return;
+  }
   pending.add(table);
   timer ??= setTimeout(flush, ROW_WINDOW_MS);
 }

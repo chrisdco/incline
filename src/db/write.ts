@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { emitTablesChanged } from './changes';
+import { emitTablesChanged, holdRowEvents } from './changes';
 import { openWriterDatabase } from './client';
 
 /** Local tables a write can declare (see schema.ts). */
@@ -60,13 +60,24 @@ export async function mutate<T>(
   tables: readonly DbTable[],
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  const run = queue.then(() => inTransaction(fn));
+  const changed = [...tables, 'sync_outbox'];
+  const run = queue.then(async () => {
+    const release = holdRowEvents(changed);
+    try {
+      const result = await inTransaction(fn);
+      release();
+      return result;
+    } catch (err) {
+      if (release()) emitTablesChanged(changed);
+      throw err;
+    }
+  });
   queue = run.then(
     () => undefined,
     () => undefined,
   );
   const result = await run;
-  emitTablesChanged([...tables, 'sync_outbox']);
+  emitTablesChanged(changed);
   return result;
 }
 
