@@ -13,7 +13,7 @@ import { useSettings, WORKOUT_REMINDER_TIME_PRESETS } from '@/store/settings-sto
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import { notificationsAvailable, prepareNotifications, NOTIFICATION_CHANNELS } from '@/lib/notifications';
-import { PUSH_KINDS } from '@/contracts/inbox/push';
+import { PUSH_KINDS, PUSH_READY } from '@/contracts/inbox/push';
 import { useInbox } from '@/lib/inbox';
 import { requestPushPermission } from '@/lib/push/registration';
 import { usePushStore, type PushStatus } from '@/store/push-store';
@@ -130,7 +130,7 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
-        <Section title="Inbox" className="mt-4">
+        {PUSH_READY ? <Section title="Inbox" className="mt-4">
           <ListGroup>
             <ListRow
               icon={<Icon icon={push.enabled && push.status !== 'denied' ? Inbox : BellOff} size={18} color="muted-foreground" />}
@@ -158,9 +158,9 @@ export default function NotificationsScreen() {
                 ))
               : null}
           </ListGroup>
-        </Section>
+        </Section> : null}
 
-        <Section title="Reminders">
+        <Section title="Reminders" className={PUSH_READY ? undefined : 'mt-4'}>
           <ListGroup>
             <ListRow
               icon={<Icon icon={Bell} size={18} color="muted-foreground" />}

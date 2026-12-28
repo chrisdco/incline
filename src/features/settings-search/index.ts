@@ -10,6 +10,7 @@
  * Appearance); they show as "In <screen>" results that open that screen.
  */
 
+import { PUSH_READY } from '@/contracts/inbox/push';
 import { MASCOT_NAME } from '@/contracts/visual/mascot';
 
 export interface SettingEntry {
@@ -71,7 +72,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'privacy', title: 'Privacy', section: 'About', keywords: ['privacy policy', 'data', 'delete account', 'gdpr', 'health connect', 'contact'] },
 
   // On other screens.
-  { id: 'n-push', title: 'Push notifications', section: 'Notifications', route: NOTIFS, keywords: ['inbox', 'push', 'ai limit', 'announcements'] },
+  ...(PUSH_READY ? [{ id: 'n-push', title: 'Push notifications', section: 'Notifications', route: NOTIFS, keywords: ['inbox', 'push', 'ai limit', 'announcements'] }] : []),
   { id: 'n-reminders', title: 'Workout reminders', section: 'Notifications', route: NOTIFS, keywords: ['remind', 'schedule'] },
   { id: 'n-digest', title: 'Sunday digest', section: 'Notifications', route: NOTIFS, keywords: ['weekly summary', 'week summary'] },
   { id: 'n-recap', title: 'Monthly recap', section: 'Notifications', route: NOTIFS, keywords: ['month summary'] },

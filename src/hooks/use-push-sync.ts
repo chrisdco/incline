@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { useAppAuth } from '@/auth/use-app-auth';
-import { isInboxPushData } from '@/contracts/inbox/push';
+import { isInboxPushData, PUSH_READY } from '@/contracts/inbox/push';
 import { INBOX_KEY } from '@/lib/inbox';
 import { getNotifications } from '@/lib/notifications/core';
 import { returnInboxReads, subscribeInboxReads, takeInboxReads } from '@/lib/push/inbox-reads';
@@ -42,19 +42,21 @@ export function usePushSync(): void {
   });
   const enabled = usePushStore((s) => s.enabled);
   const mutedKey = usePushStore((s) => s.mutedKinds.join(','));
-  const who = isSignedIn ? userId : null;
+  const who = PUSH_READY && isSignedIn ? userId : null;
   const whoRef = useRef(who);
   useEffect(() => {
     whoRef.current = who;
   });
 
   useEffect(() => {
+    if (!PUSH_READY) return;
     void syncPush({ userId: who, getToken: (o) => tokenRef.current(o) });
     // A cold-start tap queued its read before anyone was signed in here.
     if (who) void markReadNow((o) => tokenRef.current(o));
   }, [who, enabled, mutedKey]);
 
   useEffect(() => {
+    if (!PUSH_READY) return;
     const run = () => void syncPush({ userId: whoRef.current, getToken: (o) => tokenRef.current(o) });
     const appSub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;

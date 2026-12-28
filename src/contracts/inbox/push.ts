@@ -9,6 +9,14 @@
  */
 import { INBOX_KINDS, type InboxItem } from './items';
 
+/**
+ * Off until there is one plan for who sends what, and when (owner, 2026-12-28).
+ * While false the app shows no push switch and registers no phone, so nothing
+ * can be sent. Turning it on also
+ * needs a build that has the Firebase file.
+ */
+export const PUSH_READY: boolean = false;
+
 /** Android channel the app creates before asking for a token; pushes post to it. */
 export const PUSH_CHANNEL_ID = 'inbox';
 export const PUSH_CHANNEL_NAME = 'Inbox';
