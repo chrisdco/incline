@@ -65,7 +65,8 @@ export const WALKS = {
       await me.finish();
     }
     await me.open();
-    await me.see('1 min · 200 kg');
+    await me.see('Best set');
+    await me.see('40 kg × 5');
     await me.see('Preview Full Body A');
     await me.shot('home');
   },
