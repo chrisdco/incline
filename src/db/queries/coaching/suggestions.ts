@@ -65,14 +65,15 @@ async function buildSuggestions(
 ): Promise<TrainingSuggestion[]> {
   if (targets.length === 0) return [];
   const ids = targets.map((t) => t.exerciseId);
+  // The day the workout started: "Tired" still counts past midnight.
+  const now = opts.now ?? Date.now();
   const [lastMap, historyMap, readiness, gym, resets] = await Promise.all([
     getLastSetsForExercises(ids),
     getRecentTopSetsForExercises(ids, REASON_HISTORY_SESSIONS),
-    getTodayReadiness(),
+    getTodayReadiness(now),
     resolveGym(opts.gymUuid),
     getResetOverrides(ids),
   ]);
-  const now = opts.now ?? Date.now();
   const out: TrainingSuggestion[] = [];
   for (const t of targets) {
     const last = workingSets(lastMap[t.exerciseId] ?? []);
