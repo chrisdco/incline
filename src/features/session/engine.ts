@@ -128,7 +128,7 @@ export interface SessionEngineDeps {
     templateId: number | null,
     unit: Unit,
     unitOverrides?: Readonly<Record<string, Unit>>,
-    opts?: { gymUuid?: string | null },
+    opts?: { gymUuid?: string | null; now?: number },
   ) => Promise<TrainingSuggestion[]>;
   getSessionGhost: (opts: {
     templateId: number | null;
@@ -506,7 +506,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
       // The workout's own gym sets the load step (#243); untagged = standard plates.
-      deps.getSessionSuggestions(ids, s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null }),
+      deps.getSessionSuggestions(ids, s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null, now: s.startedAt }),
       showSessionGhost
         ? deps.getSessionGhost({
             templateId: s.templateId,
@@ -587,7 +587,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     const loaded = await Promise.all([
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
-      deps.getSessionSuggestions(ids, session?.templateId ?? null, unit, exerciseWeightUnits, { gymUuid: session?.gymUuid ?? null }),
+      deps.getSessionSuggestions(ids, session?.templateId ?? null, unit, exerciseWeightUnits, { gymUuid: session?.gymUuid ?? null, now: session?.startedAt }),
     ]).catch(() => forget(ids));
     if (!loaded || !isCurrent(gen, logId)) return;
     const [lastMap, prMap, sug] = loaded;
