@@ -108,6 +108,18 @@ describe('seedFromSupabase', () => {
     expect(writesOutsideMutate).toBe(0);
   });
 
+  it('a first launch writes details many per call, so the first taps do not wait behind them', async () => {
+    remote = Array.from({ length: 200 }, (_, i) => exercise(`ex-${i}`, { instructions: ['One', 'Two', 'Three', 'Four', 'Five'] }));
+    const spy = vi.spyOn(currentDb!, 'runAsync');
+    await seedFromSupabase(currentDb as never);
+    // One per exercise plus a handful per chunk; it was eight per exercise.
+    expect(spy.mock.calls.length).toBeLessThan(220);
+    const steps = await currentDb!.getAllAsync<{ text: string }>(
+      "SELECT i.text FROM exercise_instructions i JOIN exercises e ON e.id = i.exercise_id WHERE e.external_id = 'ex-150' ORDER BY i.step",
+    );
+    expect(steps.map((r) => r.text)).toEqual(['One', 'Two', 'Three', 'Four', 'Five']);
+  });
+
   it('writes nothing on a repeat run with unchanged upstream data', async () => {
     remote = [exercise('a'), exercise('b')];
     await seedFromSupabase(currentDb as never);
