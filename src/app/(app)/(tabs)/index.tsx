@@ -30,7 +30,7 @@ import { AskNoteSource } from '@/components/ai/ask-note-source';
 import { useHomeCoachingContext } from '@/hooks/use-home-coaching-context';
 import { useSettings } from '@/store/settings-store';
 import { WeekStrip } from '@/components/home/week-strip';
-import { RecentWorkoutRow } from '@/components/home/recent-workout-row';
+import { WorkoutFeedCard } from '@/components/workout/workout-feed-card';
 import { useShallow } from 'zustand/react/shallow';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useToast } from '@/components/ui/toast';
@@ -398,9 +398,13 @@ export default function HomeScreen() {
   );
 
   const renderItem = ({ item }: { item: FeedWorkoutLog }) => (
-    <View className="px-4">
-      <RecentWorkoutRow log={item} unit={unit} onMenuPress={() => setMenuLog(item)} />
-    </View>
+    <WorkoutFeedCard
+      log={item}
+      unit={unit}
+      profileName={profile?.name?.trim() || 'Athlete'}
+      avatarUrl={profile?.avatarUrl}
+      onMenuPress={() => setMenuLog(item)}
+    />
   );
 
   const keyExtractor = useCallback((item: FeedWorkoutLog) => String(item.id), []);
