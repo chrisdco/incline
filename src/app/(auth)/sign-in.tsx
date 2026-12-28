@@ -128,7 +128,7 @@ export default function SignInScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background">
       {/* Same keyboard handling as onboarding: the primary button stays visible. */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+      <KeyboardAvoidingView behavior="padding" className="flex-1">
         <ScrollView contentContainerClassName="flex-grow justify-center px-6 py-8" keyboardShouldPersistTaps="handled">
           <View className="mb-8 items-center">
             <Image

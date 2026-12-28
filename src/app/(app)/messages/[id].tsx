@@ -66,7 +66,7 @@ export default function ThreadScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']} onLayout={lift.onLayout}>
       <ScreenHeader title="Incline" subtitle={about ? threadTitle(about) : undefined} />
-      <KeyboardAvoidingView className="flex-1 overflow-hidden" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView className="flex-1 overflow-hidden" behavior="padding">
         <Animated.View className="flex-1" style={lift.style}>
           <FlashList
             data={messages}
