@@ -65,7 +65,7 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
   // connection as the app's own writes, so starting a workout mid-seed waits
   // at most one chunk instead of failing with "database is locked" (the seed
   // used to write on the read connection, outside the queue).
-  const writes: ((tx: Tx) => Promise<void>)[] = [];
+  const writes: ((tx: Tx, details: DetailRows) => Promise<void>)[] = [];
   let inserted = 0;
   const now = Date.now();
 
@@ -105,7 +105,7 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
       if (!changed && !needsInstructions && !needsSecondary && !needsImage) continue;
 
       const localId = existing.id;
-      writes.push(async (tx) => {
+      writes.push(async (tx, details) => {
         if (changed) {
           // Update exercise fields from Supabase (data changed upstream).
           await tx.runAsync(
@@ -114,15 +114,15 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
             ex.name, primary, equip, ex.category, compound, difficulty, now, localId,
           );
         }
-        if (needsInstructions) await insertInstructions(tx, localId, instructions);
-        if (needsSecondary) await insertSecondary(tx, localId, secondary);
-        if (needsImage) await insertImage(tx, localId, ex.gif_url);
+        if (needsInstructions) addInstructions(details, localId, instructions);
+        if (needsSecondary) addSecondary(details, localId, secondary);
+        if (needsImage) details.images.push([localId, ex.gif_url]);
       });
       continue;
     }
 
     const defaultRest = ex.is_compound ? 120 : 90;
-    writes.push(async (tx) => {
+    writes.push(async (tx, details) => {
       const res = await tx.runAsync(
         `INSERT INTO exercises (name, primary_muscle, movement_pattern, equipment, category, is_compound, tips, source, external_id, difficulty, default_rest_seconds, is_custom, search_text, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, '', 'exercisedb', ?, ?, ?, 0, ?, ?, ?)`,
@@ -132,9 +132,9 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
         now, now,
       );
       const localId = res.lastInsertRowId as number;
-      await insertSecondary(tx, localId, secondary);
-      await insertInstructions(tx, localId, instructions);
-      if (ex.gif_url) await insertImage(tx, localId, ex.gif_url);
+      addSecondary(details, localId, secondary);
+      addInstructions(details, localId, instructions);
+      if (ex.gif_url) details.images.push([localId, ex.gif_url]);
     });
     inserted++;
   }
@@ -146,7 +146,9 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
   for (let i = 0; i < writes.length; i += SEED_CHUNK) {
     const chunk = writes.slice(i, i + SEED_CHUNK);
     await mutate(SEED_TABLES, async (tx) => {
-      for (const write of chunk) await write(tx);
+      const details: DetailRows = { instructions: [], secondary: [], images: [] };
+      for (const write of chunk) await write(tx, details);
+      await insertDetails(tx, details);
     });
   }
 
@@ -179,27 +181,37 @@ interface LocalCatalogRow {
   has_image: number;
 }
 
-async function insertInstructions(tx: Tx, exerciseId: number, steps: string[]): Promise<void> {
-  for (let i = 0; i < steps.length; i++) {
-    await tx.runAsync(
-      'INSERT INTO exercise_instructions (exercise_id, step, text) VALUES (?, ?, ?)',
-      exerciseId, i + 1, steps[i],
-    );
-  }
+/**
+ * A chunk's instruction, muscle and picture rows. They are written together,
+ * many per statement: one call per row made a first launch some 10,000 calls
+ * long, with the person's first taps waiting among them.
+ */
+interface DetailRows {
+  instructions: [exerciseId: number, step: number, text: string][];
+  secondary: [exerciseId: number, muscle: string][];
+  images: [exerciseId: number, url: string][];
 }
 
-async function insertSecondary(tx: Tx, exerciseId: number, muscles: string[]): Promise<void> {
-  for (const muscle of muscles) {
-    await tx.runAsync(
-      'INSERT OR IGNORE INTO exercise_secondary_muscles (exercise_id, muscle) VALUES (?, ?)',
-      exerciseId, muscle,
-    );
-  }
+/** SQLite takes at least 999 values per statement; three per row at most here. */
+const ROWS_PER_INSERT = 300;
+
+function addInstructions(details: DetailRows, exerciseId: number, steps: string[]): void {
+  steps.forEach((text, i) => details.instructions.push([exerciseId, i + 1, text]));
 }
 
-async function insertImage(tx: Tx, exerciseId: number, url: string): Promise<void> {
-  await tx.runAsync(
-    'INSERT INTO exercise_images (exercise_id, url, is_primary, sort_order) VALUES (?, ?, 1, 0)',
-    exerciseId, url,
-  );
+function addSecondary(details: DetailRows, exerciseId: number, muscles: string[]): void {
+  for (const muscle of muscles) details.secondary.push([exerciseId, muscle]);
+}
+
+async function insertDetails(tx: Tx, details: DetailRows): Promise<void> {
+  await insertMany(tx, 'INSERT OR IGNORE INTO exercise_secondary_muscles (exercise_id, muscle)', '(?, ?)', details.secondary);
+  await insertMany(tx, 'INSERT INTO exercise_instructions (exercise_id, step, text)', '(?, ?, ?)', details.instructions);
+  await insertMany(tx, 'INSERT INTO exercise_images (exercise_id, url, is_primary, sort_order)', '(?, ?, 1, 0)', details.images);
+}
+
+async function insertMany(tx: Tx, into: string, row: string, rows: (string | number)[][]): Promise<void> {
+  for (let i = 0; i < rows.length; i += ROWS_PER_INSERT) {
+    const part = rows.slice(i, i + ROWS_PER_INSERT);
+    await tx.runAsync(`${into} VALUES ${part.map(() => row).join(', ')}`, ...part.flat());
+  }
 }
