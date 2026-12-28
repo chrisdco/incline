@@ -148,5 +148,17 @@
       { "what": "Volume counting up from 0 on Home", "now": "The real number at once" },
       { "what": "\"16/16\" sets on a workout", "now": "\"16\". It says \"14 of 16\" when some were skipped" }
     ]
+  },
+  {
+    "id": "test-week-1", "title": "Home and Routines, after the owner's look", "date": "2026-12-28",
+    "commits": ["98ddcfa", "0b93ceb", "e136c4f"],
+    "why": "Recent workouts on Home had shrunk to short rows, while friends' workouts are meant to join them there. Routine rows listed more than anyone reads.",
+    "changed": ["Recent workouts on Home are the full cards from Profile, still loading more as you scroll", "A routine row is its picture, name, last done and usual time", "A finished exercise you opened has an arrow to close it again"],
+    "before": "before-test-week-1", "after": "after-test-week-1",
+    "moved": [
+      { "what": "Exercise names on a routine row", "now": "On the routine's page, one tap away. Screen readers still hear them in the list" },
+      { "what": "Muscles on a routine row", "now": "The muscle picture on the same row, and in words on the routine's page" },
+      { "what": "Short workout rows on Home", "now": "The same workouts as full cards: time, volume, sets, records and best sets" }
+    ]
   }
 ]
