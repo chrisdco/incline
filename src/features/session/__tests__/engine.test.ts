@@ -592,7 +592,7 @@ describe('session engine: rows start at their targets', () => {
     vi.mocked(h.deps.getSessionSuggestions).mockResolvedValue([sug(20, [{ weight: 30, reps: 9 }])]);
     await h.engine.refresh();
     await vi.waitFor(() => expect(rows(h)).toEqual([[100, 5], [30, 9]]));
-    expect(h.deps.getSessionSuggestions).toHaveBeenLastCalledWith([20], null, 'metric', undefined, { gymUuid: null });
+    expect(h.deps.getSessionSuggestions).toHaveBeenLastCalledWith([20], null, 'metric', undefined, { gymUuid: null, now: logs[1]!.startedAt });
   });
 });
 
