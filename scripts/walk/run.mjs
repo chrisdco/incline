@@ -87,7 +87,9 @@ const stop = (code) => {
 };
 process.on('SIGINT', () => stop(130));
 
-if (!(await answers(METRO))) {
+if (await answers(METRO)) {
+  console.log(`Using the app server already on ${METRO}. If it was not started with --keep, it may still hold older code.`);
+} else {
   const env = { ...process.env, INCLINE_WALK: '1', EXPO_PUBLIC_DEV_BYPASS_AUTH: '1', EXPO_PUBLIC_SAMPLE_HISTORY: '0', EXPO_NO_TELEMETRY: '1' };
   // CI switches off file watching. One run does not need it, and on Windows it
   // took minutes to start and dropped taps. `--keep` does: it would test old code.

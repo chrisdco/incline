@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { emitRowChanged, emitTablesChanged, onTablesChanged } from '../changes';
+import { emitRowChanged, emitTablesChanged, holdRowEvents, onTablesChanged } from '../changes';
 
 let heard: string[][] = [];
 let off = () => {};
@@ -34,4 +34,21 @@ it('a commit is heard at once, together with its own row events', () => {
   expect(heard).toEqual([['kv', 'set_entries', 'sync_outbox']]);
   vi.runAllTimers();
   expect(heard).toHaveLength(1);
+});
+
+it('a long write is quiet until it is done; other tables are still heard', () => {
+  const release = holdRowEvents(['exercises']);
+  for (let ms = 0; ms < 1000; ms++) {
+    emitRowChanged('exercises');
+    if (ms === 500) emitRowChanged('workout_logs');
+    vi.advanceTimersByTime(1);
+  }
+  expect(heard).toEqual([['workout_logs']]);
+  expect(release()).toBe(true);
+  emitTablesChanged(['exercises']);
+  vi.runAllTimers();
+  expect(heard).toEqual([['workout_logs'], ['exercises']]);
+  emitRowChanged('exercises');
+  vi.runAllTimers();
+  expect(heard).toHaveLength(3);
 });
