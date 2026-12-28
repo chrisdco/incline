@@ -318,7 +318,8 @@ describe('the phone lets you down', () => {
       if (left < 0) died += 1;
     }
     expect(died).toBeGreaterThan(5);
-  });
+    // Forty app restarts: some 12 seconds on a busy PC.
+  }, 30_000);
 
   it('a slow phone: a tick made while the workout is still loading stays ticked', async () => {
     await seed();
