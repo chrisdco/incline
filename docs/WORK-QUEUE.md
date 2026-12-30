@@ -43,7 +43,7 @@ Found on the way and fixed:
 The plan, with every flow and what can go wrong: [NEXT-FEATURES](decisions/NEXT-FEATURES.md). Built on the branch `next`, so Build 4 stays as it is.
 
 0. **Front page** without Ask and Claude, and the remaining database tests on every push.
-1. **Feed** on Home, a friend's workout, likes and comments, who sees one workout (`feed-mine`, `social-feed`, `profile-item-visibility`).
+1. **Friends:** walk the feed with two real accounts, then switch it on for everyone (`SOCIAL` in `features.ts`). Then likes, comments, and the feed on the website (`social-feed`).
 2. **Photo and banner online** (`profile-media`).
 3. **Save** someone's workout or routine (`share-copy`).
 4. **Coaching:** walk what exists with two accounts, then suggest changes, messages, whole plans (`coach-plans`).
