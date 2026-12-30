@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight, Dumbbell, Plus, Search, Play, ArrowUpDown } from 'lucide-react-native';
@@ -30,6 +30,7 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { startWorkout } from '@/db/queries';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
 import { useFeature } from '@/lib/access';
 import { setCachedSession } from '@/lib/query-keys';
 import { useSettings } from '@/store/settings-store';
@@ -47,6 +48,13 @@ const ROUTINE_SEARCH_MIN = 5;
 
 export default function WorkoutsScreen() {
   const [tab, setTab] = useState<Tab>('routines');
+  // "Pick a plan" on the widget opens the Plans list. Read once per link: the tabs below still switch freely.
+  const { tab: linked } = useLocalSearchParams<{ tab?: string }>();
+  const [seenLink, setSeenLink] = useState<string | undefined>(undefined);
+  if (linked !== seenLink) {
+    setSeenLink(linked);
+    if (linked === 'programs') setTab('programs');
+  }
   const aiPlans = useFeature('ai.plans');
   const router = useRouter();
   const screenContent = useTabScreenContent();
@@ -119,7 +127,8 @@ export default function WorkoutsScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardOpenWorkout(session.id);
+      const { id } = session;
+      if (!(await writeOrSay(toast, 'Could not discard workout', 'workouts.discard', () => discardOpenWorkout(id)))) return;
       clear();
     }
     if (pendingStart) {

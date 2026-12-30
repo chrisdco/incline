@@ -15,7 +15,8 @@ export const WIDGET_LINKS = {
   /** Resume the running workout, else start this routine. */
   startRoutine: (id: number) => `incline:///start?routine=${id}`,
   workouts: 'incline:///workouts',
-  planBuilder: 'incline:///plan-builder',
+  /** The Plans list: anyone can pick or make one there; building with AI is not on for most accounts. */
+  plans: 'incline:///workouts?tab=programs',
   program: (id: number) => `incline:///program/${id}`,
   summary: (id: number) => `incline:///summary/${id}`,
   calendar: 'incline:///calendar',

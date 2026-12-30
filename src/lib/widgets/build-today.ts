@@ -365,7 +365,7 @@ export function buildTodayProps(input: TodayInput): TodayProps {
       action: 'Start',
       actionUrl: WIDGET_LINKS.start,
       quiet: 'Pick a plan',
-      quietUrl: WIDGET_LINKS.planBuilder,
+      quietUrl: WIDGET_LINKS.plans,
       tilt: tilt('awake'),
       small: { eyebrow: 'Incline', title: 'First workout', caption: 'Any lift counts' },
     };

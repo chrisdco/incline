@@ -1,5 +1,9 @@
+import { globSync, readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
+import { showsFeature, type FeatureKey } from '@/contracts/access/features';
+import { WIDGET_LINKS } from '@/lib/widgets/build-extra';
 import { buildThisWeekProps } from '@/lib/widgets/build-this-week';
 import { bestGain, buildTodayProps, dayLabel, formatLoad, groupSets, type TodayInput, type TodayRoutine } from '@/lib/widgets/build-today';
 import { PLACEHOLDER_THEME } from '@/lib/widgets/placeholder';
@@ -140,6 +144,29 @@ describe('buildTodayProps', () => {
     ]);
     expect(bestGain([{ topKg: 105, prevTopKg: 100 }, { topKg: 22, prevTopKg: 20 }])?.topKg).toBe(22);
     expect(bestGain([{ topKg: 90, prevTopKg: 100 }, { topKg: 20, prevTopKg: 0 }])).toBeNull();
+  });
+});
+
+describe('widget links', () => {
+  /** Screens behind a feature switch, as a pattern of the paths that open them. */
+  const gated = globSync('src/app/**/*.tsx').flatMap((file) => {
+    const feature = /<FeatureGate feature="([^"]+)"/.exec(readFileSync(file, 'utf8'))?.[1] as FeatureKey | undefined;
+    const route = file.replaceAll('\\', '/').replace(/^src\/app/, '').replace(/\/\([^)]+\)/g, '').replace(/(\/index)?\.tsx$/, '');
+    return feature ? [{ feature, opens: new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`) }] : [];
+  });
+  const path = (url: string) => url.replace('incline://', '').replace(/\?.*$/, '');
+
+  it('finds the switched screens', () => {
+    expect(gated.find((g) => g.opens.test('/plan-builder'))?.feature).toBe('ai.plans');
+  });
+
+  it('only open screens a new account has', () => {
+    const closed = gated.filter((g) => !showsFeature(null, g.feature));
+    for (const [name, link] of Object.entries(WIDGET_LINKS)) {
+      const url = typeof link === 'string' ? link : link(1);
+      expect(closed.filter((g) => g.opens.test(path(url))).map((g) => g.feature), name).toEqual([]);
+    }
+    expect(today({ hasHistory: false }).quietUrl).toBe(WIDGET_LINKS.plans);
   });
 });
 
