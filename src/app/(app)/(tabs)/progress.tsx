@@ -13,6 +13,7 @@ import { FlushGroup, ListRow, Num, Section, splitUnit, StatBlock } from '@/compo
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { StatRowSkeleton } from '@/components/common/skeleton';
 import { SegmentedControl } from '@/components/common/segmented-control';
+import { WeekStrip } from '@/components/home/week-strip';
 import { VolumeChart, type VolumeBar } from '@/components/progress/volume-chart';
 import { Tappable } from '@/components/ui/tappable';
 import { PRCard } from '@/components/progress/pr-card';
@@ -26,7 +27,8 @@ import {
   historyRangeSinceMs,
   type HistoryFilterSelection,
 } from '@/components/progress/history-filters';
-import { usePeriodStats, useProgressionReview, useWorkoutLogs } from '@/hooks/use-data';
+import { usePeriodStats, useProgressionReview, useWorkoutFeedLogs, useWorkoutLogs } from '@/hooks/use-data';
+import { useNowMs } from '@/hooks/use-day-clock';
 import { StalledSection } from '@/components/progression/stalled-section';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useSettings } from '@/store/settings-store';
@@ -112,6 +114,10 @@ export default function ProgressScreen() {
   const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
   const { data: stats, loading, error, refetch } = usePeriodStats(range);
   const { data: review } = useProgressionReview();
+  // Home's list, already loaded: `history` below may be filtered.
+  const recent = useWorkoutFeedLogs();
+  const weekStartsOn = useSettings((s) => s.weekStartsOn);
+  const nowMs = useNowMs();
 
   const historyFilters = useMemo<WorkoutLogFilters>(() => {
     const filters: WorkoutLogFilters = {};
@@ -182,6 +188,8 @@ export default function ProgressScreen() {
                 <Caption className="flex-1">{stats ? periodHeadline(stats, range) : 'Your training history at a glance.'}</Caption>
               </View>
             </View>
+
+            <WeekStrip trainedAt={recent.items.filter((w) => w.isComplete).map((w) => w.startedAt)} weekStartsOn={weekStartsOn} now={nowMs} />
 
             <SegmentedControl value={range} onChange={setRange} values={RANGES} />
 
