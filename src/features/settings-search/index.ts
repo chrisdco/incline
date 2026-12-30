@@ -10,6 +10,7 @@
  * Appearance); they show as "In <screen>" results that open that screen.
  */
 
+import type { FeatureKey } from '@/contracts/access/features';
 import { MASCOT_NAME } from '@/contracts/visual/mascot';
 
 export interface SettingEntry {
@@ -21,6 +22,8 @@ export interface SettingEntry {
   keywords?: readonly string[];
   /** Lives on another screen: the result opens it. */
   route?: string;
+  /** Left out of search when this is off for the account. */
+  feature?: FeatureKey;
 }
 
 const NOTIFS = '/(app)/notifications';
@@ -78,7 +81,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'n-milestones', title: 'Milestones', section: 'Notifications', route: NOTIFS, keywords: ['achievements', 'congrats'] },
   { id: 'ai-data-use', title: 'AI data use', section: 'AI coaching', route: AI, keywords: ['privacy', 'what is sent'] },
   { id: 'ai-memory', title: 'What Incline knows', section: 'AI coaching', route: AI, keywords: ['memory', 'facts', 'remembers'] },
-  { id: 'ai-mcp', title: 'Connect Claude and others', section: 'AI coaching', route: AI, keywords: ['mcp', 'chatgpt', 'integrations'] },
+  { id: 'ai-mcp', title: 'Connect Claude and others', section: 'AI coaching', route: AI, feature: 'mcp', keywords: ['mcp', 'chatgpt', 'integrations'] },
   { id: 'h-permissions', title: 'Manage permissions', section: 'Health', route: HEALTH, keywords: ['sleep', 'hrv', 'heart rate', 'steps', 'weight'] },
   { id: 'h-ask', title: 'Use in Ask', section: 'Health', route: HEALTH, keywords: ['share health with ai'] },
   { id: 'look-accent', title: 'Accent', section: 'Appearance', route: LOOK, keywords: ['colour', 'color', 'tint'] },

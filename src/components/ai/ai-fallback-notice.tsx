@@ -5,7 +5,8 @@ import { CloudOff } from 'lucide-react-native';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
-import { aiFailureCopy } from '@/ai/copy';
+import { AI_SWITCHED_OFF_COPY, aiFailureCopy } from '@/ai/copy';
+import { useSettings } from '@/store/settings-store';
 import type { AiFailure } from '@/ai/types';
 
 /** Where each failure can be fixed, so the notice is never a dead end. */
@@ -34,10 +35,13 @@ export function AiFallbackNotice({
   onManual?: () => void;
 }) {
   const router = useRouter();
+  const aiOn = useSettings((s) => s.aiExplanationsEnabled);
   if (reason === 'cancelled') return null;
-  const copy = aiFailureCopy(reason);
+  // AI is on in settings, so the switch is ours: "Turn on AI" would lead nowhere.
+  const switchedOff = reason === 'disabled' && aiOn;
+  const copy = switchedOff ? AI_SWITCHED_OFF_COPY : aiFailureCopy(reason);
   const canRetry = onRetry && reason !== 'disabled' && reason !== 'consent';
-  const fix = FIX[reason];
+  const fix = switchedOff ? undefined : FIX[reason];
   return (
     <View className="gap-3 rounded-2xl bg-muted/60 p-3" accessibilityRole="alert">
       <View className="flex-row items-start gap-2">
