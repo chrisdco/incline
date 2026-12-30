@@ -71,6 +71,10 @@ begin
     get diagnostics n = row_count;
     total := total + n;
   end if;
+  -- Answers others wrote to this person stay, without their id.
+  if to_regclass('public.workout_comments') is not null then
+    update public.workout_comments set reply_to = null where reply_to = p_user;
+  end if;
   -- What others got in their inbox about this person ("Sam wants to follow you").
   if to_regclass('public.inbox_items') is not null then
     delete from public.inbox_items where actor_id = p_user or data ->> 'handle' = their_handle;

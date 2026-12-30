@@ -49,6 +49,32 @@ create table if not exists public.workout_likes (
   primary key (workout_id, user_id)
 );
 create index if not exists workout_likes_user_idx on public.workout_likes (user_id, created_at desc);
+-- Comments (social-comments.sql). `thread_id` is the first comment of a thread and has no foreign key on
+-- purpose: that one can be deleted while the answers stay. `thread_at` keeps the thread in its place.
+create table if not exists public.workout_comments (
+  id uuid primary key,
+  workout_id uuid not null references public.workout_logs (id) on delete cascade,
+  user_id text not null,
+  body text not null check (char_length(body) between 1 and 500),
+  thread_id uuid,
+  thread_at timestamptz,
+  reply_to text,
+  created_at timestamptz not null default clock_timestamp()
+);
+create index if not exists workout_comments_workout_idx on public.workout_comments (workout_id, created_at desc, id desc);
+create index if not exists workout_comments_user_idx on public.workout_comments (user_id, created_at desc);
+create table if not exists public.comment_likes (
+  comment_id uuid not null references public.workout_comments (id) on delete cascade,
+  user_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (comment_id, user_id)
+);
+create index if not exists comment_likes_user_idx on public.comment_likes (user_id, created_at desc);
+-- Workouts whose owner turned comments off; a setting for all is in social_settings.
+create table if not exists public.workout_comments_off (
+  workout_id uuid primary key references public.workout_logs (id) on delete cascade,
+  user_id text not null
+);
 create table if not exists public.person_reports (
   id uuid primary key default gen_random_uuid(),
   reporter text not null,
@@ -60,6 +86,11 @@ create table if not exists public.person_reports (
 );
 create index if not exists person_reports_open_idx on public.person_reports (created_at desc) where closed_at is null;
 
+alter table public.person_reports add column if not exists comment_id uuid;
+alter table public.person_reports add column if not exists quote text;
+create index if not exists person_reports_reporter_idx on public.person_reports (reporter, created_at desc);
+alter table public.social_settings add column if not exists comments boolean not null default true;
+
 -- Also in sync-schema.sql: who sees one workout. Null = what Privacy says.
 alter table public.workout_logs add column if not exists audience text;
 
@@ -68,7 +99,11 @@ alter table public.follows enable row level security;
 alter table public.blocks enable row level security;
 alter table public.person_reports enable row level security;
 alter table public.workout_likes enable row level security;
-revoke all on public.social_settings, public.follows, public.blocks, public.person_reports, public.workout_likes from anon, authenticated;
+alter table public.workout_comments enable row level security;
+alter table public.comment_likes enable row level security;
+alter table public.workout_comments_off enable row level security;
+revoke all on public.social_settings, public.follows, public.blocks, public.person_reports, public.workout_likes,
+  public.workout_comments, public.comment_likes, public.workout_comments_off from anon, authenticated;
 
 -- ---------- rules ----------
 
@@ -231,6 +266,7 @@ as $$
     'handle', (select handle from profiles where user_id = me.id),
     'findable', coalesce((select findable from social_settings where user_id = me.id), true),
     'share_older', coalesce((select share_older from social_settings where user_id = me.id), false),
+    'comments', coalesce((select comments from social_settings where user_id = me.id), true),
     'since', (select started_at from social_settings where user_id = me.id),
     'requests', (select count(*) from follows f where f.to_user = me.id and f.status = 'pending' and social_on(f.from_user)),
     'followers', (select count(*) from follows f where f.to_user = me.id and f.status = 'active' and social_on(f.from_user)),
@@ -370,6 +406,37 @@ begin
 end;
 $$;
 
+create or replace function public.social_comments_open(p_workout uuid, p_owner text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((select comments from social_settings where user_id = p_owner), true)
+    and not exists (select 1 from workout_comments_off where workout_id = p_workout);
+$$;
+
+-- The number on a card is the number I will find: without people who are not there for me, and without what I
+-- reported. Each writer is checked once, however much they wrote.
+create or replace function public.social_comment_counts(p_me text, p_ids uuid[])
+returns table (workout_id uuid, n bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with c as materialized (
+    select c.workout_id, c.user_id, count(*) as n from workout_comments c
+    where c.workout_id = any(p_ids) and not exists (select 1 from person_reports r where r.reporter = p_me and r.comment_id = c.id)
+    group by 1, 2
+  ), who as materialized (
+    select x.user_id from (select distinct user_id from c) x where x.user_id = p_me or social_viewer_of(p_me, x.user_id) is not null
+  )
+  select c.workout_id, sum(c.n)::bigint from c join who using (user_id) join workout_logs w on w.id = c.workout_id
+  where social_comments_open(w.id, w.user_id) group by 1;
+$$;
+
 -- Field by field: never notes, photos, gym or effort. p_sets adds every set, for the page of one workout.
 create or replace function public.social_workout_rows(p_me text, p_one text, p_id uuid, p_before timestamptz, p_before_id uuid, p_limit integer, p_sets boolean)
 returns jsonb
@@ -380,6 +447,8 @@ set search_path = public
 as $$
   with logs as materialized (
     select * from social_logs(p_me, p_one, p_id, p_before, p_before_id, least(greatest(coalesce(p_limit, 20), 1), 50))
+  ), said as materialized (
+    select * from social_comment_counts(p_me, array(select id from logs))
   ), lifts as (
     select e.workout_log_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
       count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
@@ -396,6 +465,8 @@ as $$
       'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.volume, 0),
       'likes', (select count(*) from workout_likes k where k.workout_id = l.id),
       'liked', exists (select 1 from workout_likes k where k.workout_id = l.id and k.user_id = p_me),
+      -- Null: comments are off.
+      'comments', case when social_comments_open(l.id, l.user_id) then coalesce((select n from said where workout_id = l.id), 0) end,
       'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps)
           || case when p_sets then jsonb_build_object('list', x.list) else '{}' end order by x.at, x.first, x.name)
         from lifts x where x.workout_log_id = l.id), '[]')) order by l.at desc, l.id desc), '[]')
@@ -617,10 +688,12 @@ begin
   delete from follows where (from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me);
   delete from workout_likes k using workout_logs w where w.id = k.workout_id
     and ((k.user_id = v_me and w.user_id = v_id) or (k.user_id = v_id and w.user_id = v_me));
+  delete from workout_comments c using workout_logs w where w.id = c.workout_id
+    and ((c.user_id = v_me and w.user_id = v_id) or (c.user_id = v_id and w.user_id = v_me));
   update relationships set status = 'ended', scopes = '{}', ended_at = now(), ended_by = v_me
     where status <> 'ended' and ((from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me));
   update inbox_items set deleted_at = now() where deleted_at is null
-    and (kind like 'follow\_%' or kind like 'coach\_%') and ((user_id = v_me and actor_id = v_id) or (user_id = v_id and actor_id = v_me));
+    and (kind like 'follow\_%' or kind like 'coach\_%' or kind in ('workout_comment', 'comment_reply')) and ((user_id = v_me and actor_id = v_id) or (user_id = v_id and actor_id = v_me));
   return true;
 end;
 $$;
@@ -732,19 +805,24 @@ begin
 end;
 $$;
 
--- Likes on my own workouts, for the cards the phone draws from its own data. Only those that have any.
-create or replace function public.social_my_likes(p_ids uuid[])
+-- Likes and comments on my own workouts, for the cards the phone draws from its own data. Only those that have any.
+drop function if exists public.social_my_likes(uuid[]);
+create or replace function public.social_my_counts(p_ids uuid[])
 returns jsonb
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select coalesce(jsonb_object_agg(x.id, x.n), '{}') from (
-    select k.workout_id as id, count(*) as n
-    from workout_likes k join workout_logs w on w.id = k.workout_id
-    where k.workout_id = any(p_ids[1:100]) and w.user_id = auth.jwt() ->> 'sub'
-    group by 1) x;
+  with mine as materialized (
+    select w.id, w.user_id from workout_logs w where w.id = any(p_ids[1:100]) and w.user_id = auth.jwt() ->> 'sub'
+  ), said as materialized (
+    select * from social_comment_counts(auth.jwt() ->> 'sub', array(select id from mine))
+  ), x as (
+    select m.id, (select count(*) from workout_likes k where k.workout_id = m.id) as likes,
+      coalesce((select n from said where workout_id = m.id), 0) as comments from mine m
+  )
+  select coalesce(jsonb_object_agg(id, jsonb_build_object('likes', likes, 'comments', comments)), '{}') from x where likes + comments > 0;
 $$;
 
 -- Who liked mine, newest first. Names are only for whoever trained; everyone else has the number.
@@ -810,7 +888,7 @@ begin
     'social_workouts(text,timestamptz,integer)', 'social_feed(text,timestamptz,uuid,integer)', 'social_workout(uuid)',
     'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
     'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)',
-    'social_like(uuid,boolean)', 'social_my_likes(uuid[])', 'social_likers(uuid)']::regprocedure[] loop
+    'social_like(uuid,boolean)', 'social_my_counts(uuid[])', 'social_likers(uuid)']::regprocedure[] loop
     execute format('grant execute on function %s to authenticated', f);
   end loop;
 end $$;
