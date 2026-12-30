@@ -29,6 +29,7 @@ Found on the way and fixed:
 - [x] The week's seven days moved to Progress; Home keeps one line.
 - [x] A workout left open for hours: the app asks "Still training?", and starting another one offers to save it.
 - [x] A 4 kg lift was asked to jump to 7.5; it goes to 5 now. Any exercise can have its own weight step.
+- [x] "What's new" opened over another screen when the app was started from a notification or a link.
 
 ## Next: features
 
@@ -67,6 +68,7 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 - Dates by the viewer's day, not UTC. The landing page still advertises Ask and Claude, and needs terms, an FAQ and real screenshots.
 
 **Native, with the next build**
+- Expo SDK 59, after the test week: stable is planned for early January, and Clerk must allow it first ([clerk/javascript#11422](https://github.com/clerk/javascript/pull/11422)). It needs a new build, and phones on the old one get no more updates from main. Our `expo-widgets` patch and the three uses of `expo-file-system/legacy` move with it.
 - Widgets follow dark mode and roll over at midnight; new picker previews. [WIDGETS](design/WIDGETS.md).
 - A smaller download (`smaller-apk`). The iOS launch is [#282](https://github.com/chrisdco/incline/issues/282).
 

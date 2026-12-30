@@ -14,7 +14,7 @@ files like any note. `pnpm flows` checks them.
 <!-- summary:start -->
 | Part | Flow | Test | Walk | Phone | Gap |
 |---|---|---|---|---|---|
-| [Starting out](1-start.md) | Install and sign up | 2 | 4 | 1 |  |
+| [Starting out](1-start.md) | Install and sign up | 2 | 5 | 1 |  |
 | [Starting out](1-start.md) | Signing in on a second phone | 3 |  | 1 |  |
 | [Starting out](1-start.md) | Moving from another app | 3 |  |  | 1 |
 | [Doing a workout](2-workout.md) | Decide what to train | 2 | 3 | 1 |  |
@@ -37,7 +37,7 @@ files like any note. `pnpm flows` checks them.
 | [Other people, account and sync](6-people.md) | Friends | 3 | 1 | 1 | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 2 |  |  | 1 |
-| | **Total: 119 cases** | **65** | **33** | **12** | **9** |
+| | **Total: 120 cases** | **65** | **34** | **12** | **9** |
 <!-- summary:end -->
 
 ## Using it

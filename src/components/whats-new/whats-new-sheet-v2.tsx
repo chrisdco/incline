@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -32,6 +32,8 @@ const isHydrated = () => useSettings.persist.hasHydrated();
 export function WhatsNewSheetV2() {
   const router = useRouter();
   const hydrated = useSyncExternalStore(subscribeHydration, isHydrated);
+  // Home also loads behind a screen opened from a notification or link; the sheet would lie over that one.
+  const inFront = useIsFocused();
   const inWorkout = useActiveWorkout((s) => s.activeLogId != null);
   const { seenIds, markSeen } = useSettings(
     useShallow((s) => ({ seenIds: s.dismissedAnnouncementIds, markSeen: s.markWhatsNewSeen })),
@@ -46,7 +48,7 @@ export function WhatsNewSheetV2() {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const list = items ?? [];
-  const open = hydrated && !closed && !inWorkout && list.length > 0;
+  const open = hydrated && inFront && !closed && !inWorkout && list.length > 0;
   const current = list[Math.min(page, list.length - 1)];
   const last = page >= list.length - 1;
 
