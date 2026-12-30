@@ -14,6 +14,7 @@ import { migration019 } from '../migrations/019_exercise_search_text';
 import { migration020 } from '../migrations/020_ai_activity';
 import { migration021 } from '../migrations/021_ai_activity_actor';
 import { migration022 } from '../migrations/022_gyms';
+import { migration035 } from '../migrations/035_superset_numbers';
 import { createTestDatabase } from './sqlite-adapter';
 
 function createV1Db() {
@@ -321,6 +322,34 @@ describe('schema migrations (better-sqlite3)', () => {
     const cols = await fresh.db.getAllAsync<{ name: string }>('PRAGMA table_info(ai_activity)');
     expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(['actor', 'device_id']));
     fresh.close();
+  });
+
+  it('gives supersets with a number too big for the server a smaller one, and sends them again (035, real up)', async () => {
+    const t = createTestDatabase({ ddl: [] });
+    const big = 1_798_000_000_123;
+    const small = big % 1_000_000_007;
+    await t.db.execAsync(`CREATE TABLE template_exercises (id INTEGER PRIMARY KEY, superset_group INTEGER);
+      CREATE TABLE set_entries (id INTEGER PRIMARY KEY, superset_group INTEGER);
+      CREATE TABLE sync_outbox (id INTEGER PRIMARY KEY, table_name TEXT, payload TEXT, attempts INTEGER, next_attempt_at INTEGER);
+      INSERT INTO template_exercises (superset_group) VALUES (${big}), (${big}), (2), (NULL);
+      INSERT INTO set_entries (superset_group) VALUES (${big}), (1);
+      INSERT INTO sync_outbox (table_name, payload, attempts, next_attempt_at) VALUES
+        ('set_entries', '{"reps":5,"superset_group":${big}}', 10, 99),
+        ('user_template_exercises', '{"superset_group":${big}}', 10, 99),
+        ('set_entries', '{"superset_group":1}', 3, 99),
+        ('workout_logs', NULL, 1, 99)`);
+    await migration035.up(t.db as unknown as SQLiteDatabase);
+    await migration035.up(t.db as unknown as SQLiteDatabase);
+    const groups = async (table: string) => (await t.db.getAllAsync<{ g: number | null }>(`SELECT superset_group AS g FROM ${table} ORDER BY id`)).map((r) => r.g);
+    expect(await groups('template_exercises')).toEqual([small, small, 2, null]);
+    expect(await groups('set_entries')).toEqual([small, 1]);
+    expect(await t.db.getAllAsync('SELECT payload, attempts FROM sync_outbox ORDER BY id')).toEqual([
+      { payload: `{"reps":5,"superset_group":${small}}`, attempts: 0 },
+      { payload: `{"superset_group":${small}}`, attempts: 0 },
+      { payload: '{"superset_group":1}', attempts: 3 },
+      { payload: null, attempts: 1 },
+    ]);
+    t.close();
   });
 
   it('creates gyms and tags workout_logs with gym_uuid, idempotent (022, real up)', async () => {
