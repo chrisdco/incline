@@ -16,7 +16,8 @@ Before it starts:
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
 - [ ] Turn account deletion on, after one test account went through it start to end.
 - [ ] Go through [TEST-WEEK](TEST-WEEK.md) daily, with a second, brand-new account.
-- [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage` with the next phone update. Until then the live server still has the old AI rule.
+- [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage`, `account-purge` with the next phone update. Until then the live server still runs the older code.
+- [ ] On a phone, with the real sign-in: a code by email, and signing out while offline.
 
 Found on the way and fixed:
 
@@ -31,6 +32,11 @@ Found on the way and fixed:
 - [x] A 4 kg lift was asked to jump to 7.5; it goes to 5 now. Any exercise can have its own weight step.
 - [x] The web download stopped at 1,000 rows without saying so. Both downloads now hold routines, plans and Friends too.
 - [x] "What's new" opened over another screen when the app was started from a notification or a link.
+- [x] A very large import could stop sync. Imports now also keep notes, dates and decimal commas.
+- [x] A lighter day could change the routine itself, and typing while editing an old workout could be lost.
+- [x] Equal weight counted as a record, and a half-done week was compared with a full one.
+- [x] A first download that failed looked like a new account. It says so now, with Try again.
+- [x] The web's totals and records stopped at the newest part of a long history, and its days followed the server's clock.
 
 ## Next: features
 
@@ -58,6 +64,8 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 
 **App**
 - Summary photos open full screen (`photo-viewer`). The exercise History tab shows only the last 10 sets.
+- Photo and banner go blank after an iOS app update, because the full path is saved. Before the iOS launch.
+- An empty "previous" column still takes room when editing a workout. Workouts imported earlier keep their old dates.
 - Lookalike exercises keep separate histories: offer to merge (`duplicate-lifts`). Exercise filters: look at other apps after the week.
 - A skipped exercise leaves no trace once finished (`skip-in-history`). Earlier routine versions stay on one phone (`routine-versions-sync`).
 - Switches for coach links, messages, Health and widgets: decide which get one (`src/contracts/access/features.ts`).
@@ -65,7 +73,9 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 **Web**
 - First-run, empty and error states on every page; charts on the exercise page; photos and records on the workout page.
 - Speed: less startup JavaScript, Ask's consent in a cookie. [WEB-PASS](design/WEB-PASS.md).
-- Dates by the viewer's day, not UTC. The landing page still advertises Ask and Claude, and needs terms, an FAQ and real screenshots.
+- Profile still follows the server's clock. The browser's Back button does not ask about unsaved edits.
+- The privacy page and [PEOPLE](decisions/PEOPLE.md) still mention Ask: decide what someone without AI should read.
+- The landing page still advertises Ask and Claude, and needs terms, an FAQ and real screenshots.
 
 **Native, with the next build**
 - Expo SDK 59, after the test week: stable is planned for early January, and Clerk must allow it first ([clerk/javascript#11422](https://github.com/clerk/javascript/pull/11422)). It needs a new build, and phones on the old one get no more updates from main. Our `expo-widgets` patch and the three uses of `expo-file-system/legacy` move with it.
@@ -83,7 +93,12 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 
 ## After the test week
 
-A full audit of the code against good engineering practice: structure, tests, speed, security, dead code. Report first.
+The audit of 30 December is done and its bugs are fixed. Left from it:
+
+- **Speed, after the A33 numbers.** Changing a unit or step redraws every exercise in the workout. Every logged set rebuilds the plan overview and all widgets. The exercise list keeps every instruction in memory. Home works out its coaching twice. Start-up runs about 150 statements one by one and waits for all records.
+- **Structure.** Remove unused files and about 40 unused exports. Split `src/sync/engine.ts`, `incline-mcp/data.ts` and the web's `queries.ts`.
+- **Checks.** Run the other four SQL tests on every push. A daily look for deletions past their date.
+- `incline-mcp/data.ts` also stops at 1,000 rows.
 
 ## After the holidays
 
