@@ -399,9 +399,38 @@ CREATE POLICY "workout_photos_own" ON workout_photos
   USING (user_id = (select auth.jwt() ->> 'sub'))
   WITH CHECK (user_id = (select auth.jwt() ->> 'sub'));
 
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('workout-photos', 'workout-photos', false)
-ON CONFLICT (id) DO NOTHING;
+-- A row only ever belongs to something of the same person: a set to their own workout,
+-- a routine row to their own routine. A plain reference checks that the id exists, not whose it is.
+DO $$
+DECLARE l record; parent text;
+BEGIN
+  FOREACH parent IN ARRAY ARRAY['workout_logs', 'user_templates', 'user_exercises', 'user_programs'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = parent || '_owner_key') THEN
+      EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I UNIQUE (user_id, id)', parent, parent || '_owner_key');
+    END IF;
+  END LOOP;
+  FOR l IN SELECT * FROM (VALUES
+    ('set_entries', 'workout_log_id', 'workout_logs'),
+    ('set_entries', 'user_exercise_id', 'user_exercises'),
+    ('workout_photos', 'workout_log_id', 'workout_logs'),
+    ('workout_logs', 'template_id', 'user_templates'),
+    ('user_template_exercises', 'template_id', 'user_templates'),
+    ('user_template_exercises', 'user_exercise_id', 'user_exercises'),
+    ('user_program_workouts', 'program_id', 'user_programs'),
+    ('user_program_workouts', 'user_template_id', 'user_templates'),
+    ('user_active_program', 'custom_program_id', 'user_programs')
+  ) AS v (child, col, parent) LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = l.child || '_' || l.col || '_own') THEN
+      EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (user_id, %I) REFERENCES %I (user_id, id)',
+        l.child, l.child || '_' || l.col || '_own', l.col, l.parent);
+    END IF;
+  END LOOP;
+END $$;
+
+-- Photos only, 10 MB each (the app sends JPEGs well under 1 MB).
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('workout-photos', 'workout-photos', false, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/heic'])
+ON CONFLICT (id) DO UPDATE SET file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 DROP POLICY IF EXISTS "workout_photos_storage_own" ON storage.objects;
 CREATE POLICY "workout_photos_storage_own" ON storage.objects

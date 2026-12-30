@@ -28,12 +28,14 @@ CREATE INDEX IF NOT EXISTS idx_exercises_equipment ON exercises(equipment);
 ALTER TABLE exercises ENABLE ROW LEVEL SECURITY;
 
 -- Allow anonymous read access
+DROP POLICY IF EXISTS "Allow anonymous read" ON exercises;
 CREATE POLICY "Allow anonymous read" ON exercises
   FOR SELECT
   TO anon
   USING (true);
 
 -- Allow authenticated read access
+DROP POLICY IF EXISTS "Allow authenticated read" ON exercises;
 CREATE POLICY "Allow authenticated read" ON exercises
   FOR SELECT
   TO authenticated
