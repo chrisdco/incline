@@ -37,8 +37,10 @@ export const WALKS = {
     await me.tap('Follow, Leo Brandt');
     await me.see('100 kg × 5');
     await me.shot('following');
-    await me.tap('+2 more exercises', { first: false });
+    await me.tap('Leg day by Leo Brandt');
     await me.see('Standing Calf Raise');
+    await me.tap('Go back');
+    await me.see('100 kg × 5');
     await me.tap('Go back');
     await me.type('Name or @username', 'mia');
     await me.tap('Ask to follow, Mia Holt');
@@ -51,6 +53,50 @@ export const WALKS = {
     await me.shot('while-off');
     await me.tap('Open Friends');
     await me.see('Train with friends');
+  },
+
+  /** Friends' workouts on Home, offline too, and hiding one of mine. */
+  async 'friends-feed'(me) {
+    await me.signUp();
+    await me.page.addInitScript(`{
+      const server = (${fakeFriends})(true);
+      server('social_follow', { p_handle: 'leo.lifts' });
+      globalThis.walkServer = (fn, args) => { if (localStorage.getItem('walk-offline')) throw new Error('offline'); return server(fn, args); };
+    }`);
+    await me.open();
+    await me.see('Leo Brandt');
+    await me.shot('home');
+    await me.start();
+    await me.log(1, 40);
+    await me.tap('Finish', { exact: true });
+    await me.tap('Finish & save');
+    await me.see('Followers can see this');
+    await me.shot('summary');
+    await me.tap('Followers can see this. Change');
+    await me.shot('who-sees');
+    await me.tap('Only me');
+    await me.see('Only you can see this');
+    await me.tap('Done', { exact: true });
+    await me.see('Leo Brandt');
+    await me.see('You');
+    await me.shot('all');
+    await me.tap('Leg day by Leo Brandt');
+    await me.see('Standing Calf Raise');
+    await me.shot('workout');
+    await me.tap('Go back');
+    await me.tap('Mine', { exact: true });
+    await me.dontSee('Leo Brandt');
+    await me.tap('Following', { exact: true });
+    await me.see('Leo Brandt');
+    await me.shot('following');
+    await me.page.evaluate(() => localStorage.setItem('walk-offline', '1'));
+    await me.open();
+    await me.see('refresh your friends');
+    await me.see('Leo Brandt');
+    await me.shot('offline');
+    await me.tap('Leg day by Leo Brandt');
+    await me.see('load every set');
+    await me.shot('workout-offline');
   },
 
   async 'first-workout'(me) {

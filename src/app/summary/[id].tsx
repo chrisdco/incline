@@ -57,6 +57,7 @@ import { formatWorkoutTime, formatVolume, formatWeight, formatFullDateTime } fro
 import { formatCelebrationKinds } from '@/coaching/pr';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { workingSetVolume } from '@/lib/session-ghost';
+import { WorkoutAudience } from '@/components/social/workout-audience';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { MuscleDistribution, WorkoutPhoto } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -356,6 +357,8 @@ export default function SummaryScreen() {
           <StatBlock align="start" label="Sets" value={`${completedSets}/${totalSets || completedSets}`} />
           {prs.length > 0 ? <StatBlock align="start" label="Records" value={prs.length} tone="primary" /> : null}
         </View>
+
+        <WorkoutAudience log={log} />
 
         {recapLines.length > 0 ? (
           <View className="mt-4 flex-row items-start gap-2">

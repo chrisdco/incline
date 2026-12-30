@@ -41,6 +41,8 @@ import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { formatFullDate } from '@/db/calc';
+import { FeedHeader, FeedStatus, homeRowKey, useHomeFeed, type HomeRow } from '@/components/home/friends-feed';
+import { SharedWorkoutCard } from '@/components/social/shared-workout-card';
 import { CardLink, LighterNudge, LighterToday } from '@/components/home/go-lighter';
 import { usePlanShiftActions } from '@/components/program/plan-shift-actions';
 import { track } from '@/lib/telemetry/track';
@@ -99,6 +101,8 @@ export default function HomeScreen() {
   const feed = useWorkoutFeedLogs();
   const planActions = usePlanShiftActions();
   const refreshFeed = feed.refresh;
+  const homeFeed = useHomeFeed(feed);
+  const refreshFriends = homeFeed.theirs.refresh;
   const showStreaks = useSettings((s) => s.showStreaks);
   const healthOn = useSettings((s) => s.healthConnectEnabled);
   const { data: health } = useQuery({ ...healthSnapshotQuery, enabled: healthOn });
@@ -133,8 +137,9 @@ export default function HomeScreen() {
     refetchProfile();
     refetchStats();
     refetchToday();
-    await refreshFeed();
-  }, [refetchProfile, refetchStats, refetchToday, refreshFeed]);
+    // A slow connection doesn't hold the spinner: my own list is on the phone.
+    await Promise.all([refreshFeed(), Promise.race([refreshFriends(), new Promise((r) => setTimeout(r, 8000))])]);
+  }, [refetchProfile, refetchStats, refetchToday, refreshFeed, refreshFriends]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -415,15 +420,21 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {hasData && feed.items.length > 0 ? (
-        <SectionLabel className="mt-6">Recent workouts</SectionLabel>
+      {(hasData && feed.items.length > 0) || homeFeed.mixed ? (
+        <>
+          <SectionLabel className="mt-6">Recent workouts</SectionLabel>
+          <FeedHeader feed={homeFeed} />
+        </>
       ) : null}
     </View>
   );
 
-  const renderItem = ({ item }: { item: FeedWorkoutLog }) => (
+  const renderItem = ({ item: { from, item } }: { item: HomeRow }) => from === 'theirs' ? (
+    <SharedWorkoutCard workout={item} unit={unit} showPerson />
+  ) : (
     <WorkoutFeedCard
       log={item}
+      you={homeFeed.mixed}
       unit={unit}
       profileName={profile?.name?.trim() || 'Athlete'}
       avatarUrl={profile?.avatarUrl}
@@ -431,11 +442,6 @@ export default function HomeScreen() {
     />
   );
 
-  const keyExtractor = useCallback((item: FeedWorkoutLog) => String(item.id), []);
-
-  const onEndReached = useCallback(() => {
-    if (feed.hasMore && !feed.loading) feed.loadMore();
-  }, [feed]);
 
   const onSaveAsRoutine = async () => {
     if (!menuLog || savingTemplate) return;
@@ -461,12 +467,12 @@ export default function HomeScreen() {
       <AskNoteSource enabled={!session} />
       <FlatList
         {...tabBarScrollProps()}
-        data={feed.items}
+        data={homeFeed.rows}
         renderItem={renderItem}
-        keyExtractor={keyExtractor}
+        keyExtractor={homeRowKey}
         ListHeaderComponent={renderHeader()}
         ListEmptyComponent={
-          feed.error && feed.items.length === 0 ? (
+          homeFeed.view === 'following' ? undefined : feed.error && feed.items.length === 0 ? (
             <View className="mt-8 px-4">
               <ErrorState
                 title="Couldn’t load your workouts"
@@ -478,8 +484,13 @@ export default function HomeScreen() {
             <View className="mt-8 px-4"><CardSkeleton /></View>
           ) : undefined
         }
-        ListFooterComponent={feed.loading && feed.items.length > 0 ? <View className="px-4 py-4"><CardSkeleton /></View> : undefined}
-        onEndReached={onEndReached}
+        ListFooterComponent={
+          <>
+            <FeedStatus feed={homeFeed} />
+            {homeFeed.view !== 'following' && feed.loading && feed.items.length > 0 ? <View className="px-4 py-4"><CardSkeleton /></View> : null}
+          </>
+        }
+        onEndReached={homeFeed.loadMore}
         onEndReachedThreshold={0.5}
         refreshing={refreshing}
         onRefresh={onRefresh}
