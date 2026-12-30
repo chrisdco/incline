@@ -93,8 +93,8 @@ export const WALKS = {
     await me.signUp();
     await me.start();
     await me.log(1, '42,5', 6);
-    // Younger than 5 seconds counts as just started: no question asked.
-    await me.page.waitForTimeout(5000);
+    // The browser's database writes slower than a phone's.
+    await me.page.waitForTimeout(2500);
     await me.open();
     await me.see('Resume your workout?');
     await me.tap('Resume', { exact: true });
@@ -297,6 +297,9 @@ export const WALKS = {
     await me.finish();
     await me.tap('Done', { exact: true });
     await me.see('1 of 4 this week');
+    // The app opened straight into the workout, so Home asks its launch questions only now.
+    await me.page.waitForTimeout(1000);
+    await me.dontSee('Resume your workout?');
     await me.shot('home');
   },
 

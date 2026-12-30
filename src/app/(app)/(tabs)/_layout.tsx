@@ -29,12 +29,13 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 // router.replace home after discarding), and the still-cached session then
 // re-triggered this prompt: discard asked twice.
 let coldStartPrompted = false;
+const openedAt = Date.now();
 let pausedShown = false;
 
 export default function TabsLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { session, loading, refetch, nextExercise } = useActiveSession();
+  const { session, loading, current, refetch, nextExercise } = useActiveSession();
   const clear = useActiveWorkout((s) => s.clear);
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -60,13 +61,13 @@ export default function TabsLayout() {
   // slot (iOS docks its accessory the same way).
   const sessionDrop = useAnimatedStyle(() => ({ transform: [{ translateY: tabBarHidden.value * GLASS_BAR_HEIGHT }] }));
 
-  // On cold start with an unfinished session, prompt to resume or discard.
-  // Only show for sessions older than 5s (not a fresh start that's still animating).
+  // On cold start with an unfinished session, prompt to resume or discard. The app can also open
+  // straight into a workout (widget, link): one begun since then needs no question.
   useEffect(() => {
-    if (loading || coldStartPrompted) return;
+    if (!current || coldStartPrompted) return;
     coldStartPrompted = true;
-    if (session && Date.now() - session.startedAt > 5000) setOpen(true);
-  }, [loading, session]);
+    if (session && session.startedAt < openedAt) setOpen(true);
+  }, [current, session]);
 
   const resume = () => {
     setOpen(false);

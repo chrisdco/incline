@@ -41,5 +41,8 @@ export function useActiveSession() {
     ? session.sets.filter((s) => !s.completed)[0]?.exerciseName
     : undefined;
 
-  return { session, loading: q.isPending, refetch: refetchSession, nextExercise };
+  // A screen that comes back shows what it remembers while it reads again: enough to draw, not to ask about.
+  const current = focused && q.isSuccess && !q.isFetching;
+
+  return { session, loading: q.isPending, current, refetch: refetchSession, nextExercise };
 }
