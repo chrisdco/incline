@@ -14,7 +14,7 @@ the person in control of what others see. It is groundwork for WORK-QUEUE
 "People, access and social" step 9 (`social-profiles`); it does not ship
 following, a feed of other people, or anything another account can read.
 
-Related: [ACCESS.md](./ACCESS.md) (feature keys `social.*`),
+Related: [FRIENDS.md](./FRIENDS.md) (following and who sees what, live), [ACCESS.md](./ACCESS.md) (feature keys `social.*`),
 [PEOPLE.md](./PEOPLE.md) (`relationships`, coach scopes),
 [PRODUCT-STRATEGY.md §3b](./PRODUCT-STRATEGY.md) (public/private profiles,
 per-workout overrides, Focus mode), [CHARACTER.md](./CHARACTER.md) (Tilt),

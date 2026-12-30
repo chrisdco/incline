@@ -14,6 +14,17 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /message
 - [walk] A new account never meets AI: not in setup, settings, search or news, nor by an old link · walk: no-ai · walk: no-ai-links
 - [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
 
+## Friends
+Screens: /people, /people/[handle], /people/list/[kind]
+Must hold: nobody sees more than was shared, and nobody is told about a no, a removal or a block.
+
+- [test] App and server give the same answer to who sees what · test: the server is tested against every answer canSee gives
+- [walk] Turn it on, answer a request, find someone, follow and read a workout · walk: friends
+- [test] The button always says where I stand, and asks before something is lost · test: names where I stand with someone · test: asks before something is lost
+- [test] An inbox note opens the person or the requests · test: notes open the person or the requests, and never a made-up route
+- [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never
+- [gap] The server test with four people (`supabase/tests/social-access.sql`) is run by hand, not on every push
+
 ## Tell us, get told
 Screens: /feedback, /notifications, /changelog
 - [test] Reminders open the right screen · test: routes reminder and digests to the right screens
