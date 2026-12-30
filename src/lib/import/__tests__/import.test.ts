@@ -96,6 +96,25 @@ describe('unit conversion', () => {
   });
 });
 
+describe('commas in numbers', () => {
+  const weight = (written: string) => {
+    const r = parseExportCsv(`Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n2024-01-01 10:00:00,A,Squat,1,${written},5\n`, 'kg');
+    if ('error' in r) throw new Error(r.error);
+    return r.workouts[0].exercises[0].sets[0].weight;
+  };
+
+  it('reads a decimal comma as a decimal point', () => {
+    expect(weight('"82,5"')).toBe(82.5);
+    expect(weight('"102,25"')).toBe(102.25);
+  });
+
+  it('keeps a thousands comma a thousands comma', () => {
+    expect(weight('"1,000"')).toBe(1000);
+    expect(weight('"1,000.5"')).toBe(1000.5);
+    expect(weight('82.5')).toBe(82.5);
+  });
+});
+
 describe('fuzzy matching', () => {
   const catalog: CatalogCandidate[] = [
     { id: 1, name: 'Barbell Bench Press', aliases: ['bench press'], equipment: 'barbell' },

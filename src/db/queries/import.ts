@@ -1,8 +1,8 @@
 /**
  * Write a planned Strong / Hevy import (src/lib/import/plan.ts) into SQLite.
  *
- * ONE mutate(): custom exercises, finished workout logs, their sets and
- * every outbox enqueue commit together or not at all, and the table-change
+ * ONE mutate(): custom exercises, finished workout logs, their sets and notes
+ * and every outbox enqueue commit together or not at all, and the table-change
  * event after COMMIT invalidates history/progress/catalog queries. The
  * dedupe check runs inside the same transaction so two quick taps can't
  * double-import. Reads are batched (one range query for existing logs, one
@@ -64,7 +64,7 @@ async function createCustom(tx: Tx, name: string, equipment: MatchEquipment, now
 }
 
 export async function importWorkouts(planned: readonly PlannedWorkout[], resolution: ImportResolution): Promise<ImportOutcome> {
-  return mutate(['workout_logs', 'set_entries', 'exercises'], async (tx) => {
+  return mutate(['workout_logs', 'set_entries', 'session_exercise_notes', 'exercises'], async (tx) => {
     const now = Date.now();
     if (planned.length === 0) return { importedWorkouts: 0, importedSets: 0, skippedExisting: 0, createdExercises: 0 };
 
@@ -128,8 +128,22 @@ export async function importWorkouts(planned: readonly PlannedWorkout[], resolut
         updated_at: now,
         deleted_at: null,
       }, tx);
+      // Two names in the file can be the same exercise here: one note holds both.
+      const notes = new Map<number, string[]>();
+      for (const e of w.exercises) {
+        const text = e.notes.trim();
+        const exerciseId = idByName.get(e.importName)!;
+        if (text) notes.set(exerciseId, [...(notes.get(exerciseId) ?? []), text]);
+      }
+      if (notes.size > 0) {
+        await tx.runAsync(
+          `INSERT INTO session_exercise_notes (workout_log_id, exercise_id, notes, updated_at) VALUES ${[...notes].map(() => '(?, ?, ?, ?)').join(', ')}`,
+          ...[...notes].flatMap(([exerciseId, texts]) => [logId, exerciseId, texts.join('\n'), now]),
+        );
+      }
+      // Sets are dated to the workout: readers that look at the last weeks must not count old sets as new.
       const rows = w.exercises.flatMap((e, order) =>
-        e.sets.map((s, i) => [logId, idByName.get(e.importName)!, i, s.weightKg, s.reps, s.setType, s.rpe, order, newUuid(), now, now]),
+        e.sets.map((s, i) => [logId, idByName.get(e.importName)!, i, s.weightKg, s.reps, s.setType, s.rpe, order, newUuid(), w.startedAt, now]),
       );
       for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
         const chunk = rows.slice(i, i + INSERT_CHUNK);

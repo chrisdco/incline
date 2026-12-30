@@ -14,6 +14,7 @@ import { foldPage, retryDue, settleRetries, type ApplyStatus, type TableCursor }
 import type { SyncTable } from './types';
 
 export const PULL_PAGE = 500;
+/** Ids go in the URL, and servers refuse a long one (about 400 ids). */
 const RETRY_FETCH_CHUNK = 100;
 
 export interface PullSpec {
@@ -145,13 +146,17 @@ export function supabasePullSource(client: SupabaseClient, userId: string): Pull
       return (data ?? []) as RemoteRow[];
     },
     async fetchByIds(spec, ids) {
-      const { data, error } = await client
-        .from(spec.cloud)
-        .select('*')
-        .eq('user_id', userId)
-        .in(spec.idCol, ids);
-      if (error) throw error;
-      return (data ?? []) as RemoteRow[];
+      const out: RemoteRow[] = [];
+      for (let i = 0; i < ids.length; i += RETRY_FETCH_CHUNK) {
+        const { data, error } = await client
+          .from(spec.cloud)
+          .select('*')
+          .eq('user_id', userId)
+          .in(spec.idCol, ids.slice(i, i + RETRY_FETCH_CHUNK));
+        if (error) throw error;
+        out.push(...((data ?? []) as RemoteRow[]));
+      }
+      return out;
     },
   };
 }

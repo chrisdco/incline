@@ -7,7 +7,8 @@ import type { Tx } from './write';
  * Fetch all exercises from Supabase and seed them into local SQLite.
  * Diffs against local rows by external_id and writes only what changed, so a
  * normal launch writes nothing and repeated runs are safe.
- * Cleans up old exercisedb exercises that no longer exist in Supabase.
+ * Cleans up old exercisedb exercises that no longer exist in Supabase, unless
+ * a set or a routine uses them.
  * This bundles the full library for offline use.
  */
 export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
@@ -73,6 +74,13 @@ export async function seedFromSupabase(db: SQLiteDatabase): Promise<number> {
   for (const old of local) {
     if (old.source === 'exercisedb' && !supabaseIds.has(old.external_id)) {
       writes.push(async (tx) => {
+        // Logged sets and routine rows would disappear along with it.
+        const used = await tx.getFirstAsync<{ used: number }>(
+          `SELECT EXISTS (SELECT 1 FROM set_entries WHERE exercise_id = ?)
+               OR EXISTS (SELECT 1 FROM template_exercises WHERE exercise_id = ?) AS used`,
+          old.id, old.id,
+        );
+        if (used?.used) return;
         await tx.runAsync('DELETE FROM exercise_images WHERE exercise_id = ?', old.id);
         await tx.runAsync('DELETE FROM exercise_instructions WHERE exercise_id = ?', old.id);
         await tx.runAsync('DELETE FROM exercise_secondary_muscles WHERE exercise_id = ?', old.id);
