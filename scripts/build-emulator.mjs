@@ -96,7 +96,7 @@ function run(cmd, cmdArgs, cwd = root) {
 // chars (CreateProcess ignores LongPathsEnabled). A .claude/worktrees checkout
 // reached 264. Stop early instead of failing 2 minutes into Gradle.
 const MAX_ROOT = 45;
-if (isWin && root.length > MAX_ROOT) {
+if (isWin && !flag('js-only') && root.length > MAX_ROOT) {
   console.error(
     `[build-emulator] checkout path is ${root.length} chars (max ~${MAX_ROOT}); native helper paths would pass 260.
 ` +
@@ -106,7 +106,9 @@ if (isWin && root.length > MAX_ROOT) {
 }
 
 const started = Date.now();
-const apk = join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+/** A worktree has no android/ of its own: --js-only takes the main checkout's last build. */
+const nativeRoot = flag('js-only') && !existsSync(join(root, 'android')) ? mainCheckout() : root;
+const apk = join(nativeRoot, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 
 /** Bundle the app code and put it into the APK the last full build made. */
 function swapAppCode() {
@@ -114,11 +116,11 @@ function swapAppCode() {
     console.error('[build-emulator] --js-only needs a full build first (no APK yet)');
     process.exit(1);
   }
-  const out = join(root, 'android', 'app', 'build', 'js-only');
+  const out = join(nativeRoot, 'android', 'app', 'build', 'js-only');
   mkdirSync(join(out, 'assets'), { recursive: true });
   run('npx', ['expo', 'export:embed', '--platform', 'android', '--dev', 'false', '--bytecode', '--entry-file', 'node_modules/expo-router/entry.js', '--bundle-output', join(out, 'assets', 'index.android.bundle')]);
   // A new id, or expo-updates may keep running the code it knows by the old one.
-  const manifest = JSON.parse(readFileSync(join(root, 'android/app/build/generated/assets/createReleaseUpdatesResources/app.manifest'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(nativeRoot, 'android/app/build/generated/assets/createReleaseUpdatesResources/app.manifest'), 'utf8'));
   writeFileSync(join(out, 'assets', 'app.manifest'), JSON.stringify({ ...manifest, id: randomUUID(), commitTime: Date.now() }));
 
   const newest = readdirSync(join(sdk, 'build-tools')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
@@ -128,7 +130,7 @@ function swapAppCode() {
   copyFileSync(apk, join(out, 'raw.apk'));
   step(java('jar'), ['uf0', 'raw.apk', 'assets/index.android.bundle', 'assets/app.manifest']);
   step(join(tools, isWin ? 'zipalign.exe' : 'zipalign'), ['-f', '-P', '16', '4', 'raw.apk', 'aligned.apk']);
-  step(java('java'), ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', join(root, 'android/app/debug.keystore'), '--ks-pass', 'pass:android', '--out', 'app-js-only.apk', 'aligned.apk']);
+  step(java('java'), ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', join(nativeRoot, 'android/app/debug.keystore'), '--ks-pass', 'pass:android', '--out', 'app-js-only.apk', 'aligned.apk']);
   return join(out, 'app-js-only.apk');
 }
 
