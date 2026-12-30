@@ -30,7 +30,7 @@ jobs:
           deno-version: v2.x
       - run: |
           fail=0
-          for f in supabase/functions/*/index.ts; do echo "== $f"; (cd "$(dirname "$f")" && deno check index.ts) || fail=1; done
+          for f in supabase/functions/*/index.ts; do echo "== $f"; (cd "$(dirname "$f")" && deno check --node-modules-dir=none index.ts) || fail=1; done
           exit $fail
 
   quality:
