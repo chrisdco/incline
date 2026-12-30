@@ -6,14 +6,17 @@ import { Icon } from '@/components/common/icon';
 import { Caption, Text, Title } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
+import { MuscleThumb } from '@/components/workout/muscle-thumb';
 import type { MuscleGroup } from '@/db/types';
+
+/** Side of the muscle picture: as high as the title and its two lines. */
+const PICTURE = 72;
 
 /**
  * Home's primary card: the one thing to do today. Anatomy, top to bottom:
- * eyebrow (source) → title (tap to preview) → one sentence (muscles, time, last
- * done) → one quiet meta line
- * → muscle map → full-width primary action → optional footnote.
+ * eyebrow (source) → title, one sentence (muscles, time, last done) and one
+ * quiet meta line, with a small muscle picture beside them (tap: the workout)
+ * → what is different today → full-width primary action → optional footnote.
  *
  * Program slot and suggested routine share it, so both read identically.
  */
@@ -32,6 +35,8 @@ export function TodayCard({
   disabled,
   footnote,
   titleAccessory,
+  children,
+  below,
 }: {
   eyebrow: string;
   trailing?: string | null;
@@ -49,12 +54,23 @@ export function TodayCard({
   footnote?: string;
   /** Small glyph after the title (the character on a rest day). */
   titleAccessory?: ReactNode;
+  /** What is different today, above the action (LighterToday). */
+  children?: ReactNode;
+  /** A quiet offer under the action (LighterNudge). */
+  below?: ReactNode;
 }) {
   const heading = (
-    <View className="mt-1 flex-row items-center gap-2">
-      <Title numberOfLines={2} className="flex-1">{title}</Title>
-      {titleAccessory}
-      {onPreview ? <Icon icon={ChevronRight} size={20} color="muted-foreground" /> : null}
+    <View className="mt-1 flex-row gap-3">
+      <View className="min-w-0 flex-1">
+        <View className="flex-row items-center gap-2">
+          <Title numberOfLines={2} className="flex-shrink">{title}</Title>
+          {titleAccessory}
+          {onPreview ? <Icon icon={ChevronRight} size={20} color="muted-foreground" /> : null}
+        </View>
+        {sentence ? <Text className="mt-1 text-sm text-foreground">{sentence}</Text> : null}
+        {meta ? <Caption numberOfLines={2} className="mt-1">{meta}</Caption> : null}
+      </View>
+      {muscles && muscles.length > 0 ? <MuscleThumb muscles={muscles} size={PICTURE} className="bg-surface2" /> : null}
     </View>
   );
   return (
@@ -67,16 +83,14 @@ export function TodayCard({
         <Pressable
           onPress={onPreview}
           accessibilityRole="button"
-          accessibilityLabel={`Preview ${title}`}
+          accessibilityLabel={['Preview ' + title, sentence, meta].filter(Boolean).join('. ')}
           className="active:opacity-70">
           {heading}
         </Pressable>
       ) : (
         heading
       )}
-      {sentence ? <Text className="mt-1 text-sm text-foreground">{sentence}</Text> : null}
-      {meta ? <Caption numberOfLines={2} className="mt-1">{meta}</Caption> : null}
-      {muscles && muscles.length > 0 ? <MuscleBodyMap muscles={muscles} pair className="mt-4" /> : null}
+      {children}
       <Button
         className="mt-4"
         variant={actionVariant}
@@ -85,6 +99,7 @@ export function TodayCard({
         disabled={disabled}>
         {actionLabel}
       </Button>
+      {below}
       {footnote ? <Caption className="mt-3 text-center text-xs">{footnote}</Caption> : null}
     </Card>
   );
