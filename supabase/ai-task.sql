@@ -37,27 +37,7 @@ revoke all on table public.ai_task_rate from public, anon, authenticated;
 grant select, insert, update, delete on table public.ai_task_rate to service_role;
 
 -- One atomic step: start a new window or count one more call; false = over quota.
-create or replace function public.ai_task_consume(p_user text, p_task text, p_limit integer, p_window_seconds integer)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_count integer;
-begin
-  insert into public.ai_task_rate as r (user_id, task, window_start, count)
-  values (p_user, p_task, now(), 1)
-  on conflict (user_id, task) do update
-    set window_start = case when r.window_start <= now() - make_interval(secs => p_window_seconds) then now() else r.window_start end,
-        count = case when r.window_start <= now() - make_interval(secs => p_window_seconds) then 1 else r.count + 1 end
-  returning count into v_count;
-  return v_count <= p_limit;
-end;
-$$;
-
-revoke all on function public.ai_task_consume(text, text, integer, integer) from public, anon, authenticated;
-grant execute on function public.ai_task_consume(text, text, integer, integer) to service_role;
+-- ai_task_consume lives in ai-usage.sql.
 
 -- Keep the cache bounded: outputs older than 30 days are re-generated on demand.
 create or replace function public.ai_task_cache_prune()

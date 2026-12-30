@@ -24,20 +24,19 @@ concurrency:
 jobs:
   mirror:
     runs-on: ubuntu-latest
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EAS_WEBHOOK_SECRET: ${{ secrets.EAS_WEBHOOK_SECRET }}
-      GH_TOKEN: ${{ github.token }}
+    # Each step gets only the secrets it uses.
     steps:
       - name: Skip without Expo token
         id: gate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then echo "EXPO_TOKEN not set; skipping."; echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: steps.gate.outputs.run == 'true'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
@@ -45,8 +44,10 @@ jobs:
       - name: Newest shareable build
         if: steps.gate.outputs.run == 'true'
         id: build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          npx -y eas-cli@latest build:list --platform android --status finished --limit 10 --json --non-interactive > builds.json
+          npx -y eas-cli@28.5.0 build:list --platform android --status finished --limit 10 --json --non-interactive > builds.json
           node -e '
             const all = require("./builds.json");
             const b = all.find((x) => ["alpha", "beta", "preview", "production"].includes(x.buildProfile) && x.artifacts?.buildUrl?.endsWith(".apk"));
@@ -59,6 +60,8 @@ jobs:
       - name: Mirror if new
         if: steps.build.outputs.id != ''
         env:
+          EAS_WEBHOOK_SECRET: ${{ secrets.EAS_WEBHOOK_SECRET }}
+          GH_TOKEN: ${{ github.token }}
           BUILD_ID: ${{ steps.build.outputs.id }}
           TAG: ${{ steps.build.outputs.tag }}
           URL: ${{ steps.build.outputs.url }}

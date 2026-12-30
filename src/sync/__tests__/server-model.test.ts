@@ -37,6 +37,10 @@ function plain(rows: Row[], like: Row[]): string {
   }));
 }
 
+it.runIf(process.env.CI)('CI has the Postgres these checks need', () => {
+  expect(pg).not.toBeNull();
+});
+
 describe.skipIf(!pg)('against the real sync_push', () => {
   it('the stand-in server answers and stores exactly like the SQL', async () => {
     const model = new ModelServer();

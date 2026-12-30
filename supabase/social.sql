@@ -318,7 +318,7 @@ begin
       where (p.user_id = v_one or (p_handle is null and p.user_id in (select to_user from follows where from_user = v_me and status = 'active')))
         and social_can_see(social_viewer(v_me, p.user_id), p.account_visibility, social_audience(p.visibility, 'workouts'))
     ), logs as (
-      select w.id, w.name, w.started_at, w.duration_seconds, w.total_volume, o.handle, o.name as person
+      select w.id, w.user_id, w.name, w.started_at, w.duration_seconds, w.total_volume, o.handle, o.name as person
       from workout_logs w join people o on o.user_id = w.user_id
       where w.ended_at is not null and w.deleted_at is null and (o.share_older or w.started_at >= o.started_at)
         and w.started_at < coalesce(p_before, 'infinity')
@@ -328,9 +328,10 @@ begin
         count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
         (array_agg(e.reps order by e.weight desc nulls last, e.reps desc))[1] as reps
       from set_entries e
+        join logs l on l.id = e.workout_log_id and l.user_id = e.user_id
         left join exercises c on e.ref_type = 'catalog' and c.external_id = e.catalog_external_id
-        left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id
-      where e.workout_log_id in (select id from logs) and e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
+        left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id and u.user_id = e.user_id
+      where e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
       group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
     )
     select jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.started_at,
