@@ -38,7 +38,7 @@ Found on the way and fixed:
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
    - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
 2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
-3. **Notifications.** One plan for who sends what and when, then push. Built, but left out of Build 4 on purpose ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
+3. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
 4. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
