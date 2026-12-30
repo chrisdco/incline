@@ -116,6 +116,7 @@ create or replace function public.ai_meter_label(p_meter text)
 returns text
 language sql
 immutable
+set search_path = ''
 as $$
   select case p_meter
     when 'chat' then 'Ask'
@@ -272,6 +273,7 @@ create or replace function public.ai_grant_text(p_multiplier numeric, p_until ti
 returns text
 language sql
 stable
+set search_path = ''
 as $$
   select '×' || trim(to_char(p_multiplier, 'FM999.##'))
     || case when p_until is null then '' else ' until ' || to_char(p_until at time zone 'utc', 'FMDD Mon') end;
@@ -418,6 +420,9 @@ revoke all on function public.ai_boost_apply(text, numeric, timestamptz) from pu
 revoke all on function public.ai_boost_expire() from public, anon, authenticated;
 revoke all on function public.ai_limit_request_notify() from public, anon, authenticated;
 revoke all on function public.ai_usage_prune() from public, anon, authenticated;
+revoke all on function public.ai_meter_label(text) from public, anon, authenticated;
+revoke all on function public.ai_grant_text(numeric, timestamptz) from public, anon, authenticated;
+revoke all on function public.ai_grant_result_text(text, numeric, timestamptz) from public, anon, authenticated;
 grant execute on function public.ai_usage_record(jsonb) to service_role;
 grant execute on function public.ai_usage_admin(integer) to service_role;
 grant execute on function public.ai_limit_resolve(uuid, text, numeric, text, timestamptz) to service_role;

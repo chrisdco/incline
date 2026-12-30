@@ -49,9 +49,10 @@ CREATE POLICY "app_events_insert_own" ON app_events
   WITH CHECK (user_id = (select auth.jwt() ->> 'sub'));
 
 -- Retention: events 180 days (run daily by pg_cron where available).
-CREATE OR REPLACE FUNCTION prune_app_events() RETURNS void LANGUAGE sql AS $$
-  DELETE FROM app_events WHERE at < now() - interval '180 days';
+CREATE OR REPLACE FUNCTION public.prune_app_events() RETURNS void LANGUAGE sql SET search_path = '' AS $$
+  DELETE FROM public.app_events WHERE at < now() - interval '180 days';
 $$;
+REVOKE ALL ON FUNCTION public.prune_app_events() FROM public, anon, authenticated;
 
 -- Daily at 03:20 UTC.
 SELECT cron.schedule('app-events-prune', '20 3 * * *', 'SELECT prune_app_events()');
