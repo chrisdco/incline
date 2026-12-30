@@ -6,9 +6,10 @@ import { saveBioAction, savePrivacyAction } from "@/lib/profile-actions";
 import { Card, SectionTitle } from "@/components/ui";
 import { Mascot } from "@/components/mascot";
 import { HandleForm } from "@/components/handle-form";
-import { formatVolume, formatWeight } from "@/lib/format";
+import { formatDate, formatVolume, formatWeight } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getMyAccess } from "@/lib/access";
+import { localToday } from "@/lib/viewer-day";
 import { IntentLink } from "@/components/intent-link";
 import { showsFeature } from "../../../../src/contracts/access/features";
 import {
@@ -64,7 +65,7 @@ export default async function ProfilePage({
       </div>
     );
   }
-  const [page, { access }] = await Promise.all([getProfilePage(profile), getMyAccess()]);
+  const [page, { access }, { tz }] = await Promise.all([getProfilePage(profile), getMyAccess(), localToday()]);
   const viewer: Viewer = params.as === "follower" || params.as === "signed_in" ? params.as : "self";
   const metric: WeeklyMetric = METRICS.some((m) => m.value === params.metric) ? (params.metric as WeeklyMetric) : "volume";
   const own = viewer === "self";
@@ -217,7 +218,7 @@ export default async function ProfilePage({
                   <li key={l.id}>
                     <Link href={`/workouts/${l.id}`} className="flex justify-between py-2 hover:opacity-80">
                       <span className="font-medium">{l.name}</span>
-                      <span className="text-sm text-zinc-500">{new Date(l.started_at).toLocaleDateString()}</span>
+                      <span className="text-sm text-zinc-500">{formatDate(l.started_at, tz)}</span>
                     </Link>
                   </li>
                 ))}

@@ -4,9 +4,10 @@ import { Lock } from "lucide-react";
 import { IntentLink } from "@/components/intent-link";
 import { AnswerButtons, FollowButton, PersonSafety } from "@/components/people";
 import { Card, EmptyState, PageHeader, SectionTitle, StatRow } from "@/components/ui";
-import { formatDuration, formatVolume, formatWeight, kgToDisplay } from "@/lib/format";
+import { formatDate, formatDuration, formatVolume, formatWeight, kgToDisplay } from "@/lib/format";
 import { getPerson, getSharedWorkouts, getSocialMe } from "@/lib/friends-actions";
 import { getProfile } from "@/lib/queries";
+import { localToday } from "@/lib/viewer-day";
 import { FRIENDS_OFF_COPY, routeHandle, SOCIAL_LIMITS, viewerOf, type SharedExercise } from "../../../../../src/contracts/social/people";
 import { isLockedFor } from "../../../../../src/contracts/social/visibility";
 
@@ -18,6 +19,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const [{ handle: raw }, { before: rawBefore }] = await Promise.all([params, searchParams]);
   const handle = routeHandle(decodeURIComponent(raw));
   const before = typeof rawBefore === "string" && Number.isFinite(Date.parse(rawBefore)) ? new Date(rawBefore).toISOString() : null;
+  const { tz } = await localToday();
   const [{ person, failed }, workouts, me, mine] = handle
     ? await Promise.all([getPerson(handle), getSharedWorkouts(handle, before), getSocialMe(), getProfile()])
     : [{ person: null, failed: false }, null, null, null];
@@ -62,7 +64,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           {workouts.map((w) => (
             <Card key={w.id}>
               <h3 className="font-semibold">{w.name}</h3>
-              <p className="text-sm text-zinc-500">{new Date(w.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · {formatDuration(w.minutes * 60)} · {formatVolume(kgToDisplay(w.volumeKg, unit), unit)} · {w.sets} sets</p>
+              <p className="text-sm text-zinc-500">{formatDate(w.startedAt, tz)} · {formatDuration(w.minutes * 60)} · {formatVolume(kgToDisplay(w.volumeKg, unit), unit)} · {w.sets} sets</p>
               <ul className="mt-3 divide-y divide-hairline border-t border-hairline text-sm">
                 {w.exercises.map((e, i) => <li key={`${i}-${e.name}`} className="flex justify-between gap-3 py-1.5"><span className="min-w-0 truncate">{e.name}</span><span className="shrink-0 tabular-nums">{best(e)}</span></li>)}
               </ul>
