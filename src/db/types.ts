@@ -1,6 +1,6 @@
 import type { SoFar, SoFarPeriod } from '@/contracts/progress/so-far';
 import type { BodyGoal, KeyLift, PlanGoal } from '@/contracts/plans/plan-goal';
-import type { AccountVisibility, VisibilityMap } from '@/contracts/social/visibility';
+import type { AccountVisibility, Audience, VisibilityMap } from '@/contracts/social/visibility';
 import type { SectionLayout } from '@/contracts/layout/sections';
 import type { MascotPref } from '@/contracts/visual/mascot';
 import type { DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
@@ -188,6 +188,8 @@ export interface WorkoutLog {
   isComplete: boolean;
   /** Gym this workout was logged at (gyms.uuid); null = untagged. */
   gymUuid?: string | null;
+  /** Who sees this workout; null follows Privacy. */
+  audience?: Audience | null;
   /** Joined sets (populated when requested). */
   sets?: SetEntry[];
 }

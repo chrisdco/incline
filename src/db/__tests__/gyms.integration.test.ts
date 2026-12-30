@@ -66,7 +66,7 @@ import {
   setCurrentGym,
   updateGym,
 } from '../queries/gyms';
-import { getWorkoutLog, setWorkoutGym, startWorkout } from '../queries/sessions';
+import { getWorkoutLog, setWorkoutAudience, setWorkoutGym, startWorkout, updateWorkoutNotes } from '../queries/sessions';
 import { resetUserData } from '../reset';
 
 const faults: { failOn: RegExp | null } = { failOn: null };
@@ -165,6 +165,14 @@ describe('gyms: session tagging', () => {
     expect((await getWorkoutLog(logId))?.gymUuid).toBe(home);
     expect((await getWorkoutGym(logId))?.name).toBe('Home');
     expect(await outboxPayload('workout_logs', await logUuid(logId))).toMatchObject({ gym_uuid: home });
+  });
+
+  it('hiding one workout goes out with the workout itself, and survives an edit', async () => {
+    const logId = await startWorkout(null, 'Push');
+    await setWorkoutAudience(logId, 'only_me');
+    await updateWorkoutNotes(logId, 'later');
+    expect((await getWorkoutLog(logId))?.audience).toBe('only_me');
+    expect(await outboxPayload('workout_logs', await logUuid(logId))).toMatchObject({ audience: 'only_me', notes: 'later' });
   });
 
   it('switching the workout gym retags it and makes that gym current', async () => {

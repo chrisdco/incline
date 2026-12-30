@@ -172,6 +172,7 @@ export function buildCloudUpsertRow(
       // Plain uuid text, no FK: a gym tombstone never blocks its history.
       // Payloads queued before 022 carry no key: leave the cloud value alone.
       ...('gym_uuid' in payload ? { gym_uuid: payload.gym_uuid ?? null } : {}),
+      ...('audience' in payload ? { audience: payload.audience ?? null } : {}),
       name: payload.name,
       started_at: msToIso(payload.started_at as number),
       ended_at: msToIso(payload.ended_at as number | null),

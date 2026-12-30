@@ -40,9 +40,9 @@ describe('effectiveFeatures', () => {
   });
 
   it('adds on, removes off, and ignores unknown keys', () => {
-    const f = effectiveFeatures('free', ['mcp', 'nope'], ['social.feed']);
+    const f = effectiveFeatures('free', ['mcp', 'nope'], ['social.follow']);
     expect(f).toContain('mcp');
-    expect(f).not.toContain('social.feed');
+    expect(f).not.toContain('social.follow');
     expect(f).not.toContain('nope');
   });
 
@@ -55,7 +55,7 @@ describe('effectiveFeatures', () => {
 });
 
 describe('access profiles', () => {
-  const profile = { tier: 'pro', features_on: ['mcp'], features_off: ['ai.ask', 'social.feed'] };
+  const profile = { tier: 'pro', features_on: ['mcp'], features_off: ['ai.ask', 'social.follow'] };
 
   it('takes the tier and switches from the profile', () => {
     const a = resolveAccess(row({ tier: 'free', profile }));
@@ -68,7 +68,7 @@ describe('access profiles', () => {
     const a = resolveAccess(row({ profile, features_on: ['ai.ask'], features_off: ['mcp'] }));
     expect(a.features).toContain('ai.ask');
     expect(a.features).not.toContain('mcp');
-    expect(a.features).not.toContain('social.feed');
+    expect(a.features).not.toContain('social.follow');
   });
 
   it('never grants or removes owner or staff', () => {
@@ -92,7 +92,7 @@ describe('client access', () => {
 
   it('shows what a new account gets until known, then only what is on', () => {
     expect(showsAnyAi(null)).toBe(false);
-    expect(showsFeature(null, 'social.feed')).toBe(true);
+    expect(showsFeature(null, 'social.follow')).toBe(true);
     const a = { status: 'active' as const, features: ['ai.ask' as const] };
     expect(showsFeature(a, 'ai.plans')).toBe(false);
     expect(showsFeature(a, 'ai.ask')).toBe(true);

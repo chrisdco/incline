@@ -17,6 +17,7 @@ export const PAGINATION = {
 export const STORAGE_KEYS = {
   settings: 'settings',
   activeWorkout: 'active-workout',
+  friends: 'friends',
 } as const;
 
 /**

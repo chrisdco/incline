@@ -39,14 +39,24 @@ export interface SocialMe {
   findable: boolean;
   /** Followers also see workouts from before I switched it on. */
   shareOlder: boolean;
+  /** When I switched it on (ms); null when unknown. */
+  since: number | null;
   requests: number;
   followers: number;
   following: number;
 }
 
+export interface SharedSet {
+  /** `working`, `drop`, `failure`… as in my own workouts. Warm-ups are never sent. */
+  kind: string;
+  weightKg: number;
+  reps: number;
+}
 export interface SharedExercise {
   name: string;
   sets: number;
+  /** Every set, only on the page of one workout. */
+  list?: SharedSet[];
   /** Best set; kg, 0 for bodyweight. null when nothing was counted. */
   best: { weightKg: number; reps: number } | null;
 }
@@ -193,6 +203,7 @@ export function parseSocialMe(value: unknown): SocialMe | null {
     handle: typeof v.handle === 'string' ? v.handle : null,
     findable: v.findable !== false,
     shareOlder: v.share_older === true,
+    since: typeof v.since === 'string' ? Date.parse(v.since) || null : null,
     requests: count(v.requests) ?? 0,
     followers: count(v.followers) ?? 0,
     following: count(v.following) ?? 0,
@@ -208,7 +219,10 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       const e = obj(r);
       if (typeof e.name !== 'string') return [];
       const reps = count(e.reps);
-      return [{ name: e.name, sets: count(e.sets) ?? 0, best: reps ? { weightKg: count(e.weight) ?? 0, reps } : null }];
+      const list = Array.isArray(e.list)
+        ? e.list.map(obj).map((s) => ({ kind: typeof s.kind === 'string' ? s.kind : 'working', weightKg: count(s.weight) ?? 0, reps: count(s.reps) ?? 0 }))
+        : null;
+      return [{ name: e.name, sets: count(e.sets) ?? 0, best: reps ? { weightKg: count(e.weight) ?? 0, reps } : null, ...(list ? { list } : null) }];
     });
     return [{
       id: v.id,
@@ -222,6 +236,12 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       exercises,
     }];
   });
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** A workout id from a route, or null: anything else never reaches the server. */
+export function routeWorkoutId(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null;
 }
 
 /** A handle from a route or an inbox note, or null: it goes into a URL and a query. */

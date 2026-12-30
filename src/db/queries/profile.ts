@@ -290,6 +290,8 @@ export async function wipeUserTables(tx: Tx): Promise<void> {
   // stamp makes the next pull discard the cloud prefs), the active session id.
   await tx.runAsync("DELETE FROM kv WHERE key LIKE 'coaching.%'");
   await tx.runAsync('DELETE FROM kv WHERE key = ?', ACCOUNT_PREFS_UPDATED_AT_KEY);
+  // Friends' cards kept for offline (src/store/friends-store.ts).
+  await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.friends);
   await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.activeWorkout);
 
   await clearOutbox(tx);

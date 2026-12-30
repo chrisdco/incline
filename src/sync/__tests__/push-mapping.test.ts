@@ -297,6 +297,10 @@ describe('push → pull round trip', () => {
     expect('gym_uuid' in legacy).toBe(false);
     expect(await applyRemoteRow('workout_logs', asServerRow(legacy), 'user-1')).toBe('ok');
     expect(await db.getFirstAsync('SELECT gym_uuid FROM workout_logs WHERE uuid = ?', 'log-g')).toEqual({ gym_uuid: 'gym-1' });
+    // Who sees it travels with the workout; an older app sends no key and leaves the choice alone.
+    expect(await roundTrip('workout_logs', 'log-g', { ...log, gym_uuid: 'gym-1', audience: 'only_me', updated_at: 1_250 })).toBe('ok');
+    expect(await applyRemoteRow('workout_logs', asServerRow({ ...legacy, updated_at: new Date(1_260).toISOString() }), 'user-1')).toBe('ok');
+    expect(await db.getFirstAsync('SELECT audience FROM workout_logs WHERE uuid = ?', 'log-g')).toEqual({ audience: 'only_me' });
     // An explicit null from the cloud untags it.
     expect(await roundTrip('workout_logs', 'log-g', { ...log, gym_uuid: null, updated_at: 1_300 })).toBe('ok');
     expect(await db.getFirstAsync('SELECT gym_uuid FROM workout_logs WHERE uuid = ?', 'log-g')).toEqual({ gym_uuid: null });
