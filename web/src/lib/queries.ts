@@ -2,7 +2,8 @@ import { revalidatePath } from "next/cache";
 import { cache } from "react";
 
 import { supabaseForUser } from "./supabase";
-import { toDisplayWeight, weekStart } from "./format";
+import { allRows, inChunks, must } from "./all-rows";
+import { toDisplayWeight } from "./format";
 import { prefilterTerms, rankSearch, recencyBonus } from "./exercise-search";
 import { gymAliasMatches, twinOf } from "../../../src/contracts/catalog/same-lift";
 import { SEED_EXERCISES } from "../../../src/contracts/catalog/seed-exercises";
@@ -16,7 +17,9 @@ import { planSuggestions, type PlanSuggestion } from "../../../src/contracts/pla
 import { getProgression } from "./progression";
 import { planProgress } from "../../../src/contracts/plans/plan-progress";
 import { sanitizeAdjustments, startDayOfRow, type PlanAdjustments } from "../../../src/contracts/plans/plan-shift";
-import { localToday, zoneOffsetMs } from "./viewer-day";
+import { localToday, ymdReader, zoneOffsetMs } from "./viewer-day";
+import { dayNumberOf } from "../../../src/contracts/plans/next-workout";
+import { displayE1rm } from "../../../src/contracts/coaching/best-set";
 import type { BodyGoal } from "../../../src/contracts/plans/plan-goal";
 
 const SEED_BY_ID = new Map(SEED_EXERCISES.map((row) => [row[0], row]));
@@ -46,12 +49,12 @@ async function authed() {
 /** Cached per request: several sections of a page read it. */
 export const getProfile = cache(async function getProfile(): Promise<ProfileRow | null> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase
+  const data = must(await supabase
     .from("profiles")
     .select("*")
     .eq("user_id", userId)
     .is("deleted_at", null)
-    .maybeSingle();
+    .maybeSingle());
   return (data as ProfileRow | null) ?? null;
 });
 
@@ -92,16 +95,11 @@ export async function resolveExercises(
   }
   const catalogIds = allCatalogIds.filter((id) => seedIdFromExternal(id) === null);
   const customIds = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
-  const [catalogRes, customRes] = await Promise.all([
-    catalogIds.length > 0
-      ? supabase.from("exercises").select("*").in("external_id", catalogIds)
-      : Promise.resolve({ data: [] as CatalogExerciseRow[] }),
-    customIds.length > 0
-      ? supabase.from("user_exercises").select("*").in("id", customIds).eq("user_id", userId).is("deleted_at", null)
-      : Promise.resolve({ data: [] as CustomExerciseRow[] }),
+  const [catalogData, customData] = await Promise.all([
+    inChunks(catalogIds, 100, async (ids) => must(await supabase.from("exercises").select("*").in("external_id", ids)) as CatalogExerciseRow[]),
+    inChunks(customIds, 100, async (ids) => must(await supabase.from("user_exercises").select("*").in("id", ids).eq("user_id", userId).is("deleted_at", null)) as CustomExerciseRow[]),
   ]);
-  const { data: catalogData } = catalogRes;
-  for (const row of ((catalogData ?? []) as CatalogExerciseRow[])) {
+  for (const row of catalogData) {
     out.set(`catalog:${row.external_id}`, {
       key: `catalog:${row.external_id}`,
       name: row.name,
@@ -111,8 +109,7 @@ export async function resolveExercises(
       custom: false,
     });
   }
-  const { data: customData } = customRes;
-  for (const row of ((customData ?? []) as CustomExerciseRow[])) {
+  for (const row of customData) {
     out.set(`custom:${row.id}`, {
       key: `custom:${row.id}`,
       name: row.name,
@@ -128,13 +125,14 @@ export async function resolveExercises(
 export interface DashboardData {
   profile: ProfileRow | null;
   totalSessions: number;
-  totalVolume: number;
   weekSessions: number;
   weekVolume: number;
   streakWeeks: number;
   lastWorkout: WorkoutLogRow | null;
   recent: WorkoutLogRow[];
-  /** Per-log working volume in display units (warm-ups excluded, mobile parity). */
+  /** This Monday in the viewer's calendar, YYYY-MM-DD. */
+  weekStartsOn: string;
+  /** Working volume in display units (warm-ups excluded, mobile parity) for the recent workouts. */
   workingVolumeByLog: Record<string, number>;
   /** Rolling windows (last 7 days vs the 7 before), so the comparison is fair on any weekday. */
   last7: WindowTotals;
@@ -168,94 +166,108 @@ export function isWorkingSetRow(s: {
   return s.completed && (s.set_type ?? "working") === "working" && s.weight > 0 && s.reps > 0;
 }
 
-/**
- * Per-log working volume in display units. One bounded sets query for exact
- * log ids (explicit 20k cap; logs beyond it keep 0 and callers fall back to
- * stored totals rather than showing a wrong number — see getDashboard).
- */
-export async function getWorkingVolumesForLogs(
-  logIds: string[],
-  unitByLog: Map<string, string>,
-  displayUnit: string,
-): Promise<Map<string, number>> {
-  const out = new Map(logIds.map((id) => [id, 0]));
-  if (logIds.length === 0) return out;
-  const { supabase, userId } = await authed();
-  const { data } = await supabase
-    .from("set_entries")
-    .select("workout_log_id,weight,reps,completed,set_type")
-    .in("workout_log_id", logIds)
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .eq("completed", true)
-    .limit(20000);
-  for (const s of (data ?? []) as {
-    workout_log_id: string;
-    weight: number;
-    reps: number;
-    completed: boolean;
-    set_type: string | null;
-  }[]) {
-    if (!isWorkingSetRow(s)) continue;
-    const unit = unitByLog.get(s.workout_log_id) ?? displayUnit;
-    out.set(s.workout_log_id, (out.get(s.workout_log_id) ?? 0) + toDisplayWeight(s.weight * s.reps, unit, displayUnit));
-  }
-  return out;
-}
+type FinishedLog = WorkoutLogRow & { unit: string };
 
-export async function getDashboard(): Promise<DashboardData> {
+/** Every finished workout, newest first. Cached per request: totals, records, muscles and the calendar share it. */
+export const getFinishedLogs = cache(async function getFinishedLogs(): Promise<FinishedLog[]> {
   const { supabase, userId } = await authed();
-  const [profile, logsRes] = await Promise.all([
-    getProfile(),
+  const logs = await allRows<FinishedLog>(() =>
     supabase
       .from("workout_logs")
       .select("id,name,started_at,ended_at,duration_seconds,total_volume,unit,notes,template_id,user_id")
       .eq("user_id", userId)
       .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .order("started_at", { ascending: false })
-      .limit(400),
-  ]);
-  const logs = (logsRes.data ?? []) as (WorkoutLogRow & { unit: string })[];
+      .not("ended_at", "is", null),
+  );
+  return logs.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+});
+
+async function finishedSince(from: number): Promise<FinishedLog[]> {
+  return (await getFinishedLogs()).filter((l) => Date.parse(l.started_at) >= from);
+}
+
+/** Every completed set of these workouts, in small parallel requests. */
+export async function setsOfLogs<T>(logIds: readonly string[], columns: string): Promise<T[]> {
+  const { supabase, userId } = await authed();
+  return inChunks(logIds, 40, (ids) =>
+    allRows<T>(() =>
+      supabase.from("set_entries").select(`id,${columns}`).in("workout_log_id", ids).eq("user_id", userId).is("deleted_at", null).eq("completed", true),
+    ),
+  );
+}
+
+interface LoggedSet {
+  workout_log_id: string;
+  ref_type: string;
+  catalog_external_id: string | null;
+  user_exercise_id: string | null;
+  weight: number;
+  reps: number;
+  completed: boolean;
+  set_type: string | null;
+}
+
+/** All sets of all finished workouts, cached per request: records and the all-time volume both read them. */
+const getAllSets = cache(async function getAllSets(): Promise<LoggedSet[]> {
+  const logs = await getFinishedLogs();
+  return setsOfLogs<LoggedSet>(logs.map((l) => l.id), "workout_log_id,ref_type,catalog_external_id,user_exercise_id,weight,reps,completed,set_type");
+});
+
+type VolumeSet = Pick<LoggedSet, "workout_log_id" | "weight" | "reps" | "completed" | "set_type">;
+
+function volumeByLog(sets: readonly VolumeSet[], unitByLog: Map<string, string>, displayUnit: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of sets) {
+    const unit = unitByLog.get(s.workout_log_id) ?? displayUnit;
+    const volume = isWorkingSetRow(s) ? toDisplayWeight(s.weight * s.reps, unit, displayUnit) : 0;
+    out.set(s.workout_log_id, (out.get(s.workout_log_id) ?? 0) + volume);
+  }
+  return out;
+}
+
+/** Per-log working volume in display units. A workout without completed sets is left out: callers use its stored total. */
+export async function getWorkingVolumesForLogs(
+  logIds: string[],
+  unitByLog: Map<string, string>,
+  displayUnit: string,
+): Promise<Map<string, number>> {
+  return volumeByLog(await setsOfLogs<VolumeSet>(logIds, "workout_log_id,weight,reps,completed,set_type"), unitByLog, displayUnit);
+}
+
+/** Working volume of every finished workout, in display units. */
+export async function getAllTimeVolume(displayUnit: string): Promise<number> {
+  const [logs, sets] = await Promise.all([getFinishedLogs(), getAllSets()]);
+  const volumes = volumeByLog(sets, new Map(logs.map((l) => [l.id, l.unit])), displayUnit);
+  return logs.reduce((a, l) => a + (volumes.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit)), 0);
+}
+
+export async function getDashboard(): Promise<DashboardData> {
+  const [profile, logs, { tz }] = await Promise.all([getProfile(), getFinishedLogs(), localToday()]);
   const displayUnit = profile?.unit ?? "metric";
-  const unitByLog = new Map(logs.map((l) => [l.id, l.unit]));
+  const DAY = 86_400_000;
+  const now = Date.now();
+  // Days are the viewer's, as day numbers; day 0 was a Thursday.
+  const ymd = ymdReader(tz);
+  const dayAt = (at: string | number) => dayNumberOf(ymd(at));
+  const mondayOf = (day: number) => day - ((day + 3) % 7);
+  const today = dayAt(now);
+  const monday = mondayOf(today);
+  // Volumes are only shown for the last two weeks and the latest workouts.
+  const shown = logs.filter((l, i) => i < 5 || Date.parse(l.started_at) >= now - 15 * DAY);
   const workingByLog = await getWorkingVolumesForLogs(
-    logs.map((l) => l.id),
-    unitByLog,
+    shown.map((l) => l.id),
+    new Map(shown.map((l) => [l.id, l.unit])),
     displayUnit,
   );
   // Working volumes only (mobile parity); stored totals stay full-fidelity.
   const vol = (l: { id: string; total_volume: number; unit: string }) =>
     workingByLog.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit);
-  const totalSessions = logs.length;
-  const totalVolume = logs.reduce((a, l) => a + vol(l), 0);
-  const ws = weekStart().getTime();
-  const thisWeek = logs.filter((l) => new Date(l.started_at).getTime() >= ws);
-  // Consecutive Monday-weeks with at least one session.
+  const days = logs.map((l) => dayAt(l.started_at));
+  const thisWeek = logs.filter((_, i) => days[i]! >= monday);
+  // Consecutive Monday-weeks with at least one session; this week may still be empty.
+  const weeks = new Set(days.map(mondayOf));
   let streakWeeks = 0;
-  const cursor = new Date(ws);
-  const weeks = new Set(
-    logs.map((l) => {
-      const d = new Date(l.started_at);
-      d.setHours(0, 0, 0, 0);
-      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      return d.getTime();
-    }),
-  );
-  for (;;) {
-    if (weeks.has(cursor.getTime())) {
-      streakWeeks += 1;
-      cursor.setDate(cursor.getDate() - 7);
-    } else if (streakWeeks === 0) {
-      cursor.setDate(cursor.getDate() - 7);
-      if (!weeks.has(cursor.getTime())) break;
-      streakWeeks += 1;
-      cursor.setDate(cursor.getDate() - 7);
-    } else break;
-    if (streakWeeks > 520) break;
-  }
-  const DAY = 86_400_000;
-  const now = Date.now();
+  for (let week = weeks.has(monday) ? monday : monday - 7; weeks.has(week); week -= 7) streakWeeks += 1;
   const windowTotals = (from: number, to: number): WindowTotals => {
     const inWindow = logs.filter((l) => {
       const t = new Date(l.started_at).getTime();
@@ -280,21 +292,22 @@ export async function getDashboard(): Promise<DashboardData> {
   const previous: number[] = new Array(7).fill(0);
   const currentCount = new Array<number>(7).fill(0);
   const previousCount = new Array<number>(7).fill(0);
-  const prevStart = ws - 7 * DAY;
-  for (const l of logs) {
-    const t = new Date(l.started_at).getTime();
-    if (t < prevStart) continue;
-    const d = Math.min(6, Math.floor((t - (t >= ws ? ws : prevStart)) / DAY));
-    (t >= ws ? currentCount : previousCount)[d] += 1;
-    if (t >= ws) current[d] = (current[d] ?? 0) + vol(l);
-    else previous[d] += vol(l);
-  }
-  const todayIndex = Math.min(6, Math.floor((now - ws) / DAY));
-  for (let d = todayIndex + 1; d < 7; d++) current[d] = null;
+  logs.forEach((l, i) => {
+    const d = days[i]! - monday;
+    if (d < -7 || d > 6) return;
+    if (d >= 0) {
+      currentCount[d]! += 1;
+      current[d] = (current[d] ?? 0) + vol(l);
+    } else {
+      previousCount[d + 7]! += 1;
+      previous[d + 7]! += vol(l);
+    }
+  });
+  for (let d = today - monday + 1; d < 7; d++) current[d] = null;
   return {
     profile,
-    totalSessions,
-    totalVolume,
+    totalSessions: logs.length,
+    weekStartsOn: new Date(monday * DAY).toISOString().slice(0, 10),
     last7: windowTotals(now - 7 * DAY, now + DAY),
     prev7: windowTotals(now - 14 * DAY, now - 7 * DAY),
     last30Sessions: logs.filter((l) => new Date(l.started_at).getTime() >= now - 30 * DAY).length,
@@ -316,14 +329,14 @@ export async function getDashboard(): Promise<DashboardData> {
  */
 export async function getWorkouts(pageSize = 20, offset = 0): Promise<{ logs: WorkoutLogRow[]; hasMore: boolean }> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase
+  const data = must(await supabase
     .from("workout_logs")
     .select("id,name,started_at,ended_at,duration_seconds,total_volume,unit,notes,template_id,user_id")
     .eq("user_id", userId)
     .is("deleted_at", null)
     .not("ended_at", "is", null)
     .order("started_at", { ascending: false })
-    .range(offset, offset + pageSize);
+    .range(offset, offset + pageSize));
   const logs = (data ?? []) as WorkoutLogRow[];
   return { logs: logs.slice(0, pageSize), hasMore: logs.length > pageSize };
 }
@@ -346,9 +359,9 @@ export async function getWorkout(id: string): Promise<{ log: WorkoutLogRow; sets
       .is("deleted_at", null)
       .order("set_index", { ascending: true }),
   ]);
-  const log = logRes.data;
+  const log = must(logRes);
   if (!log) return null;
-  const setRows = (setsRes.data ?? []) as SetEntryRow[];
+  const setRows = (must(setsRes) ?? []) as SetEntryRow[];
   const names = await resolveExercises(setRows);
   return { log: log as WorkoutLogRow, sets: setRows, names };
 }
@@ -388,15 +401,11 @@ export interface RoutineListItem extends RoutineFacts {
 /** The routines page: what each one trains, how long it takes, when it was last done. Two round trips for any number. */
 export async function getRoutineList(): Promise<RoutineListItem[]> {
   const { supabase, userId } = await authed();
-  const [routines, exercisesRes, logsRes] = await Promise.all([
+  const [routines, exercises, logsRes] = await Promise.all([
     getRoutines(),
-    supabase
-      .from("user_template_exercises")
-      .select("template_id,ref_type,catalog_external_id,user_exercise_id,sort_order")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .order("sort_order")
-      .limit(5000),
+    allRows<Pick<RoutineExerciseRow, "template_id" | "ref_type" | "catalog_external_id" | "user_exercise_id" | "sort_order">>(() =>
+      supabase.from("user_template_exercises").select("id,template_id,ref_type,catalog_external_id,user_exercise_id,sort_order").eq("user_id", userId).is("deleted_at", null),
+    ),
     supabase
       .from("workout_logs")
       .select("template_id,started_at,duration_seconds")
@@ -407,9 +416,9 @@ export async function getRoutineList(): Promise<RoutineListItem[]> {
       .order("started_at", { ascending: false })
       .limit(1000),
   ]);
-  const rows = (exercisesRes.data ?? []) as Pick<RoutineExerciseRow, "template_id" | "ref_type" | "catalog_external_id" | "user_exercise_id">[];
+  const rows = exercises.sort((a, b) => a.sort_order - b.sort_order);
   const names = await resolveExercises(rows);
-  const facts = routineFacts((logsRes.data ?? []) as { template_id: string; started_at: string; duration_seconds: number }[]);
+  const facts = routineFacts((must(logsRes) ?? []) as { template_id: string; started_at: string; duration_seconds: number }[]);
   const byRoutine = new Map<string, ResolvedExercise[]>();
   for (const r of rows) {
     const ex = names.get(`${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`);
@@ -429,12 +438,12 @@ export async function getRoutineList(): Promise<RoutineListItem[]> {
 
 export async function getRoutines(): Promise<RoutineRow[]> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase
+  const data = must(await supabase
     .from("user_templates")
     .select("*")
     .eq("user_id", userId)
     .is("deleted_at", null)
-    .order("name");
+    .order("name"));
   return (data ?? []) as RoutineRow[];
 }
 
@@ -456,23 +465,23 @@ export async function getRoutine(id: string): Promise<{ routine: RoutineRow; exe
       .is("deleted_at", null)
       .order("sort_order"),
   ]);
-  const routine = routineRes.data;
+  const routine = must(routineRes);
   if (!routine) return null;
-  const rows = (exercisesRes.data ?? []) as RoutineExerciseRow[];
+  const rows = (must(exercisesRes) ?? []) as RoutineExerciseRow[];
   const names = await resolveExercises(rows);
   return { routine: routine as RoutineRow, exercises: rows, names };
 }
 
 export async function getPrograms(): Promise<ProgramRow[]> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase.from("user_programs").select("*").eq("user_id", userId).is("deleted_at", null).order("name");
+  const data = must(await supabase.from("user_programs").select("*").eq("user_id", userId).is("deleted_at", null).order("name"));
   return (data ?? []) as ProgramRow[];
 }
 
 /** The program the phone runs (custom only; bundled ones live in the app). */
 export async function getActiveProgramId(): Promise<string | null> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const data = must(await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle());
   return (data as { custom_program_id: string | null } | null)?.custom_program_id ?? null;
 }
 
@@ -490,13 +499,13 @@ export async function getProgram(id: string): Promise<{ program: ProgramRow; slo
       .order("day")
       .order("sort_order"),
   ]);
-  const program = programRes.data;
+  const program = must(programRes);
   if (!program) return null;
-  const slotRows = (slotsRes.data ?? []) as ProgramSlotRow[];
+  const slotRows = (must(slotsRes) ?? []) as ProgramSlotRow[];
   const routineIds = [...new Set(slotRows.filter((s) => s.user_template_id).map((s) => s.user_template_id as string))];
   const routineNames = new Map<string, string>();
   if (routineIds.length > 0) {
-    const { data: routines } = await supabase.from("user_templates").select("id,name").in("id", routineIds).eq("user_id", userId);
+    const routines = must(await supabase.from("user_templates").select("id,name").in("id", routineIds).eq("user_id", userId));
     for (const r of (routines ?? []) as { id: string; name: string }[]) routineNames.set(r.id, r.name);
   }
   return { program: program as ProgramRow, slots: slotRows, routineNames };
@@ -517,26 +526,28 @@ export async function searchExercises(query: string, muscle: string): Promise<{ 
   const { supabase, userId } = await authed();
   const terms = prefilterTerms(query);
   async function fetchCandidates(prefilter: boolean) {
-    let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS).order("name").limit(prefilter ? 1000 : 2000);
+    const catalogRows = () => {
+      let catalogQuery = supabase.from("exercises").select(CATALOG_SEARCH_COLUMNS);
+      if (prefilter && terms.length > 0) {
+        const aliasIds = gymAliasMatches(query);
+        catalogQuery = catalogQuery.or(
+          [
+            ...terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]),
+            ...(aliasIds.length ? [`external_id.in.(${aliasIds.map((id) => `"${id}"`).join(",")})`] : []),
+          ].join(","),
+        );
+      }
+      return muscle ? catalogQuery.eq("target_muscle", muscle) : catalogQuery;
+    };
     let customQuery = supabase.from("user_exercises").select("*").eq("user_id", userId).is("deleted_at", null).order("name").limit(500);
     if (prefilter && terms.length > 0) {
-      const aliasIds = gymAliasMatches(query);
-      catalogQuery = catalogQuery.or(
-        [
-          ...terms.flatMap((t) => [`name.ilike.%${t}%`, `target_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]),
-          ...(aliasIds.length ? [`external_id.in.(${aliasIds.map((id) => `"${id}"`).join(",")})`] : []),
-        ].join(","),
-      );
       customQuery = customQuery.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `primary_muscle.ilike.%${t}%`, `equipment.ilike.%${t}%`]).join(","));
     }
-    if (muscle) {
-      catalogQuery = catalogQuery.eq("target_muscle", muscle);
-      customQuery = customQuery.eq("primary_muscle", muscle);
-    }
-    const [catalogRes, customRes] = await Promise.all([catalogQuery, customQuery]);
+    if (muscle) customQuery = customQuery.eq("primary_muscle", muscle);
+    const [catalog, customRes] = await Promise.all([allRows<CatalogSearchRow>(catalogRows, "external_id"), customQuery]);
     return {
-      catalog: (catalogRes.data ?? []) as CatalogSearchRow[],
-      custom: (customRes.data ?? []) as CustomExerciseRow[],
+      catalog: catalog.sort((a, b) => a.name.localeCompare(b.name)),
+      custom: (must(customRes) ?? []) as CustomExerciseRow[],
     };
   }
   async function fetchRecency(): Promise<Map<string, number>> {
@@ -587,7 +598,7 @@ export async function getCatalogExercise(externalId: string): Promise<CatalogExe
   const { supabase } = await authed();
   const seed = SEED_BY_ID.get(seedIdFromExternal(externalId) ?? -1);
   const lookup = seed ? twinOf(externalId) : externalId;
-  const { data } = lookup ? await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle() : { data: null };
+  const data = lookup ? must(await supabase.from("exercises").select("*").eq("external_id", lookup).maybeSingle()) : null;
   const row = (data as CatalogExerciseRow | null) ?? null;
   if (!seed) return row;
   if (row) return { ...row, external_id: externalId, name: seed[1] };
@@ -601,7 +612,7 @@ export async function getCatalogExercise(externalId: string): Promise<CatalogExe
 
 export async function getCustomExercise(id: string): Promise<CustomExerciseRow | null> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase.from("user_exercises").select("*").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const data = must(await supabase.from("user_exercises").select("*").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle());
   return (data as CustomExerciseRow | null) ?? null;
 }
 
@@ -612,45 +623,42 @@ export interface ExerciseHistoryPoint {
   weight: number;
   reps: number;
   volume: number;
-  oneRm: number;
+  /** Null where an estimate says little (no weight, or more than 12 reps). */
+  oneRm: number | null;
 }
 
-export async function getExerciseHistory(
-  ref: { ref_type: string; catalog_external_id?: string; custom_id?: string },
-  limit = 60,
-): Promise<ExerciseHistoryPoint[]> {
+/** Early builds wrote a bundled exercise as `seed_N`; both spellings are the same lift. */
+const refIds = (externalId: string) => (externalId.startsWith("seed:") ? [externalId, externalId.replace("seed:", "seed_")] : [externalId]);
+
+/** Every working set of one exercise in finished workouts, oldest first. */
+export async function getExerciseHistory(ref: { ref_type: string; catalog_external_id?: string; custom_id?: string }): Promise<ExerciseHistoryPoint[]> {
   const { supabase, userId } = await authed();
-  let setQuery = supabase
-    .from("set_entries")
-    .select("workout_log_id,weight,reps,completed,set_type")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .eq("completed", true)
-    .order("created_at", { ascending: false })
-    .limit(limit * 4);
-  if (ref.ref_type === "catalog") setQuery = setQuery.eq("ref_type", "catalog").eq("catalog_external_id", ref.catalog_external_id ?? "");
-  else setQuery = setQuery.eq("ref_type", "custom").eq("user_exercise_id", ref.custom_id ?? "");
-  const { data: sets } = await setQuery;
-  const logIds = [...new Set(((sets ?? []) as { workout_log_id: string }[]).map((s) => s.workout_log_id))].slice(0, limit);
-  if (logIds.length === 0) return [];
-  const { data: logs } = await supabase.from("workout_logs").select("id,name,started_at").in("id", logIds).eq("user_id", userId);
-  const logById = new Map(((logs ?? []) as { id: string; name: string; started_at: string }[]).map((l) => [l.id, l]));
-  const points: ExerciseHistoryPoint[] = [];
-  for (const s of (sets ?? []) as { workout_log_id: string; weight: number; reps: number; set_type: string }[]) {
-    if (s.set_type !== "working") continue;
-    const log = logById.get(s.workout_log_id);
-    if (!log) continue;
-    points.push({
-      logId: log.id,
-      logName: log.name,
-      startedAt: log.started_at,
+  type Row = { workout_log_id: string; weight: number; reps: number; set_type: string | null; workout_logs: { name: string; started_at: string } };
+  const sets = await allRows<Row>(() => {
+    const query = supabase
+      .from("set_entries")
+      .select("id,workout_log_id,weight,reps,set_type,workout_logs!inner(name,started_at,ended_at,deleted_at)")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .is("workout_logs.deleted_at", null)
+      .not("workout_logs.ended_at", "is", null)
+      .eq("completed", true);
+    return ref.ref_type === "catalog"
+      ? query.eq("ref_type", "catalog").in("catalog_external_id", refIds(ref.catalog_external_id ?? ""))
+      : query.eq("ref_type", "custom").eq("user_exercise_id", ref.custom_id ?? "");
+  });
+  return sets
+    .filter((s) => (s.set_type ?? "working") === "working")
+    .map((s) => ({
+      logId: s.workout_log_id,
+      logName: s.workout_logs.name,
+      startedAt: s.workout_logs.started_at,
       weight: s.weight,
       reps: s.reps,
       volume: s.weight * s.reps,
-      oneRm: s.reps <= 1 ? s.weight : s.weight * (1 + s.reps / 30),
-    });
-  }
-  return points.sort((a, b) => +new Date(a.startedAt) - +new Date(b.startedAt)).slice(-limit);
+      oneRm: displayE1rm(s.weight, s.reps),
+    }))
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
 
 export interface WeekBucket {
@@ -660,34 +668,19 @@ export interface WeekBucket {
 }
 
 export async function getVolumeSeries(weeks = 12): Promise<WeekBucket[]> {
-  const { supabase, userId } = await authed();
-  const since = new Date();
-  since.setDate(since.getDate() - weeks * 7);
-  const [{ data: profile }, { data }] = await Promise.all([
-    supabase.from("profiles").select("unit").eq("user_id", userId).maybeSingle(),
-    supabase
-      .from("workout_logs")
-      .select("id,started_at,total_volume,unit")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .gte("started_at", since.toISOString())
-      .order("started_at", { ascending: true }),
-  ]);
-  const displayUnit = ((profile as { unit: string } | null)?.unit ?? "metric");
-  const logs = (data ?? []) as { id: string; started_at: string; total_volume: number; unit: string }[];
-  const unitByLog = new Map(logs.map((l) => [l.id, l.unit]));
+  const [profile, newestFirst, { tz }] = await Promise.all([getProfile(), finishedSince(Date.now() - weeks * 7 * 86_400_000), localToday()]);
+  const displayUnit = profile?.unit ?? "metric";
+  const logs = [...newestFirst].reverse();
   const workingByLog = await getWorkingVolumesForLogs(
     logs.map((l) => l.id),
-    unitByLog,
+    new Map(logs.map((l) => [l.id, l.unit])),
     displayUnit,
   );
+  const ymd = ymdReader(tz);
   const buckets = new Map<string, WeekBucket>();
   for (const l of logs) {
-    const d = new Date(l.started_at);
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-    const key = d.toISOString().slice(0, 10);
+    const day = dayNumberOf(ymd(l.started_at));
+    const key = new Date((day - ((day + 3) % 7)) * 86_400_000).toISOString().slice(0, 10);
     const b = buckets.get(key) ?? { weekStart: key, sessions: 0, volume: 0 };
     b.sessions += 1;
     b.volume += workingByLog.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit);
@@ -696,30 +689,34 @@ export async function getVolumeSeries(weeks = 12): Promise<WeekBucket[]> {
   return [...buckets.values()];
 }
 
+/** The latest entries, oldest first. */
 export async function getBodyweight(limit = 200): Promise<BodyweightRow[]> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase
+  const data = must(await supabase
     .from("bodyweight_entries")
     .select("*")
     .eq("user_id", userId)
     .is("deleted_at", null)
-    .order("recorded_at", { ascending: true })
-    .limit(limit);
-  return (data ?? []) as BodyweightRow[];
+    .order("recorded_at", { ascending: false })
+    .limit(limit));
+  return ((data ?? []) as BodyweightRow[]).reverse();
 }
 
+/** The latest entries, oldest first. */
 export async function getMeasurements(metric: string, limit = 200): Promise<MeasurementRow[]> {
   const { supabase, userId } = await authed();
-  let q = supabase.from("body_measurements").select("*").eq("user_id", userId).is("deleted_at", null).order("recorded_at", { ascending: true }).limit(limit);
+  let q = supabase.from("body_measurements").select("*").eq("user_id", userId).is("deleted_at", null).order("recorded_at", { ascending: false }).limit(limit);
   if (metric) q = q.eq("metric", metric);
-  const { data } = await q;
-  return (data ?? []) as MeasurementRow[];
+  const data = must(await q);
+  return ((data ?? []) as MeasurementRow[]).reverse();
 }
 
 export async function getMeasurementMetrics(): Promise<string[]> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase.from("body_measurements").select("metric").eq("user_id", userId).is("deleted_at", null).limit(1000);
-  return [...new Set(((data ?? []) as { metric: string }[]).map((r) => r.metric))];
+  const rows = await allRows<{ metric: string; recorded_at: string }>(() =>
+    supabase.from("body_measurements").select("id,metric,recorded_at").eq("user_id", userId).is("deleted_at", null),
+  );
+  return [...new Set(rows.sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at)).map((r) => r.metric))];
 }
 
 /** The person's character look (Appearance → Character), validated; 'eyes' by default. */
@@ -731,7 +728,7 @@ export async function getMascot(): Promise<MascotPref> {
 /** Cached per request: the layout (mascot) and Home both read it. */
 export const getPrefs = cache(async function getPrefs(): Promise<Record<string, unknown>> {
   const { supabase, userId } = await authed();
-  const { data } = await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle();
+  const data = must(await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle());
   return ((data as { payload: Record<string, unknown> } | null)?.payload ?? {}) as Record<string, unknown>;
 });
 
@@ -748,20 +745,10 @@ export interface MuscleSlice {
  * Volume is primary-only.
  */
 export async function getMuscleSplit(days = 30): Promise<MuscleSlice[]> {
-  const { supabase, userId } = await authed();
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const { data: sets } = await supabase
-    .from("set_entries")
-    .select("ref_type,catalog_external_id,user_exercise_id,weight,reps")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .eq("completed", true)
-    .or("set_type.eq.working,set_type.is.null")
-    .gt("reps", 0)
-    .gte("created_at", since.toISOString())
-    .limit(5000);
-  const rows = (sets ?? []) as { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number }[];
+  // By the day of the workout: a set's own created_at is when it was saved, which for an import is today.
+  const logs = await finishedSince(Date.now() - days * 86_400_000);
+  const sets = await setsOfLogs<LoggedSet>(logs.map((l) => l.id), "ref_type,catalog_external_id,user_exercise_id,weight,reps,set_type");
+  const rows = sets.filter((s) => (s.set_type ?? "working") === "working" && s.reps > 0);
   const names = await resolveExercises(rows);
   const byMuscle = new Map<string, MuscleSlice>();
   const bump = (raw: string, sets: number, volume: number) => {
@@ -788,43 +775,24 @@ export interface RecordRow {
   name: string;
   muscle: string;
   heaviest: number;
+  /** 0 when no set gives a usable estimate (all above 12 reps). */
   bestE1rm: number;
   sets: number;
 }
 
-/** All-time bests per exercise from completed working sets (bounded scan). */
+/** All-time bests per exercise from every completed working set. */
 export async function getRecords(displayUnit: string): Promise<RecordRow[]> {
-  const { supabase, userId } = await authed();
-  const { data: sets } = await supabase
-    .from("set_entries")
-    .select("workout_log_id,ref_type,catalog_external_id,user_exercise_id,weight,reps")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .eq("completed", true)
-    .or("set_type.eq.working,set_type.is.null")
-    .gt("weight", 0)
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  const rows = (sets ?? []) as { workout_log_id: string; ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number }[];
-  const logIds = [...new Set(rows.map((r) => r.workout_log_id))];
-  const unitByLog = new Map<string, string>();
-  // Chunked parallel: one round trip instead of one per 200 ids.
-  const logChunks: string[][] = [];
-  for (let i = 0; i < logIds.length; i += 200) logChunks.push(logIds.slice(i, i + 200));
-  const [logResults, names] = await Promise.all([
-    Promise.all(logChunks.map((chunk) => supabase.from("workout_logs").select("id,unit").in("id", chunk).eq("user_id", userId))),
-    resolveExercises(rows),
-  ]);
-  for (const res of logResults) {
-    for (const l of (res.data ?? []) as { id: string; unit: string }[]) unitByLog.set(l.id, l.unit);
-  }
+  const [logs, sets] = await Promise.all([getFinishedLogs(), getAllSets()]);
+  const rows = sets.filter(isWorkingSetRow);
+  const unitByLog = new Map(logs.map((l) => [l.id, l.unit]));
+  const names = await resolveExercises(rows);
   const byKey = new Map<string, RecordRow>();
   for (const s of rows) {
     const key = `${s.ref_type}:${s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id}`;
     const resolved = names.get(key);
     if (!resolved) continue;
     const weight = toDisplayWeight(s.weight, unitByLog.get(s.workout_log_id) ?? displayUnit, displayUnit);
-    const e1rm = s.reps <= 1 ? weight : weight * (1 + s.reps / 30);
+    const e1rm = displayE1rm(weight, s.reps) ?? 0;
     const cur = byKey.get(key) ?? { key, name: resolved.name, muscle: resolved.muscle, heaviest: 0, bestE1rm: 0, sets: 0 };
     cur.heaviest = Math.max(cur.heaviest, weight);
     cur.bestE1rm = Math.max(cur.bestE1rm, e1rm);
@@ -834,23 +802,14 @@ export async function getRecords(displayUnit: string): Promise<RecordRow[]> {
   return [...byKey.values()].sort((a, b) => b.bestE1rm - a.bestE1rm);
 }
 
-/** Local-day training markers for the calendar heatmap. */
+/** Training days of a year for the calendar heatmap, in the viewer's calendar. */
 export async function getTrainingDays(year: number): Promise<Map<string, number>> {
-  const { supabase, userId } = await authed();
-  const { data } = await supabase
-    .from("workout_logs")
-    .select("started_at")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .not("ended_at", "is", null)
-    .gte("started_at", `${year}-01-01`)
-    .lt("started_at", `${year + 1}-01-01`)
-    .limit(2000);
+  const [logs, { tz }] = await Promise.all([getFinishedLogs(), localToday()]);
+  const ymd = ymdReader(tz);
   const days = new Map<string, number>();
-  for (const l of (data ?? []) as { started_at: string }[]) {
-    const d = new Date(l.started_at);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    days.set(key, (days.get(key) ?? 0) + 1);
+  for (const l of logs) {
+    const key = ymd(l.started_at);
+    if (key.startsWith(`${year}-`)) days.set(key, (days.get(key) ?? 0) + 1);
   }
   return days;
 }
@@ -869,23 +828,10 @@ export async function getProfilePage(profile: ProfileRow): Promise<{
   pinned: RecordRow[];
   recent: WorkoutLogRow[];
 }> {
-  const { supabase, userId } = await authed();
   const now = Date.now();
-  const since = new Date(now - 104 * 7 * 86_400_000).toISOString();
-  const [{ count }, { data }, recent] = await Promise.all([
-    supabase.from("workout_logs").select("id", { count: "exact", head: true }).eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null),
-    supabase
-      .from("workout_logs")
-      .select("id,started_at,ended_at,total_volume,unit")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .gte("started_at", since)
-      .order("started_at", { ascending: true }),
-    getWorkouts(5),
-  ]);
+  const all = await getFinishedLogs();
   const displayUnit = profile.unit ?? "metric";
-  const logs = (data ?? []) as { id: string; started_at: string; ended_at: string; total_volume: number; unit: string }[];
+  const logs = all.filter((l) => l.ended_at && Date.parse(l.started_at) >= now - 104 * 7 * 86_400_000).reverse();
   const recentIds = logs.filter((l) => Date.parse(l.started_at) >= now - 13 * 7 * 86_400_000);
   const working = await getWorkingVolumesForLogs(
     recentIds.map((l) => l.id),
@@ -895,18 +841,18 @@ export async function getProfilePage(profile: ProfileRow): Promise<{
   const points = logs.map((l) => ({
     startedAt: Date.parse(l.started_at),
     volumeKg: working.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit),
-    durationMs: Date.parse(l.ended_at) - Date.parse(l.started_at),
+    durationMs: Date.parse(l.ended_at!) - Date.parse(l.started_at),
   }));
   const streakWeeks = weekStreak(weeklyBuckets(points, now, 1, 104));
   const pinnedKeys = parsePinned(profile.pinned_lifts);
   const pinned = pinnedKeys.length ? (await getRecords(displayUnit)) : [];
   const byKey = new Map(pinned.map((r) => [r.key, r]));
   return {
-    totalWorkouts: count ?? 0,
+    totalWorkouts: all.length,
     weeks: weeklyBuckets(points, now, 1),
     streakWeeks,
     pinned: pinnedKeys.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])),
-    recent: recent.logs,
+    recent: all.slice(0, 5),
   };
 }
 
@@ -941,11 +887,11 @@ export interface ActivePlanInputs {
  */
 export const getActivePlanInputs = cache(async function getActivePlanInputs(): Promise<ActivePlanInputs | null> {
   const { supabase, userId } = await authed();
-  const [{ data: activeRow }, today] = await Promise.all([
+  const [activeRes, today] = await Promise.all([
     supabase.from("user_active_program").select("custom_program_id, started_at, starts_on, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
     localToday(),
   ]);
-  const a = activeRow as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
+  const a = must(activeRes) as { custom_program_id: string | null; started_at: string | null; starts_on: string | null; adjustments: unknown } | null;
   if (!a?.custom_program_id || !a.started_at) return null;
   const offset = zoneOffsetMs(today.tz);
   // starts_on is the phone's chosen date; an older row only has the timestamp, read in the viewer's zone.
@@ -965,9 +911,9 @@ export const getActivePlanInputs = cache(async function getActivePlanInputs(): P
       .order("started_at")
       .limit(1000),
   ]);
-  const prog = progRes.data as { name: string; weeks: number } | null;
+  const prog = must(progRes) as { name: string; weeks: number } | null;
   if (!prog) return null;
-  const slotRows = (slotsRes.data ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
+  const slotRows = (must(slotsRes) ?? []) as { week: number; day: number; ref_type: string; user_template_id: string | null }[];
   const routineIds = [...new Set(slotRows.map((r) => (r.ref_type === "custom" ? r.user_template_id : null)).filter((x): x is string => !!x))];
   const [namesRes, rowsRes] = routineIds.length
     ? await Promise.all([
@@ -975,8 +921,8 @@ export const getActivePlanInputs = cache(async function getActivePlanInputs(): P
         supabase.from("user_template_exercises").select("template_id, ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("template_id", routineIds),
       ])
     : [{ data: [] }, { data: [] }];
-  const names = new Map(((namesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
-  const exRows = (rowsRes.data ?? []) as { template_id: string; ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null }[];
+  const names = new Map(((must<unknown>(namesRes) ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+  const exRows = (must<unknown>(rowsRes) ?? []) as { template_id: string; ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null }[];
   const resolved = exRows.length ? await resolveExercises(exRows) : new Map<string, ResolvedExercise>();
   const muscles = new Map<string, string[]>();
   for (const r of exRows) {
@@ -997,7 +943,7 @@ export const getActivePlanInputs = cache(async function getActivePlanInputs(): P
       const id = r.ref_type === "custom" ? r.user_template_id : null;
       return { week: r.week, day: r.day, routineId: id, name: id ? names.get(id) ?? null : null };
     }),
-    workouts: ((logsRes.data ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
+    workouts: ((must(logsRes) ?? []) as { started_at: string; name: string | null; template_id: string | null }[]).map((l) => ({
       startedAt: Date.parse(l.started_at) + offset,
       routineId: l.template_id,
       name: l.name,
@@ -1035,17 +981,9 @@ export async function getPlanOverview(programId: string): Promise<PlanOverview |
   const weekTemplates = p.slots.filter((s) => s.week === win.week && s.routineId).map((s) => s.routineId as string);
   const realFrom = win.from - p.offset;
   const realTo = win.to - p.offset;
-  const [logsRes, profileRes, plannedRes] = await Promise.all([
-    supabase
-      .from("workout_logs")
-      .select("id")
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .not("ended_at", "is", null)
-      .gte("started_at", new Date(realFrom).toISOString())
-      .lt("started_at", new Date(realTo).toISOString())
-      .limit(100),
-    supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+  const [logs, profile, plannedRes] = await Promise.all([
+    getFinishedLogs(),
+    getProfile(),
     weekTemplates.length
       ? supabase
           .from("user_template_exercises")
@@ -1055,22 +993,11 @@ export async function getPlanOverview(programId: string): Promise<PlanOverview |
           .in("template_id", [...new Set(weekTemplates)])
       : Promise.resolve({ data: [] }),
   ]);
-  const weekLogIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
-  const { data: setRows } = weekLogIds.length
-    ? await supabase
-        .from("set_entries")
-        .select("ref_type, catalog_external_id, user_exercise_id, weight, reps, completed, set_type")
-        .eq("user_id", userId)
-        .is("deleted_at", null)
-        .eq("completed", true)
-        .in("workout_log_id", weekLogIds)
-        .limit(5000)
-    : { data: [] };
+  const weekLogs = logs.filter((l) => Date.parse(l.started_at) >= realFrom && Date.parse(l.started_at) < realTo);
+  const setRows = await setsOfLogs<LoggedSet>(weekLogs.map((l) => l.id), "ref_type,catalog_external_id,user_exercise_id,reps,set_type");
   type Ref = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null };
-  const sets = ((setRows ?? []) as (Ref & { reps: number; set_type: string | null })[]).filter(
-    (s) => (s.set_type ?? "working") === "working" && s.reps > 0,
-  );
-  const planned = (plannedRes.data ?? []) as (Ref & { template_id: string; target_sets: number })[];
+  const sets = setRows.filter((s) => (s.set_type ?? "working") === "working" && s.reps > 0);
+  const planned = (must<unknown>(plannedRes) ?? []) as (Ref & { template_id: string; target_sets: number })[];
   const names = await resolveExercises([...sets, ...planned]);
   const keyOf = (r: Ref) => `${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`;
   const muscles = (r: Ref) => {
@@ -1079,7 +1006,7 @@ export async function getPlanOverview(programId: string): Promise<PlanOverview |
   };
   const times = new Map<string, number>();
   for (const t of weekTemplates) times.set(t, (times.get(t) ?? 0) + 1);
-  const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
+  const level = (profile as { experience_level?: string | null } | null)?.experience_level;
   return planOverview({
     weeks: p.weeks,
     startedAt: p.startDay * DAY_MS,
@@ -1110,26 +1037,23 @@ export async function getKeyLiftProgress(rawLifts: unknown): Promise<KeyLiftProg
   const progress = activePlanProgress(p);
   const start = p.startDay * DAY_MS - p.offset;
   const end = progress.endsOn - p.offset;
-  const ext = lifts.filter((l) => l.key.startsWith("catalog:")).flatMap((l) => {
-    const e = l.key.slice(8);
-    return e.startsWith("seed:") ? [e, e.replace("seed:", "seed_")] : [e];
-  });
+  const ext = lifts.filter((l) => l.key.startsWith("catalog:")).flatMap((l) => refIds(l.key.slice(8)));
   const custom = lifts.filter((l) => l.key.startsWith("custom:")).map((l) => l.key.slice(7));
   // Inner join on the workout so sets from a deleted workout don't count (the app's query does the same).
-  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at)";
+  const cols = "id, ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, workout_logs!inner(started_at, deleted_at)";
   const base = () =>
-    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0).limit(5000);
-  const [catRes, cusRes] = await Promise.all([
-    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
-    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
+    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).eq("completed", true).gt("weight", 0).gt("reps", 0);
+  type Row = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number; set_type: string | null; workout_logs: { started_at: string } };
+  const [catRows, cusRows] = await Promise.all([
+    ext.length ? allRows<Row>(() => base().in("catalog_external_id", ext)) : [],
+    custom.length ? allRows<Row>(() => base().in("user_exercise_id", custom)) : [],
   ]);
-  type Row = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null; weight: number; reps: number; set_type: string | null; created_at: string };
   const byKey = new Map<string, LiftPoint[]>();
-  for (const r of [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])]) {
+  for (const r of [...catRows, ...cusRows]) {
     if ((r.set_type ?? "working") !== "working") continue;
     const k = normalizeLiftKey(r.ref_type === "custom" ? `custom:${r.user_exercise_id}` : `catalog:${r.catalog_external_id}`);
     const list = byKey.get(k) ?? [];
-    list.push({ at: Date.parse(r.created_at), weightKg: r.weight, reps: r.reps });
+    list.push({ at: Date.parse(r.workout_logs.started_at), weightKg: r.weight, reps: r.reps });
     byKey.set(k, list);
   }
   return lifts.map((l) => keyLiftProgress(l, byKey.get(normalizeLiftKey(l.key)) ?? [], start, end, Date.now()));
@@ -1146,31 +1070,29 @@ export async function getPlanReport(overview: PlanOverview, lifts: readonly KeyL
   if (!p) return null;
   const { supabase, userId } = await authed();
   const realStart = overview.progress.startsOn - p.offset;
-  const [logsRes, profileRes, bwRes] = await Promise.all([
-    supabase.from("workout_logs").select("id").eq("user_id", userId).is("deleted_at", null).not("ended_at", "is", null).gte("started_at", new Date(realStart).toISOString()).limit(300),
-    supabase.from("profiles").select("experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
+  const [planLogs, profile, bwRes] = await Promise.all([
+    finishedSince(realStart),
+    getProfile(),
     supabase.from("bodyweight_entries").select("weight, unit, recorded_at").eq("user_id", userId).is("deleted_at", null).gte("recorded_at", new Date(realStart).toISOString()).limit(400),
   ]);
   type Ref = { ref_type: string; catalog_external_id: string | null; user_exercise_id: string | null };
-  const logIds = ((logsRes.data ?? []) as { id: string }[]).map((l) => l.id);
-  const { data: planRefs } = logIds.length
-    ? await supabase.from("set_entries").select("ref_type, catalog_external_id, user_exercise_id").eq("user_id", userId).is("deleted_at", null).in("workout_log_id", logIds).limit(5000)
-    : { data: [] };
-  const refs = (planRefs ?? []) as Ref[];
+  const refs = await setsOfLogs<Ref>(planLogs.map((l) => l.id), "ref_type,catalog_external_id,user_exercise_id");
   const ext = [...new Set(refs.filter((r) => r.ref_type === "catalog" && r.catalog_external_id).map((r) => r.catalog_external_id as string))];
   const custom = [...new Set(refs.filter((r) => r.ref_type === "custom" && r.user_exercise_id).map((r) => r.user_exercise_id as string))];
-  const cols = "ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, created_at, workout_logs!inner(deleted_at, ended_at)";
-  const base = () =>
-    supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).not("workout_logs.ended_at", "is", null).eq("completed", true).gt("reps", 0).limit(5000);
-  const [catRes, cusRes] = await Promise.all([
-    ext.length ? base().in("catalog_external_id", ext) : Promise.resolve({ data: [] }),
-    custom.length ? base().in("user_exercise_id", custom) : Promise.resolve({ data: [] }),
-  ]);
-  type Row = Ref & { weight: number; reps: number; set_type: string | null; created_at: string };
-  const rows = [...((catRes.data ?? []) as Row[]), ...((cusRes.data ?? []) as Row[])].filter((r) => (r.set_type ?? "working") === "working");
+  const cols = "id, ref_type, catalog_external_id, user_exercise_id, weight, reps, set_type, workout_logs!inner(started_at, deleted_at, ended_at)";
+  type Row = Ref & { weight: number; reps: number; set_type: string | null; workout_logs: { started_at: string } };
+  // A few exercises per request, so years of sets arrive side by side instead of page after page.
+  const read = (column: string, ids: string[]) =>
+    inChunks(ids, 5, (some) =>
+      allRows<Row>(() =>
+        supabase.from("set_entries").select(cols).eq("user_id", userId).is("deleted_at", null).is("workout_logs.deleted_at", null).not("workout_logs.ended_at", "is", null).eq("completed", true).gt("reps", 0).in(column, some),
+      ),
+    );
+  const [catRows, cusRows] = await Promise.all([read("catalog_external_id", ext), read("user_exercise_id", custom)]);
+  const rows = [...catRows, ...cusRows].filter((r) => (r.set_type ?? "working") === "working");
   const names = await resolveExercises(rows);
   const keyOf = (r: Ref) => `${r.ref_type}:${r.ref_type === "catalog" ? r.catalog_external_id : r.user_exercise_id}`;
-  const level = (profileRes.data as { experience_level?: string | null } | null)?.experience_level;
+  const level = (profile as { experience_level?: string | null } | null)?.experience_level;
   return planReport({
     progress: overview.progress,
     phases: overview.phases,
@@ -1181,18 +1103,19 @@ export async function getPlanReport(overview: PlanOverview, lifts: readonly KeyL
       return {
         key: keyOf(r),
         name: ex?.name ?? "Exercise",
-        at: Date.parse(r.created_at) + p.offset,
+        at: Date.parse(r.workout_logs.started_at) + p.offset,
         weightKg: r.weight,
         reps: r.reps,
         primary: ex?.muscle ? catalogMuscle(ex.muscle) : null,
         secondary: (ex?.secondary ?? []).map(catalogMuscle),
       };
     }),
-    bodyweight: ((bwRes.data ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
+    bodyweight: ((must(bwRes) ?? []) as { weight: number; unit: string | null; recorded_at: string }[]).map((r) => ({
       at: Date.parse(r.recorded_at) + p.offset,
       kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight,
     })),
     now: p.now,
+    unit: profile?.unit === "imperial" ? "imperial" : "metric",
   });
 }
 
@@ -1219,14 +1142,14 @@ export async function getPlanBodyTrend(bodyGoal: BodyGoal): Promise<BodyTrend | 
   if (!p) return null;
   const { supabase, userId } = await authed();
   const start = p.startDay * DAY_MS - p.offset;
-  const { data } = await supabase
+  const data = must(await supabase
     .from("bodyweight_entries")
     .select("weight, unit, recorded_at")
     .eq("user_id", userId)
     .is("deleted_at", null)
     .gte("recorded_at", new Date(start - 14 * 86_400_000).toISOString())
     .order("recorded_at")
-    .limit(400);
+    .limit(400));
   const rows = (data ?? []) as { weight: number; unit: string | null; recorded_at: string }[];
   return bodyTrend(bodyGoal, rows.map((r) => ({ at: Date.parse(r.recorded_at), kg: r.unit === "lb" ? r.weight * 0.45359237 : r.weight })), start, Date.now());
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { must } from "./all-rows";
 import { supabaseForUser } from "./supabase";
 import { AUDIENCES, SECTION_KEYS, compactVisibility, resolveVisibility, type Audience, type SectionKey } from "../../../src/contracts/social/visibility";
 import { CLAIM_REFUSAL_COPY, validateHandle, type ClaimRefusal } from "../../../src/contracts/social/handle";
@@ -14,7 +15,7 @@ import { BIO_MAX } from "../../../src/contracts/social/profile";
  */
 export async function savePrivacyAction(formData: FormData): Promise<void> {
   const { supabase, userId } = await supabaseForUser();
-  const { data } = await supabase.from("profiles").select("visibility").eq("user_id", userId).maybeSingle();
+  const data = must(await supabase.from("profiles").select("visibility").eq("user_id", userId).maybeSingle());
   const current = resolveVisibility((data as { visibility?: unknown } | null)?.visibility);
   const next: Record<SectionKey, Audience> = { ...current };
   for (const key of SECTION_KEYS) {

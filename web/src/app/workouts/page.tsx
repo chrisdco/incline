@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { IntentLink } from "@/components/intent-link";
 
-import { getWorkingVolumesForLogs, getWorkouts } from "@/lib/queries";
+import { localToday } from "@/lib/viewer-day";
+import { getProfile, getWorkingVolumesForLogs, getWorkouts } from "@/lib/queries";
 import { formatDateTime, formatDuration, formatVolume, toDisplayWeight } from "@/lib/format";
 import { EmptyState, PageHeader, ROW_LINK, ROWS } from "@/components/ui";
 
@@ -12,9 +13,8 @@ const PAGE_SIZE = 20;
 export default async function WorkoutsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const params = await searchParams;
   const page = Math.max(0, Number(params.page ?? 0) || 0);
-  const { logs: visible, hasMore } = await getWorkouts(PAGE_SIZE, page * PAGE_SIZE);
-  // Single-user pages are single-unit in practice; convert stragglers.
-  const pageUnit = visible[0]?.unit ?? "metric";
+  const [{ logs: visible, hasMore }, profile, { tz }] = await Promise.all([getWorkouts(PAGE_SIZE, page * PAGE_SIZE), getProfile(), localToday()]);
+  const pageUnit = profile?.unit ?? "metric";
   const unitByLog = new Map(visible.map((l) => [l.id, l.unit]));
   const workingByLog = await getWorkingVolumesForLogs(
     visible.map((l) => l.id),
@@ -33,7 +33,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
             <IntentLink key={log.id} href={`/workouts/${log.id}`} className={ROW_LINK}>
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{log.name}</p>
-                    <p className="text-sm text-zinc-500">{formatDateTime(log.started_at)}</p>
+                    <p className="text-sm text-zinc-500">{formatDateTime(log.started_at, tz)}</p>
                     {log.notes ? <p className="mt-1 truncate text-sm text-zinc-500">{log.notes}</p> : null}
                   </div>
                   <div className="shrink-0 text-right tabular-nums">

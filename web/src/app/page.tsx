@@ -10,6 +10,7 @@ import { getNextWorkout, type NextWorkout } from "@/lib/dashboard";
 import { getProgression } from "@/lib/progression";
 import { foldMuscles, reviewMuscleSets } from "@/lib/muscle-review";
 import { formatDateTime, formatVolume, toDisplayWeight } from "@/lib/format";
+import { localToday } from "@/lib/viewer-day";
 import { cn } from "@/lib/cn";
 import { BodyHeatMap } from "@/components/body-heat-map";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
@@ -42,7 +43,7 @@ export default async function HomePage() {
 }
 
 async function DashboardPage() {
-  const [dashboard, next, prefs] = await Promise.all([getDashboard(), getNextWorkout(), getPrefs().catch(() => ({}) as Record<string, unknown>)]);
+  const [dashboard, next, prefs, { tz }] = await Promise.all([getDashboard(), getNextWorkout(), getPrefs().catch(() => ({}) as Record<string, unknown>), localToday()]);
   // One prefs read for both the look and the weekly goal (synced account prefs, src/sync/account-prefs.ts).
   const look: MascotPref = isMascotPref(prefs.mascot) ? prefs.mascot : DEFAULT_MASCOT;
   const weeklyGoal = typeof prefs.weeklyWorkoutGoal === "number" ? prefs.weeklyWorkoutGoal : 4;
@@ -97,7 +98,7 @@ async function DashboardPage() {
                     <Link href={`/workouts/${log.id}`} className="flex items-center justify-between gap-3 rounded-xl px-2 py-2 transition-colors motion-reduce:transition-none hover:bg-surface-2">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{log.name}</span>
-                        <span className="block text-xs text-zinc-500">{formatDateTime(log.started_at)}</span>
+                        <span className="block text-xs text-zinc-500">{formatDateTime(log.started_at, tz)}</span>
                       </span>
                       <span className="shrink-0 text-sm tabular-nums">
                         {formatVolume(dashboard.workingVolumeByLog[log.id] ?? toDisplayWeight(log.total_volume, log.unit, unit), unit)}

@@ -30,6 +30,15 @@ function db(): Tables {
 
 type Pred = (r: Row) => boolean;
 
+/** The real server never hands out more than this per request, and doesn't say so. */
+const MAX_ROWS = 1000;
+
+/** A column, or one of a joined row ("workout_logs.started_at"). */
+function val(r: Row, c: string): unknown {
+  const dot = c.indexOf(".");
+  return dot < 0 ? r[c] : (r[c.slice(0, dot)] as Row | undefined)?.[c.slice(dot + 1)];
+}
+
 function cmp(a: unknown, b: unknown): number {
   if (a == null && b == null) return 0;
   if (a == null) return -1;
@@ -79,11 +88,13 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
   private wantCount = false;
   private head = false;
   private returning = false;
+  private withLog = false;
 
   constructor(private readonly table: string) {}
 
-  select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+  select(cols?: string, opts?: { count?: string; head?: boolean }) {
     if (this.op === "select") {
+      this.withLog = !!cols?.includes("workout_logs!inner(");
       this.wantCount = !!opts?.count;
       this.head = !!opts?.head;
     } else this.returning = true;
@@ -110,24 +121,24 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
     return this;
   }
   eq(c: string, v: unknown) {
-    this.preds.push((r) => r[c] === v || (r[c] != null && v != null && String(r[c]) === String(v)));
+    this.preds.push((r) => val(r, c) === v || (val(r, c) != null && v != null && String(val(r, c)) === String(v)));
     return this;
   }
   neq(c: string, v: unknown) {
-    this.preds.push((r) => String(r[c]) !== String(v));
+    this.preds.push((r) => String(val(r, c)) !== String(v));
     return this;
   }
   is(c: string, v: unknown) {
-    this.preds.push((r) => (v === null ? r[c] == null : r[c] === v));
+    this.preds.push((r) => (v === null ? val(r, c) == null : val(r, c) === v));
     return this;
   }
   in(c: string, vs: readonly unknown[]) {
     const set = new Set(vs.map(String));
-    this.preds.push((r) => r[c] != null && set.has(String(r[c])));
+    this.preds.push((r) => val(r, c) != null && set.has(String(val(r, c))));
     return this;
   }
   not(c: string, op: string, v: unknown) {
-    if (op === "is") this.preds.push((r) => (v === null ? r[c] != null : r[c] !== v));
+    if (op === "is") this.preds.push((r) => (v === null ? val(r, c) != null : val(r, c) !== v));
     else if (op === "eq") this.preds.push((r) => String(r[c]) !== String(v));
     else if (op === "in") {
       const set = new Set(String(v).replace(/^\(|\)$/g, "").split(",").map((s) => s.replace(/"/g, "").trim()));
@@ -136,19 +147,19 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
     return this;
   }
   gt(c: string, v: unknown) {
-    this.preds.push((r) => r[c] != null && cmp(r[c], v) > 0);
+    this.preds.push((r) => val(r, c) != null && cmp(val(r, c), v) > 0);
     return this;
   }
   gte(c: string, v: unknown) {
-    this.preds.push((r) => r[c] != null && cmp(r[c], v) >= 0);
+    this.preds.push((r) => val(r, c) != null && cmp(val(r, c), v) >= 0);
     return this;
   }
   lt(c: string, v: unknown) {
-    this.preds.push((r) => r[c] != null && cmp(r[c], v) < 0);
+    this.preds.push((r) => val(r, c) != null && cmp(val(r, c), v) < 0);
     return this;
   }
   lte(c: string, v: unknown) {
-    this.preds.push((r) => r[c] != null && cmp(r[c], v) <= 0);
+    this.preds.push((r) => val(r, c) != null && cmp(val(r, c), v) <= 0);
     return this;
   }
   ilike(c: string, p: string) {
@@ -219,7 +230,12 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
       return this.finish(out);
     }
 
-    let rows = all.filter(match);
+    let rows = all;
+    if (this.withLog) {
+      const logs = new Map((tables.workout_logs ?? []).map((l) => [l.id, l]));
+      rows = all.flatMap((r) => (logs.has(r.workout_log_id) ? [{ ...r, workout_logs: logs.get(r.workout_log_id) }] : []));
+    }
+    rows = rows.filter(match);
     const count = rows.length;
     if (this.orders.length) {
       rows = [...rows].sort((a, b) => {
@@ -230,7 +246,7 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
         return 0;
       });
     }
-    rows = rows.slice(this.from, this.lim == null ? undefined : this.from + this.lim);
+    rows = rows.slice(this.from, this.from + Math.min(this.lim ?? MAX_ROWS, MAX_ROWS));
     if (this.head) return { data: null, error: null, count };
     const copy = rows.map((r) => structuredClone(r));
     if (this.one) {

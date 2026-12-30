@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
+import { okToLeave } from "@/lib/unsaved";
 import { MascotPeek } from "@/components/mascot";
 import { useNav } from "@/components/access-provider";
 import { isTyping } from "@/lib/nav";
@@ -107,7 +108,7 @@ export function CommandPalette() {
         const target = nav.find((n) => n.key === key);
         if (target) {
           e.preventDefault();
-          router.push(target.href);
+          if (okToLeave()) router.push(target.href);
         }
         return;
       }
@@ -165,7 +166,7 @@ export function CommandPalette() {
   const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 
   const choose = (item: Item | undefined) => {
-    if (!item) return;
+    if (!item || (!item.run && !okToLeave())) return;
     close();
     if (item.run) item.run();
     else router.push(item.href);

@@ -44,7 +44,7 @@ export function PageHeader({ title, context, action }: { title: ReactNode; conte
   );
 }
 
-export function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
   return (
     <div>
       <p className="text-xs text-zinc-500">{label}</p>
@@ -55,7 +55,7 @@ export function Stat({ label, value, sub }: { label: string; value: string; sub?
 }
 
 /** Two to four numbers in a row on the page itself: no box, they are not something to press. */
-export function StatRow({ stats }: { stats: { label: string; value: string; sub?: string }[] }) {
+export function StatRow({ stats }: { stats: { label: string; value: ReactNode; sub?: string }[] }) {
   return (
     <div className={cn("grid grid-cols-2 gap-x-4 gap-y-5", stats.length === 3 ? "grid-cols-3" : stats.length > 3 ? "md:grid-cols-4" : "")}>
       {stats.map((s) => <Stat key={s.label} {...s} />)}

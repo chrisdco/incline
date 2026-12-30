@@ -18,10 +18,10 @@ import {
 import { normalizeRefKey, progressionFindings, type NormSet } from "../../../src/contracts/mcp/shape";
 import type { Unit } from "../../../src/contracts/mcp/tools";
 import { supabaseForUser } from "./supabase";
-import { resolveExercises } from "./queries";
+import { must } from "./all-rows";
+import { resolveExercises, setsOfLogs } from "./queries";
 
 const LOG_SCAN = 150;
-const SET_SCAN = 5000;
 const DECISION_SCAN = 200;
 
 export interface WebProgression {
@@ -54,7 +54,7 @@ interface DecisionRow {
 /** Cached per request: Ask reads the same sets for its brief and its starters. */
 export const loadProgressionInputs = cache(async () => {
   const { supabase, userId } = await supabaseForUser();
-  const [{ data: profile }, { data: logs }, { data: decisionRows }, { data: prefs }] = await Promise.all([
+  const [profileRes, logsRes, decisionsRes, prefsRes] = await Promise.all([
     supabase.from("profiles").select("unit, experience_level").eq("user_id", userId).is("deleted_at", null).maybeSingle(),
     supabase
       .from("workout_logs")
@@ -73,6 +73,10 @@ export const loadProgressionInputs = cache(async () => {
       .limit(DECISION_SCAN),
     supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle(),
   ]);
+  const profile = must(profileRes);
+  const logs = must(logsRes);
+  const decisionRows = must(decisionsRes);
+  const prefs = must(prefsRes);
   const started = new Map(((logs ?? []) as { id: string; started_at: string }[]).map((l) => [l.id, l.started_at]));
   type SetRow = {
     workout_log_id: string;
@@ -85,18 +89,7 @@ export const loadProgressionInputs = cache(async () => {
     rep_quality: string | null;
     set_type: string | null;
   };
-  let sets: SetRow[] = [];
-  if (started.size) {
-    const { data } = await supabase
-      .from("set_entries")
-      .select("workout_log_id, ref_type, catalog_external_id, user_exercise_id, weight, reps, rpe, rep_quality, set_type")
-      .eq("user_id", userId)
-      .eq("completed", true)
-      .is("deleted_at", null)
-      .in("workout_log_id", [...started.keys()])
-      .limit(SET_SCAN);
-    sets = (data ?? []) as SetRow[];
-  }
+  const sets = await setsOfLogs<SetRow>([...started.keys()], "workout_log_id,ref_type,catalog_external_id,user_exercise_id,weight,reps,rpe,rep_quality,set_type");
   const names = await resolveExercises(sets);
   const norm: NormSet[] = [];
   for (const s of sets) {
