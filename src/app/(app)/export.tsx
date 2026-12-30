@@ -17,7 +17,9 @@ import {
   type ExportRange,
   type ExportSelection,
 } from '@/lib/export-data';
+import { NO_FRIENDS } from '@/contracts/export/parts';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { useFriendsForExport } from '@/lib/social';
 import { ScreenHeader } from '@/components/layout/screen-header';
 
 const EXPORT_RANGES: { id: ExportRange; label: string }[] = [
@@ -49,6 +51,7 @@ function exportResultToast(result: Awaited<ReturnType<typeof shareSelectedExport
 
 export default function ExportScreen() {
   const { toast } = useToast();
+  const readFriendLists = useFriendsForExport();
   const [selection, setSelection] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION);
   const [range, setRange] = useState<ExportRange>('all');
   const [format, setFormat] = useState<'json' | 'csv'>('json');
@@ -71,8 +74,18 @@ export default function ExportScreen() {
   const run = async () => {
     if (busy || sections.length === 0) return;
     setBusy(true);
+    const friends = selection.friends ? await readFriendLists() : NO_FRIENDS;
+    if (!friends) {
+      toast({
+        title: 'Friends needs a connection',
+        description: 'Everything else is on this phone. Reconnect, or switch Friends off and export the rest.',
+        variant: 'warning',
+      });
+      setBusy(false);
+      return;
+    }
     try {
-      const result = await shareSelectedExport(format, range, selection);
+      const result = await shareSelectedExport(format, range, selection, friends);
       toast(exportResultToast(result));
     } catch {
       toast({ title: 'Could not export data', variant: 'destructive' });

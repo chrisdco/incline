@@ -5,11 +5,12 @@ import { useAuth } from "@/lib/client-auth";
 import { createClient } from "@supabase/supabase-js";
 
 import { Card, SectionTitle } from "@/components/ui";
+import { readEverything, readWorkouts, setsCsv } from "@/lib/export-data";
 
 type ExportFormat = "json" | "csv";
 
 export default function ExportClient() {
-  const { getToken } = useAuth();
+  const { userId, getToken } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exported, setExported] = useState<{ workouts: number; sets: number } | null>(null);
@@ -20,48 +21,17 @@ export default function ExportClient() {
     setExported(null);
     try {
       const token = await getToken();
-      if (!token) throw new Error("Your sign-in expired. Reload and sign in again.");
+      if (!token || !userId) throw new Error("Your sign-in expired. Reload and sign in again.");
       const supabase = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         { global: { headers: { Authorization: `Bearer ${token}` } } },
       );
-      const { data: logs, error: logError } = await supabase
-        .from("workout_logs")
-        .select("id,name,started_at,ended_at,duration_seconds,total_volume,unit,notes")
-        .is("deleted_at", null)
-        .not("ended_at", "is", null)
-        .order("started_at", { ascending: false })
-        .limit(1000);
-      if (logError) throw new Error(logError.message);
-      const rows = logs ?? [];
-      const ids = rows.map((l: { id: string }) => l.id);
-      let sets: Record<string, unknown>[] = [];
-      if (ids.length > 0) {
-        const { data, error: setError } = await supabase
-          .from("set_entries")
-          .select("workout_log_id,ref_type,catalog_external_id,user_exercise_id,set_index,weight,reps,completed,set_type,rpe")
-          .in("workout_log_id", ids)
-          .is("deleted_at", null)
-          .limit(10000);
-        if (setError) throw new Error(setError.message);
-        sets = (data ?? []) as Record<string, unknown>[];
-      }
       const stamp = new Date().toISOString().slice(0, 10);
-      if (format === "json") {
-        download(`incline-export-${stamp}.json`, JSON.stringify({ workouts: rows, sets }, null, 2), "application/json");
-      } else {
-        const lines = ["workout_id,workout_name,date,exercise_ref,weight,reps,completed,set_type"];
-        for (const s of sets) {
-          const log = rows.find((l: { id: string; name: string; started_at: string }) => l.id === s.workout_log_id) as { id: string; name: string; started_at: string } | undefined;
-          const ref = s.ref_type === "catalog" ? s.catalog_external_id : s.user_exercise_id;
-          lines.push(
-            [String(log?.id ?? ""), log?.name ?? "", log?.started_at.slice(0, 10) ?? "", String(ref ?? ""), String(s.weight ?? ""), String(s.reps ?? ""), String(s.completed ?? ""), String(s.set_type ?? "")].map(csvCell).join(","),
-          );
-        }
-        download(`incline-export-${stamp}.csv`, lines.join("\n"), "text/csv");
-      }
-      setExported({ workouts: rows.length, sets: sets.length });
+      const log = format === "json" ? await readEverything(supabase, userId) : await readWorkouts(supabase, userId);
+      if (format === "json") download(`incline-export-${stamp}.json`, JSON.stringify(log, null, 2), "application/json");
+      else download(`incline-export-${stamp}.csv`, setsCsv(log), "text/csv");
+      setExported({ workouts: log.workouts.length, sets: log.sets.length });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
     } finally {
@@ -72,7 +42,7 @@ export default function ExportClient() {
   return (
     <Card>
       <SectionTitle>Download your data</SectionTitle>
-      <p className="mb-4 text-sm text-zinc-500">Up to 1,000 workouts with sets. Same scope as the mobile export.</p>
+      <p className="mb-4 text-sm text-zinc-500">JSON holds everything: workouts, routines, plans, body log, gyms and your Friends lists. CSV is one table with every set.</p>
       {error ? <p role="alert" className="mb-3 text-sm text-red-600">{error}</p> : null}
       {exported ? (
         <p aria-live="polite" className="mb-3 text-sm text-emerald-700 dark:text-emerald-300">
@@ -97,10 +67,6 @@ export default function ExportClient() {
       </div>
     </Card>
   );
-}
-
-function csvCell(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 function download(filename: string, text: string, type: string) {

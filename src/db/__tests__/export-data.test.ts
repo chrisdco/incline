@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_FRIENDS } from '@/contracts/export/parts';
 import {
   applyExportSelection,
   buildExportJson,
@@ -69,6 +70,9 @@ describe('export-data', () => {
       app: 'incline',
       range: 'all',
       profile: null,
+      routines: [],
+      plans: [],
+      friends: NO_FRIENDS,
       workouts: [],
       customExercises: [],
       bodyweight: [],
@@ -85,6 +89,9 @@ describe('export-data', () => {
       app: 'incline',
       range: 'all',
       profile: null,
+      routines: [],
+      plans: [],
+      friends: NO_FRIENDS,
       workouts: [{
         id: 1, uuid: null, name: 'A', startedAt: 1, endedAt: 2, durationSeconds: 1, totalVolume: 1, notes: '', sets: [],
       }],
@@ -94,6 +101,8 @@ describe('export-data', () => {
     };
     const filtered = applyExportSelection(payload, {
       workouts: false,
+      routines: false,
+      friends: false,
       customExercises: false,
       bodyweight: false,
       bodyMeasurements: true,

@@ -2,31 +2,31 @@
  * Pure CSV/JSON builders for workout export (#6).
  * DB gathering lives in `src/db/queries/export.ts`.
  */
+import { countFriends, NO_FRIENDS, type ExportFriends } from '@/contracts/export/parts';
 import type { SetType } from '@/db/types';
 
 export type ExportRange = 'all' | '30d' | '90d' | '365d';
 
-export type ExportSectionId = 'workouts' | 'customExercises' | 'bodyweight' | 'bodyMeasurements';
+export type ExportSectionId = 'workouts' | 'routines' | 'customExercises' | 'bodyweight' | 'bodyMeasurements' | 'friends';
 
-export interface ExportSelection {
-  workouts: boolean;
-  customExercises: boolean;
-  bodyweight: boolean;
-  bodyMeasurements: boolean;
-}
+export type ExportSelection = Record<ExportSectionId, boolean>;
 
 export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
   workouts: true,
+  routines: true,
   customExercises: true,
   bodyweight: true,
   bodyMeasurements: true,
+  friends: true,
 };
 
 export const EXPORT_SECTION_OPTIONS: { id: ExportSectionId; label: string; hint: string }[] = [
   { id: 'workouts', label: 'Workouts & sets', hint: 'Finished sessions, one row per set' },
+  { id: 'routines', label: 'Routines & plans', hint: 'The ones you made or changed' },
   { id: 'customExercises', label: 'Custom exercises', hint: 'Your catalog, not the built-in library' },
   { id: 'bodyweight', label: 'Bodyweight', hint: 'Logged scale entries' },
   { id: 'bodyMeasurements', label: 'Circumference', hint: 'Arms, chest, waist, hips, thighs, calves' },
+  { id: 'friends', label: 'Friends', hint: 'Who you follow, who follows you, who you blocked' },
 ];
 
 export interface ExportSetRow {
@@ -73,6 +73,31 @@ export interface ExportWorkoutJson {
   }[];
 }
 
+export interface ExportRoutine {
+  uuid: string | null;
+  name: string;
+  description: string;
+  exercises: {
+    exerciseName: string;
+    exerciseExternalId: string | null;
+    warmupSets: number;
+    sets: number;
+    repsMin: number;
+    repsMax: number;
+    restSeconds: number;
+    supersetGroup: number | null;
+    notes: string;
+  }[];
+}
+
+export interface ExportPlan {
+  uuid: string | null;
+  name: string;
+  description: string;
+  weeks: number;
+  days: { week: number; day: number; routine: string }[];
+}
+
 export interface ExportPayload {
   exportedAt: string;
   version: 1;
@@ -85,6 +110,9 @@ export interface ExportPayload {
     goal: string | null;
   } | null;
   workouts: ExportWorkoutJson[];
+  routines: ExportRoutine[];
+  plans: ExportPlan[];
+  friends: ExportFriends;
   customExercises: {
     id: number;
     uuid: string | null;
@@ -217,6 +245,9 @@ export function applyExportSelection(payload: ExportPayload, sel: ExportSelectio
     ...payload,
     selection: sel,
     workouts: sel.workouts ? payload.workouts : [],
+    routines: sel.routines ? payload.routines : [],
+    plans: sel.routines ? payload.plans : [],
+    friends: sel.friends ? payload.friends : NO_FRIENDS,
     customExercises: sel.customExercises ? payload.customExercises : [],
     bodyweight: sel.bodyweight ? payload.bodyweight : [],
     bodyMeasurements: sel.bodyMeasurements ? payload.bodyMeasurements : [],
@@ -224,12 +255,37 @@ export function applyExportSelection(payload: ExportPayload, sel: ExportSelectio
 }
 
 export function isExportPayloadEmpty(payload: ExportPayload): boolean {
+  return countExportItems(payload) === 0;
+}
+
+export function countExportItems(payload: ExportPayload): number {
   return (
-    payload.workouts.length === 0
-    && payload.customExercises.length === 0
-    && payload.bodyweight.length === 0
-    && payload.bodyMeasurements.length === 0
+    payload.workouts.length
+    + payload.routines.length
+    + payload.plans.length
+    + payload.customExercises.length
+    + payload.bodyweight.length
+    + payload.bodyMeasurements.length
+    + countFriends(payload.friends)
   );
+}
+
+export function buildRoutinesCsv(rows: ExportRoutine[]): string {
+  const lines = ['routine,exercise,warmup_sets,sets,reps_min,reps_max,rest_seconds,superset,notes'];
+  for (const r of rows) {
+    for (const e of r.exercises) {
+      lines.push([r.name, e.exerciseName, e.warmupSets, e.sets, e.repsMin, e.repsMax, e.restSeconds, e.supersetGroup, e.notes].map(csvEscape).join(','));
+    }
+  }
+  return lines.join('\n');
+}
+
+export function buildFriendsCsv(friends: ExportFriends): string {
+  const lines = ['list,username,name'];
+  for (const [list, people] of Object.entries(friends)) {
+    for (const p of people) lines.push([list, p.username, p.name].map(csvEscape).join(','));
+  }
+  return lines.join('\n');
 }
 
 export function csvForSingleSection(
@@ -248,6 +304,14 @@ export function csvForSingleSection(
   if (section === 'bodyMeasurements') {
     if (payload.bodyMeasurements.length === 0) return null;
     return { contents: buildMeasurementsCsv(payload.bodyMeasurements), filenamePrefix: 'incline-measurements' };
+  }
+  if (section === 'routines') {
+    if (payload.routines.length === 0) return null;
+    return { contents: buildRoutinesCsv(payload.routines), filenamePrefix: 'incline-routines' };
+  }
+  if (section === 'friends') {
+    if (countFriends(payload.friends) === 0) return null;
+    return { contents: buildFriendsCsv(payload.friends), filenamePrefix: 'incline-friends' };
   }
   if (payload.customExercises.length === 0) return null;
   return { contents: buildCustomExercisesCsv(payload.customExercises), filenamePrefix: 'incline-exercises' };

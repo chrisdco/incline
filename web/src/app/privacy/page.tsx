@@ -38,7 +38,7 @@ export default function PrivacyPage() {
             <li>Your training log is yours. We store it so it syncs between your phone and the web, and to show it to people you choose.</li>
             <li>No ads, and we don&apos;t sell or share your data for advertising.</li>
             <li>AI features send only what a request needs, and the app keeps a list of every request that left your phone.</li>
-            <li>You can export everything as CSV, and ask us to delete everything.</li>
+            <li>You can download everything, and ask us to delete everything.</li>
           </ul>
         </section>
 
@@ -134,8 +134,8 @@ export default function PrivacyPage() {
         <section>
           <h2>Getting your data</h2>
           <p>
-            Export every set as CSV from the app or the web app (<Link href="/export" className={LINK}>Export</Link>),
-            whenever you want.
+            Download it from the app or the web app (<Link href="/export" className={LINK}>Export</Link>) whenever you want:
+            your workouts, routines, plans, body log and Friends lists in one file, or every set as a table.
           </p>
         </section>
 
