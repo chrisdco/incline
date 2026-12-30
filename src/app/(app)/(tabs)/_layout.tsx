@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { Tabs, useRouter, type Href } from 'expo-router';
+import { Tabs, usePathname, useRouter, type Href } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,8 +16,9 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { GlassTabBar, GLASS_BAR_HEIGHT, glassBarInset } from '@/components/layout/glass-tab-bar';
 import { tabBarHidden } from '@/hooks/use-tab-bar-scroll';
 import { ActiveSessionBar } from '@/components/workout/active-session-bar';
-import { DiscardSessionDialog, ResumeSessionDialog } from '@/components/workout/discard-session-dialog';
+import { DiscardSessionDialog, LeftOpenDialog, ResumeSessionDialog } from '@/components/workout/discard-session-dialog';
 import { useActiveSession } from '@/hooks/use-active-session';
+import { useLeftOpen } from '@/hooks/use-left-open';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { useActiveWorkout } from '@/store/active-workout-store';
@@ -72,13 +73,43 @@ export default function TabsLayout() {
       router.push(`/session/${session.id}`);
     }
   };
+  // Hours without a set: ask, at launch, on coming back, or when the bar is tapped.
+  const pathname = usePathname();
+  // The stored id, not the query: that one rests while the workout itself is on screen.
+  const activeLogId = useActiveWorkout((s) => s.activeLogId);
+  const { leftOpen, checked, keep } = useLeftOpen(activeLogId, session);
+  const leftOpenAt = leftOpen?.at ?? null;
+  const [asked, setAsked] = useState<number | null>(null);
+  const [askAgain, setAskAgain] = useState(false);
+  const asking = leftOpenAt != null && (askAgain || asked !== leftOpenAt) && !discardOpen;
+  const closeAsk = () => {
+    setAsked(leftOpenAt);
+    setAskAgain(false);
+    setOpen(false);
+  };
+  const finishLeftOpen = () => {
+    closeAsk();
+    if (!leftOpen) return;
+    const { id } = leftOpen.workout;
+    useActiveWorkout.getState().askFinish(id);
+    if (pathname === `/session/${id}`) return;
+    if (session?.id === id) setCachedSession(session);
+    router.push(`/session/${id}`);
+  };
+  const keepGoing = () => {
+    closeAsk();
+    keep();
+    if (session && pathname !== `/session/${session.id}`) resume();
+  };
+
   const handleDiscard = async () => {
     setDiscardOpen(false);
-    if (session) {
-      await discardOpenWorkout(session.id);
-      clear();
-      refetch();
-    }
+    const id = leftOpen?.workout.id ?? session?.id;
+    if (id == null) return;
+    await discardOpenWorkout(id);
+    clear();
+    refetch();
+    if (pathname === `/session/${id}`) router.replace('/(app)/(tabs)');
   };
 
   const sessionBar = session ? (
@@ -89,6 +120,8 @@ export default function TabsLayout() {
       nextExercise={nextExercise}
       refetch={refetch}
       onDiscard={() => setDiscardOpen(true)}
+      leftOpenAt={leftOpenAt}
+      onLeftOpen={() => setAskAgain(true)}
     />
   ) : null;
 
@@ -163,6 +196,8 @@ export default function TabsLayout() {
                 nextExercise={nextExercise}
                 refetch={refetch}
                 onDiscard={() => setDiscardOpen(true)}
+                leftOpenAt={leftOpenAt}
+                onLeftOpen={() => setAskAgain(true)}
               />
             </NativeTabs.BottomAccessory>
           ) : null}
@@ -179,9 +214,23 @@ export default function TabsLayout() {
       ) : null}
 
       <ResumeSessionDialog
-        open={open}
+        open={open && checked && leftOpenAt == null}
         onOpenChange={setOpen}
         onResume={resume}
+      />
+
+      <LeftOpenDialog
+        leftOpen={leftOpen}
+        open={asking}
+        onOpenChange={(next) => {
+          if (!next) closeAsk();
+        }}
+        onFinish={finishLeftOpen}
+        onKeep={keepGoing}
+        onDiscard={() => {
+          closeAsk();
+          setDiscardOpen(true);
+        }}
       />
 
       <DiscardSessionDialog

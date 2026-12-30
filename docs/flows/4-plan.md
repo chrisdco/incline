@@ -22,8 +22,9 @@ Must hold: life gets in the way and the plan bends instead of breaking.
 - [test] One good set and gone: no extra weight, and why · test: stopped after one good set
 - [test] Four weeks away, or tired: lighter · test: starts lighter after four weeks away
 - [test] Pounds: steps the plates can make · test: a pound lifter: the weight on the bar is the weight shown
-- [gap] Steps smaller than 2.5 kg: light dumbbell lifts are asked to jump too far
-- [gap] No "ease off" choice for someone in pain, ill or pregnant
+- [test] Light dumbbells go up by 1 kg, on a rack that has them · test: light dumbbells go up by 1 kg, heavier ones by 2.5
+- [walk] A step of their own for one exercise · walk: weight-step · test: the person’s own step wins at every weight
+- [gap] No "ease off" for a week or more when in pain, ill or pregnant (Tired covers one day; decided with the training research)
 
 ## Settings that change a workout
 Screens: /settings, /calculator, /calculators, /gyms, /gym/[id], /appearance

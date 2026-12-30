@@ -12,7 +12,7 @@ import type { StepRule } from '@/contracts/coaching/load-step';
 import { enqueueSync } from '@/sync/outbox';
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { closingTimes, retimeWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
+import { closingTimes, retimeWorkout, type OpenWorkout, type RetimeChange, type RetimeResult } from '@/contracts/workout-time';
 import { mutate, type Tx } from '../write';
 import type {
   FeedExercise,
@@ -102,6 +102,27 @@ export async function getActiveWorkout(): Promise<SessionWorkout | null> {
   );
   if (!log) return null;
   return { ...mapLog(log), sets: await getSessionSets(log.id) };
+}
+
+/** The open workout and when its last set was ticked, read fresh: is it still going? */
+export async function getOpenWorkout(): Promise<OpenWorkout | null> {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ id: number; name: string; started_at: number; last_at: number | null }>(
+    `SELECT w.id, w.name, w.started_at,
+            (SELECT MAX(s.updated_at) FROM set_entries s
+             WHERE s.workout_log_id = w.id AND s.completed = 1 AND s.deleted_at IS NULL) AS last_at
+     FROM workout_logs w WHERE w.ended_at IS NULL AND w.deleted_at IS NULL
+     ORDER BY w.started_at DESC LIMIT 1`,
+  );
+  if (!row) return null;
+  const kept = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', volatileKey(row.id));
+  let paused = false;
+  try {
+    paused = typeof (JSON.parse(kept?.value ?? 'null') as { pausedAt?: unknown } | null)?.pausedAt === 'number';
+  } catch {
+    // Unreadable: treat it as not paused, the question changes nothing by itself.
+  }
+  return { id: row.id, name: row.name, startedAt: row.started_at, lastSetAt: row.last_at, paused };
 }
 
 export async function getWorkoutLog(id: number): Promise<SessionWorkout | null> {

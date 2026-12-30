@@ -322,6 +322,7 @@ export default function ProgramDetailScreen() {
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={() => void startNewAndDiscard()}

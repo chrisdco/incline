@@ -57,6 +57,56 @@ export const WALKS = {
     await me.shot('back');
   },
 
+  /** Left the gym without tapping Finish: the app asks, and closes nothing by itself. */
+  async 'left-open'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    // The browser's database writes slower than a phone's.
+    await me.page.waitForTimeout(2500);
+    await me.daysLater(1);
+    await me.open();
+    await me.see('Still training?');
+    await me.see('yesterday at');
+    await me.dontSee('Resume your workout?');
+    await me.shot('asked');
+    await me.tap('Keep going');
+    await me.see('1/9');
+    await me.open();
+    await me.tap('Finish at my last set');
+    await me.see('Finish workout?');
+    await me.tap('Finish & save');
+    await me.see('It was left open');
+    await me.see('Workout options');
+    await me.dontSee('24h');
+    await me.shot('summary');
+  },
+
+  /** Starting another workout offers to keep the one still open. */
+  async 'start-over-open'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    await me.page.waitForTimeout(2500);
+    await me.open('/workout/2');
+    await me.tap('Start workout');
+    await me.see('has 1 set done');
+    await me.shot('asked');
+    await me.tap('Finish and save it');
+    await me.tap('Finish & save');
+    await me.see('Workout options');
+  },
+
+  /** A weight step of their own for one exercise. */
+  async 'weight-step'(me) {
+    await me.signUp();
+    await me.start();
+    await me.tap('Barbell Back Squat options');
+    await me.see('Weight step');
+    await me.tap('1 kg', { exact: true });
+    await me.shot('options');
+  },
+
   async 'next-workout'(me) {
     await me.signUp();
     for (const routine of [1, 2]) {
