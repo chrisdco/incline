@@ -61,6 +61,17 @@ module.exports = defineConfig([
           selector: "JSXOpeningElement:has(JSXAttribute[name.name='className']) > JSXAttribute[name.name='style'] > JSXExpressionContainer > ArrowFunctionExpression",
           message: "NativeWind drops a style function next to className. Use <Tappable pressedOpacity> (components/ui/tappable) and put layout in className or on a wrapper View.",
         },
+        {
+          // Android draws the ripple as the view's background, so the fill and
+          // border from className disappear (#321).
+          selector: "JSXOpeningElement:has(JSXAttribute[name.name='className'] Literal[value=/(^|\\s)bg-/]) > JSXAttribute[name.name='android_ripple']",
+          message: "android_ripple replaces the fill on Android. Use active:opacity-70 or <Tappable> on a filled view.",
+        },
+        {
+          // On Android an undefined inline value still wins over the class.
+          selector: "JSXOpeningElement:has(JSXAttribute[name.name='className']) > JSXAttribute[name.name='style'] Property Identifier[name='undefined']",
+          message: "An undefined style value beats the class on Android. Leave the key out instead.",
+        },
       ],
     },
   },

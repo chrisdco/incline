@@ -67,7 +67,7 @@ export default function AppearanceScreen() {
                   className="flex-row items-center gap-3 py-3 active:opacity-70">
                   <View
                     className="h-9 w-9 rounded-full border border-divider"
-                    style={{ backgroundColor: preset.swatch, borderColor: preset.ring ?? undefined }}
+                    style={preset.ring ? { backgroundColor: preset.swatch, borderColor: preset.ring } : { backgroundColor: preset.swatch }}
                   />
                   <View className="min-w-0 flex-1">
                     <Body className="font-medium text-foreground">{preset.label}</Body>
