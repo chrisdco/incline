@@ -28,11 +28,11 @@ Found on the way and fixed:
 - [x] AI boxes still showed on accounts with AI off. AI is now the owner's alone, and nobody else sees it mentioned.
 - [x] The week's seven days moved to Progress; Home keeps one line.
 - [x] A workout left open for hours: the app asks "Still training?", and starting another one offers to save it.
-- [x] Light dumbbells were asked to jump 2.5 kg; they go up by 1 kg now.
+- [x] A 4 kg lift was asked to jump to 7.5; it goes to 5 now. Any exercise can have its own weight step.
 
 ## Next: features
 
-1. **Friends.** Show the owner the screens and the privacy rules first, then build.
+1. **Friends.** The clickable draft is [friends.html](design/friends.html) (screens, touch points, every case); build after the owner's yes.
    Decided: [PEOPLE](decisions/PEOPLE.md), [PROFILE](decisions/PROFILE.md), [PRODUCT-STRATEGY §3b](decisions/PRODUCT-STRATEGY.md). Proposed: [SPACES](decisions/SPACES.md).
    - Follow, requests, block; read rules on the server that match `canSee`, tested with two accounts.
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
@@ -47,6 +47,7 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 
 - **Ease off** for a week or more: pain, ill, pregnant. "Tired" covers one day only.
 - Every tip and warning: true, useful, worth its space? Made-up lifters as a test, so a rule change shows what moved (`replay-check`).
+- Smaller weight steps stay a choice per exercise, 2.5 kg is the standard. Later: ask during setup, or offer it when someone keeps going lower than suggested.
 - Order and tiredness: a lift done later than usual, or after the same muscles, gets a fairer target.
 - Read the papers marked "summary only"; compare suggested with used weight per rule.
 - The effort question sits in the rest bar, so someone with rest off is never asked.

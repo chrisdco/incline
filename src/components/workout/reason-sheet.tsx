@@ -11,7 +11,6 @@ import { gradeText } from '@/contracts/coaching/training-rules';
 const STEP_FROM: Record<StepSource, string | undefined> = {
   standard: undefined,
   gym: 'From this gym’s plates',
-  light: 'Light dumbbells go up in smaller steps',
   own: 'Your choice for this exercise',
 };
 

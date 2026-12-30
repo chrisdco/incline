@@ -236,7 +236,7 @@ export function stepLoadKg(kg: number, unit: Unit, dir: 1 | -1, rule?: StepRule)
 
 /** Round a kg load to the nearest plate step in the display unit. */
 export function roundLoadKg(kg: number, unit: Unit, rule?: StepRule): number {
-  const step = stepAt(toDisplay(kg, unit), unit, rule);
+  const step = stepAt(unit, rule);
   const shown = Math.round(toDisplay(kg, unit) / step) * step;
   return Math.round(fromDisplay(shown, unit) * 1000) / 1000;
 }

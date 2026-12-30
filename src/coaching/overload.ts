@@ -1,7 +1,7 @@
 import { headlineTarget, nextSetTargets, type TargetChange } from '@/contracts/coaching/set-targets';
 import { formatWeight } from '@/db/calc';
 import { COACHING_RULE_VERSION, type OverloadInput, type ReasonCode, type TargetSet, type TrainingSuggestion } from './types';
-import { stepAt } from '@/contracts/coaching/load-step';
+import { stepShown } from '@/contracts/coaching/load-step';
 import { kgToDisplay } from '@/lib/units';
 import { describeTargets } from './targets-text';
 
@@ -21,7 +21,9 @@ const CODE_BY_CHANGE: Record<TargetChange, ReasonCode> = {
 function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly TargetSet[]): string {
   const aim = describeTargets(targets, input.unit);
   const top = Math.max(0, ...input.lastWorkingSets.map((s) => s.weight));
-  const step = `${stepAt(kgToDisplay(top, input.unit), input.unit, input.increment, 1)} ${input.unit === 'imperial' ? 'lb' : 'kg'}`;
+  // What really goes on: from 4 kg to 5 is 1, not a whole step.
+  const shown = kgToDisplay(top, input.unit);
+  const step = `${Math.round((stepShown(shown, input.unit, 1, input.increment) - shown) * 100) / 100} ${input.unit === 'imperial' ? 'lb' : 'kg'}`;
   switch (code) {
     case 'hit_rep_range_increase_load':
       return `Every set reached ${input.targetRepsMax} reps, so add ${step}: ${aim}.`;

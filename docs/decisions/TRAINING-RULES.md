@@ -28,13 +28,13 @@ Add a rep until every set at that weight reaches the top of the range, then add 
 - **Source:** Coaching convention (no study claimed)
 - `reps-then-load` · `coaching/set-targets.ts nextSetTargets` · since 2026-12-22
 
-### Light dumbbells go up in smaller steps (C)
+### One step is 2.5 kg or 5 lb (C)
 
-Dumbbells up to 10 kg go up by 1 kg (2.5 lb up to 20 lb), everything else by 2.5 kg or 5 lb, or what the gym’s plates allow. If the light weights logged only fit a rack that goes by 2.5 kg, that is used. A step picked for an exercise always wins.
+Weight goes up and down by 2.5 kg or 5 lb, or by what the gym’s plates allow. A step picked for an exercise always wins.
 
-- **Why:** 2.5 kg is about 4% on a 60 kg squat and 50% on a 5 kg lateral raise, a jump few people can make while keeping their reps.
-- **Source:** Common dumbbell racks: 1 to 10 kg by 1 kg, then by 2 or 2.5 kg (no study claimed)
-- **Revisit if:** Suggested vs used weight (suggestion_override) on light dumbbell lifts.
+- **Why:** It is the step most gyms have. It is a big one on a light lift, so anyone who wants a smaller step can pick it.
+- **Source:** Coaching convention (no study claimed)
+- **Revisit if:** Suggested vs used weight (suggestion_override) on light lifts; asking during setup whether someone wants smaller steps.
 - `step-size` · `coaching/load-step.ts loadSteps` · since 2026-12-30
 
 ### After adding weight, aim for the reps you can expect (C)

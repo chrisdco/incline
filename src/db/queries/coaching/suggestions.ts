@@ -1,7 +1,6 @@
 import { effectiveRpe } from '@/contracts/coaching/rep-quality';
 import { usualRepRange, type RepRange } from '@/contracts/coaching/set-targets';
 import { loadSteps, type StepPrefs } from '@/contracts/coaching/load-step';
-import { resolveDumbbellLoad } from '@/contracts/coaching/dumbbell-load';
 import { TRAINING } from '@/contracts/coaching/training-rules';
 import { openDatabase } from '../../client';
 import { getLastSetsForExercises, getRecentTopSetsForExercises, listExercises, getExercise } from '../exercises';
@@ -18,7 +17,7 @@ import { collectStalledLifts, STALLED_RECENT_DAYS, type StalledLift } from '@/co
 import { rankSubstitutes } from '@/coaching/substitution';
 import type { TrainingSuggestion } from '@/coaching/types';
 import type { Exercise, SetEntry, Unit } from '../../types';
-import { kgToDisplay, resolveWeightUnit } from '@/lib/units';
+import { resolveWeightUnit } from '@/lib/units';
 
 /** An applied plateau reset caps this session's loads (PROGRESSION.md §3); reps stay the rule's. */
 function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined, unit: Unit): void {
@@ -46,7 +45,6 @@ interface SuggestionTarget {
   exerciseId: number;
   name: string;
   refKey: string | null | undefined;
-  equipment: string | null | undefined;
   range: RepRange | null;
   /** Null = as many sets as last time. */
   sets: number | null;
@@ -89,11 +87,8 @@ async function buildSuggestions(
     if (!range) continue;
     const exUnit = resolveWeightUnit(unitOverrides, t.refKey, unit);
     const increment = loadSteps({
-      unit: exUnit,
-      dumbbell: resolveDumbbellLoad(t.equipment, opts.steps?.exerciseDumbbellLoads, t.refKey, opts.steps?.dumbbellLoadDefault),
       own: t.refKey ? opts.steps?.exerciseWeightSteps?.[t.refKey] : null,
       gym: gymIncrement(gym, exUnit),
-      seen: [...last, ...history].map((s) => kgToDisplay(s.weight, exUnit)),
     });
     const suggestion = suggestNextLoad({
       exerciseId: t.exerciseId,
@@ -137,7 +132,6 @@ async function routineTargets(templateId: number): Promise<SuggestionTarget[]> {
     exerciseId: te.exerciseId,
     name: te.exercise?.name ?? 'Exercise',
     refKey: te.exercise?.refKey,
-    equipment: te.exercise?.equipment,
     range: { min: te.targetRepsMin, max: te.targetRepsMax },
     sets: te.targetSets,
   }));
@@ -176,12 +170,12 @@ export async function getSessionSuggestions(
   const named = new Map<number, SuggestionTarget>();
   if (extra.length > 0) {
     const db = await openDatabase();
-    const rows = await db.getAllAsync<{ id: number; name: string; is_custom: number; uuid: string | null; external_id: string | null; equipment: string | null }>(
-      `SELECT id, name, is_custom, uuid, external_id, equipment FROM exercises WHERE id IN (${extra.map(() => '?').join(',')})`,
+    const rows = await db.getAllAsync<{ id: number; name: string; is_custom: number; uuid: string | null; external_id: string | null }>(
+      `SELECT id, name, is_custom, uuid, external_id FROM exercises WHERE id IN (${extra.map(() => '?').join(',')})`,
       ...extra,
     );
     for (const r of rows) {
-      named.set(r.id, { exerciseId: r.id, name: r.name, refKey: exerciseRefKeyFromRow(r.id, r), equipment: r.equipment, range: null, sets: null });
+      named.set(r.id, { exerciseId: r.id, name: r.name, refKey: exerciseRefKeyFromRow(r.id, r), range: null, sets: null });
     }
   }
   const targets = ids.flatMap((id) => routine.get(id) ?? named.get(id) ?? []);

@@ -80,8 +80,7 @@ export function roundLoadDown(kg: number, unit: Unit = 'metric', rule?: StepRule
   const r = typeof rule === 'number' ? { increment: rule } : rule ?? {};
   // The person's own step holds at every weight; a gym's plates only from the bar up.
   const own = 'source' in r && r.source === 'own';
-  const step =
-    r.light && shown <= r.light.upTo + 1e-6 ? r.light.step : own || shown >= bar - 1e-6 ? (r.increment != null && r.increment > 0 ? r.increment : plates) : small;
+  const step = own || shown >= bar - 1e-6 ? (r.increment != null && r.increment > 0 ? r.increment : plates) : small;
   return Math.floor(shown / step + 1e-6) * step * perUnit;
 }
 
