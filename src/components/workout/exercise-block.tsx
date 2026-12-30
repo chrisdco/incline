@@ -565,7 +565,7 @@ function ExerciseBlockImpl({
                 </View>
               </View>
               <View className="flex-row flex-wrap gap-2 pl-8">
-                <Chip size="sm" label="Automatic" selected={weightStep == null} onPress={() => onChangeWeightStep(exerciseId, null)} />
+                <Chip size="sm" label="Auto" selected={weightStep == null} onPress={() => onChangeWeightStep(exerciseId, null)} />
                 {STEP_CHOICES[unit].map((s) => (
                   <Chip
                     key={s}
