@@ -32,9 +32,8 @@ Found on the way and fixed:
 
 ## Next: features
 
-1. **Friends.** The clickable draft is [friends.html](design/friends.html) (screens, touch points, every case); build after the owner's yes.
-   Decided: [PEOPLE](decisions/PEOPLE.md), [PROFILE](decisions/PROFILE.md), [PRODUCT-STRATEGY §3b](decisions/PRODUCT-STRATEGY.md). Proposed: [SPACES](decisions/SPACES.md).
-   - Follow, requests, block; read rules on the server that match `canSee`, tested with two accounts.
+1. **Friends.** How it all connects: [FRIENDS](decisions/FRIENDS.md). Screens: [friends.html](design/friends.html). Following, requests, block, report and someone's profile are built.
+   - Try it with two real accounts on two phones.
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
    - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
 2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
