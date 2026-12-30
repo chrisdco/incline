@@ -43,7 +43,7 @@ export function ActiveSessionConflictDialog({
       title="You have a workout in progress"
       description={
         done > 0
-          ? `${session?.name ?? 'It'} has ${done} ${done === 1 ? 'set' : 'sets'} done. Finish it to keep them, or delete it for good.`
+          ? `${session?.name ?? 'It'} has ${done} ${done === 1 ? 'set' : 'sets'} done. Finish it to keep what you did, or delete it for good.`
           : 'Starting a new workout deletes the open one. It has no sets done.'
       }
       footer={
