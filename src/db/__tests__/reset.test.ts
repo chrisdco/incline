@@ -37,8 +37,14 @@ vi.mock('@/ai/byok', () => ({
   },
 }));
 vi.mock('@/store/settings-store', () => ({
+  useSettings: { getState: () => ({ aiExplanationsEnabled: true }) },
   resetAccountPreferences: (opts: { keepDeviceSettings?: boolean }) =>
     calls.push(`prefs.reset:keepDevice=${String(opts.keepDeviceSettings)}`),
+}));
+/** Holds an Ask answer open until the test lets it land. */
+let landAnswer = () => {};
+vi.mock('@/ai/flags', () => ({
+  isAiTaskEnabled: () => new Promise<boolean>((resolve) => { landAnswer = () => resolve(false); }),
 }));
 vi.mock('@/sync/supabase-auth', () => ({
   clearAuthedSupabase: () => calls.push('supabase.clear'),
@@ -59,8 +65,12 @@ vi.mock('../client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
+import { executeChatTurn } from '@/ai/chat-session';
+
 import { completeAccountSwitch, pendingLocalChanges, signOutLocalAccount } from '../account';
+import { appendChatMessages } from '../queries/chat';
 import { OWNER_KEY, resetUserData } from '../reset';
+import { wipeCount } from '../wipes';
 
 const faults: { failOn: RegExp | null } = { failOn: null };
 let closeDb = () => {};
@@ -229,6 +239,34 @@ describe('sign-out (#145)', () => {
     expect(await snapshot()).toEqual(EMPTY);
     expect(await owner()).toBeNull();
     expect(calls).toContain('prefs.reset:keepDevice=true');
+  });
+});
+
+describe('an Ask answer that lands after sign-out', () => {
+  const messages = () => count('SELECT COUNT(*) c FROM chat_messages');
+
+  it('is not saved into the wiped database', async () => {
+    landAnswer = () => {};
+    const waiting = landAnswer;
+    const turn = executeChatTurn({
+      threadUuid: 'th-1', text: 'How is my bench?', messages: [], getToken: async () => null, userId: 'user-a',
+      signal: new AbortController().signal, onParts: () => {},
+    });
+    await vi.waitFor(() => expect(landAnswer).not.toBe(waiting));
+    await signOutLocalAccount();
+    landAnswer();
+    await turn;
+    expect(await messages()).toBe(0);
+    expect(await count('SELECT COUNT(*) c FROM chat_threads')).toBe(0);
+  });
+
+  it('is saved when nothing was wiped, or when a wipe failed', async () => {
+    const wipes = wipeCount();
+    faults.failOn = /DELETE FROM sync_outbox/;
+    await expect(resetUserData()).rejects.toThrow(/injected fault/);
+    faults.failOn = null;
+    await appendChatMessages('th-2', [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }], { wipes });
+    expect(await messages()).toBe(1);
   });
 });
 
