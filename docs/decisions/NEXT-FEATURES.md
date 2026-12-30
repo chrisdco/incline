@@ -221,10 +221,13 @@ One board per group, made in Claude, sample names only, light and dark:
 2. **Coaching:** the invitation with four switches, the suggestion on Home and its review (also with "you changed this since"), a thread, the coach's list and Sam's page, sending a plan.
 3. **Easing off and the front page:** the three questions, Home while it is on, coming back; the front page on a phone and a desktop.
 
-## To decide with the owner
+## Decided (31 December 2026)
 
-1. Who can coach: only the owner at first, or anyone a person accepts? *Proposal: only the owner during the test week, then anyone.*
-2. Who sees who cheered? *Proposal: names for the person who trained, a number for others.*
-3. Does saving a workout tell its maker? *Proposal: no at first; it is quiet, like a bookmark.*
-4. While easing off, does the streak wait? *Proposal: yes.*
-5. Name and contact address for the terms.
+1. **Who can coach:** only the owner during the test week, then anyone a person accepts.
+2. **Who cheered:** names for the person who trained, a number for everyone else.
+3. **Saving a workout** doesn't tell its maker.
+4. **The streak waits** while someone eases off.
+
+Still open: the name and contact address for the terms (the owner's to give).
+
+First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built.
