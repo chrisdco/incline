@@ -1,9 +1,51 @@
+import { fakeFriends } from '../../web/src/lib/demo/friends.mjs';
+
 /**
  * The walks. Each is one person doing one thing from start to end; the name is
  * what docs/flows points at (`walk: name`). Keep them few and whole: the many
  * small cases belong in the tests, where they take milliseconds.
  */
 export const WALKS = {
+  /** Someone else's side is played by web/src/lib/demo/friends.mjs. */
+  async friends(me) {
+    await me.signUp();
+    await me.page.addInitScript(`globalThis.walkServer = (${fakeFriends})(false)`);
+    await me.open('/profile');
+    await me.tap('Friends');
+    await me.see('Train with friends');
+    await me.shot('off');
+    await me.tap('Turn on Friends');
+    await me.see('Requests');
+    await me.shot('on');
+    await me.tap('Requests');
+    await me.see('wants to follow you');
+    await me.shot('requests');
+    await me.tap('Accept Mia Holt');
+    await me.see('No requests');
+    await me.tap('Go back');
+    await me.type('Name or @username', 'le');
+    await me.see('Leo Brandt');
+    await me.shot('search');
+    await me.tap('Open profile');
+    await me.see('Legs twice a week');
+    await me.see('shares workouts with followers');
+    await me.shot('before');
+    await me.tap('Follow, Leo Brandt');
+    await me.see('100 kg × 5');
+    await me.shot('following');
+    await me.tap('+2 more exercises', { first: false });
+    await me.see('Standing Calf Raise');
+    await me.tap('Go back');
+    await me.type('Name or @username', 'mia');
+    await me.tap('Ask to follow, Mia Holt');
+    await me.see('Requested');
+    await me.shot('asked');
+    await me.open('/privacy');
+    await me.see('Friends is off');
+    await me.open('/people/nobody_here');
+    await me.see('This profile isn’t available');
+  },
+
   async 'first-workout'(me) {
     await me.signUp();
     await me.see('No workouts yet');

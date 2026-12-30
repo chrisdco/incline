@@ -72,6 +72,17 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'friends-follow-v1',
+    addedAt: '2026-12-30',
+    icon: 'share',
+    title: 'Friends',
+    body: 'Follow people and see the workouts they share. It stays off until you turn it on.',
+    bullets: ['Private by default: people ask, you answer', 'Notes, photos and body data are never shown', 'Block and report from any profile'],
+    href: '/people',
+    cta: 'Find people',
+    feature: 'social.follow',
+  },
+  {
     id: 'left-open-v1',
     kind: 'improved',
     addedAt: '2026-12-30',
