@@ -129,10 +129,10 @@ async function AllTimeVolume({ unit }: { unit: string }) {
 }
 
 async function StalledSection() {
-  const [data, activeId] = await Promise.all([getProgression(), getActiveProgramId()]);
+  const [data, activeId, { tz }] = await Promise.all([getProgression(), getActiveProgramId(), localToday()]);
   const plan = activeId ? await getPlanOverview(activeId).catch(() => null) : null;
   const planContext = plan?.started && !plan.finished ? stallContext(plan.phase, plan.week, plan.phases) : null;
-  return <StalledLifts data={data} planContext={planContext} />;
+  return <StalledLifts data={data} planContext={planContext} tz={tz} />;
 }
 
 async function VolumeSection({ unit }: { unit: string }) {

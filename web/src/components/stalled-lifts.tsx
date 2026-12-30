@@ -7,6 +7,7 @@ import {
 } from "../../../src/contracts/coaching/progression";
 import { planText } from "../../../src/contracts/mcp/shape";
 import { Badge } from "@/components/ui";
+import { formatDate } from "@/lib/format";
 import { declineFixAction, sendFixToAppAction, withdrawProposalAction } from "@/lib/progression-actions";
 import type { WebProgression } from "@/lib/progression";
 
@@ -18,8 +19,8 @@ const BTN =
  * and MCP. The web never changes a routine: "Send to app" queues the fix in
  * the app's plateau inbox; the phone applies it (and can undo it).
  */
-/** `planContext`: why a stall is expected at this point of the active plan (plan-adapt stallContext). */
-export function StalledLifts({ data, planContext = null }: { data: WebProgression; planContext?: string | null }) {
+/** `planContext`: why a stall is expected at this point of the active plan (plan-adapt stallContext). `tz`: the viewer's zone. */
+export function StalledLifts({ data, planContext = null, tz }: { data: WebProgression; planContext?: string | null; tz: string }) {
   const { findings, inbox, decisions, unit, autonomy } = data;
   const keys = new Set(findings.map((f) => f.exerciseKey));
   const loose = inbox.filter((d) => !keys.has(d.exerciseKey));
@@ -72,7 +73,7 @@ export function StalledLifts({ data, planContext = null }: { data: WebProgressio
             {recent.map((d) => (
               <li key={d.id} className="text-zinc-600 dark:text-zinc-400">
                 {d.exerciseName || d.exerciseKey} · {REMEDY_LABEL[d.remedy]} · {d.status} by {decisionSourceLabel(d.source)} ·{" "}
-                {new Date(d.createdAt).toLocaleDateString()}
+                {formatDate(d.createdAt, tz)}
               </li>
             ))}
           </ul>

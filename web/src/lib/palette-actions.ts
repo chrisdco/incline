@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { supabaseForUser } from "./supabase";
 import { searchExercises } from "./queries";
+import { localToday } from "./viewer-day";
 
 /** One row in the command palette; `sub` is the muted second line. */
 export type PaletteEntry = { href: string; label: string; sub?: string };
@@ -14,7 +15,8 @@ export type PaletteEntry = { href: string; label: string; sub?: string };
  */
 export async function paletteIndexAction(): Promise<{ routines: PaletteEntry[]; programs: PaletteEntry[]; workouts: PaletteEntry[] }> {
   const { supabase, userId } = await supabaseForUser();
-  const [routines, programs, workouts] = await Promise.all([
+  const [{ tz }, routines, programs, workouts] = await Promise.all([
+    localToday(),
     supabase.from("user_templates").select("id,name").eq("user_id", userId).is("deleted_at", null).order("name").limit(200),
     supabase.from("user_programs").select("id,name").eq("user_id", userId).is("deleted_at", null).order("name").limit(100),
     supabase
@@ -26,7 +28,7 @@ export async function paletteIndexAction(): Promise<{ routines: PaletteEntry[]; 
       .order("started_at", { ascending: false })
       .limit(30),
   ]);
-  const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" });
+  const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: tz });
   return {
     routines: ((routines.data ?? []) as { id: string; name: string }[]).map((r) => ({ href: `/routines/${r.id}`, label: r.name, sub: "Routine" })),
     programs: ((programs.data ?? []) as { id: string; name: string }[]).map((p) => ({ href: `/programs/${p.id}`, label: p.name, sub: "Program" })),
