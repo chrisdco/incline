@@ -160,5 +160,15 @@
       { "what": "Muscles on a routine row", "now": "The muscle picture on the same row, and in words on the routine's page" },
       { "what": "Short workout rows on Home", "now": "The same workouts as full cards: time, volume, sets, records and best sets" }
     ]
+  },
+  {
+    "id": "week-line", "title": "The week, one line on Home", "date": "2026-12-30",
+    "commits": ["128aa62c"],
+    "why": "Seven day circles at the top of Home told the owner nothing they act on, and Calendar shows the same days.",
+    "changed": ["Home says the week in one line under the greeting", "Progress opens with the seven days of this week"],
+    "before": "before-week-line", "after": "after-week-line",
+    "moved": [
+      { "what": "The seven day circles on Home", "now": "At the top of Progress; every past day is in Calendar" }
+    ]
   }
 ]
