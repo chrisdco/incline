@@ -606,6 +606,13 @@ export async function setWorkoutGym(logId: number, gymUuid: string | null): Prom
   });
 }
 
+/** The workout behind a server id, e.g. from an inbox note; null: not on this phone. */
+export async function findWorkoutByUuid(uuid: string): Promise<number | null> {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ id: number }>('SELECT id FROM workout_logs WHERE uuid = ? AND deleted_at IS NULL', uuid);
+  return row?.id ?? null;
+}
+
 /** Who sees this one workout; null follows Privacy. */
 export async function setWorkoutAudience(logId: number, audience: Audience | null): Promise<void> {
   await mutate(['workout_logs'], async (tx) => {

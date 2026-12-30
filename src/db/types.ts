@@ -186,6 +186,8 @@ export interface WorkoutLog {
   updatedAt: number;
   /** Derived: true when endedAt is set. */
   isComplete: boolean;
+  /** The same workout on the server; null until it has one. */
+  uuid?: string | null;
   /** Gym this workout was logged at (gyms.uuid); null = untagged. */
   gymUuid?: string | null;
   /** Who sees this workout; null follows Privacy. */

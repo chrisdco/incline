@@ -30,7 +30,8 @@ Every surface asks the server the same thing: **what is this person to me?**
 | Yes | one way; following back is its own step | – | the asker gets a note | from the day Friends was turned on, older ones by choice |
 | No | the asker keeps seeing "Requested"; asking again is quiet for 7 days | – | the note goes, nobody is told | – |
 | Unfollow, or remove a follower | ends | stays | nobody is told | gone at once |
-| Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways; unblocking restores nothing |
+| Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways, likes too; unblocking restores nothing |
+| Like | – | – | one note per workout, kept up to date; unread again at most once an hour | the person who trained sees names, others the number |
 | Private to public | everyone waiting is let in | – | their notes go | – |
 | Public to private | followers stay | – | – | followers only |
 | Friends off | hidden, kept for later | stays | – | hidden from everyone |
@@ -48,5 +49,5 @@ Never shared here, whatever the settings: notes, photos, gym, effort, body weigh
 
 ## Not yet
 
-Friends' workouts on the website, likes and comments, copying a routine, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
+Friends' workouts and likes on the website, comments, copying a routine, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
 Coaching gets its own pass: walked with two accounts, then plan proposals.

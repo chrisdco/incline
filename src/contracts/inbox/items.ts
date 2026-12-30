@@ -1,5 +1,5 @@
 import { isUuid } from '../people/threads';
-import { routeHandle } from '../social/people';
+import { routeHandle, routeWorkoutId } from '../social/people';
 
 /**
  * In-app inbox (docs/decisions/INBOX.md): server-written items, one list on
@@ -32,6 +32,8 @@ export const INBOX_KINDS = {
   follow_request: { group: 'friends' },
   follow_new: { group: 'friends' },
   follow_accepted: { group: 'friends' },
+  /** Someone liked a workout of theirs: one note per workout, kept up to date (social.sql). */
+  workout_like: { group: 'friends' },
   /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
   ai_limit_warning: { group: 'ai' },
   /** A request was approved or not, a boost was given, or a boost ended. */
@@ -46,7 +48,7 @@ export const INBOX_KINDS = {
 export type InboxKind = keyof typeof INBOX_KINDS;
 
 /** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
-export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person' | 'person' | 'follow_requests';
+export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person' | 'person' | 'follow_requests' | 'workout';
 
 export interface InboxItem {
   id: string;
@@ -148,6 +150,8 @@ export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   if (item.link === 'coach' && link) return `/(app)/coach/${link}`;
   const people = peoplePath(item);
   if (people) return `/(app)${people}`;
+  const workout = item.link === 'workout' ? routeWorkoutId(item.data?.workout) : null;
+  if (workout) return `/summary/${workout}`;
   return null;
 }
 
@@ -161,6 +165,8 @@ export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   if (item.link === 'coach' && link) return `/coach/${link}`;
   const people = peoplePath(item);
   if (people) return people;
+  const workout = item.link === 'workout' ? routeWorkoutId(item.data?.workout) : null;
+  if (workout) return `/workouts/${workout}`;
   const person = item.data?.person;
   if (item.link === 'admin_person' && typeof person === 'string' && /^user_[A-Za-z0-9]+$/.test(person)) return `/admin/people/${person}`;
   return null;

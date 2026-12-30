@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
+import { LikeButton } from '@/components/social/likes';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { Body, Caption, Text } from '@/components/common/text';
 import { Num, splitUnit, StatBlock } from '@/components/layout';
@@ -8,6 +9,7 @@ import { Tappable } from '@/components/ui/tappable';
 import type { SharedExercise, SharedWorkout } from '@/contracts/social/people';
 import { formatVolume, formatWeight, formatWorkoutTime, relativeTime } from '@/db/calc';
 import type { Unit } from '@/db/types';
+import { useFeature } from '@/lib/access';
 
 const SHORT = 3;
 
@@ -17,6 +19,7 @@ const SHORT = 3;
  */
 export function SharedWorkoutCard({ workout, unit, showPerson = false }: { workout: SharedWorkout; unit: Unit; showPerson?: boolean }) {
   const router = useRouter();
+  const likeable = useFeature('social.feed');
   const when = relativeTime(Date.parse(workout.startedAt));
   const more = workout.exercises.length - SHORT;
   return (
@@ -49,6 +52,11 @@ export function SharedWorkoutCard({ workout, unit, showPerson = false }: { worko
         </View>
       ) : null}
       {more > 0 ? <Caption className="mt-2 font-medium text-primary-text">{`+${more} more exercise${more === 1 ? '' : 's'}`}</Caption> : null}
+      {likeable ? (
+        <View className="-mb-2 mt-1">
+          <LikeButton workout={workout} />
+        </View>
+      ) : null}
     </Tappable>
   );
 }

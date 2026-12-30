@@ -32,6 +32,9 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [test] Unfollowed is gone at once, and another account never gets the last one's cards · test: an unfollowed person’s cards go at once · test: another account never gets the cards of the last one, not even from a late answer
 - [test] Hidden on one phone stays hidden when an older second phone updates · test: an update keeps a workout hidden that another phone hid
 - [test] My own older workouts still show when friends' older ones can't be read · test: shows all of mine when their older ones cannot be read
+- [walk] Like a friend's workout on the card or its page, take it back, and see who liked mine · walk: friends-feed
+- [test] A like made offline shows at once, stays after closing the app and is sent later, last state only · test: keeps a like made offline and sends it later · test: a change of mind while it is being sent goes after it
+- [test] A note about likes opens my own workout · test: the note about likes opens my own workout, on the phone and on the web
 - [gap] The website doesn't show friends' workouts together yet, or let you hide one
 - [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never
 - [gap] The server test with four people (`supabase/tests/social-access.sql`) is run by hand, not on every push
