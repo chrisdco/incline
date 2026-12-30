@@ -18,7 +18,7 @@ Every surface asks the server the same thing: **what is this person to me?**
 
 - Words, states and limits: `src/contracts/social/people.ts`. Who sees what: `canSee` in `visibility.ts`. Coaches: `coachCan` in `people/coach.ts`.
 - The server decides: `social_viewer()` and `social_can_see()` in `supabase/social.sql`. Its test holds the whole `canSee` table, and `social-people.test.ts` checks that both are the same.
-- **A new surface (feed, cheers, copying, groups, Ask, MCP) calls these two. It never reads someone else's rows itself.**
+- **A new surface (feed, likes, comments, copying, groups, Ask, MCP) calls these two. It never reads someone else's rows itself.**
 
 ## What each thing does to the others
 
@@ -47,5 +47,5 @@ Never shared here, whatever the settings: notes, photos, gym, effort, body weigh
 
 ## Not yet
 
-The Home feed (`social_workouts` without a name already answers it), Cheer, copying a routine, hiding one workout, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
+The Home feed (`social_workouts` without a name already answers it), likes and comments, copying a routine, hiding one workout, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
 Coaching gets its own pass: walked with two accounts, then plan proposals.

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Friends: the feed, likes and comments</title>
+<style>
+@font-face{font-family:Geist;font-weight:400;src:local("Geist"),url(../../assets/fonts/Geist_400Regular.ttf)}
+@font-face{font-family:Geist;font-weight:500;src:local("Geist Medium"),url(../../assets/fonts/Geist_500Medium.ttf)}
+@font-face{font-family:Geist;font-weight:600;src:local("Geist SemiBold"),url(../../assets/fonts/Geist_600SemiBold.ttf)}
+/* The app's own tokens (src/global.css). */
+:root{color-scheme:light;--bg:hsl(240 11% 96.5%);--s1:#fff;--s2:hsl(240 7% 94%);--s3:hsl(240 9% 91%);--line:hsl(240 6% 90%);--fg:hsl(240 10% 4%);--fg2:hsl(240 5% 26%);--mut:hsl(240 4% 42%);--pri:hsl(173 80% 32%);--pt:hsl(173 80% 27%);--red:hsl(0 72% 45%);--page:#e9e9ed}
+:root[data-t=dark]{color-scheme:dark;--bg:hsl(240 6% 7%);--s1:hsl(240 5% 11%);--s2:hsl(240 5% 14.5%);--s3:hsl(240 5% 18%);--line:hsl(240 6% 17.5%);--fg:hsl(0 0% 98%);--fg2:hsl(240 5% 78%);--mut:hsl(240 5% 64%);--pri:hsl(172 66% 50%);--pt:hsl(172 66% 50%);--red:hsl(0 85% 68%);--page:#050506}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--fg);font:14px/20px Geist,system-ui,sans-serif}
+p,h1,h2{margin:0;font-weight:400}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1296px;margin:0 auto;padding:28px 24px 20px}
+.top h1{font-size:24px;line-height:32px;font-weight:600}
+.pill{background:var(--s1);border-radius:12px;padding:0 16px;height:44px;font-weight:500;white-space:nowrap}
+.wall{display:grid;grid-template-columns:repeat(auto-fit,390px);gap:36px 40px;justify-content:center;padding:0 16px 48px}
+.cap{margin:12px 4px 0;color:var(--mut);max-width:380px}.cap b{color:var(--fg);font-weight:600}
+.ph{width:390px;height:800px;background:var(--bg);border-radius:36px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.ph.s{height:300px;border-radius:24px}
+.scroll{flex:1;overflow:hidden}
+.px{padding-left:16px;padding-right:16px}
+.r{display:flex;align-items:center}.g{flex:1;min-width:0}
+.xs{font-size:12px;line-height:16px}.sm{font-size:14px;line-height:20px}.lg{font-size:18px;line-height:28px}.xl{font-size:24px;line-height:32px}
+.m{font-weight:500}.b{font-weight:600}.mu{color:var(--mut)}.t{color:var(--pt)}.n{font-variant-numeric:tabular-nums}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{border-radius:50%;color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.bar{height:56px;display:flex;align-items:center;gap:4px;padding:0 4px;flex:none}
+.ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;flex:none}
+.card{background:var(--s1);border-radius:16px;padding:16px}
+.go{background:var(--pri);color:hsl(240 10% 4%);font-weight:600;height:48px;border-radius:12px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.seg{display:flex;background:var(--s2);border-radius:12px;padding:4px}
+.seg button{flex:1;height:36px;border-radius:9px;text-align:center;color:var(--mut);font-weight:500}
+.seg [aria-pressed=true]{background:var(--s1);color:var(--fg)}:root[data-t=dark] .seg [aria-pressed=true]{background:var(--s3)}
+.chip{height:36px;padding:0 16px;border-radius:18px;background:var(--s2);font-weight:500}
+.post{background:var(--s1);padding:16px 16px 4px;margin-bottom:8px}
+.stats{display:flex;margin-top:8px}.stats>div{flex:1}
+.ex{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+.act{display:flex;align-items:center;margin:4px 0 0 -10px}
+.a{height:44px;min-width:44px;padding:0 10px;display:flex;align-items:center;gap:6px;color:var(--mut);font-weight:500;font-variant-numeric:tabular-nums}
+.a[aria-pressed=true]{color:var(--pt)}.a[aria-pressed=true] svg{fill:currentColor}
+.shade{position:absolute;inset:0;background:rgb(0 0 0/.45);display:flex;flex-direction:column;justify-content:flex-end}
+.sheet{background:var(--s1);border-radius:24px 24px 0 0;display:flex;flex-direction:column;max-height:88%}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--s3);margin:8px auto 4px;flex:none}
+.c{display:flex;gap:12px;padding:10px 0}.c.re{padding-left:44px}
+.c .meta{display:flex;align-items:center;gap:16px;height:28px;margin-bottom:-8px}
+.c .like{width:44px;margin-right:-10px;display:flex;flex-direction:column;align-items:center;padding-top:6px;color:var(--mut);align-self:flex-start;min-height:44px}
+.c .like svg{width:16px;height:16px}.c .like[aria-pressed=true]{color:var(--pt)}.c .like[aria-pressed=true] svg{fill:currentColor}
+.write{background:var(--s1);border-top:1px solid var(--line);padding:10px 16px 18px;flex:none}
+.write .box{display:flex;align-items:flex-end;background:var(--s2);border-radius:22px;padding:2px 4px 2px 16px}
+.write textarea{flex:1;resize:none;border:0;background:none;color:inherit;font:inherit;font-size:15px;height:40px;padding:10px 0;outline-offset:4px}
+.write textarea::placeholder{color:var(--mut)}
+.send{width:36px;height:36px;margin:2px;border-radius:50%;background:var(--s3);color:var(--mut);display:flex;align-items:center;justify-content:center}
+.send.on{background:var(--pri);color:hsl(240 10% 4%)}
+.li{display:flex;align-items:center;gap:12px;min-height:52px;width:100%}.li+.li{border-top:1px solid var(--line)}
+.sk{background:var(--s2);border-radius:6px}
+.tabs{display:flex;background:var(--s1);border-top:1px solid var(--line);height:72px;padding:8px 8px 0;flex:none}.tabs span{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;line-height:14px;font-weight:500;color:var(--mut)}.tabs span:first-child{color:var(--pt)}
+.foot{border-top:1px solid var(--line);background:var(--s1);padding:10px 16px 22px 6px;display:flex;align-items:center;flex:none}
+</style>
+</head>
+<body>
+<div class="top"><h1>Friends: the feed, likes and comments</h1><button class="pill" id="th">Show dark</button></div>
+<div class="wall" id="wall"></div>
+<script>
+const I={heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.500c0 2.300 1.500 4.050 3 5.500l7 7Z"/>',talk:'<path d="M7.900 20A9 9 0 1 0 4 16.100L2 22Z"/>',more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',back:'<path d="m12 19-7-7 7-7M19 12H5"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',up:'<path d="m5 12 7-7 7 7M12 19V5"/>',save:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>',play:'<path d="m6 3 14 9-14 9Z"/>',off:'<path d="m2 2 20 20M5.800 5.800A7 7 0 0 0 9 19h8.500a4.500 4.500 0 0 0 1.300-.200M21.500 16.500A4.500 4.500 0 0 0 17.500 10h-1.800A7 7 0 0 0 10 5.100"/>',reply:'<path d="m9 17-5-5 5-5M20 18v-2a4 4 0 0 0-4-4H4"/>',bin:'<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',flag:'<path d="M4 22V4a1 1 0 0 1 .400-.800C6 2 8 2 10 3s4 2 6 2 3-.500 4-1v11c-1 .500-2 1-4 1s-4-1-6-2-4-1-6 0"/>',ban:'<circle cx="12" cy="12" r="10"/><path d="m4.900 4.900 14.200 14.200"/>',home:'<path d="M3 10.500 12 3l9 7.500V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/>',bell:'<path d="M6.500 6.500v11M17.500 6.500v11M3 9.500v5M21 9.500v5M6.500 12h11"/>',chart:'<path d="M5 20v-6M12 20V4M19 20v-9"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'};
+const i=(k,s)=>`<svg viewBox="0 0 24 24" aria-hidden="true"${s?` style="width:${s}px;height:${s}px"`:''}>${I[k]}</svg>`;
+const P={maya:['Maya Holt','MH','#8046b8'],leo:['Leo Brandt','LB','#2f6fd0'],sam:['Sam','S','#5b6675'],ana:['Ana Ruiz','AR','#b2543a']};
+const av=(p,s=40)=>`<span class="av" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.36)}px;background:${P[p][2]}" aria-hidden="true">${P[p][1]}</span>`;
+const st=a=>`<div class="stats">${a.map(([l,v,u,hi])=>`<div><p class="xs mu">${l}</p><p class="lg b n${hi?' t':''}">${v}${u?` <span class="xs mu" style="font-weight:400">${u}</span>`:''}</p></div>`).join('')}</div>`;
+const S={liked:false,base:2,to:null,all:[
+ {id:1,p:'leo',ago:'1 h',x:'Four sets at 50? That moved fast.',l:2,re:[{id:2,p:'maya',ago:'48 min',x:'Slept nine hours, that was the trick.',l:1},{id:3,p:'leo',ago:'40 min',x:'Noted. Trying that before Friday.',l:0}]},
+ {id:4,p:'ana',ago:'22 min',x:'How do you do the slow rope pushdown?',l:0,re:[]}],mine:new Set([2])};
+const total=()=>S.all.reduce((n,c)=>n+1+c.re.length,0);
+const likeBtn=()=>`<button class="a" data-like aria-pressed="${S.liked}" aria-label="Like">${i('heart')}<span>${S.base+(S.liked?1:0)}</span></button>`;
+const acts=(own)=>own?`<div class="act"><button class="a" aria-label="See who liked it">${i('heart')}<span>3</span></button><button class="a" aria-label="Comments">${i('talk')}<span>1</span></button></div>`:`<div class="act">${likeBtn()}<button class="a" aria-label="Comments">${i('talk')}<span>${total()}</span></button><span class="g"></span><button class="a" aria-label="Save as routine" style="margin-right:-10px">${i('save')}</button></div>`;
+const post=(p,ago,name,stats,ex,more,own)=>`<div class="post"><div class="r" style="gap:12px">${av(p)}<div class="g"><p class="sm b">${own?'You':P[p][0]}</p><p class="xs mu">${ago}</p></div><button class="ic" style="margin-right:-12px;color:var(--mut)" aria-label="More">${i('more')}</button></div>
+<p class="lg b" style="margin-top:12px">${name}</p>${st(stats)}<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:8px">${ex.map(([a,b])=>`<div class="ex"><span class="sm m one">${a}</span><span class="sm n" style="white-space:nowrap">${b}</span></div>`).join('')}<p class="xs m t" style="padding:6px 0 4px">+${more} more exercise${more===1?"":"s"}</p></div>${acts(own)}</div>`;
+const maya=()=>post('maya','2 h ago','Push day',[['Duration','48m'],['Volume','4.6k','kg'],['Sets','14']],[['Bench press','50 kg × 8'],['Overhead press','30 kg × 8'],['Incline dumbbell press','18 kg × 10']],1);
+const me=()=>post('sam','Yesterday','Leg day',[['Duration','1h 2m'],['Volume','9.8k','kg'],['Sets','19'],['Records','1','',1]],[['Barbell back squat','100 kg × 5'],['Romanian deadlift','80 kg × 8'],['Leg press','160 kg × 10']],2,true);
+const seg=`<div class="seg"><button aria-pressed="true">All</button><button aria-pressed="false">Following</button><button aria-pressed="false">Mine</button></div>`;
+const tabs=`<div class="tabs">${[['home','Home'],['bell','Workouts'],['chart','Progress'],['me','Profile']].map(([k,l])=>`<span>${i(k)}${l}</span>`).join('')}</div>`;
+const com=(c,re)=>c.gone?`<div class="c"><span class="av" style="width:32px;height:32px;background:var(--s2)"></span><p class="sm mu" style="padding-top:6px">Comment deleted</p></div>`:`<div class="c${re?' re':''}">${av(c.p,re?28:32)}<div class="g"><p class="xs"><span class="b">${c.p==='sam'?'You':P[c.p][0]}</span> <span class="mu">${c.ago}</span></p><p class="sm" style="margin-top:2px;overflow-wrap:anywhere">${esc(c.x)}</p><div class="meta xs m mu">${c.wait?'':`<button data-reply="${c.id}" style="height:28px">Reply</button><button class="r" style="height:28px;width:28px" aria-label="More for this comment">${i('more',16)}</button>`}${c.wait?`<span class="r" style="gap:4px;font-weight:400">${i('clock',12)}Waiting to send</span>`:''}</div></div>${c.p==="sam"?"":`<button class="like xs n" data-cl="${c.id}" aria-pressed="${S.mine.has(c.id)}" aria-label="Like this comment">${i('heart')}<span>${c.l||''}</span></button>`}</div>`;
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const list=()=>S.all.map(c=>com(c)+c.re.map(r=>com(r,1)).join('')).join('');
+const write=(ph='Add a comment')=>`<div class="write">${S.to?`<div class="r xs mu" style="justify-content:space-between;margin:-2px 0 6px"><span>Replying to ${S.to}</span><button data-cancel class="m" style="color:var(--fg);height:28px">Cancel</button></div>`:''}<div class="box"><textarea id="tx" maxlength="500" aria-label="${ph}" placeholder="${ph}"></textarea><button class="send" id="send" aria-label="Send">${i('up',18)}</button></div></div>`;
+const bar=(t,l='back',r='')=>`<div class="bar"><button class="ic" aria-label="${l==='x'?'Close':'Back'}">${i(l)}</button><p class="g b" style="font-size:16px">${t}</p>${r}</div>`;
+const F=[
+['Home','Today first, one filled button. How you feel sits inside today\'s card, because it changes that workout. The feed starts on the first screen instead of below it.',()=>`<div class="scroll"><div class="px" style="padding-top:44px"><p class="xs mu">Thursday, 7 January</p><p class="xl b" style="margin-top:4px">Let's train, Sam</p><p class="sm mu">2 of 4 this week</p>
+<div class="card" style="margin-top:16px"><p class="xs mu">Today, week 3 of 8</p><p class="lg b" style="font-size:20px;margin-top:2px">Pull day</p><p class="sm mu">Back and biceps, about 52 min</p>
+<div class="r" style="gap:8px;margin:16px 0"><span class="sm g">How do you feel?</span><button class="chip">Fresh</button><button class="chip">OK</button><button class="chip">Tired</button></div><button class="go">${i('play',16)}Start workout</button></div>
+<button class="sm m t" style="height:44px;margin-top:4px">Do something else</button>
+<p class="b" style="font-size:16px;margin:16px 0 12px">Recent workouts</p>${seg}</div><div style="height:12px"></div>${maya()}</div>${tabs}`],
+['The feed','Like, comment and save share one quiet row under each workout. Numbers show only when there is something to count. On your own workout, tap the heart to see who.',()=>`<div class="scroll"><div class="px" style="padding-top:44px;padding-bottom:12px">${seg}</div>${maya()}${me()}</div>${tabs}`],
+['Comments','Opens over the feed, so you keep your place. Replies go one step in and no further. What you were writing is kept if you close it. Try it: like, reply, send.',()=>`<div class="scroll"><div style="height:44px"></div>${maya()}</div><div class="shade"><div class="sheet" style="height:86%"><div class="grab"></div><div class="r" style="padding:4px 4px 4px 16px"><p class="g b" style="font-size:16px">Comments</p><button class="ic" aria-label="Close">${i('x')}</button></div><div class="px" id="coms" style="flex:1;overflow:auto">${list()}</div>${write()}</div></div>`],
+['A friend\'s workout','Every set, in your unit. Like, comment and save stay within reach of your thumb. The comments follow after the last exercise.',()=>`${'<div style="height:28px;flex:none"></div>'}${bar('','back',`<button class="ic" aria-label="More">${i('more')}</button>`)}<div class="scroll"><div class="px" style="padding-bottom:16px"><div class="r" style="gap:12px">${av('maya')}<div class="g"><p class="sm b">Maya Holt</p><p class="xs mu">Today, 07:10</p></div></div><p class="xl b" style="margin-top:12px">Push day</p>${st([['Duration','48m'],['Volume','4.6k','kg'],['Sets','14']])}</div>
+${[['Bench press',['50 kg × 8','50 kg × 8','50 kg × 7','50 kg × 6']],['Overhead press',['30 kg × 8','30 kg × 8','30 kg × 7']],['Incline dumbbell press',['18 kg × 10','18 kg × 10','18 kg × 9']]].map(([n,s])=>`<div style="background:var(--s1);padding:14px 16px 10px;margin-bottom:8px"><p class="b" style="font-size:16px;margin-bottom:4px">${n}</p>${s.map((x,k)=>`<div class="r n" style="height:36px;${k?'border-top:1px solid var(--line)':''}"><span class="mu" style="width:32px">${k+1}</span><span class="m">${x}</span></div>`).join('')}</div>`).join('')}</div>
+<div class="foot">${likeBtn()}<button class="a" aria-label="Comments">${i('talk')}<span>${total()}</span></button><span class="g"></span><button class="go" style="width:auto;padding:0 20px;height:44px">Save as routine</button></div>`],
+['Your workout, their comment','You decide what stays under your own workout. Deleting is quiet: Leo isn\'t told. Report and block are behind the three dots on every comment.',()=>`<div class="scroll"><div style="height:44px"></div>${me()}</div><div class="shade"><div class="sheet"><div class="grab"></div><div class="px" style="padding-top:8px;padding-bottom:24px"><div class="r" style="gap:12px;background:var(--s2);border-radius:14px;padding:12px;margin-bottom:8px">${av('leo',32)}<div class="g"><p class="xs b">Leo Brandt</p><p class="sm">Depth on that last squat though</p></div></div>
+<button class="li">${i('reply')}<span>Reply</span></button><button class="li">${i('bin')}<span>Delete from my workout</span></button><button class="li">${i('flag')}<span>Report</span></button><button class="li" style="color:var(--red)">${i('ban')}<span>Block Leo</span></button></div></div></div>`],
+['Inbox','Likes are grouped, one line per workout. Comments and replies each get their own, because they may need an answer. No phone alerts.',()=>`<div style="height:28px;flex:none"></div>${bar('Inbox')}<div class="scroll px"><p class="sm b" style="margin:12px 0 4px">New</p>
+${[['leo','<b class="b">Leo</b> commented on your Leg day','"Depth on that last squat though"','5 min',1],['maya','<b class="b">Maya</b> replied to you','"Friday works. Seven?"','20 min',1]].map(r=>`<button class="li" style="padding:12px 0">${av(r[0])}<span class="g"><span class="sm" style="display:block">${r[1]}</span><span class="sm mu one" style="display:block">${r[2]}</span></span><span class="xs mu">${r[3]}</span><span style="width:8px;height:8px;border-radius:4px;background:var(--pri)" aria-label="Unread"></span></button>`).join('')}
+<p class="sm b" style="margin:20px 0 4px">Earlier</p>${[['ana','<b class="b">Ana and 2 others</b> liked your Leg day','','1 d'],['leo','<b class="b">Leo</b> follows you now','','3 d']].map(r=>`<button class="li" style="padding:12px 0">${av(r[0])}<span class="g sm">${r[1]}</span><span class="xs mu">${r[3]}</span></button>`).join('')}</div>`],
+['Loading','The outline has the size of the real card, so nothing jumps.',()=>`<div class="px" style="padding-top:16px;padding-bottom:12px">${seg}</div><div class="post" style="flex:1"><div class="r" style="gap:12px"><span class="sk" style="width:40px;height:40px;border-radius:50%"></span><div><div class="sk" style="width:96px;height:12px"></div><div class="sk" style="width:56px;height:10px;margin-top:8px"></div></div></div><div class="sk" style="width:128px;height:18px;margin-top:20px"></div><div class="r" style="gap:48px;margin-top:20px">${'<div class="sk" style="width:64px;height:28px"></div>'.repeat(3)}</div><div class="sk" style="height:12px;margin-top:24px"></div></div>`,1],
+['Offline','A like or comment is kept on the phone and sent once, later.',()=>`<div class="r mu xs" style="gap:8px;padding:14px 16px">${i('off',16)}Offline. Last updated yesterday.</div><div class="px" style="background:var(--s1);flex:1;padding-top:8px">${com({id:90,p:'sam',ago:'now',x:'Great session, see you Friday?',l:0,wait:1})}</div>${write()}`,1],
+['No comments yet','No empty picture and no pushing. Just the box.',()=>`<div style="background:var(--s1);flex:1;display:flex;flex-direction:column"><div class="r" style="padding:8px 4px 0 16px"><p class="g b" style="font-size:16px">Comments</p><button class="ic" aria-label="Close">${i('x')}</button></div><p class="mu px g" style="padding-top:8px">None yet.</p>${write('Say something to Maya')}</div>`,1],
+['Comments off','Set for all workouts in Privacy, or for this one. What was written is hidden, not deleted.',()=>`<div style="background:var(--s1);flex:1;display:flex;flex-direction:column"><div class="r" style="padding:8px 4px 0 16px"><p class="g b" style="font-size:16px">Comments</p><button class="ic" aria-label="Close">${i('x')}</button></div><p class="mu px" style="padding-top:8px">Maya has turned comments off for this workout. You can still like it.</p></div>`,1],
+['Who liked it','Only you see the names on your own workout. Everyone else sees the number.',()=>`<div style="background:var(--s1);flex:1"><div class="r" style="padding:8px 4px 0 16px"><p class="g b" style="font-size:16px">3 likes</p><button class="ic" aria-label="Close">${i('x')}</button></div><div class="px">${[['ana','@ana.lifts'],['leo','@leo.lifts'],['maya','@maya.holt']].map(([p,h])=>`<button class="li" style="min-height:64px">${av(p)}<span class="g"><span class="sm b" style="display:block">${P[p][0]}</span><span class="xs mu">${h}</span></span></button>`).join('')}</div></div>`,1],
+['A deleted comment','If it has replies, a line stays so they still make sense. Without replies it is simply gone.',()=>`<div style="background:var(--s1);flex:1;display:flex;flex-direction:column"><div class="r" style="padding:8px 4px 0 16px"><p class="g b" style="font-size:16px">Comments</p><button class="ic" aria-label="Close">${i('x')}</button></div><div class="px g">${com({gone:1})}${com({id:91,p:'maya',ago:'48 min',x:'Slept nine hours, that was the trick.',l:1},1)}</div>${write()}</div>`,1],
+];
+const wall=document.getElementById('wall');
+function draw(){const y=document.getElementById('coms')?.scrollTop??0,keep=document.getElementById('tx')?.value??'';wall.innerHTML=F.map(([t,c,f,s])=>`<div><div class="ph${s?' s':''}">${f()}</div><p class="cap"><b>${t}.</b> ${c}</p></div>`).join('');document.getElementById('coms').scrollTop=y;const tx=document.getElementById('tx');tx.value=keep;ready()}
+const ready=()=>document.getElementById('send').classList.toggle('on',!!document.getElementById('tx').value.trim());
+const find=id=>S.all.flatMap(c=>[c,...c.re]).find(c=>c.id===id);
+wall.addEventListener('input',e=>{if(e.target.id==='tx')ready()});
+wall.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.like!==undefined){S.liked=!S.liked;draw()}
+ else if(b.dataset.cl){const c=find(+b.dataset.cl);if(!c)return;S.mine.has(c.id)?(S.mine.delete(c.id),c.l--):(S.mine.add(c.id),c.l++);draw()}
+ else if(b.dataset.reply){const c=find(+b.dataset.reply);if(!c)return;S.root=S.all.find(r=>r===c||r.re.includes(c));S.to=c.p==='sam'?'yourself':P[c.p][0];draw();document.getElementById('tx').focus({preventScroll:true})}
+ else if(b.dataset.cancel!==undefined){S.to=S.root=null;draw()}
+ else if(b.id==='send'){const tx=document.getElementById('tx'),x=tx.value.trim();if(!x)return;const c={id:Date.now(),p:'sam',ago:'now',x,l:0,re:[]};(S.root?S.root.re:S.all).push(c);const top=!S.root;S.to=S.root=null;tx.value='';draw();if(top){const l=document.getElementById('coms');l.scrollTop=l.scrollHeight}}
+});
+const th=document.getElementById('th'),paint=d=>{document.documentElement.dataset.t=d?'dark':'light';th.textContent=d?'Show light':'Show dark'};
+th.onclick=()=>paint(document.documentElement.dataset.t!=='dark');paint(location.hash==='#dark');draw();
+</script>
+</body>
+</html>

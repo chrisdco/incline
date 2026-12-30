@@ -18,7 +18,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 | # | Part | Why here |
 |---|---|---|
 | 0 | Front page; the remaining database tests on every push | Testers see the page first. Neither touches the phone |
-| 1 | Feed, a friend's workout, Cheer, hide one workout | The biggest gap in Friends. The server can already list what the people you follow share |
+| 1 | Feed, a friend's workout, likes and comments, hide one workout | The biggest gap in Friends. The server can already list what the people you follow share |
 | 2 | Profile photo and banner online | A feed without faces looks unfinished |
 | 3 | Save someone's workout or routine | Brings "something from another person becomes mine", which coaching needs too |
 | 4 | Coaching: changes to a routine, then messages, then whole plans | Uses 3, and the message threads we have |
@@ -29,7 +29,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 ## 1. Feed
 
-**Flow.** Home, below today's workout: *Recent workouts* gets **All · Following · Mine** once you follow someone. Before that it is your own list plus one line, "Find people". It opens on All, then remembers. A card opens the workout, read only, in your unit. One tap cheers.
+**Flow.** Home, below today's workout: *Recent workouts* gets **All · Following · Mine** once you follow someone. Before that it is your own list plus one line, "Find people". It opens on All, then remembers. A card opens the workout, read only, in your unit. One tap likes it, one opens the comments.
 
 | Case | What happens |
 |---|---|
@@ -46,17 +46,43 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 **Never in the feed:** a workout still running, notes, photos, gym, effort, body weight.
 
-### Cheer
+### Likes
 
-One per person per workout; tap again to take it back. Nobody cheers their own.
+A heart under every workout, one per person; tap again to take it back. Nobody likes their own.
 
 | Case | What happens |
 |---|---|
 | Offline | Shows at once, sent later. Only the last state is sent |
 | The workout is gone when it arrives | Dropped quietly |
-| Many cheers | One inbox note per workout: "Maya and 2 others cheered Push day". Never a phone alert |
+| Many likes | One inbox note per workout: "Maya and 2 others liked Push day". Never a phone alert |
 | Taken back | The note is corrected, or goes if it was the only one |
-| Blocked, or account deleted | Their cheers go |
+| Blocked, or account deleted | Their likes go |
+
+### Comments
+
+Under the workout, beside the heart. Text only, up to 500 characters. A comment can be liked and replied to; replies go one step in, and a reply to a reply stays in the same thread. Whoever can see the workout can read and write, and the box says so the first time.
+
+**Report, delete and block come in the same release as the first comment, never after.**
+
+| Case | What happens |
+|---|---|
+| Whose decision | You delete your own anywhere, and anyone's under your workout. They aren't told |
+| Comments off | A switch in Privacy for all workouts, and one per workout. What was written is hidden, not deleted |
+| Deleted, with replies | "Comment deleted" stays in its place. Without replies it is gone |
+| Offline | Kept with "Waiting to send", sent once. If the workout is gone by then, you are told and can copy your text |
+| Closed halfway | What you typed is still there, per workout, until you sign out |
+| Someone you blocked writes to a friend | You don't see it, they don't see yours, and the count you see leaves it out |
+| Someone starts a private account | Their comments on others' workouts stay readable there |
+| The workout becomes Only me | Comments go out of sight with it, and come back if it is shared again |
+| The workout is deleted | Its comments too |
+| Many at once | A limit per hour, said plainly |
+| Links and pictures | Links are plain text; no pictures |
+| Inbox | One note per comment on your workout or reply to you, none for your own. Several from one person on one workout are grouped. Never a phone alert |
+| Reported | Hidden for the person who reported it; the owner looks at it and can remove it |
+| Account deleted | Their comments go; replies by others stay under "Comment deleted" |
+| Account download | Holds the comments you wrote and the ones under your workouts |
+
+Not at first: editing (delete and write again), mentions, comments on routines. Tilt never comments.
 
 ### Who sees one workout
 
@@ -217,17 +243,19 @@ Shows only what an invited tester has. Ask and Claude leave the page and its des
 
 One board per group, made in Claude, sample names only, light and dark:
 
-1. **Friends:** Home with the three lists, a friend's workout with Cheer and Save, the save preview, who can see this workout, the empty and offline states.
+1. **Friends:** Home with the three lists, a friend's workout with likes, comments and Save, the save preview, who can see this workout, the empty and offline states.
 2. **Coaching:** the invitation with four switches, the suggestion on Home and its review (also with "you changed this since"), a thread, the coach's list and Sam's page, sending a plan.
 3. **Easing off and the front page:** the three questions, Home while it is on, coming back; the front page on a phone and a desktop.
 
 ## Decided (31 December 2026)
 
 1. **Who can coach:** only the owner during the test week, then anyone a person accepts.
-2. **Who cheered:** names for the person who trained, a number for everyone else.
+2. **Who liked it:** names for the person who trained, a number for everyone else.
 3. **Saving a workout** doesn't tell its maker.
 4. **The streak waits** while someone eases off.
 
+5. **Like instead of Cheer**, because everybody knows it, **and comments** with likes and one level of replies.
+
 Still open: the name and contact address for the terms (the owner's to give).
 
-First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built.
+First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built. Friends: [friends-feed.html](../design/friends-feed.html), in the app's own sizes. It also proposes a calmer Home: "How do you feel?" inside today's card, and the muscle picture only on the workout's own page.
