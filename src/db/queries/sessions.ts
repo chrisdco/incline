@@ -145,6 +145,15 @@ export async function getHistoryStamp(logId: number): Promise<string> {
   return `${r?.n ?? 0}:${r?.at ?? 0}`;
 }
 
+/** kv key: this workout started as a lighter plan session, with half its routine's sets. */
+const lightKey = (logId: number) => `session:${logId}:light`;
+
+/** Fewer sets than the routine were planned: at finish that is not a change to it. */
+export async function isLightWorkout(logId: number): Promise<boolean> {
+  const db = await openDatabase();
+  return (await db.getFirstAsync('SELECT 1 AS light FROM kv WHERE key = ?', lightKey(logId))) != null;
+}
+
 export async function getRestDefaultsForSession(logId: number): Promise<Record<number, number>> {
   const db = await openDatabase();
   const log = await db.getFirstAsync<{ template_id: number | null }>(
@@ -229,7 +238,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
     ]);
   }
 
-  return mutate(['workout_logs', 'set_entries'], async (tx) => {
+  return mutate(['workout_logs', 'set_entries', 'kv'], async (tx) => {
     // New workouts are tagged with the current gym (#243); none = untagged.
     const gymUuid = await readCurrentGymUuid(tx);
     const unit = await readUnit(tx);
@@ -238,6 +247,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       templateId, name, now, gymUuid, logUuid, now, now,
     );
     const logId = res.lastInsertRowId;
+    if (light) await tx.runAsync("INSERT OR REPLACE INTO kv (key, value) VALUES (?, '1')", lightKey(logId));
     const setIds: number[] = [];
     for (const te of teRows) {
       const last = lastByExercise[te.exercise_id] ?? [];
@@ -662,7 +672,7 @@ export async function finishWorkout(
       'UPDATE workout_logs SET ended_at = ?, duration_seconds = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?',
       endedAt, duration, options?.notes ?? null, now, logId,
     );
-    await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
+    await tx.runAsync('DELETE FROM kv WHERE key IN (?, ?)', volatileKey(logId), lightKey(logId));
     if (log.deleted_at != null) await enqueueSetUpserts(tx, restored, log.deleted_at);
     await enqueueSetUpserts(tx, incomplete.map((r) => r.id));
     await enqueueLogUpsert(tx, logId);
@@ -708,7 +718,7 @@ export async function discardWorkout(logId: number): Promise<void> {
     );
     // Discards from Home / Workouts never pass through the engine, so the
     // volatile entry is dropped here, in the same commit (#141).
-    await tx.runAsync('DELETE FROM kv WHERE key = ?', volatileKey(logId));
+    await tx.runAsync('DELETE FROM kv WHERE key IN (?, ?)', volatileKey(logId), lightKey(logId));
     await enqueueSetUpserts(tx, sets.map((s) => s.id));
     await enqueueLogUpsert(tx, logId);
     const log = await tx.getFirstAsync<{ started_at: number; ended_at: number | null }>(

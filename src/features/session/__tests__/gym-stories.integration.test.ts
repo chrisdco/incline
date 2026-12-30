@@ -40,6 +40,13 @@ vi.mock('@/sync/photo-blobs', () => ({
   localPhotoPath: () => 'file:///tmp/photo.jpg',
 }));
 
+/** Today's plan session is marked lighter. */
+const plan = vi.hoisted(() => ({ light: false }));
+vi.mock('@/db/queries/programs', async (original) => ({
+  ...(await original<typeof import('@/db/queries/programs')>()),
+  isLightPlanStart: async () => plan.light,
+}));
+
 let mounted: TestDbHandle | null = null;
 const handle = async () => {
   if (!mounted) throw new Error('the app is not running');
@@ -191,6 +198,15 @@ async function expectScreenIsStored(logId: number) {
   expect(phone.engine.store.getState().session!.sets.map((s) => [s.id, s.weight, s.reps, s.completed])).toEqual(stored);
 }
 
+/** Swap an exercise, as the pick screen does. */
+async function swap(logId: number, from: number, to: number) {
+  await q.replaceExerciseInWorkout(logId, from, to);
+  phone.engine.onReplaced(logId, from, to);
+  await phone.engine.refresh();
+  await settle();
+  await phone.engine.flushWrites();
+}
+
 /** What the coach says about the bench press, before the next workout. */
 const nextBench = async () => (await getSessionSuggestions([BENCH], PUSH, phone.unit))[0];
 
@@ -216,6 +232,7 @@ beforeEach(() => {
   // Only the clock is pretend; promises and timers run for real.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 5, 18, 0));
+  plan.light = false;
   phone = new Phone();
   phone.openApp(true);
 });
@@ -612,6 +629,64 @@ describe('the gym is busy', () => {
     rested(w1); rested(w2);
     // Whichever of the two comes first.
     expect([r1, b1, b2, r2, r3, b3].map(rested)).toEqual([false, true, false, true, false, true]);
+  });
+
+  it('one lift of a superset is swapped after round 1: rest still comes after each round, also after a kill', async () => {
+    await seed({ superset: true });
+    const logId = await phone.start();
+    await phone.log(BENCH, 0, 80, 8);
+    await phone.log(ROW, 0, 60, 8);
+    await swap(logId, BENCH, DB_PRESS);
+    const rested = (exerciseId: number, i: number) => {
+      const before = phone.rests.length;
+      wait(MIN);
+      phone.engine.toggleComplete(phone.sets(exerciseId)[i].id);
+      return phone.rests.length > before;
+    };
+    expect([rested(DB_PRESS, 0), rested(ROW, 1)]).toEqual([false, true]);
+    await phone.engine.flushWrites();
+    await settle();
+    phone.killApp();
+    phone.openApp();
+    await phone.openWorkout(logId);
+    expect([rested(DB_PRESS, 1), rested(ROW, 2)]).toEqual([false, true]);
+  });
+
+  it('a lighter plan session finished as planned: nothing to ask, the routine keeps its sets', async () => {
+    await seed();
+    plan.light = true;
+    const logId = await phone.start();
+    expect(phone.sets()).toHaveLength(2);
+    await phone.log(BENCH, 0, 60, 8);
+    // One set fewer still says nothing about the routine.
+    phone.engine.removeSet(phone.sets()[1].id);
+    await phone.engine.flushWrites();
+    expect((await phone.engine.routinePlan())!.diff).toEqual({ changes: [], structural: false });
+    expect(await phone.engine.finish('update')).toBe(true);
+    expect((await getRoutineForSession(PUSH))!.slots.map((s) => s.sets)).toEqual([3, 3]);
+    expect(await q.isLightWorkout(logId)).toBe(false);
+  });
+
+  it('a lighter plan session with a swap: the swap is offered, with the full number of sets', async () => {
+    await seed();
+    plan.light = true;
+    const logId = await phone.start();
+    await swap(logId, BENCH, DB_PRESS);
+    expect(phone.sets(DB_PRESS)).toHaveLength(2);
+    await phone.log(DB_PRESS, 0, 30, 8);
+    const { diff } = (await phone.engine.routinePlan())!;
+    expect(diff.changes).toMatchObject([{ kind: 'added', exerciseId: DB_PRESS, sets: 3 }, { kind: 'removed', exerciseId: BENCH }]);
+    expect(await phone.engine.finish('update')).toBe(true);
+    expect((await getRoutineForSession(PUSH))!.slots.map((s) => [s.exerciseId, s.sets])).toEqual([[DB_PRESS, 3], [ROW, 3]]);
+  });
+
+  it('a lighter plan session thrown away leaves no mark behind', async () => {
+    await seed();
+    plan.light = true;
+    const logId = await phone.start();
+    expect(await q.isLightWorkout(logId)).toBe(true);
+    await phone.engine.discard();
+    expect(await q.isLightWorkout(logId)).toBe(false);
   });
 
   it('the partner lift is skipped for today: the other one still gets its rest', async () => {
