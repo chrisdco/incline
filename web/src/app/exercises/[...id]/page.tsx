@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { getCatalogExercise, getCustomExercise, getExerciseHistory, getPrefs, getProfile } from "@/lib/queries";
 import { dumbbellLabel, dumbbellPrefKey } from "@/lib/dumbbell-load";
 import { formatDate, formatWeight, kgToDisplay } from "@/lib/format";
+import { localToday, ymdReader } from "@/lib/viewer-day";
 import { Badge, Card, EmptyState, SectionTitle, StatRow } from "@/components/ui";
 import { Mascot } from "@/components/mascot";
 import { liftFace } from "../../../../../src/contracts/visual/mascot";
@@ -28,7 +29,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
 
   const name = exercise.name;
   const muscle = "target_muscle" in exercise ? exercise.target_muscle : exercise.primary_muscle;
-  const [history, profile, prefs] = await Promise.all([
+  const [history, profile, prefs, today] = await Promise.all([
     getExerciseHistory(
       isCustom
         ? { ref_type: "custom", custom_id: (exercise as { id: string }).id }
@@ -36,7 +37,9 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     ),
     getProfile(),
     getPrefs(),
+    localToday(),
   ]);
+  const day = ymdReader(today.tz);
   const weightIs = dumbbellLabel(
     exercise.equipment,
     isCustom
@@ -48,15 +51,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
   // History rows are canonical kg; convert once for every display below.
   const working = history
     .filter((h) => h.weight > 0)
-    .map((h) => ({ ...h, weight: kgToDisplay(h.weight, unit), oneRm: kgToDisplay(h.oneRm, unit) }));
+    .map((h) => ({ ...h, weight: kgToDisplay(h.weight, unit), oneRm: h.oneRm === null ? null : kgToDisplay(h.oneRm, unit) }));
   const heaviest = working.reduce((m, h) => Math.max(m, h.weight), 0);
-  const bestE1rm = working.reduce((m, h) => Math.max(m, h.oneRm), 0);
+  const bestE1rm = working.reduce((m, h) => Math.max(m, h.oneRm ?? 0), 0);
   // Same numbers as the app's Progress tab (last 3 months), in the person's
   // saved section order; sections the web doesn't draw yet are skipped.
   const progress = exerciseProgress(
-    history.map((h) => ({ date: h.startedAt.slice(0, 10), weightKg: h.weight, reps: h.reps })),
+    history.map((h) => ({ date: day(h.startedAt), weightKg: h.weight, reps: h.reps })),
     "3m",
-    new Date().toISOString().slice(0, 10),
+    today.ymd,
   );
   const layout = sanitizeSectionLayouts((prefs as { sectionLayouts?: unknown }).sectionLayouts)[SECTION_SCREENS.exerciseProgress];
   const webSections = resolveSections(EXERCISE_PROGRESS_SECTIONS, layout)
@@ -157,7 +160,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         <Card>
           {working.length >= 2 ? (
             <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none dark:bg-zinc-900" />}>
-              <TrendChart data={working.map((h) => ({ date: h.startedAt.slice(0, 10), value: h.weight }))} unit={unit} />
+              <TrendChart data={working.slice(-60).map((h) => ({ date: day(h.startedAt), value: h.weight }))} unit={unit} />
             </Suspense>
           ) : (
             <p className="text-sm text-zinc-500">Log at least twice to see a trend.</p>
@@ -171,15 +174,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           <EmptyState title="No history yet" description="Sets you log on mobile appear here after sync." />
         ) : (
           <div className="flex flex-col gap-2">
-            {[...history].reverse().slice(0, 30).map((raw) => ({ ...raw, weight: kgToDisplay(raw.weight, unit), oneRm: kgToDisplay(raw.oneRm, unit) })).map((h, i) => (
+            {[...history].reverse().slice(0, 30).map((raw) => ({ ...raw, weight: kgToDisplay(raw.weight, unit), oneRm: raw.oneRm === null ? null : kgToDisplay(raw.oneRm, unit) })).map((h, i) => (
               <Link key={`${h.logId}-${i}`} href={`/workouts/${h.logId}`}>
                 <Card className="py-3 transition-colors motion-reduce:transition-none hover:border-zinc-300 dark:hover:border-zinc-700">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="font-semibold">{formatWeight(h.weight, unit)} × {h.reps}</p>
-                      <p className="text-xs text-zinc-500">{h.logName} · {formatDate(h.startedAt)}</p>
+                      <p className="text-xs text-zinc-500">{h.logName} · {formatDate(h.startedAt, today.tz)}</p>
                     </div>
-                    <p className="text-sm text-zinc-500">e1RM {formatWeight(h.oneRm, unit)}</p>
+                    {h.oneRm !== null ? <p className="text-sm text-zinc-500">e1RM {formatWeight(h.oneRm, unit)}</p> : null}
                   </div>
                 </Card>
               </Link>

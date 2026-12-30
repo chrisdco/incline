@@ -43,7 +43,8 @@ export function toDisplayWeight(value: number, fromUnit: string, displayUnit: st
   return fromUnit === "imperial" ? value / LB_PER_KG : value * LB_PER_KG;
 }
 
-export function formatDateTime(iso: string): string {
+/** `tz`: the viewer's zone (localToday); without it a server page prints its own clock. */
+export function formatDateTime(iso: string, tz?: string): string {
   const d = new Date(iso);
   return d.toLocaleString(undefined, {
     month: "short",
@@ -51,21 +52,15 @@ export function formatDateTime(iso: string): string {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: tz,
   });
 }
 
-export function formatDate(iso: string): string {
+export function formatDate(iso: string, tz?: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: tz,
   });
-}
-
-export function weekStart(d = new Date()): Date {
-  const copy = new Date(d);
-  copy.setHours(0, 0, 0, 0);
-  const day = (copy.getDay() + 6) % 7; // Monday start
-  copy.setDate(copy.getDate() - day);
-  return copy;
 }

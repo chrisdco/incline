@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
+import { okToLeave, setUnsaved } from "@/lib/unsaved";
 import { deleteRoutineAction, saveRoutineAction, searchPickerExercisesAction, type PickerExercise } from "@/lib/routine-actions";
 import type { RoutineExerciseRef } from "../../../src/contracts/templates/routine-form";
 import { estimateRoutineMinutes } from "../../../src/contracts/mcp/tools";
@@ -73,16 +74,17 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
   const minutes = estimateRoutineMinutes(rows);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // No silent loss: browser close/reload and in-app links both ask first.
+  // No silent loss: browser close/reload and in-app links both ask first (the command palette asks through lib/unsaved).
   useEffect(() => {
     if (!dirty) return;
+    setUnsaved("Discard your unsaved changes to this routine?");
     const onUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
       if (!a || a.getAttribute("target") === "_blank" || e.defaultPrevented) return;
-      if (!window.confirm("Discard your unsaved changes to this routine?")) {
+      if (!okToLeave()) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -90,6 +92,7 @@ export function RoutineEditor({ initial }: { initial: EditorInitial }) {
     window.addEventListener("beforeunload", onUnload);
     document.addEventListener("click", onClick, true);
     return () => {
+      setUnsaved(null);
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("click", onClick, true);
     };

@@ -5,6 +5,7 @@ import { Copy, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { cn } from "@/lib/cn";
+import { okToLeave, setUnsaved } from "@/lib/unsaved";
 import { deleteProgramAction, saveProgramAction } from "@/lib/program-actions";
 import { MAX_SLOTS_PER_DAY, PROGRAM_WEEKS, type ProgramSlotRef } from "../../../src/contracts/plans/program-form";
 
@@ -59,14 +60,15 @@ export function ProgramEditor({ initial, routines }: { initial: ProgramEditorIni
   const dropped = slots.filter((s) => s.week > weeks).length;
   const routineName = new Map(routines.map((r) => [r.id, r.name]));
 
-  // No silent loss: browser close/reload and in-app links both ask first.
+  // No silent loss: browser close/reload and in-app links both ask first (the command palette asks through lib/unsaved).
   useEffect(() => {
     if (!dirty) return;
+    setUnsaved("Discard your unsaved changes to this plan?");
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
       if (!a || a.getAttribute("target") === "_blank" || e.defaultPrevented) return;
-      if (!window.confirm("Discard your unsaved changes to this plan?")) {
+      if (!okToLeave()) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -74,6 +76,7 @@ export function ProgramEditor({ initial, routines }: { initial: ProgramEditorIni
     window.addEventListener("beforeunload", onUnload);
     document.addEventListener("click", onClick, true);
     return () => {
+      setUnsaved(null);
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("click", onClick, true);
     };

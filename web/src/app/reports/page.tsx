@@ -1,7 +1,8 @@
 import { IntentLink } from "@/components/intent-link";
 import { Mascot } from "@/components/mascot";
 import { getDashboard } from "@/lib/queries";
-import { formatDate, formatVolume, toDisplayWeight, weekStart } from "@/lib/format";
+import { formatDate, formatVolume, toDisplayWeight } from "@/lib/format";
+import { localToday } from "@/lib/viewer-day";
 import { weekSoFar } from "@/lib/week-so-far";
 import { PageHeader, ROW_LINK, ROWS, SectionTitle, StatRow } from "@/components/ui";
 import { periodMood } from "../../../../src/contracts/visual/mascot";
@@ -9,7 +10,7 @@ import { periodMood } from "../../../../src/contracts/visual/mascot";
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
-  const dashboard = await getDashboard();
+  const [dashboard, { tz }] = await Promise.all([getDashboard(), localToday()]);
   const unit = dashboard.profile?.unit ?? "metric";
   // A running week is compared with the same days of the last one, never with all seven (contracts/progress/so-far).
   const { soFar, volume, sessions } = weekSoFar(dashboard);
@@ -23,7 +24,7 @@ export default async function ReportsPage() {
       <PageHeader title="Reports" context="Your week so far and the one before. Month reports are in the app." />
 
       <div>
-        <SectionTitle>This week, since {formatDate(weekStart().toISOString())}</SectionTitle>
+        <SectionTitle>This week, since {formatDate(dashboard.weekStartsOn, "UTC")}</SectionTitle>
         <StatRow
           stats={[
             { label: "Workouts", value: String(dashboard.weekSessions) },
@@ -65,7 +66,7 @@ export default async function ReportsPage() {
               <IntentLink key={log.id} href={`/workouts/${log.id}`} className={ROW_LINK}>
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{log.name}</span>
-                  <span className="block text-xs text-zinc-500">{formatDate(log.started_at)}</span>
+                  <span className="block text-xs text-zinc-500">{formatDate(log.started_at, tz)}</span>
                 </span>
                 <span className="shrink-0 text-sm font-medium tabular-nums">
                   {formatVolume(dashboard.workingVolumeByLog[log.id] ?? toDisplayWeight(log.total_volume, log.unit, unit), unit)}

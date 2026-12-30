@@ -3,7 +3,8 @@ import { stallContext } from "../../../../src/contracts/plans/plan-adapt";
 import { VolumeChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 
-import { getActiveProgramId, getDashboard, getMuscleSplit, getPlanOverview, getRecords, getTrainingDays, getVolumeSeries, muscleLabels } from "@/lib/queries";
+import { getActiveProgramId, getAllTimeVolume, getDashboard, getMuscleSplit, getPlanOverview, getRecords, getTrainingDays, getVolumeSeries, muscleLabels } from "@/lib/queries";
+import { localToday } from "@/lib/viewer-day";
 import { Card, SectionTitle, StatRow } from "@/components/ui";
 import { formatVolume, formatWeight } from "@/lib/format";
 import { StalledLifts } from "@/components/stalled-lifts";
@@ -53,9 +54,9 @@ function CalendarYear({ days, year }: { days: Map<string, number>; year: number 
 }
 
 export default async function ProgressPage() {
-  const year = new Date().getFullYear();
   // Stats paint first; each heavy section below streams in on its own.
-  const [dashboard, muscles30] = await Promise.all([getDashboard(), getMuscleSplit(30)]);
+  const [dashboard, muscles30, today] = await Promise.all([getDashboard(), getMuscleSplit(30), localToday()]);
+  const year = Number(today.ymd.slice(0, 4));
   const unit = dashboard.profile?.unit ?? "metric";
   // Same facts, words and face as the app's Progress: the running week against the same days last week.
   const { soFar, volume, sessions } = weekSoFar(dashboard);
@@ -82,7 +83,7 @@ export default async function ProgressPage() {
           { label: "Workouts", value: String(dashboard.totalSessions) },
           { label: "In a row", value: `${dashboard.streakWeeks} week${dashboard.streakWeeks === 1 ? "" : "s"}` },
           { label: "Volume this week", value: formatVolume(dashboard.weekVolume, unit) },
-          { label: "Volume, all time", value: formatVolume(dashboard.totalVolume, unit) },
+          { label: "Volume, all time", value: <Suspense fallback="…"><AllTimeVolume unit={unit} /></Suspense> },
         ]}
       />
 
@@ -121,6 +122,10 @@ export default async function ProgressPage() {
       </Card>
     </div>
   );
+}
+
+async function AllTimeVolume({ unit }: { unit: string }) {
+  return formatVolume(await getAllTimeVolume(unit), unit);
 }
 
 async function StalledSection() {
@@ -257,7 +262,7 @@ async function RecordsSection({ unit }: { unit: string }) {
               <span className="ml-2 text-xs text-zinc-500">{r.muscle}</span>
             </td>
             <td>{formatWeight(r.heaviest, unit)}</td>
-            <td>{formatWeight(r.bestE1rm, unit)}</td>
+            <td>{r.bestE1rm > 0 ? formatWeight(r.bestE1rm, unit) : ""}</td>
           </tr>
         ))}
       </tbody>
