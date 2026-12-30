@@ -1,0 +1,601 @@
+-- Friends: follow, requests, block, report and what a follower may read
+-- (docs/decisions/FRIENDS.md; words and limits in src/contracts/social/people.ts,
+-- who sees what in src/contracts/social/visibility.ts).
+--
+-- No client reads or writes these tables. Everything goes through the social_*
+-- functions, which take the caller from the token and name other people by
+-- @handle only. Someone who said no, or blocked, must not be readable off a
+-- row, so this is not the `relationships` table (both sides read that one).
+-- Idempotent. Run after profile.sql, relationships.sql, inbox.sql and access-profiles.sql;
+-- then account-purge.sql.
+
+create table if not exists public.social_settings (
+  user_id text primary key,
+  active boolean not null default true,
+  -- Found by name; off = only by the exact @handle.
+  findable boolean not null default true,
+  -- Followers see workouts from here on, unless share_older.
+  started_at timestamptz not null default now(),
+  share_older boolean not null default false
+);
+create table if not exists public.follows (
+  from_user text not null,
+  to_user text not null,
+  status text not null check (status in ('pending', 'active', 'declined', 'left')),
+  -- The asker took back a request that had already been declined.
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  answered_at timestamptz,
+  primary key (from_user, to_user),
+  check (from_user <> to_user)
+);
+create index if not exists follows_to_idx on public.follows (to_user, status, created_at desc);
+create table if not exists public.blocks (
+  blocker text not null,
+  blocked text not null,
+  created_at timestamptz not null default now(),
+  primary key (blocker, blocked),
+  check (blocker <> blocked)
+);
+create index if not exists blocks_blocked_idx on public.blocks (blocked);
+create table if not exists public.person_reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter text not null,
+  reported text not null,
+  reason text not null check (reason in ('harassment', 'inappropriate', 'impersonation', 'spam', 'other')),
+  note text not null default '' check (char_length(note) <= 500),
+  created_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create index if not exists person_reports_open_idx on public.person_reports (created_at desc) where closed_at is null;
+
+alter table public.social_settings enable row level security;
+alter table public.follows enable row level security;
+alter table public.blocks enable row level security;
+alter table public.person_reports enable row level security;
+revoke all on public.social_settings, public.follows, public.blocks, public.person_reports from anon, authenticated;
+
+-- ---------- rules ----------
+
+-- Mirrors canSee() in visibility.ts; supabase/tests/social-access.sql holds that file's whole truth table.
+create or replace function public.social_can_see(p_viewer text, p_account text, p_section text, p_item text default null)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select case
+    when p_viewer = 'self' then true
+    when p_viewer is null or p_viewer not in ('follower', 'signed_in') then false
+    else case coalesce(p_item, p_section)
+      when 'everyone' then p_viewer = 'follower' or p_account = 'public'
+      when 'followers' then p_viewer = 'follower'
+      else false
+    end
+  end;
+$$;
+
+-- The stored setting for a section, else its default (DEFAULT_VISIBILITY).
+create or replace function public.social_audience(p_visibility jsonb, p_section text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case when p_visibility ->> p_section in ('everyone', 'followers', 'only_me') then p_visibility ->> p_section
+    when p_section in ('goal', 'workouts', 'stats', 'records', 'routines', 'connections') then 'followers'
+    else 'only_me' end;
+$$;
+
+-- May this account use Friends? Every tier may (TIER_DEFAULTS), minus what was switched off.
+create or replace function public.social_allowed(p_user text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select not exists (
+      select 1 from account_access a left join access_profiles p on p.id = a.profile_id
+      where a.user_id = p_user and (a.status = 'suspended'
+        or 'social.follow' = any(coalesce(a.features_off, '{}'))
+        or ('social.follow' = any(coalesce(p.features_off, '{}')) and not 'social.follow' = any(coalesce(a.features_on, '{}')))))
+    and not exists (
+      select 1 from ai_flags f where f.disabled
+        and (f.key = 'feature:social.follow' or (right(f.key, 1) = '*' and starts_with('feature:social.follow', left(f.key, -1)))));
+$$;
+
+-- Switched on, with a handle, and not on the way out.
+create or replace function public.social_on(p_user text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from social_settings s join profiles p on p.user_id = s.user_id
+      where s.user_id = p_user and s.active and p.handle is not null and p.deleted_at is null)
+    and not exists (select 1 from account_deletions d where d.user_id = p_user)
+    and social_allowed(p_user);
+$$;
+
+create or replace function public.social_blocked(p_a text, p_b text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from blocks where (blocker = p_a and blocked = p_b) or (blocker = p_b and blocked = p_a));
+$$;
+
+-- self, follower, signed_in, or null: they don't exist for each other.
+create or replace function public.social_viewer(p_viewer text, p_owner text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p_viewer is null or not social_on(p_viewer) or not social_on(p_owner) then null
+    when p_viewer = p_owner then 'self'
+    when social_blocked(p_viewer, p_owner) then null
+    when exists (select 1 from follows where from_user = p_viewer and to_user = p_owner and status = 'active') then 'follower'
+    else 'signed_in' end;
+$$;
+
+-- An old handle still leads to its owner while it is held.
+create or replace function public.social_user(p_handle text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select user_id from handles
+  where handle = lower(btrim(regexp_replace(coalesce(p_handle, ''), '^@+', '')))
+    and (released_at is null or held_until > now());
+$$;
+
+-- What `p_from` sees of their own follow. A no within 7 days still reads as asked.
+create or replace function public.social_state(p_from text, p_to text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((select case
+      when status = 'active' then 'following'
+      when status = 'pending' then 'requested'
+      when status = 'declined' and not hidden and answered_at > now() - interval '7 days' then 'requested'
+      else 'none' end
+    from follows where from_user = p_from and to_user = p_to), 'none');
+$$;
+
+create or replace function public.social_card(p_me text, p_user text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object('handle', p.handle, 'name', left(p.name, 40), 'account', p.account_visibility,
+    'mine', social_state(p_me, p_user),
+    -- Only a request I can still answer; my own no is over for me.
+    'theirs', coalesce((select case status when 'active' then 'following' when 'pending' then 'requested' end
+      from follows where from_user = p_user and to_user = p_me), 'none'),
+    'blocked', exists (select 1 from blocks where blocker = p_me and blocked = p_user))
+  from profiles p where p.user_id = p_user;
+$$;
+
+-- ---------- me ----------
+
+create or replace function public.social_me()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with me as (select auth.jwt() ->> 'sub' as id)
+  select jsonb_build_object(
+    'on', social_on(me.id),
+    'handle', (select handle from profiles where user_id = me.id),
+    'findable', coalesce((select findable from social_settings where user_id = me.id), true),
+    'share_older', coalesce((select share_older from social_settings where user_id = me.id), false),
+    'requests', (select count(*) from follows f where f.to_user = me.id and f.status = 'pending' and social_on(f.from_user)),
+    'followers', (select count(*) from follows f where f.to_user = me.id and f.status = 'active' and social_on(f.from_user)),
+    'following', (select count(*) from follows f where f.from_user = me.id and f.status = 'active' and social_on(f.to_user)))
+  from me where me.id is not null;
+$$;
+
+-- Null leaves a setting as it is. Switching off hides me at once and keeps my follows for later.
+create or replace function public.social_set(p_on boolean default null, p_findable boolean default null, p_share_older boolean default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+begin
+  if v_me is null or not social_allowed(v_me) then return null; end if;
+  if p_on and not exists (select 1 from profiles where user_id = v_me and handle is not null) then return social_me(); end if;
+  insert into social_settings (user_id, active, findable, share_older)
+    values (v_me, coalesce(p_on, false), coalesce(p_findable, true), coalesce(p_share_older, false))
+  on conflict (user_id) do update set
+    active = coalesce(p_on, social_settings.active),
+    findable = coalesce(p_findable, social_settings.findable),
+    share_older = coalesce(p_share_older, social_settings.share_older);
+  return social_me();
+end;
+$$;
+
+-- ---------- finding and reading ----------
+
+create or replace function public.social_search(p_q text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_q text := lower(btrim(regexp_replace(coalesce(p_q, ''), '^[\s@]+', '')));
+  v_like text;
+begin
+  if v_me is null or not social_on(v_me) or char_length(v_q) not between 2 and 40 then return '[]'; end if;
+  v_like := regexp_replace(v_q, '([\\%_])', '\\\1', 'g') || '%';
+  return coalesce((
+    select jsonb_agg(social_card(v_me, m.user_id) order by m.rank, lower(m.name), m.handle)
+    from (
+      select p.user_id, p.name, p.handle,
+        case when p.handle = v_q then 0
+          when exists (select 1 from follows f where f.status = 'active' and v_me in (f.from_user, f.to_user) and p.user_id in (f.from_user, f.to_user)) then 1
+          else 2 end as rank
+      from profiles p join social_settings s on s.user_id = p.user_id
+      where p.user_id <> v_me
+        and (p.handle = v_q or (s.findable and (p.handle like v_like or lower(p.name) like v_like or lower(p.name) like '% ' || v_like)))
+        and social_on(p.user_id) and not social_blocked(v_me, p.user_id)
+      order by 4, lower(p.name), p.handle
+      limit 20) m), '[]');
+end;
+$$;
+
+create or replace function public.social_person(p_handle text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+  v_as text := social_viewer(v_me, v_id);
+  v_p profiles;
+  v_counts boolean;
+begin
+  if v_id is null or v_me is null then return null; end if;
+  if v_as is null then
+    -- My own block stays visible to me, or I could never undo it.
+    if exists (select 1 from blocks where blocker = v_me and blocked = v_id) then return social_card(v_me, v_id); end if;
+    return null;
+  end if;
+  select * into v_p from profiles where user_id = v_id;
+  v_counts := social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'connections'));
+  return social_card(v_me, v_id) || jsonb_build_object(
+    'bio', v_p.bio,
+    'goal', case when social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'goal')) then v_p.goal end,
+    'workouts', case when social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'workouts')) then
+      (select count(*) from workout_logs w join social_settings s on s.user_id = w.user_id
+        where w.user_id = v_id and w.ended_at is not null and w.deleted_at is null and (s.share_older or w.started_at >= s.started_at)) end,
+    'followers', case when v_counts then (select count(*) from follows where to_user = v_id and status = 'active' and social_on(from_user)) end,
+    'following', case when v_counts then (select count(*) from follows where from_user = v_id and status = 'active' and social_on(to_user)) end);
+end;
+$$;
+
+-- One person's workouts, or everyone I follow (p_handle null). Field by field: never notes, photos, gym or effort.
+create or replace function public.social_workouts(p_handle text default null, p_before timestamptz default null, p_limit integer default 20)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_one text := social_user(p_handle);
+begin
+  if v_me is null or (p_handle is not null and v_one is null) then return '[]'; end if;
+  return coalesce((
+    with people as (
+      select p.user_id, p.handle, p.name, s.started_at, s.share_older
+      from profiles p join social_settings s on s.user_id = p.user_id
+      where (p.user_id = v_one or (p_handle is null and p.user_id in (select to_user from follows where from_user = v_me and status = 'active')))
+        and social_can_see(social_viewer(v_me, p.user_id), p.account_visibility, social_audience(p.visibility, 'workouts'))
+    ), logs as (
+      select w.id, w.name, w.started_at, w.duration_seconds, w.total_volume, o.handle, o.name as person
+      from workout_logs w join people o on o.user_id = w.user_id
+      where w.ended_at is not null and w.deleted_at is null and (o.share_older or w.started_at >= o.started_at)
+        and w.started_at < coalesce(p_before, 'infinity')
+      order by w.started_at desc limit least(greatest(coalesce(p_limit, 20), 1), 50)
+    ), lifts as (
+      select e.workout_log_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
+        count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
+        (array_agg(e.reps order by e.weight desc nulls last, e.reps desc))[1] as reps
+      from set_entries e
+        left join exercises c on e.ref_type = 'catalog' and c.external_id = e.catalog_external_id
+        left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id
+      where e.workout_log_id in (select id from logs) and e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
+      group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
+    )
+    select jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.started_at,
+        'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.total_volume, 0),
+        'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps) order by x.at, x.first, x.name)
+          from lifts x where x.workout_log_id = l.id), '[]')) order by l.started_at desc)
+    from logs l), '[]');
+end;
+$$;
+
+create or replace function public.social_list(p_kind text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+begin
+  if v_me is null or not social_on(v_me) then return '[]'; end if;
+  return coalesce((select jsonb_agg(social_card(v_me, x.id) order by x.at desc) from (
+    select from_user as id, coalesce(answered_at, created_at) as at from follows
+      where to_user = v_me and ((p_kind = 'requests' and status = 'pending') or (p_kind = 'followers' and status = 'active')) and social_on(from_user)
+    union all
+    select to_user, coalesce(answered_at, created_at) from follows
+      where p_kind = 'following' and from_user = v_me and status = 'active' and social_on(to_user)
+    union all
+    select b.blocked, b.created_at from blocks b join profiles p on p.user_id = b.blocked
+      where p_kind = 'blocked' and b.blocker = v_me and p.handle is not null
+    order by at desc limit 500) x), '[]');
+end;
+$$;
+
+-- ---------- changing ----------
+
+-- Follow and block between the same two people never cross.
+create or replace function public.social_lock(p_a text, p_b text)
+returns void
+language sql
+set search_path = public
+as $$
+  select pg_advisory_xact_lock(hashtext('social:' || least(p_a, p_b) || ':' || greatest(p_a, p_b)));
+$$;
+
+create or replace function public.social_follow(p_handle text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+  v_row follows;
+  v_public boolean;
+  v_name text;
+  v_handle text;
+begin
+  if v_me is null or not social_on(v_me) then return 'off'; end if;
+  if v_id is null or v_id = v_me then return 'gone'; end if;
+  perform social_lock(v_me, v_id);
+  if social_viewer(v_me, v_id) is null then return 'gone'; end if;
+  select * into v_row from follows where from_user = v_me and to_user = v_id;
+  if v_row.status = 'active' then return 'following'; end if;
+  select account_visibility = 'public' into v_public from profiles where user_id = v_id;
+  if v_row.status = 'pending' and not v_public then return 'requested'; end if;
+  -- A no is a no for a week: nobody is asked again, and the asker isn't told.
+  if v_row.status = 'declined' and not v_public and v_row.answered_at > now() - interval '7 days' then
+    update follows set hidden = false where from_user = v_me and to_user = v_id;
+    return 'requested';
+  end if;
+  if (select count(*) from follows where from_user = v_me and created_at > now() - interval '24 hours') >= 50 then return 'limit'; end if;
+
+  insert into follows (from_user, to_user, status, answered_at)
+    values (v_me, v_id, case when v_public then 'active' else 'pending' end, case when v_public then now() end)
+  on conflict (from_user, to_user) do update set status = excluded.status, answered_at = excluded.answered_at, hidden = false, created_at = now();
+  select left(coalesce(nullif(btrim(name), ''), '@' || handle), 40), handle into v_name, v_handle from profiles where user_id = v_me;
+  -- Once a day per person, so asking and taking back again isn't a way to nag.
+  if v_row.from_user is null or v_row.created_at < now() - interval '24 hours' then
+    if v_public then
+      perform inbox_notify(v_id, 'follow_new', v_name || ' follows you now', '@' || v_handle, 'person', jsonb_build_object('handle', v_handle), v_me, null);
+    else
+      perform inbox_notify(v_id, 'follow_request', v_name || ' wants to follow you', 'They see nothing until you accept.', 'follow_requests', jsonb_build_object('handle', v_handle), v_me, null);
+    end if;
+  end if;
+  return case when v_public then 'following' else 'requested' end;
+end;
+$$;
+
+-- Unfollow, or take back a request. Nobody is told.
+create or replace function public.social_unfollow(p_handle text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+begin
+  if v_me is null or v_id is null then return false; end if;
+  perform social_lock(v_me, v_id);
+  update follows set
+      hidden = status = 'declined',
+      status = case when status = 'declined' then 'declined' else 'left' end
+    where from_user = v_me and to_user = v_id and status <> 'left';
+  if not found then return false; end if;
+  update inbox_items set deleted_at = now() where user_id = v_id and actor_id = v_me and kind = 'follow_request' and deleted_at is null;
+  return true;
+end;
+$$;
+
+create or replace function public.social_answer(p_handle text, p_accept boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+  v_name text;
+  v_handle text;
+begin
+  if v_me is null or v_id is null or not social_on(v_me) then return false; end if;
+  perform social_lock(v_me, v_id);
+  update follows set status = case when p_accept then 'active' else 'declined' end, answered_at = now(), hidden = false
+    where from_user = v_id and to_user = v_me and status = 'pending';
+  if not found then return false; end if;
+  update inbox_items set read_at = coalesce(read_at, now()), deleted_at = now()
+    where user_id = v_me and actor_id = v_id and kind = 'follow_request' and deleted_at is null;
+  if p_accept then
+    select left(coalesce(nullif(btrim(name), ''), '@' || handle), 40), handle into v_name, v_handle from profiles where user_id = v_me;
+    perform inbox_notify(v_id, 'follow_accepted', v_name || ' said yes', 'You can see what they share now.', 'person', jsonb_build_object('handle', v_handle), v_me, null);
+  end if;
+  return true;
+end;
+$$;
+
+-- Take someone out of my followers. They aren't told.
+create or replace function public.social_remove_follower(p_handle text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+begin
+  if v_me is null or v_id is null then return false; end if;
+  perform social_lock(v_me, v_id);
+  update follows set status = 'left', answered_at = now() where from_user = v_id and to_user = v_me and status = 'active';
+  return found;
+end;
+$$;
+
+-- Ends everything between two people, both ways, coaching too (PEOPLE.md). Unblocking restores nothing.
+create or replace function public.social_block(p_handle text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+begin
+  if v_me is null or v_id is null or v_id = v_me then return false; end if;
+  perform social_lock(v_me, v_id);
+  insert into blocks (blocker, blocked) values (v_me, v_id) on conflict do nothing;
+  delete from follows where (from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me);
+  update relationships set status = 'ended', scopes = '{}', ended_at = now(), ended_by = v_me
+    where status <> 'ended' and ((from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me));
+  update inbox_items set deleted_at = now() where deleted_at is null
+    and (kind like 'follow\_%' or kind like 'coach\_%') and ((user_id = v_me and actor_id = v_id) or (user_id = v_id and actor_id = v_me));
+  return true;
+end;
+$$;
+
+create or replace function public.social_unblock(p_handle text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from blocks where blocker = auth.jwt() ->> 'sub' and blocked = social_user(p_handle);
+  return found;
+end;
+$$;
+
+create or replace function public.social_report(p_handle text, p_reason text, p_note text default '')
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_id text := social_user(p_handle);
+begin
+  if v_me is null or v_id is null or v_id = v_me then return false; end if;
+  -- Only someone I can see, or just blocked.
+  if social_viewer(v_me, v_id) is null and not exists (select 1 from blocks where blocker = v_me and blocked = v_id) then return false; end if;
+  -- Telling us twice in a day is one report.
+  if exists (select 1 from person_reports where reporter = v_me and reported = v_id and created_at > now() - interval '24 hours') then return true; end if;
+  if (select count(*) from person_reports where reporter = v_me and created_at > now() - interval '24 hours') >= 20 then return false; end if;
+  insert into person_reports (reporter, reported, reason, note) values (v_me, v_id, p_reason, left(btrim(coalesce(p_note, '')), 500));
+  perform inbox_notify_admins('person_report', 'Someone reported @' || (select handle from profiles where user_id = v_id), 'Reason: ' || p_reason,
+    'admin_person', jsonb_build_object('person', v_id), v_me);
+  return true;
+end;
+$$;
+
+-- ---------- where it meets the rest ----------
+
+-- Going public lets anyone follow, so the people already waiting are in.
+create or replace function public.social_went_public()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update follows set status = 'active', answered_at = now() where to_user = new.user_id and status = 'pending';
+  update inbox_items set deleted_at = now() where user_id = new.user_id and kind = 'follow_request' and deleted_at is null;
+  return null;
+end;
+$$;
+drop trigger if exists social_went_public on public.profiles;
+create trigger social_went_public after update of account_visibility on public.profiles
+  for each row when (old.account_visibility = 'private' and new.account_visibility = 'public') execute function public.social_went_public();
+
+-- A blocked pair can't start coaching; the coach reads it as "not now".
+create or replace function public.social_guard_coach()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if social_blocked(new.from_user, new.to_user) then return null; end if;
+  return new;
+end;
+$$;
+drop trigger if exists social_guard_coach on public.relationships;
+create trigger social_guard_coach before insert on public.relationships
+  for each row execute function public.social_guard_coach();
+
+-- ---------- who may call what ----------
+
+do $$
+declare
+  f regprocedure;
+begin
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'social\_%' loop
+    execute format('revoke all on function %s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array['social_me()', 'social_set(boolean,boolean,boolean)', 'social_search(text)', 'social_person(text)',
+    'social_workouts(text,timestamptz,integer)', 'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
+    'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)']::regprocedure[] loop
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';
