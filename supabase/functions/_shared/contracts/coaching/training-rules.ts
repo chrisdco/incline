@@ -112,6 +112,18 @@ export const TRAINING_RULES: readonly TrainingRule[] = [
     since: '2026-12-22',
   },
   {
+    id: 'step-size',
+    group: 'Next time',
+    title: 'One step is 2.5 kg or 5 lb',
+    says: 'Weight goes up and down by 2.5 kg or 5 lb, or by what the gym’s plates allow. A step picked for an exercise always wins.',
+    why: 'It is the step most gyms have. It is a big one on a light lift, so anyone who wants a smaller step can pick it.',
+    grade: 'C',
+    sources: [CONVENTION],
+    code: 'coaching/load-step.ts loadSteps',
+    since: '2026-12-30',
+    revisit: 'Suggested vs used weight (suggestion_override) on light lifts; asking during setup whether someone wants smaller steps.',
+  },
+  {
     id: 'reps-after-jump',
     group: 'Next time',
     title: 'After adding weight, aim for the reps you can expect',

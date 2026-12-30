@@ -19,7 +19,7 @@ export default async function ProgramsPage() {
       {programs.length === 0 ? (
         <EmptyState
           title="No plans yet"
-          description="A plan sets your weeks: which routine on which day, with lighter weeks built in. The AI plan builder is in the app."
+          description="A plan sets your weeks: which routine on which day, with lighter weeks built in."
           steps={[{ label: "Make one from your routines", hint: "Choose a routine for each day", href: "/programs/new" }]}
         />
       ) : (

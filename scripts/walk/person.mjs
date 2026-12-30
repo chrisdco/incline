@@ -14,7 +14,7 @@ export class Person {
     this.base = base;
     this.out = out;
     page.setDefaultTimeout(WAIT);
-    page.on('pageerror', (e) => this.#errors.push(e.message.split('\n')[0]));
+    page.on('pageerror', (e) => this.#errors.push([e.message.split('\n')[0], ...[...String(e.stack).matchAll(/at (?:async )?([\w.$ ]+) \(/g)].slice(0, 8).map((m) => m[1])].join(' < ')));
   }
 
   crashes() {
@@ -100,7 +100,12 @@ export class Person {
   async type(what, value, { first = false, exact = false } = {}) {
     let el = await this.#find(what, { exact });
     if (first) el = await this.#firstInFront(what);
-    await el.evaluate((x) => x.focus());
+    // A field on a screen that is still sliding in can't take the focus yet, and nobody types without a cursor.
+    const until = Date.now() + WAIT;
+    while (!(await el.evaluate((x) => (x.focus(), document.activeElement === x)))) {
+      if (Date.now() > until) throw new Error(`"${what}" never took the focus${this.#errors.length ? `; the app threw: ${this.#errors[0]}` : ''}`);
+      await this.page.waitForTimeout(50);
+    }
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.type(value);
     await this.page.waitForTimeout(200);
@@ -130,11 +135,13 @@ export class Person {
     }, days * 86_400_000);
   }
 
-  async signUp(name = 'Sam') {
+  /** `newAccount`: only what a stranger's account gets, instead of everything. */
+  async signUp(name = 'Sam', { newAccount = false } = {}) {
+    if (newAccount) await this.page.addInitScript(() => localStorage.setItem('walk-as', 'new-account'));
     await this.open();
     await this.see('Welcome to Incline', { timeout: 60_000 });
     await this.page.locator('input').first().fill(name);
-    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', 'Skip', 'Not now']) await this.tap(step);
+    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', ...(newAccount ? ['Start training'] : ['Skip', 'Not now'])]) await this.tap(step);
     await this.see(`train, ${name}`);
   }
 

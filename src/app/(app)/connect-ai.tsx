@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FeatureGate } from '@/components/common/feature-gate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Copy, Eye, History, PencilLine, Plus, RotateCcw, Share2, Trash2, Undo2 } from 'lucide-react-native';
 
@@ -66,6 +67,14 @@ function activitySubtitle(a: ActivityItem): string {
 }
 
 export default function ConnectAiScreen() {
+  return (
+    <FeatureGate feature="mcp" name="Connected AI">
+      <ConnectAi />
+    </FeatureGate>
+  );
+}
+
+function ConnectAi() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isSignedIn, getToken } = useAppAuth();

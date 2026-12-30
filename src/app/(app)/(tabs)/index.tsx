@@ -29,7 +29,7 @@ import { useActiveSession } from '@/hooks/use-active-session';
 import { AskNoteSource } from '@/components/ai/ask-note-source';
 import { useHomeCoachingContext } from '@/hooks/use-home-coaching-context';
 import { useSettings } from '@/store/settings-store';
-import { WeekStrip } from '@/components/home/week-strip';
+import { WeekLine } from '@/components/home/week-strip';
 import { WorkoutFeedCard } from '@/components/workout/workout-feed-card';
 import { useShallow } from 'zustand/react/shallow';
 import { useActiveWorkout } from '@/store/active-workout-store';
@@ -245,7 +245,7 @@ export default function HomeScreen() {
   const heroDataReady = todaySlot != null || suggested != null;
   const heroLoading = !heroDataReady && (sugLoading || todayLoading);
 
-  // The week strip already says the weekly goal; its card would repeat it.
+  // The week line already says the weekly goal; its card would repeat it.
   const homeCards = contextCards.filter((c) => c.kind !== 'weekly_goal');
 
   const renderHeader = () => (
@@ -261,8 +261,8 @@ export default function HomeScreen() {
         )}
       </View>
       {hasData ? (
-        <View className="mt-4">
-          <WeekStrip
+        <View className="mt-1">
+          <WeekLine
             trainedAt={feed.items.filter((w) => w.isComplete).map((w) => w.startedAt)}
             weekStartsOn={weekStartsOn}
             goal={weeklyWorkoutGoal}
@@ -468,6 +468,7 @@ export default function HomeScreen() {
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={startNewAndDiscard}

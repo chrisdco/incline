@@ -1,7 +1,7 @@
 -- Coach links (docs/decisions/PEOPLE.md §2; rules in src/contracts/people/coach.ts).
 -- One row per link between two people. The friend decides what the coach may
 -- see (`scopes`), can change it and can end it; the coach can end it too.
--- `follow` rows (social) will join the same table later.
+-- Follows live apart, in social.sql: nobody may read a no or a block (docs/decisions/FRIENDS.md).
 --
 -- People read their own rows and never write the table: the friend answers
 -- through coach_answer(), changes scopes through coach_set_scopes(), and

@@ -24,6 +24,8 @@ import { useToast } from '@/components/ui/toast';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useSettings } from '@/store/settings-store';
 import { startWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurations } from '@/db/queries';
+import { useShallow } from 'zustand/react/shallow';
+import { stepPrefs } from '@/contracts/coaching/load-step';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { formatVolume } from '@/db/calc';
 import { formatRest } from '@/lib/format-rest';
@@ -42,14 +44,15 @@ export default function WorkoutPreviewScreen() {
   const unit = useSettings((s) => s.unit);
   const showSessionGhost = useSettings((s) => s.showSessionGhost);
   const exerciseWeightUnits = useSettings((s) => s.exerciseWeightUnits);
+  const steps = useSettings(useShallow(stepPrefs));
   // Runs alongside the template read (not after it) and stays cached per
   // template, so reopening a routine paints its suggestions immediately.
   const { data: assist } = useDbQuery(
     TABLES.coaching,
-    ['templateAssist', templateId, unit, exerciseWeightUnits, showSessionGhost],
+    ['templateAssist', templateId, unit, exerciseWeightUnits, showSessionGhost, steps],
     async () => {
       const [suggestions, ghost, typical] = await Promise.all([
-        getTemplateSuggestions(templateId, unit, exerciseWeightUnits),
+        getTemplateSuggestions(templateId, unit, exerciseWeightUnits, { steps }),
         showSessionGhost ? getSessionGhost({ templateId }) : Promise.resolve(null),
         getTypicalDurations([templateId]),
       ]);
@@ -205,6 +208,7 @@ export default function WorkoutPreviewScreen() {
       />
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={startNewAndDiscard}

@@ -10,16 +10,15 @@ import { Badge } from '@/components/ui/badge';
 import { Tappable } from '@/components/ui/tappable';
 import { WHATS_NEW_ICONS } from '@/components/whats-new/icons';
 import { needsNewerBuild } from '@/components/whats-new/needs-build';
-import { changelog, KIND_LABELS, kindOf, levelOf, newDotIds, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { changelog, KIND_LABELS, kindOf, levelOf, newDotIds, newsFor, type WhatsNewItem } from '@/contracts/releases/whats-new';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { useFeature } from '@/lib/access';
 import { useSettings } from '@/store/settings-store';
 
 type Row = { kind: 'day'; date: string } | { kind: 'item'; item: WhatsNewItem };
 
-const ROWS: Row[] = changelog().flatMap((d) => [
-  { kind: 'day', date: d.date } as Row,
-  ...d.items.map((item) => ({ kind: 'item', item }) as Row),
-]);
+const rowsOf = (pack: readonly WhatsNewItem[]): Row[] =>
+  changelog(pack).flatMap((d) => [{ kind: 'day', date: d.date } as Row, ...d.items.map((item) => ({ kind: 'item', item }) as Row)]);
 
 function dayLabel(iso: string): string {
   const d = new Date(`${iso}T12:00:00`);
@@ -34,6 +33,8 @@ function dayLabel(iso: string): string {
  */
 export default function ChangelogScreen() {
   const router = useRouter();
+  const ask = useFeature('ai.ask');
+  const rows = rowsOf(newsFor((k) => k !== 'ai.ask' || ask));
   const dismiss = useSettings((s) => s.dismissAnnouncement);
   const [fresh] = useState(() => new Set(newDotIds(useSettings.getState().dismissedAnnouncementIds, Date.now())));
 
@@ -44,7 +45,7 @@ export default function ChangelogScreen() {
   return (
     <View className="flex-1 bg-background">
       <FlashList
-        data={ROWS}
+        data={rows}
         keyExtractor={(r) => (r.kind === 'day' ? `d-${r.date}` : r.item.id)}
         getItemType={(r) => r.kind}
         contentContainerStyle={SCREEN_CONTENT}

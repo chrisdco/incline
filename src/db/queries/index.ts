@@ -80,6 +80,7 @@ export {
 export {
   getWorkoutMuscleSplit,
   getActiveWorkout,
+  getOpenWorkout,
   getWorkoutLog,
   getRestDefaultsForSession,
   startWorkout,

@@ -62,6 +62,12 @@ you didn't touch stays put (`src/contracts/workout-time.ts`).
 
 - **Left open** (3 hours or more with nothing logged and no pause): Finish ends the
   workout at its last set and says so; the idle hours are not training time.
+  - The app asks "Still training?" at launch, on coming back and from the workout
+    bar (its clock stops): finish at the last set, keep going, or discard. It
+    never closes a workout by itself: a long gap can also be a real break, and a
+    workout closed behind someone's back is worse than one question.
+  - Starting another workout offers to finish and save the open one before
+    deleting it.
 - Duration is **active time**. A paused session has finish − start > duration;
   edits shift duration by the same delta so the paused gap survives, and the
   Duration row says "N min paused not counted".

@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { aboutFromParams } from '@/ai/ask-about';
 import { AskAmbientBand } from '@/components/ai/ask-ambient';
 import { ChatThread } from '@/components/ai/chat-thread';
+import { FeatureGate } from '@/components/common/feature-gate';
 import { Icon } from '@/components/common/icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,14 @@ import { chatThreadsQuery } from '@/lib/query-keys';
 
 /** An Ask thread. `id` is the thread uuid; a new one exists once the first question is saved. */
 export default function ChatPage() {
+  return (
+    <FeatureGate feature="ai.ask" name="Ask">
+      <Chat />
+    </FeatureGate>
+  );
+}
+
+function Chat() {
   const router = useRouter();
   const { id, q, aboutKind, aboutLabel, aboutRef } = useLocalSearchParams<{ id: string; q?: string; aboutKind?: string; aboutLabel?: string; aboutRef?: string }>();
   const about = aboutFromParams({ aboutKind, aboutLabel, aboutRef });

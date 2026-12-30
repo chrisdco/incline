@@ -1,6 +1,7 @@
 import { getAuthedSupabase } from '@/sync/supabase-auth';
 import type { GetToken } from '@/sync/supabase-auth';
 import { setClaimedHandle } from '@/db/queries/profile';
+import { queryClient } from '@/lib/query-client';
 import { CLAIM_REFUSAL_COPY, validateHandle, type ClaimRefusal } from '@/contracts/social/handle';
 
 export type ClaimResult = { ok: true; handle: string } | { ok: false; message: string };
@@ -22,6 +23,8 @@ export async function claimHandle(raw: string, getToken: GetToken): Promise<Clai
     return { ok: false, message: CLAIM_REFUSAL_COPY[res?.reason ?? 'invalid'] ?? CLAIM_REFUSAL_COPY.invalid };
   }
   await setClaimedHandle(res.handle);
+  // Friends waits for a username.
+  void queryClient.invalidateQueries({ queryKey: ['social'] });
   return { ok: true, handle: res.handle };
 }
 

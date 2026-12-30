@@ -353,6 +353,7 @@ export default function WorkoutsScreen() {
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={startNewAndDiscard}

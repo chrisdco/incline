@@ -6,6 +6,7 @@ import {
   sanitizeDumbbellLoads,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { sanitizeWeightSteps } from '@/contracts/coaching/load-step';
 import { sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { DEFAULT_ACCENT_THEME } from '@/lib/accent-themes';
@@ -27,6 +28,7 @@ export const ACCOUNT_PREF_KEYS = [
   'progressionAutonomy',
   'dumbbellLoadDefault',
   'exerciseDumbbellLoads',
+  'exerciseWeightSteps',
   'mascot',
   'hiddenSeedTemplates',
   'sectionLayouts',
@@ -59,6 +61,8 @@ export type AccountPrefsPayload = {
   dumbbellLoadDefault: DumbbellLoad;
   /** exerciseRefKey → 'each' | 'total'; overrides the default per exercise. */
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
+  /** exerciseRefKey → the step its weight goes up by, in its display unit. */
+  exerciseWeightSteps: Record<string, number>;
   /** The little character's look, or 'off' (contracts/visual/mascot). */
   mascot: MascotPref;
   /**
@@ -87,6 +91,7 @@ export const ACCOUNT_PREF_DEFAULTS: AccountPrefsPayload = {
   progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
   dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
   exerciseDumbbellLoads: {},
+  exerciseWeightSteps: {},
   mascot: DEFAULT_MASCOT,
   hiddenSeedTemplates: [],
   sectionLayouts: {},
@@ -136,6 +141,7 @@ export function pickAccountPrefs(state: Record<string, unknown>): AccountPrefsPa
       ? state.dumbbellLoadDefault
       : DUMBBELL_LOAD_DEFAULT,
     exerciseDumbbellLoads: sanitizeDumbbellLoads(state.exerciseDumbbellLoads),
+    exerciseWeightSteps: sanitizeWeightSteps(state.exerciseWeightSteps),
     mascot: isMascotPref(state.mascot) ? state.mascot : DEFAULT_MASCOT,
     hiddenSeedTemplates: sanitizeSeedIds(state.hiddenSeedTemplates),
     sectionLayouts: sanitizeSectionLayouts(state.sectionLayouts),

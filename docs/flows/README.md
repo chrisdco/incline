@@ -14,29 +14,30 @@ files like any note. `pnpm flows` checks them.
 <!-- summary:start -->
 | Part | Flow | Test | Walk | Phone | Gap |
 |---|---|---|---|---|---|
-| [Starting out](1-start.md) | Install and sign up | 2 | 4 | 1 |  |
+| [Starting out](1-start.md) | Install and sign up | 2 | 5 | 1 |  |
 | [Starting out](1-start.md) | Signing in on a second phone | 3 |  | 1 |  |
 | [Starting out](1-start.md) | Moving from another app | 3 |  |  | 1 |
 | [Doing a workout](2-workout.md) | Decide what to train | 2 | 3 | 1 |  |
 | [Doing a workout](2-workout.md) | Log sets | 7 | 4 | 1 | 1 |
 | [Doing a workout](2-workout.md) | Rest | 3 |  | 1 |  |
 | [Doing a workout](2-workout.md) | The gym gets in the way | 2 | 2 |  |  |
-| [Doing a workout](2-workout.md) | Interrupted | 4 | 1 | 1 |  |
+| [Doing a workout](2-workout.md) | Interrupted | 4 | 3 | 1 |  |
 | [Doing a workout](2-workout.md) | Finish | 3 | 3 |  |  |
 | [Afterwards](3-after.md) | Fix or delete an old workout | 3 | 2 |  |  |
 | [Afterwards](3-after.md) | See progress | 4 | 1 |  | 2 |
 | [Afterwards](3-after.md) | Body | 2 | 1 | 1 | 1 |
 | [Routines and plans](4-plan.md) | Make a routine | 2 | 3 |  |  |
 | [Routines and plans](4-plan.md) | Follow a plan | 3 | 2 |  |  |
-| [Routines and plans](4-plan.md) | What the coach suggests | 3 |  |  | 2 |
+| [Routines and plans](4-plan.md) | What the coach suggests | 4 | 1 |  | 1 |
 | [Routines and plans](4-plan.md) | Settings that change a workout | 2 | 1 | 1 |  |
 | [Ask and AI](5-ask.md) | Ask a question | 4 |  | 1 |  |
 | [Ask and AI](5-ask.md) | Choose what AI may use | 1 | 1 |  |  |
 | [Other people, account and sync](6-people.md) | Two phones | 3 |  | 1 |  |
-| [Other people, account and sync](6-people.md) | A coach, a friend | 1 |  |  | 1 |
+| [Other people, account and sync](6-people.md) | A coach, a friend | 1 | 1 |  | 1 |
+| [Other people, account and sync](6-people.md) | Friends | 3 | 1 | 1 | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 2 |  |  | 1 |
-| | **Total: 109 cases** | **61** | **28** | **11** | **9** |
+| | **Total: 120 cases** | **65** | **34** | **12** | **9** |
 <!-- summary:end -->
 
 ## Using it

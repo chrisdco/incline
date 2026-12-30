@@ -16,7 +16,7 @@ export default function AccessPausedScreen() {
       <EmptyState
         mood="sleep"
         title="Your access is paused"
-        description="Ask and connected AI apps are off for now. Your workouts are safe on this phone and you can keep logging."
+        description="Some features are off for now. Your workouts are safe on this phone and you can keep logging."
         steps={[
           { label: 'Keep logging', hint: 'Back to your workouts', onPress: () => router.back() },
           { label: 'Ask why', hint: 'Send a message to Incline', onPress: () => router.push('/feedback?topic=question' as Href) },

@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { useAiSettings } from '@/ai/byok';
 import { useAppAuth } from '@/auth/use-app-auth';
-import { parseClientAccess, showsFeature, type ClientAccess, type FeatureKey } from '@/contracts/access/features';
+import { FEATURES, parseClientAccess, showsAnyAi, showsFeature, type ClientAccess, type FeatureKey } from '@/contracts/access/features';
 import { parseStartingDefaults, type StartingDefaults } from '@/contracts/access/invites';
 import { kvStorage } from '@/db/kv';
-import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
+import { isDevAuthBypassEnabled, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import type { GetToken } from '@/sync/supabase-auth';
 
 /**
@@ -73,15 +72,32 @@ export function useStartingDefaults(): StartingDefaults {
   return useMyAccess().data?.starting ?? NO_DEFAULTS;
 }
 
+/** The dev sign-in has no server to ask: everything is on, unless a walk plays a new account. */
+function devAccess(): ClientAccess | null {
+  if (globalThis.localStorage?.getItem('walk-as') === 'new-account') return null;
+  return { status: 'active', features: [...FEATURES] };
+}
+const DEV = isDevAuthBypassEnabled() ? { access: devAccess() } : null;
+
 function useAccess(): ClientAccess | null {
   const { userId } = useAppAuth();
-  return useAccessStore((s) => (s.userId && s.userId === userId ? s.access : null));
+  const mine = useAccessStore((s) => (s.userId && s.userId === userId ? s.access : null));
+  return DEV ? DEV.access : mine;
 }
 
-/** Show this feature's entry points? True until the server has said otherwise. */
+/** False until the server has answered once for this account. */
+export function useAccessKnown(): boolean {
+  return useAccess() != null || DEV != null;
+}
+
+/** Show this feature's entry points? Until the server has answered: what a new account gets. */
 export function useFeature(key: FeatureKey): boolean {
-  const ownKey = useAiSettings((s) => s.byok != null);
-  return showsFeature(useAccess(), key, ownKey);
+  return showsFeature(useAccess(), key);
+}
+
+/** Anything AI for this account? Its settings, setup step and wording hang on this. */
+export function useAnyAi(): boolean {
+  return showsAnyAi(useAccess());
 }
 
 export function useAccessPaused(): boolean {

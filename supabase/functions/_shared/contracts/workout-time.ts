@@ -86,6 +86,27 @@ export function retimeWorkout(t: WorkoutTimes, change: RetimeChange, now: number
 /** Nothing logged for longer than this, and not paused: the workout was left open. */
 export const LEFT_OPEN_MS = 3 * 60 * 60 * 1000;
 
+/** An open workout, as far as "is anyone still training?" needs it. */
+export interface OpenWorkout {
+  id: number;
+  name: string;
+  startedAt: number;
+  /** When the last set was ticked; null = none yet. */
+  lastSetAt: number | null;
+  paused: boolean;
+}
+
+/**
+ * Forgotten: nothing logged for hours and not paused. The app then asks, and
+ * never closes it by itself (WORKOUT-SETS.md "Left open"). Returns the moment
+ * it went quiet, or null while it still looks like training.
+ */
+export function leftOpenSince(w: OpenWorkout, now: number): number | null {
+  if (w.paused) return null;
+  const last = Math.max(w.startedAt, w.lastSetAt ?? 0);
+  return now - last > LEFT_OPEN_MS ? last : null;
+}
+
 /**
  * Times to close a workout with. One left open overnight ends at its last
  * set, and long stretches with nothing logged don't count as training. Also

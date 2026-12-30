@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FeatureGate } from '@/components/common/feature-gate';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react-native';
 
 import { applyAiAction, recordAiFeedback, revertAiActivity } from '@/ai/activity';
@@ -237,6 +238,14 @@ function SetupRow<T extends string | number>({
 }
 
 export default function PlanBuilderScreen() {
+  return (
+    <FeatureGate feature="ai.plans" name="Building plans with AI">
+      <PlanBuilder />
+    </FeatureGate>
+  );
+}
+
+function PlanBuilder() {
   const router = useRouter();
   const { toast } = useToast();
   const { userId, getToken } = useAppAuth();

@@ -3,13 +3,13 @@ import { cache } from "react";
 
 import { auth } from "@/lib/auth";
 import { DEMO } from "@/lib/demo/flag";
-import { parseClientAccess, type ClientAccess } from "../../../src/contracts/access/features";
+import { FEATURES, parseClientAccess, type ClientAccess } from "../../../src/contracts/access/features";
 
 /**
  * What this account can use (docs/decisions/ACCESS.md), from the same
  * `people/me` the phone reads. Only hides what is off; every function still
  * checks. Kept for 5 minutes per account so pages don't wait on it, and null
- * when unknown, which shows everything rather than hiding on a guess.
+ * when unknown, which shows what a new account gets.
  */
 export type WebAccess = { access: ClientAccess | null; admin: boolean };
 
@@ -20,7 +20,7 @@ export const accessTag = (userId: string) => `access:${userId}`;
 export const ACCESS_TAG = "access";
 
 export const getMyAccess = cache(async (): Promise<WebAccess> => {
-  if (DEMO) return { access: null, admin: true };
+  if (DEMO) return { access: { status: "active", features: [...FEATURES] }, admin: true };
   const { userId, getToken } = await auth();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { DEMO } from "./flag";
 import { demoTables } from "./fixtures";
+import { fakeFriends } from "./friends.mjs";
 
 /**
  * A small in-memory stand-in for the Supabase client, enough for the query
@@ -21,7 +22,7 @@ type Row = Record<string, unknown>;
 const LATENCY = Number(process.env.INCLINE_DEMO_LATENCY) || 0;
 type Tables = Record<string, Row[]>;
 
-const g = globalThis as unknown as { __inclineDemoDb?: Tables };
+const g = globalThis as unknown as { __inclineDemoDb?: Tables; __inclineDemoFriends?: ReturnType<typeof fakeFriends> };
 function db(): Tables {
   g.__inclineDemoDb ??= demoTables(DEMO === "empty");
   return g.__inclineDemoDb;
@@ -269,6 +270,7 @@ export function demoClient(): SupabaseClient {
         else Object.assign(coach, { status: "ended", scopes: [] });
         return { data: true, error: null };
       }
+      if (name.startsWith("social_")) return { data: (g.__inclineDemoFriends ??= fakeFriends(true))(name, args), error: null };
       if (name !== "thread_send") return { data: null, error: { message: "Not available in demo mode" } };
       const now = new Date().toISOString();
       const threads = (db().threads ??= []);

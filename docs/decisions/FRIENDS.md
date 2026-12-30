@@ -1,0 +1,51 @@
+# Friends: how it all connects
+
+Decided 30 December 2026. The screens are in [friends.html](../design/friends.html).
+This page is the map. Other pages keep their detail and link here:
+[PEOPLE](PEOPLE.md) (coaching, overlaps), [PROFILE](PROFILE.md) (sections, usernames), [INBOX](INBOX.md), [SPACES](SPACES.md) (proposed).
+
+## One question, one answer
+
+Every surface asks the server the same thing: **what is this person to me?**
+
+| Answer | When | Sees |
+|---|---|---|
+| nobody | either has Friends off, is leaving, or blocked the other | nothing, same words as "no such person" |
+| signed in | Friends on for both | the header; on a public account also what is set to Everyone |
+| follower | their follow was accepted | also what is set to Followers |
+| self | it is me | everything |
+| coach | a separate yes, with its own scopes | only those scopes; following adds nothing to it, and it adds nothing to following |
+
+- Words, states and limits: `src/contracts/social/people.ts`. Who sees what: `canSee` in `visibility.ts`. Coaches: `coachCan` in `people/coach.ts`.
+- The server decides: `social_viewer()` and `social_can_see()` in `supabase/social.sql`. Its test holds the whole `canSee` table, and `social-people.test.ts` checks that both are the same.
+- **A new surface (feed, cheers, copying, groups, Ask, MCP) calls these two. It never reads someone else's rows itself.**
+
+## What each thing does to the others
+
+| When | Following | Coaching | Inbox | Workouts |
+|---|---|---|---|---|
+| Ask, private account | waits | – | they get a note, once a day per person | nothing yet |
+| Follow, public account | at once | – | they get a note | what is set to Everyone or Followers |
+| Yes | one way; following back is its own step | – | the asker gets a note | from the day Friends was turned on, older ones by choice |
+| No | the asker keeps seeing "Requested"; asking again is quiet for 7 days | – | the note goes, nobody is told | – |
+| Unfollow, or remove a follower | ends | stays | nobody is told | gone at once |
+| Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways; unblocking restores nothing |
+| Private to public | everyone waiting is let in | – | their notes go | – |
+| Public to private | followers stay | – | – | followers only |
+| Friends off | hidden, kept for later | stays | – | hidden from everyone |
+| Account deleted | goes, both ways | goes | goes | go |
+| Report | nothing changes | – | the owner gets a note | – |
+
+Never shared here, whatever the settings: notes, photos, gym, effort, body weight, measurements.
+
+## Why this way
+
+- **Off until turned on.** Like Strava's per-activity audience and Instagram's private accounts, but private is the default.
+- **Nobody is told about a no, a removal or a block.** So follows are not in `relationships`, which both sides can read; no client reads these tables at all.
+- **Report and block came with the first version.** Both app stores ask for it once people see each other's content.
+- **Accounts are named by username** between people, never by account id.
+
+## Not yet
+
+The Home feed (`social_workouts` without a name already answers it), Cheer, copying a routine, hiding one workout, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
+Coaching gets its own pass: walked with two accounts, then plan proposals.

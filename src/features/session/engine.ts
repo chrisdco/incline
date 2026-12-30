@@ -17,6 +17,7 @@ import { shouldStartRestAfterComplete } from '@/lib/superset-rest';
 
 import type { ExercisePRSummary, SessionGhost, SessionSet, SessionWorkout, SetPatch } from '@/db/queries';
 import type { TrainingSuggestion } from '@/coaching/types';
+import type { StepPrefs, StepRule } from '@/contracts/coaching/load-step';
 import type { RepQuality } from '@/contracts/coaching/rep-quality';
 import {
   countsAsRoutineSet,
@@ -128,7 +129,7 @@ export interface SessionEngineDeps {
     templateId: number | null,
     unit: Unit,
     unitOverrides?: Readonly<Record<string, Unit>>,
-    opts?: { gymUuid?: string | null; now?: number },
+    opts?: { gymUuid?: string | null; now?: number; steps?: StepPrefs },
   ) => Promise<TrainingSuggestion[]>;
   getSessionGhost: (opts: {
     templateId: number | null;
@@ -141,7 +142,7 @@ export interface SessionEngineDeps {
   updateSet: (setId: number, patch: SetPatch) => Promise<void>;
   addSet: (logId: number, exerciseId: number) => Promise<number>;
   addWarmUpSet: (logId: number, exerciseId: number) => Promise<number>;
-  addDropSet: (afterSetId: number, unit: Unit) => Promise<number>;
+  addDropSet: (afterSetId: number, unit: Unit, steps?: StepRule) => Promise<number>;
   removeSet: (setId: number) => Promise<void>;
   restoreSet: (setId: number) => Promise<void>;
   removeExerciseFromWorkout: (
@@ -177,6 +178,8 @@ export interface SessionEngineDeps {
     unit: Unit;
     /** Per-exercise display units keyed by exerciseRefKey (§15). */
     exerciseWeightUnits: Readonly<Record<string, Unit>>;
+    /** What decides how far a weight goes up (contracts/coaching/load-step). */
+    steps?: StepPrefs;
     showSessionGhost: boolean;
     autoStartRest: boolean;
     defaultRestSeconds: number;
@@ -485,9 +488,9 @@ export function createSessionEngine(deps: SessionEngineDeps) {
   /** What last time, records and targets were read against: other workouts and units. */
   let assistStamp: string | null = null;
   async function readAssistStamp(logId: number): Promise<string | null> {
-    const { unit, exerciseWeightUnits } = deps.settings();
+    const { unit, exerciseWeightUnits, steps } = deps.settings();
     const history = await deps.getHistoryStamp?.(logId).catch(() => null);
-    return history === null ? null : JSON.stringify([history, unit, exerciseWeightUnits]);
+    return history === null ? null : JSON.stringify([history, unit, exerciseWeightUnits, steps]);
   }
 
   function unitFor(refKey: string | null | undefined): Unit {
@@ -497,7 +500,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
   async function loadAssistFull(gen: number, s: SessionWorkout): Promise<void> {
     const run = (assistRun += 1);
-    const { unit, exerciseWeightUnits, showSessionGhost } = deps.settings();
+    const { unit, exerciseWeightUnits, showSessionGhost, steps } = deps.settings();
     const ids = [...new Set(s.sets.map((x) => x.exerciseId))];
     for (const id of ids) assistKnown.add(id);
     // Read first: a change during the reads below shows up as a new stamp.
@@ -506,7 +509,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
       // The workout's own gym sets the load step (#243); untagged = standard plates.
-      deps.getSessionSuggestions(ids, s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null, now: s.startedAt }),
+      deps.getSessionSuggestions(ids, s.templateId, unit, exerciseWeightUnits, { gymUuid: s.gymUuid ?? null, now: s.startedAt, steps }),
       showSessionGhost
         ? deps.getSessionGhost({
             templateId: s.templateId,
@@ -583,11 +586,11 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     if (ids.length === 0) return;
     for (const id of ids) assistKnown.add(id);
     const { session } = get();
-    const { unit, exerciseWeightUnits } = deps.settings();
+    const { unit, exerciseWeightUnits, steps } = deps.settings();
     const loaded = await Promise.all([
       deps.getLastSetsForExercises(ids),
       deps.getExercisePRSummaries(ids),
-      deps.getSessionSuggestions(ids, session?.templateId ?? null, unit, exerciseWeightUnits, { gymUuid: session?.gymUuid ?? null, now: session?.startedAt }),
+      deps.getSessionSuggestions(ids, session?.templateId ?? null, unit, exerciseWeightUnits, { gymUuid: session?.gymUuid ?? null, now: session?.startedAt, steps }),
     ]).catch(() => forget(ids));
     if (!loaded || !isCurrent(gen, logId)) return;
     const [lastMap, prMap, sug] = loaded;
@@ -1109,7 +1112,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const target = get().session?.sets.find((s) => s.id === setId);
       if (!target) return;
       await writesSettled();
-      await deps.addDropSet(setId, unitFor(target.exerciseRefKey)).then(reloadRows, () => {
+      await deps.addDropSet(setId, unitFor(target.exerciseRefKey), get().suggestions[target.exerciseId]?.steps).then(reloadRows, () => {
         ui.toast({ title: 'Could not add drop set', variant: 'destructive' });
       });
     },

@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
+import { useAnyAi, useFeature } from '@/lib/access';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, EyeOff, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
@@ -24,7 +25,7 @@ import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { sharedText } from '@/contracts/people/coach';
 import { useCoachLinks } from '@/lib/coach';
-import { searchSettings } from '@/features/settings-search';
+import { searchSettings, SETTINGS } from '@/features/settings-search';
 import { musicControlsSupported } from '@/features/music/native';
 import { MusicControlsRow } from '@/components/workout/music-controls-row';
 
@@ -180,7 +181,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   // Search filters the same registry the rows render from (settings-search).
   const [query, setQuery] = useState('');
-  const found = searchSettings(useDeferredValue(query));
+  const on = { 'any-ai': useAnyAi(), 'ai.ask': useFeature('ai.ask'), mcp: useFeature('mcp') } as Partial<Record<string, boolean>>;
+  const found = searchSettings(useDeferredValue(query), SETTINGS, (f) => on[f] ?? true);
   const show = (id: string) => found.visible.has(id);
   const showAny = (ids: readonly string[]) => ids.some(show);
   // Android builds with the media-session module only (Build 4+).
@@ -512,7 +514,7 @@ export default function SettingsScreen() {
         ) : null}
 
         {showAny(['notifications', 'health', 'ai']) ? (
-          <Section title="Notifications, health and AI">
+          <Section title={on['any-ai'] ? 'Notifications, health and AI' : 'Notifications and health'}>
             <ListGroup>
               {show('notifications') ? (
                 <ListRow

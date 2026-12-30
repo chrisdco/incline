@@ -28,6 +28,15 @@ Add a rep until every set at that weight reaches the top of the range, then add 
 - **Source:** Coaching convention (no study claimed)
 - `reps-then-load` · `coaching/set-targets.ts nextSetTargets` · since 2026-12-22
 
+### One step is 2.5 kg or 5 lb (C)
+
+Weight goes up and down by 2.5 kg or 5 lb, or by what the gym’s plates allow. A step picked for an exercise always wins.
+
+- **Why:** It is the step most gyms have. It is a big one on a light lift, so anyone who wants a smaller step can pick it.
+- **Source:** Coaching convention (no study claimed)
+- **Revisit if:** Suggested vs used weight (suggestion_override) on light lifts; asking during setup whether someone wants smaller steps.
+- `step-size` · `coaching/load-step.ts loadSteps` · since 2026-12-30
+
 ### After adding weight, aim for the reps you can expect (C)
 
 The new rep target comes from your estimated 1RM at the new weight, kept inside the range. It is not always the bottom of the range.

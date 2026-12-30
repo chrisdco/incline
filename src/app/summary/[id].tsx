@@ -50,6 +50,7 @@ import { detectSetFatigue } from '@/coaching/fatigue';
 import type { TrainingSuggestion } from '@/coaching/types';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
+import { stepPrefs } from '@/contracts/coaching/load-step';
 import { useDbQuery } from '@/hooks/use-data';
 import { TABLES } from '@/lib/query-keys';
 import { formatWorkoutTime, formatVolume, formatWeight, formatFullDateTime } from '@/db/calc';
@@ -74,6 +75,7 @@ export default function SummaryScreen() {
   const router = useRouter();
   const { toast } = useToast();
   const { unit, showRpe, exerciseWeightUnits } = useSettings(useShallow((s) => ({ unit: s.unit, showRpe: s.showRpe, exerciseWeightUnits: s.exerciseWeightUnits })));
+  const steps = useSettings(useShallow(stepPrefs));
   const { userId, getToken } = useAppAuth();
   const getTokenRef = useRef(getToken);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -92,7 +94,7 @@ export default function SummaryScreen() {
   // narration effect below doesn't re-request on every focus.
   const { data: summary, loading } = useDbQuery(
     SUMMARY_TABLES,
-    ['workoutSummary', logId, unit, exerciseWeightUnits],
+    ['workoutSummary', logId, unit, exerciseWeightUnits, steps],
     async () => {
       const [log, muscleSplit, prs, volumeDelta, photos] = await Promise.all([
         getWorkoutLog(logId),
@@ -104,7 +106,7 @@ export default function SummaryScreen() {
       const doneIds = new Set(log?.sets.filter((x) => x.completed).map((x) => x.exerciseId));
       // Only lifts done here, and only until the routine is done again.
       const nextSuggestions = log?.templateId && (await isLatestOfRoutine(log.templateId, log.startedAt))
-        ? (await getTemplateSuggestions(log.templateId, unit, exerciseWeightUnits))
+        ? (await getTemplateSuggestions(log.templateId, unit, exerciseWeightUnits, { steps }))
             .filter((x) => x.weight > 0 && doneIds.has(x.exerciseId))
             .slice(0, 3)
         : [];

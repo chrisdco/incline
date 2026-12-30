@@ -8,6 +8,7 @@
  */
 import { KG_PER_LB, type Unit } from '../mcp/tools';
 import { TRAINING } from './training-rules';
+import { standardStep, stepAt, stepShown, type StepRule } from './load-step';
 import { MAJOR_MUSCLES, MAX_DIRECT_SETS_PER_SESSION, MAX_SETS_PER_ROW, WEEKLY_SETS, type PlanExperience } from '../plans/rules';
 
 export const PROGRESSION_RULE_VERSION = 'progression-2';
@@ -220,10 +221,6 @@ export function plateauSentence(sessions: number): string {
 
 // ---------- formatting ----------
 
-function stepDisplay(unit: Unit, increment?: number): number {
-  return increment != null && increment > 0 ? increment : unit === 'imperial' ? 5 : 2.5;
-}
-
 function toDisplay(kg: number, unit: Unit): number {
   return unit === 'imperial' ? kg / KG_PER_LB : kg;
 }
@@ -233,13 +230,13 @@ function fromDisplay(v: number, unit: Unit): number {
 }
 
 /** One plate step up (1) or down (-1), landing on a real plate; never below zero. */
-export function stepLoadKg(kg: number, unit: Unit, dir: 1 | -1, increment?: number): number {
-  return Math.max(0, roundLoadKg(kg + dir * fromDisplay(stepDisplay(unit, increment), unit), unit, increment));
+export function stepLoadKg(kg: number, unit: Unit, dir: 1 | -1, rule?: StepRule): number {
+  return Math.round(fromDisplay(stepShown(toDisplay(kg, unit), unit, dir, rule), unit) * 1000) / 1000;
 }
 
 /** Round a kg load to the nearest plate step in the display unit. */
-export function roundLoadKg(kg: number, unit: Unit, increment?: number): number {
-  const step = stepDisplay(unit, increment);
+export function roundLoadKg(kg: number, unit: Unit, rule?: StepRule): number {
+  const step = stepAt(unit, rule);
   const shown = Math.round(toDisplay(kg, unit) / step) * step;
   return Math.round(fromDisplay(shown, unit) * 1000) / 1000;
 }
@@ -535,7 +532,7 @@ function samePlan(a: RemedyPlan, b: RemedyPlan, unit: Unit): boolean {
   if (a.remedy !== b.remedy) return false;
   switch (a.remedy) {
     case 'reset':
-      return Math.abs(toDisplay(a.weightKg, unit) - toDisplay((b as typeof a).weightKg, unit)) < stepDisplay(unit) + 1e-6;
+      return Math.abs(toDisplay(a.weightKg, unit) - toDisplay((b as typeof a).weightKg, unit)) < standardStep(unit) + 1e-6;
     case 'add_set':
       return a.sets === (b as typeof a).sets;
     case 'rep_range':

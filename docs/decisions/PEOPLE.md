@@ -43,9 +43,9 @@ and tries again next time. Invites live in Clerk, not in a table of ours.
 `defaults` keys today: `unit`, `experience`, `showRpe`, `weeklyGoal`,
 `restSeconds` (`parseStartingDefaults`); read once, in onboarding.
 
-### 2. Relationships (one table for coaching and social)
+### 2. Relationships (coaching)
 
-`relationships` (id, from_user, to_user, kind `coach` | `follow`, status
+`relationships` (id, from_user, to_user, kind `coach`, status
 `pending` | `active` | `ended`, scopes text[], created_at, ended_at).
 
 - Coach scopes: `view_training` (summaries, workouts, PRs), `edit_plans`
@@ -56,7 +56,7 @@ and tries again next time. Invites live in Clerk, not in a table of ours.
 - The owner does **not** see a person's training by default, even as the
   app's owner. Access is only through granted scopes. Server reads check the
   relationship row, never just "is owner".
-- `follow` rows serve the social slices; organisations (a gym with several
+- Follows have their own table and rules ([FRIENDS.md](./FRIENDS.md)): both sides can read this one, and a no or a block must not be readable; organisations (a gym with several
   coaches) later add a membership table and reuse `coach` rows.
 
 **Live since 2026-12-17: asking, accepting, sharing and ending**

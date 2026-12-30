@@ -2,6 +2,7 @@ import { formatRest } from '@/lib/format-rest';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_ROUTINE_WARMUPS } from '@/contracts/templates/warmups';
 import { Pressable, View } from 'react-native';
+import { useFeature } from '@/lib/access';
 import { useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardVisible } from '@/hooks/use-keyboard-visible';
@@ -105,6 +106,7 @@ function draftTemplate(name: string, exercises: Exercise[]): WorkoutTemplate {
 }
 
 export default function TemplateEditorScreen() {
+  const aiPlans = useFeature('ai.plans');
   const { id, ask } = useLocalSearchParams<{ id: string; ask?: string }>();
   // A change suggested in Ask chat; the routine's own Ask runs it (review, apply, undo).
   const suggested = typeof ask === 'string' && ask.trim() ? ask.trim().slice(0, 300) : undefined;
@@ -310,7 +312,7 @@ export default function TemplateEditorScreen() {
         contentContainerStyle={SCREEN_CONTENT_CTA}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
-        {template && suggested ? (
+        {template && suggested && aiPlans ? (
           <View className="mb-5">
             <TemplateAsk
               template={{ ...template, name: name.trim() || template.name, exercises }}
@@ -412,7 +414,7 @@ export default function TemplateEditorScreen() {
           />
         ) : null}
 
-        {template && !suggested ? (
+        {!aiPlans ? null : template && !suggested ? (
           <>
             <Separator className="my-5" />
             <TemplateAsk template={{ ...template, name: name.trim() || template.name, exercises }} onChanged={() => void reloadFromDb()}

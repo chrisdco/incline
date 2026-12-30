@@ -4,6 +4,7 @@ import {
   sanitizeDumbbellLoads,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { sanitizeWeightSteps } from '@/contracts/coaching/load-step';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
@@ -44,6 +45,8 @@ interface SettingsState extends Settings {
   setDumbbellLoadDefault: (mode: DumbbellLoad) => void;
   /** Override one dumbbell exercise; null returns it to the default. */
   setExerciseDumbbellLoad: (refKey: string, mode: DumbbellLoad | null) => void;
+  /** One exercise's own weight step; null goes back to automatic. */
+  setExerciseWeightStep: (refKey: string, step: number | null) => void;
   setThemeMode: (mode: ThemeMode) => void;
   setAccentTheme: (accent: AccentTheme) => void;
   /** Full-skin presets: aurora ids enable the neon skin, anything else is Classic. */
@@ -223,6 +226,7 @@ export const useSettings = create<SettingsState>()(
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
       exerciseDumbbellLoads: {},
+      exerciseWeightSteps: {},
       exerciseMediaStyle: 'auto',
       exerciseMediaAnimation: 'cycle',
       devExerciseMediaOverride: 'off',
@@ -241,6 +245,13 @@ export const useSettings = create<SettingsState>()(
           if (mode == null) delete next[refKey];
           else next[refKey] = mode;
           return { exerciseDumbbellLoads: next };
+        }),
+      setExerciseWeightStep: (refKey, step) =>
+        set((s) => {
+          const next = { ...s.exerciseWeightSteps };
+          if (step == null) delete next[refKey];
+          else next[refKey] = step;
+          return { exerciseWeightSteps: next };
         }),
       setThemeMode: (themeMode) => set({ themeMode }),
       setAccentTheme: (accentTheme) =>
@@ -391,6 +402,7 @@ export const useSettings = create<SettingsState>()(
         exerciseWeightUnits: s.exerciseWeightUnits,
         dumbbellLoadDefault: s.dumbbellLoadDefault,
         exerciseDumbbellLoads: s.exerciseDumbbellLoads,
+        exerciseWeightSteps: s.exerciseWeightSteps,
         progressionAutonomy: s.progressionAutonomy,
         exerciseMediaStyle: s.exerciseMediaStyle,
         exerciseMediaAnimation: s.exerciseMediaAnimation,
@@ -410,6 +422,7 @@ export const useSettings = create<SettingsState>()(
           exerciseWeightUnits: sanitizeExerciseWeightUnits(p.exerciseWeightUnits),
           dumbbellLoadDefault: isDumbbellLoad(p.dumbbellLoadDefault) ? p.dumbbellLoadDefault : DUMBBELL_LOAD_DEFAULT,
           exerciseDumbbellLoads: sanitizeDumbbellLoads(p.exerciseDumbbellLoads),
+          exerciseWeightSteps: sanitizeWeightSteps(p.exerciseWeightSteps),
           lastClassicAccent:
             p.lastClassicAccent != null && isAccentTheme(p.lastClassicAccent) && !isAuroraAccent(p.lastClassicAccent)
               ? p.lastClassicAccent
@@ -574,6 +587,7 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       progressionAutonomy: DEFAULT_PROGRESSION_AUTONOMY,
       dumbbellLoadDefault: DUMBBELL_LOAD_DEFAULT,
       exerciseDumbbellLoads: {},
+      exerciseWeightSteps: {},
       // Local-only prefs never sync, so a new account would otherwise inherit
       // the previous owner's reminders, nudges, media taste, and behavior
       // flags (deviceDefaults above, on a switch). Account-derived local
@@ -623,6 +637,7 @@ export function applyRemoteAccountPrefs(payload: Record<string, unknown>): void 
       progressionAutonomy: prefs.progressionAutonomy,
       dumbbellLoadDefault: prefs.dumbbellLoadDefault,
       exerciseDumbbellLoads: prefs.exerciseDumbbellLoads,
+      exerciseWeightSteps: prefs.exerciseWeightSteps,
       // A union, never a replace: a device holding an older list must not
       // bring a deleted built-in routine back.
       hiddenSeedTemplates: sanitizeSeedIds([...s.hiddenSeedTemplates, ...prefs.hiddenSeedTemplates]),

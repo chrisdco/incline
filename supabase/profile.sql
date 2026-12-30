@@ -2,9 +2,9 @@
 -- Idempotent; run after sync-schema.sql. Additive and nullable/defaulted, so
 -- current apps keep syncing (sync_push writes only the columns a row carries).
 --
--- Nobody but the owner can read any of this yet: profiles keeps its
--- profiles_own policy. Reads by followers arrive with `social-profiles`
--- (WORK-QUEUE step 9) and must mirror src/contracts/social/visibility.ts.
+-- Nobody but the owner reads these rows: profiles keeps its profiles_own
+-- policy. Others get what they may see from the social_* functions
+-- (social.sql), which mirror src/contracts/social/visibility.ts.
 
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS handle TEXT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';

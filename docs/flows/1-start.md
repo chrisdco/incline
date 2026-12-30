@@ -8,6 +8,7 @@ Must hold: nothing on screen they did not do themselves; they reach Home without
 - [walk] No made-up workouts, streaks or records on day one · walk: first-workout · test: has exercises and routines, and no workouts
 - [test] Phones that were given made-up workouts lose them once, real ones stay · test: loses them once, and keeps every workout the person did
 - [walk] "What's new" stays closed for someone who joined today · walk: first-workout
+- [walk] "What's new" waits until Home is in front, also when a link or notification opens another screen first · walk: friends
 - [test] Sign-up is by invitation and says so · test: explains invite-only sign-up
 - [phone] Google sign-in, and coming back from the browser · last: never
 - [walk] The goal is theirs to pick: none is chosen before they answer · walk: first-workout

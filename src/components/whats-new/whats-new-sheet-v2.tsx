@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
-import { levelOf, unseenWhatsNew, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { levelOf, newsFor, unseenWhatsNew, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { useFeature } from '@/lib/access';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
 import { motionDuration } from '@/styles/motion';
@@ -31,20 +32,23 @@ const isHydrated = () => useSettings.persist.hasHydrated();
 export function WhatsNewSheetV2() {
   const router = useRouter();
   const hydrated = useSyncExternalStore(subscribeHydration, isHydrated);
+  // Home also loads behind a screen opened from a notification or link; the sheet would lie over that one.
+  const inFront = useIsFocused();
   const inWorkout = useActiveWorkout((s) => s.activeLogId != null);
   const { seenIds, markSeen } = useSettings(
     useShallow((s) => ({ seenIds: s.dismissedAnnouncementIds, markSeen: s.markWhatsNewSeen })),
   );
   // Freeze the list for this open: marking seen must not reshuffle pages mid-swipe.
+  const ask = useFeature('ai.ask');
   const [items, setItems] = useState<WhatsNewItem[] | null>(null);
-  if (hydrated && items === null) setItems(unseenWhatsNew(seenIds));
+  if (hydrated && items === null) setItems(unseenWhatsNew(seenIds, newsFor((k) => k !== 'ai.ask' || ask)));
   const [closed, setClosed] = useState(false);
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const list = items ?? [];
-  const open = hydrated && !closed && !inWorkout && list.length > 0;
+  const open = hydrated && inFront && !closed && !inWorkout && list.length > 0;
   const current = list[Math.min(page, list.length - 1)];
   const last = page >= list.length - 1;
 

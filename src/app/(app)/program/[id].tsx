@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PlanSuggestions } from '@/components/program/plan-suggestions';
 import { PlanReportSection } from '@/components/program/plan-report';
 import { ScrollView, View } from 'react-native';
+import { useFeature } from '@/lib/access';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronRight, Pencil, RotateCcw } from 'lucide-react-native';
@@ -53,6 +54,7 @@ function isActiveProgram(active: Awaited<ReturnType<typeof getActiveProgramState
 }
 
 export default function ProgramDetailScreen() {
+  const aiPlans = useFeature('ai.plans');
   const { id, ask } = useLocalSearchParams<{ id: string; ask?: string }>();
   const programId = Number(id);
   // A change suggested in Ask: PlanAsk runs it once, still review-then-apply.
@@ -277,7 +279,7 @@ export default function ProgramDetailScreen() {
           </Section>
         ) : null}
 
-        {program.isCustom && workouts.length > 0 ? (
+        {aiPlans && program.isCustom && workouts.length > 0 ? (
           <View className="mt-6">
             <PlanAsk program={program} onChanged={() => void load()} initialIntent={suggested} />
           </View>
@@ -320,6 +322,7 @@ export default function ProgramDetailScreen() {
 
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={() => void startNewAndDiscard()}

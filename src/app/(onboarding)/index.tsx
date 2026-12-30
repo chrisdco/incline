@@ -23,7 +23,7 @@ import type { Goal, Unit, ExperienceLevel } from '@/db/types';
 import { Ban, Dumbbell, Target, ChevronRight, ChevronLeft, Check, Send, Settings2, Sparkles } from 'lucide-react-native';
 import { displayToKg } from '@/lib/units';
 import { cleanDecimalInput } from '@/lib/decimal-input';
-import { useStartingDefaults } from '@/lib/access';
+import { useAnyAi, useStartingDefaults } from '@/lib/access';
 
 const GOALS: Goal[] = ['build_muscle', 'gain_strength', 'lose_fat', 'improve_endurance'];
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -41,7 +41,8 @@ const GOAL_ICONS: Record<Goal, typeof Dumbbell> = {
   improve_endurance: Target,
 };
 
-const TOTAL_STEPS = 5;
+/** The last one, AI, only for an account that has it. */
+const ALL_STEPS = 5;
 
 /** The AI step's disclosure (App Store 5.1.2(i)): what is sent, to whom, and how to change it. */
 const AI_POINTS = [
@@ -66,6 +67,8 @@ export default function OnboardingScreen() {
   const setAiEnabled = useSettings((s) => s.setAiExplanationsEnabled);
   const setConsent = useAiConsent((s) => s.set);
   const [step, setStep] = useState(0);
+  const ai = useAnyAi();
+  const totalSteps = ai ? ALL_STEPS : ALL_STEPS - 1;
   const [name, setName] = useState('');
   const [bodyweight, setBodyweight] = useState('');
   const [goal, setGoal] = useState<Goal | null>(null);
@@ -87,13 +90,13 @@ export default function OnboardingScreen() {
       toast({ title: 'Pick a goal', description: 'You can change it later in your profile.', variant: 'warning' });
       return;
     }
-    if (step < TOTAL_STEPS - 1) {
+    if (step < totalSteps - 1) {
       setStep(step + 1);
     }
   };
 
   const skip = () => {
-    if (step < TOTAL_STEPS - 1) {
+    if (step < totalSteps - 1) {
       setStep(step + 1);
     }
   };
@@ -150,14 +153,14 @@ export default function OnboardingScreen() {
         </View>
         {/* Progress dots + step count */}
         <View className="flex-row items-center justify-center gap-2 pt-2">
-          {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+          {Array.from({ length: totalSteps }).map((_, i) => (
             <View
               key={i}
               className={`h-2 rounded-full ${i === step ? 'w-6 bg-primary' : i < step ? 'w-2 bg-primary/40' : 'w-2 bg-muted'}`}
             />
           ))}
         </View>
-        <Caption className="mt-2 text-center text-xs">Step {step + 1} of {TOTAL_STEPS}</Caption>
+        <Caption className="mt-2 text-center text-xs">Step {step + 1} of {totalSteps}</Caption>
 
         <View className="flex-1 px-6">
           {step === 0 && (
@@ -274,7 +277,7 @@ export default function OnboardingScreen() {
             </Animated.View>
           )}
 
-          {step === 4 && (
+          {ai && step === 4 && (
             <Animated.View entering={FadeInRight.duration(300)} className="flex-1 pt-10">
               <View className="items-center">
                 <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/15">
@@ -305,7 +308,7 @@ export default function OnboardingScreen() {
                 Back
               </Button>
             ) : null}
-            {step < TOTAL_STEPS - 1 ? (
+            {step < totalSteps - 1 ? (
               <>
                 {/* Show Skip on optional steps (1 = bodyweight, 3 = experience) */}
                 {(step === 1 || step === 3) && (
@@ -317,6 +320,10 @@ export default function OnboardingScreen() {
                   Continue
                 </Button>
               </>
+            ) : !ai ? (
+              <Button className="flex-1" variant="success" onPress={() => void finish(false)} disabled={saving}>
+                {saving ? 'Setting up…' : 'Start training'}
+              </Button>
             ) : (
               <>
                 <Button variant="ghost" onPress={() => void finish(false)} disabled={saving}>

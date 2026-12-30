@@ -1,5 +1,6 @@
 import { effectiveRpe } from '@/contracts/coaching/rep-quality';
 import { usualRepRange, type RepRange } from '@/contracts/coaching/set-targets';
+import { loadSteps, type StepPrefs } from '@/contracts/coaching/load-step';
 import { TRAINING } from '@/contracts/coaching/training-rules';
 import { openDatabase } from '../../client';
 import { getLastSetsForExercises, getRecentTopSetsForExercises, listExercises, getExercise } from '../exercises';
@@ -54,6 +55,8 @@ interface SuggestionOptions {
   gymUuid?: string | null;
   /** The moment to suggest for: an open workout's start, so its targets don't move while it is open. */
   now?: number;
+  /** Own weight steps and what a dumbbell weight means, from settings. */
+  steps?: StepPrefs;
 }
 
 /** Suggestions for these lifts: batched reads, then the shared rules. */
@@ -83,7 +86,10 @@ async function buildSuggestions(
     // Nothing planned and nothing logged: there is nothing to say yet.
     if (!range) continue;
     const exUnit = resolveWeightUnit(unitOverrides, t.refKey, unit);
-    const increment = gymIncrement(gym, exUnit);
+    const increment = loadSteps({
+      own: t.refKey ? opts.steps?.exerciseWeightSteps?.[t.refKey] : null,
+      gym: gymIncrement(gym, exUnit),
+    });
     const suggestion = suggestNextLoad({
       exerciseId: t.exerciseId,
       exerciseName: t.name,
@@ -99,6 +105,7 @@ async function buildSuggestions(
       lastAt: history[0]?.startedAt ?? null,
       now,
     });
+    suggestion.steps = increment;
     applyResetOverride(suggestion, resets.get(t.exerciseId), exUnit);
     // Numbers above are final; the reason only explains them.
     suggestion.reason = explainSuggestion(suggestion, {

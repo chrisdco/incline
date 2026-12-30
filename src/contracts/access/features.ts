@@ -27,15 +27,22 @@ export type AccessStatus = 'active' | 'suspended';
 const ALL: readonly FeatureKey[] = FEATURES;
 const SOCIAL: readonly FeatureKey[] = ['social.feed', 'social.follow', 'share.copy'];
 
-/** Defaults per tier (ACCESS.md table). Tune here; overrides live per account. */
+/** Everything that sends training to an AI. */
+export const AI_FEATURES: readonly FeatureKey[] = ['ai.ask', 'ai.narrate', 'ai.plans', 'ai.memory', 'mcp'];
+
+/**
+ * Defaults per tier (ACCESS.md table). Tune here; overrides live per account.
+ * AI is the owner's alone until sharing it is decided (owner, 2026-12-30);
+ * one person can still be given a part of it on the People page.
+ */
 export const TIER_DEFAULTS: Record<Tier, { features: readonly FeatureKey[]; aiMultiplier: number }> = {
   // Sized for a handful of people on free model pools (AI-USAGE.md); an account's own ai_multiplier overrides.
   owner: { features: ALL, aiMultiplier: 4 },
-  staff: { features: ALL, aiMultiplier: 2 },
-  tester: { features: ALL, aiMultiplier: 1 },
-  friend: { features: ['ai.ask', 'ai.narrate', ...SOCIAL], aiMultiplier: 1 },
-  free: { features: ['ai.narrate', ...SOCIAL], aiMultiplier: 0.5 },
-  pro: { features: ALL, aiMultiplier: 3 },
+  staff: { features: SOCIAL, aiMultiplier: 2 },
+  tester: { features: SOCIAL, aiMultiplier: 1 },
+  friend: { features: SOCIAL, aiMultiplier: 1 },
+  free: { features: SOCIAL, aiMultiplier: 0.5 },
+  pro: { features: SOCIAL, aiMultiplier: 3 },
 };
 
 /** An account with no row: invited accounts get a row; anyone else is free. */
@@ -165,13 +172,17 @@ export function parseClientAccess(value: unknown): ClientAccess | null {
 }
 
 /**
- * Whether a client shows a feature. Unknown access shows it: the server still
- * checks, and hiding on a guess would flicker. With the person's own AI key,
- * `ai.*` runs on their provider, so our switches don't apply.
+ * Whether a client shows a feature. Unknown access counts as an account with
+ * no row, so nothing appears that is then taken away. An own AI key changes
+ * nothing: it would be a way around the switch.
  */
-export function showsFeature(access: ClientAccess | null, key: FeatureKey, ownAiKey = false): boolean {
-  if (ownAiKey && key.startsWith('ai.')) return true;
-  return !access || access.features.includes(key);
+export function showsFeature(access: ClientAccess | null, key: FeatureKey): boolean {
+  return (access?.features ?? TIER_DEFAULTS[DEFAULT_TIER].features).includes(key);
+}
+
+/** Whether a client mentions AI at all: its settings, setup step and wording. */
+export function showsAnyAi(access: ClientAccess | null): boolean {
+  return AI_FEATURES.some((k) => showsFeature(access, k));
 }
 
 export type AccessDenial = 'paused' | 'feature_off';

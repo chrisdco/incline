@@ -4,6 +4,7 @@
  * what to offer when a plan ends. Pure; app, web, MCP and Ask share it.
  */
 import { KG_PER_LB, type Unit } from '../mcp/tools';
+import type { StepRule } from '../coaching/load-step';
 import type { PlanExperience } from './rules';
 import type { PlanReport } from './plan-report';
 
@@ -68,14 +69,17 @@ const DAY = 86_400_000;
 
 /**
  * Round down to a loadable step of the unit on the plates: 2.5 kg from 20 kg
- * up, else 0.5 kg; 5 lb from 45 lb up, else 1 lb. `increment` is a gym's own
- * step in that unit, for the heavier loads.
+ * up, else 0.5 kg; 5 lb from 45 lb up, else 1 lb. `rule` is the lift's own
+ * steps (load-step.ts).
  */
-export function roundLoadDown(kg: number, unit: Unit = 'metric', increment?: number): number {
+export function roundLoadDown(kg: number, unit: Unit = 'metric', rule?: StepRule): number {
   const perUnit = unit === 'imperial' ? KG_PER_LB : 1;
   const [bar, plates, small] = unit === 'imperial' ? [45, 5, 1] : [20, 2.5, 0.5];
   const shown = kg / perUnit;
-  const step = shown >= bar - 1e-6 ? (increment != null && increment > 0 ? increment : plates) : small;
+  const r = typeof rule === 'number' ? { increment: rule } : rule ?? {};
+  // The person's own step holds at every weight; a gym's plates only from the bar up.
+  const own = 'source' in r && r.source === 'own';
+  const step = own || shown >= bar - 1e-6 ? (r.increment != null && r.increment > 0 ? r.increment : plates) : small;
   return Math.floor(shown / step + 1e-6) * step * perUnit;
 }
 
@@ -85,10 +89,10 @@ export function comebackLoad(
   lastAt: number | null,
   now: number,
   unit: Unit = 'metric',
-  increment?: number,
+  rule?: StepRule,
 ): { weightKg: number; lighter: boolean } {
   if (!(weightKg > 0) || lastAt === null || now - lastAt < COMEBACK_RULES.gapDays * DAY) return { weightKg, lighter: false };
-  const w = roundLoadDown(weightKg * COMEBACK_RULES.factor, unit, increment);
+  const w = roundLoadDown(weightKg * COMEBACK_RULES.factor, unit, rule);
   return w > 0 && w < weightKg ? { weightKg: w, lighter: true } : { weightKg, lighter: false };
 }
 

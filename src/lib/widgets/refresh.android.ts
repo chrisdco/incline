@@ -21,6 +21,7 @@ import {
 } from '@/db/queries/progress';
 import { getActiveWorkout } from '@/db/queries/sessions';
 import { getSuggestedTemplate } from '@/db/queries/templates';
+import { stepPrefs } from '@/contracts/coaching/load-step';
 import { getWidgetDoneToday, getWidgetRoutine, hasFinishedWorkout, type WidgetRoutine } from '@/db/queries/widget-today';
 import type { Unit } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -95,13 +96,13 @@ export async function refreshWidgets(now = Date.now()): Promise<void> {
       const dueToday = !!first && slot?.sessionKey != null;
       const next = dueToday ? second : first;
       const routine = async (id: number | null, name: string): Promise<WidgetRoutine> =>
-        (id != null ? await getWidgetRoutine(id, unit, exerciseWeightUnits, now) : null) ?? { id: id ?? 0, name, minutes: 0, lifts: [] };
+        (id != null ? await getWidgetRoutine(id, unit, exerciseWeightUnits, now, stepPrefs(settings)) : null) ?? { id: id ?? 0, name, minutes: 0, lifts: [] };
       // Only what the current state shows is read: one routine at most.
       const todayRoutine = !active && dueToday && first.templateId != null ? await routine(first.templateId, first.name) : null;
       const nextRoutine = !active && !todayRoutine && next ? await routine(next.templateId, next.name) : null;
       const idle = !active && !slot && !done && hasHistory;
       const suggestedId = idle ? (await getSuggestedTemplate())?.id ?? null : null;
-      const suggested = suggestedId != null ? await getWidgetRoutine(suggestedId, unit, exerciseWeightUnits, now) : null;
+      const suggested = suggestedId != null ? await getWidgetRoutine(suggestedId, unit, exerciseWeightUnits, now, stepPrefs(settings)) : null;
       return { active, slot, done, hasHistory, next, todayRoutine, nextRoutine, suggested };
     });
 

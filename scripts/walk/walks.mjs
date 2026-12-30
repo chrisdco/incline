@@ -1,9 +1,51 @@
+import { fakeFriends } from '../../web/src/lib/demo/friends.mjs';
+
 /**
  * The walks. Each is one person doing one thing from start to end; the name is
  * what docs/flows points at (`walk: name`). Keep them few and whole: the many
  * small cases belong in the tests, where they take milliseconds.
  */
 export const WALKS = {
+  /** Someone else's side is played by web/src/lib/demo/friends.mjs. */
+  async friends(me) {
+    await me.signUp();
+    await me.page.addInitScript(`globalThis.walkServer = (${fakeFriends})(false)`);
+    await me.open('/profile');
+    await me.tap('Friends');
+    await me.see('Train with friends');
+    await me.shot('off');
+    await me.tap('Turn on Friends');
+    await me.see('Requests');
+    await me.shot('on');
+    await me.tap('Requests');
+    await me.see('wants to follow you');
+    await me.shot('requests');
+    await me.tap('Accept Mia Holt');
+    await me.see('No requests');
+    await me.tap('Go back');
+    await me.type('Name or @username', 'le');
+    await me.see('Leo Brandt');
+    await me.shot('search');
+    await me.tap('Open profile');
+    await me.see('Legs twice a week');
+    await me.see('shares workouts with followers');
+    await me.shot('before');
+    await me.tap('Follow, Leo Brandt');
+    await me.see('100 kg × 5');
+    await me.shot('following');
+    await me.tap('+2 more exercises', { first: false });
+    await me.see('Standing Calf Raise');
+    await me.tap('Go back');
+    await me.type('Name or @username', 'mia');
+    await me.tap('Ask to follow, Mia Holt');
+    await me.see('Requested');
+    await me.shot('asked');
+    await me.open('/privacy');
+    await me.see('Friends is off');
+    await me.open('/people/nobody_here');
+    await me.see('This profile isn’t available');
+  },
+
   async 'first-workout'(me) {
     await me.signUp();
     await me.see('No workouts yet');
@@ -55,6 +97,56 @@ export const WALKS = {
     await me.see('1/9');
     await me.see('remaining');
     await me.shot('back');
+  },
+
+  /** Left the gym without tapping Finish: the app asks, and closes nothing by itself. */
+  async 'left-open'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    // The browser's database writes slower than a phone's.
+    await me.page.waitForTimeout(2500);
+    await me.daysLater(1);
+    await me.open();
+    await me.see('Still training?');
+    await me.see('yesterday at');
+    await me.dontSee('Resume your workout?');
+    await me.shot('asked');
+    await me.tap('Keep going');
+    await me.see('1/9');
+    await me.open();
+    await me.tap('Finish at my last set');
+    await me.see('Finish workout?');
+    await me.tap('Finish & save');
+    await me.see('It was left open');
+    await me.see('Workout options');
+    await me.dontSee('24h');
+    await me.shot('summary');
+  },
+
+  /** Starting another workout offers to keep the one still open. */
+  async 'start-over-open'(me) {
+    await me.signUp();
+    await me.start();
+    await me.log(1, 40);
+    await me.page.waitForTimeout(2500);
+    await me.open('/workout/2');
+    await me.tap('Start workout');
+    await me.see('has 1 set done');
+    await me.shot('asked');
+    await me.tap('Finish and save it');
+    await me.tap('Finish & save');
+    await me.see('Workout options');
+  },
+
+  /** A weight step of their own for one exercise. */
+  async 'weight-step'(me) {
+    await me.signUp();
+    await me.start();
+    await me.tap('Barbell Back Squat options');
+    await me.see('Weight step');
+    await me.tap('1 kg', { exact: true });
+    await me.shot('options');
   },
 
   async 'next-workout'(me) {
@@ -315,6 +407,36 @@ export const WALKS = {
     await me.tap('My block');
     await me.see('2/8');
     await me.shot('after');
+  },
+
+  /** AI is the owner's alone: a new account never meets it, in any screen. */
+  async 'no-ai'(me) {
+    const clean = async (where) => {
+      const hit = (await me.text()).match(/.{0,40}(\bAI\b|\bAsk (?!first)|Claude|ChatGPT).{0,40}/);
+      if (hit) throw new Error(`${where} mentions AI: "${hit[0]}"`);
+    };
+    await me.signUp('Sam', { newAccount: true });
+    await clean('Home');
+    await me.start();
+    await me.log(1, 40);
+    await me.finish();
+    await clean('the summary');
+    for (const path of ['/', '/workouts', '/progress', '/profile', '/settings', '/health', '/exercise/1', '/template/1', '/changelog', '/muscle-distribution', '/notifications']) {
+      await me.open(path);
+      await me.page.waitForTimeout(1200);
+      await clean(path);
+    }
+    await me.shot('last');
+  },
+
+  /** The same account, arriving by an old link or a shortcut. */
+  async 'no-ai-links'(me) {
+    await me.signUp('Sam', { newAccount: true });
+    for (const path of ['/ai', '/ai-settings', '/ai-consent', '/ai-memory', '/ai-limit', '/ai-data-use', '/plan-builder', '/connect-ai']) {
+      await me.open(path);
+      await me.see("on for your account");
+    }
+    await me.shot('off');
   },
 
   // Every screen opens for someone who has done one workout, with no error.

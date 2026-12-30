@@ -62,6 +62,9 @@ export function useWidgetRefresh(): void {
         state.weeklyWorkoutGoal !== prev.weeklyWorkoutGoal ||
         state.unit !== prev.unit ||
         state.exerciseWeightUnits !== prev.exerciseWeightUnits ||
+        state.exerciseWeightSteps !== prev.exerciseWeightSteps ||
+        state.exerciseDumbbellLoads !== prev.exerciseDumbbellLoads ||
+        state.dumbbellLoadDefault !== prev.dumbbellLoadDefault ||
         state.mascot !== prev.mascot ||
         state.widgetHideWeights !== prev.widgetHideWeights
       ) {
