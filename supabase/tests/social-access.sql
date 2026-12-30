@@ -1,0 +1,314 @@
+-- Friends as four people, checked against the real functions (supabase/social.sql).
+-- Everything rolls back. Raises on the first wrong answer, so "ok" means all passed:
+--   npx supabase db query --project-ref <ref> --linked -f supabase/tests/social-access.sql
+begin;
+-- canSee() in src/contracts/social/visibility.ts, every combination. social-people.test.ts checks these same lines.
+create temp table can_see (viewer text, account text, section text, item text, ok boolean) on commit drop;
+insert into can_see values
+    ('self', 'private', 'everyone', null, true),
+    ('self', 'private', 'everyone', 'everyone', true),
+    ('self', 'private', 'everyone', 'followers', true),
+    ('self', 'private', 'everyone', 'only_me', true),
+    ('self', 'private', 'followers', null, true),
+    ('self', 'private', 'followers', 'everyone', true),
+    ('self', 'private', 'followers', 'followers', true),
+    ('self', 'private', 'followers', 'only_me', true),
+    ('self', 'private', 'only_me', null, true),
+    ('self', 'private', 'only_me', 'everyone', true),
+    ('self', 'private', 'only_me', 'followers', true),
+    ('self', 'private', 'only_me', 'only_me', true),
+    ('self', 'public', 'everyone', null, true),
+    ('self', 'public', 'everyone', 'everyone', true),
+    ('self', 'public', 'everyone', 'followers', true),
+    ('self', 'public', 'everyone', 'only_me', true),
+    ('self', 'public', 'followers', null, true),
+    ('self', 'public', 'followers', 'everyone', true),
+    ('self', 'public', 'followers', 'followers', true),
+    ('self', 'public', 'followers', 'only_me', true),
+    ('self', 'public', 'only_me', null, true),
+    ('self', 'public', 'only_me', 'everyone', true),
+    ('self', 'public', 'only_me', 'followers', true),
+    ('self', 'public', 'only_me', 'only_me', true),
+    ('follower', 'private', 'everyone', null, true),
+    ('follower', 'private', 'everyone', 'everyone', true),
+    ('follower', 'private', 'everyone', 'followers', true),
+    ('follower', 'private', 'everyone', 'only_me', false),
+    ('follower', 'private', 'followers', null, true),
+    ('follower', 'private', 'followers', 'everyone', true),
+    ('follower', 'private', 'followers', 'followers', true),
+    ('follower', 'private', 'followers', 'only_me', false),
+    ('follower', 'private', 'only_me', null, false),
+    ('follower', 'private', 'only_me', 'everyone', true),
+    ('follower', 'private', 'only_me', 'followers', true),
+    ('follower', 'private', 'only_me', 'only_me', false),
+    ('follower', 'public', 'everyone', null, true),
+    ('follower', 'public', 'everyone', 'everyone', true),
+    ('follower', 'public', 'everyone', 'followers', true),
+    ('follower', 'public', 'everyone', 'only_me', false),
+    ('follower', 'public', 'followers', null, true),
+    ('follower', 'public', 'followers', 'everyone', true),
+    ('follower', 'public', 'followers', 'followers', true),
+    ('follower', 'public', 'followers', 'only_me', false),
+    ('follower', 'public', 'only_me', null, false),
+    ('follower', 'public', 'only_me', 'everyone', true),
+    ('follower', 'public', 'only_me', 'followers', true),
+    ('follower', 'public', 'only_me', 'only_me', false),
+    ('signed_in', 'private', 'everyone', null, false),
+    ('signed_in', 'private', 'everyone', 'everyone', false),
+    ('signed_in', 'private', 'everyone', 'followers', false),
+    ('signed_in', 'private', 'everyone', 'only_me', false),
+    ('signed_in', 'private', 'followers', null, false),
+    ('signed_in', 'private', 'followers', 'everyone', false),
+    ('signed_in', 'private', 'followers', 'followers', false),
+    ('signed_in', 'private', 'followers', 'only_me', false),
+    ('signed_in', 'private', 'only_me', null, false),
+    ('signed_in', 'private', 'only_me', 'everyone', false),
+    ('signed_in', 'private', 'only_me', 'followers', false),
+    ('signed_in', 'private', 'only_me', 'only_me', false),
+    ('signed_in', 'public', 'everyone', null, true),
+    ('signed_in', 'public', 'everyone', 'everyone', true),
+    ('signed_in', 'public', 'everyone', 'followers', false),
+    ('signed_in', 'public', 'everyone', 'only_me', false),
+    ('signed_in', 'public', 'followers', null, false),
+    ('signed_in', 'public', 'followers', 'everyone', true),
+    ('signed_in', 'public', 'followers', 'followers', false),
+    ('signed_in', 'public', 'followers', 'only_me', false),
+    ('signed_in', 'public', 'only_me', null, false),
+    ('signed_in', 'public', 'only_me', 'everyone', true),
+    ('signed_in', 'public', 'only_me', 'followers', false),
+    ('signed_in', 'public', 'only_me', 'only_me', false);
+
+create function pg_temp.act_as(p_user text) returns void language sql as $$
+  select set_config('request.jwt.claims', case when p_user is null then '{}' else json_build_object('sub', p_user, 'role', 'authenticated')::text end, true);
+$$;
+create function pg_temp.want(p_what text, p_got text, p_want text) returns void language plpgsql as $$
+begin
+  if p_got is distinct from p_want then raise exception '%: got %, want %', p_what, coalesce(p_got, 'null'), coalesce(p_want, 'null'); end if;
+end;
+$$;
+
+-- Ann asks. Ben is private. Cleo is public. Dan has no username.
+do $test$
+declare
+  n integer;
+  refused boolean;
+  stmt text;
+  u text;
+  w_old uuid := gen_random_uuid();
+  w_new uuid := gen_random_uuid();
+  w_open uuid := gen_random_uuid();
+begin
+  select count(*) into n from can_see where social_can_see(viewer, account, section, item) is distinct from ok;
+  perform pg_temp.want('truth table rows that differ', n::text, '0');
+  if social_can_see(null, 'public', 'everyone') then raise exception 'a stranger sees something'; end if;
+
+  -- Usernames and profiles. Switching on needs a username.
+  foreach u in array array['ann', 'ben', 'cleo'] loop
+    perform pg_temp.act_as('user_soc_' || u);
+    if not (claim_handle('zz_soc_' || u) ->> 'ok')::boolean then raise exception 'no username for %', u; end if;
+    update profiles set name = initcap(u) || ' Soctest', bio = 'hi from ' || u, goal = 'strength' where user_id = 'user_soc_' || u;
+  end loop;
+  update profiles set account_visibility = 'public' where user_id = 'user_soc_cleo';
+  perform pg_temp.act_as('user_soc_dan');
+  perform pg_temp.want('on without a username', social_set(true) ->> 'on', 'false');
+
+  -- Nobody is findable before they switch it on, and nobody off can look.
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('follow while off', social_follow('zz_soc_ben'), 'off');
+  perform pg_temp.want('ann on', social_set(true) ->> 'on', 'true');
+  perform pg_temp.want('ben before he is on', social_person('zz_soc_ben')::text, null);
+  perform pg_temp.want('search before', social_search('soctest')::text, '[]');
+  perform pg_temp.act_as('user_soc_ben'); perform social_set(true);
+  perform pg_temp.act_as('user_soc_cleo'); perform social_set(true);
+  update social_settings set started_at = now() - interval '2 days' where user_id in ('user_soc_ben', 'user_soc_cleo');
+
+  -- One workout from before Ben switched it on, one after, one still running.
+  insert into workout_logs (id, user_id, name, started_at, ended_at, duration_seconds, total_volume, notes, created_at, updated_at) values
+    (w_old, 'user_soc_ben', 'Old', now() - interval '9 days', now() - interval '9 days' + interval '1 hour', 3600, 100, 'secret note', now(), now()),
+    (w_new, 'user_soc_ben', 'New', now() - interval '1 day', now() - interval '1 day' + interval '1 hour', 3600, 300, 'secret note', now(), now()),
+    (w_open, 'user_soc_ben', 'Running', now() - interval '1 hour', null, 0, 0, '', now(), now());
+  insert into set_entries (id, user_id, workout_log_id, ref_type, catalog_external_id, set_index, weight, reps, completed, set_type, created_at, updated_at)
+    select gen_random_uuid(), 'user_soc_ben', w_new, 'catalog', (select min(external_id) from exercises), x.i, x.kg, x.reps, x.done, x.kind, now(), now()
+    from (values (0, 20, 10, true, 'warmup'), (1, 60, 5, true, 'working'), (2, 60, 8, true, 'working'), (3, 90, 1, false, 'working')) x(i, kg, reps, done, kind);
+
+  set local role authenticated;
+
+  -- The tables and the inner functions are closed.
+  perform pg_temp.act_as('user_soc_ann');
+  foreach stmt in array array[
+    'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
+    'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
+    'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')',
+    'select social_state(''a'', ''b'')', 'select social_blocked(''a'', ''b'')', 'select social_on(''user_soc_ben'')'
+  ] loop
+    refused := false;
+    begin execute stmt; exception when insufficient_privilege then refused := true; end;
+    if not refused then raise exception 'should be refused: %', stmt; end if;
+  end loop;
+  select count(*) into n from workout_logs where user_id = 'user_soc_ben';
+  perform pg_temp.want('ben''s rows read straight from the table', n::text, '0');
+
+  -- Finding.
+  perform pg_temp.want('search by last name', jsonb_array_length(social_search('soctest'))::text, '2');
+  perform pg_temp.want('search by @', social_search('@zz_soc_be') -> 0 ->> 'handle', 'zz_soc_ben');
+  perform pg_temp.want('wildcards are plain letters', jsonb_array_length(social_search('%%'))::text, '0');
+  perform pg_temp.want('one letter', social_search('z')::text, '[]');
+  if social_search('soctest')::text like '%user_soc%' then raise exception 'search shows an account id'; end if;
+
+  -- Before asking: Ben's header only. Cleo is public, but her sections are for followers.
+  perform pg_temp.want('ben bio', social_person('zz_soc_ben') ->> 'bio', 'hi from ben');
+  perform pg_temp.want('ben goal', social_person('zz_soc_ben') ->> 'goal', null);
+  perform pg_temp.want('ben count', social_person('zz_soc_ben') ->> 'workouts', null);
+  perform pg_temp.want('ben workouts', social_workouts('zz_soc_ben')::text, '[]');
+
+  -- Asking. Twice is once.
+  perform pg_temp.want('ask', social_follow('@ZZ_soc_ben'), 'requested');
+  perform pg_temp.want('ask again', social_follow('zz_soc_ben'), 'requested');
+  perform pg_temp.want('follow myself', social_follow('zz_soc_ann'), 'gone');
+  perform pg_temp.want('follow nobody', social_follow('zz_soc_nobody'), 'gone');
+  perform pg_temp.want('still nothing', social_workouts('zz_soc_ben')::text, '[]');
+  if social_answer('zz_soc_ben', true) then raise exception 'ann accepted her own request'; end if;
+
+  -- Ben says no: Ann still reads "requested", and asking again reaches nobody for a week.
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('ben sees the request', social_list('requests') -> 0 ->> 'handle', 'zz_soc_ann');
+  select count(*) into n from inbox_items where kind = 'follow_request' and deleted_at is null;
+  perform pg_temp.want('notes to ben', n::text, '1');
+  if not social_answer('zz_soc_ann', false) or social_answer('zz_soc_ann', true) then raise exception 'answering went wrong'; end if;
+  perform pg_temp.want('ben after no', social_person('zz_soc_ann') ->> 'theirs', 'none');
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('ann after a no', social_person('zz_soc_ben') ->> 'mine', 'requested');
+  perform pg_temp.want('ask in the week', social_follow('zz_soc_ben'), 'requested');
+  if not social_unfollow('zz_soc_ben') then raise exception 'could not take it back'; end if;
+  perform pg_temp.want('taken back', social_person('zz_soc_ben') ->> 'mine', 'none');
+  perform pg_temp.want('ask after taking back', social_follow('zz_soc_ben'), 'requested');
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('ben left alone', social_me() ->> 'requests', '0');
+  reset role;
+  update follows set answered_at = now() - interval '8 days', created_at = now() - interval '9 days' where from_user = 'user_soc_ann';
+  set local role authenticated;
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('a week later it is open again', social_person('zz_soc_ben') ->> 'mine', 'none');
+  perform pg_temp.want('ask a week later', social_follow('zz_soc_ben'), 'requested');
+
+  -- Ben says yes. One way only, from the day he switched it on, never notes.
+  perform pg_temp.act_as('user_soc_ben');
+  if not social_answer('zz_soc_ann', true) then raise exception 'ben could not accept'; end if;
+  perform pg_temp.want('ben does not follow back', social_person('zz_soc_ann') ->> 'mine', 'none');
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('following', social_person('zz_soc_ben') ->> 'mine', 'following');
+  perform pg_temp.want('goal', social_person('zz_soc_ben') ->> 'goal', 'strength');
+  perform pg_temp.want('count', social_person('zz_soc_ben') ->> 'workouts', '1');
+  perform pg_temp.want('one workout', jsonb_array_length(social_workouts('zz_soc_ben'))::text, '1');
+  perform pg_temp.want('the new one', social_workouts() -> 0 ->> 'name', 'New');
+  perform pg_temp.want('sets without warm-ups or open ones', social_workouts() -> 0 -> 'exercises' -> 0 ->> 'sets', '2');
+  perform pg_temp.want('best reps', social_workouts() -> 0 -> 'exercises' -> 0 ->> 'reps', '8');
+  if social_workouts()::text ~ 'secret|user_soc' then raise exception 'a workout shows too much'; end if;
+  perform pg_temp.want('older page', social_workouts(null, now() - interval '3 days')::text, '[]');
+  select count(*) into n from inbox_items where kind = 'follow_accepted';
+  perform pg_temp.want('ann told of the yes', n::text, '1');
+
+  -- Ben shares older ones too, then hides workouts altogether.
+  perform pg_temp.act_as('user_soc_ben');
+  perform social_set(null, null, true);
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('older ones too', jsonb_array_length(social_workouts('zz_soc_ben'))::text, '2');
+  reset role;
+  update profiles set visibility = '{"workouts":"only_me","connections":"everyone"}' where user_id = 'user_soc_ben';
+  set local role authenticated;
+  perform pg_temp.want('hidden workouts', social_workouts('zz_soc_ben')::text, '[]');
+  perform pg_temp.want('hidden count', social_person('zz_soc_ben') ->> 'workouts', null);
+
+  -- Not found by name: only by the exact username. Someone I already follow is in my list anyway.
+  perform pg_temp.act_as('user_soc_cleo'); perform social_set(null, false);
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('by name', social_search('cleo')::text, '[]');
+  perform pg_temp.want('exact username', social_search('zz_soc_cleo') -> 0 ->> 'handle', 'zz_soc_cleo');
+
+  -- Cleo is public: following is at once.
+  perform pg_temp.want('follow cleo', social_follow('zz_soc_cleo'), 'following');
+
+  -- Ben removes Ann, who is not told.
+  if not social_remove_follower('zz_soc_ann') then raise exception 'could not remove'; end if;
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('removed', social_person('zz_soc_ben') ->> 'mine', 'none');
+  select count(*) into n from inbox_items;
+  perform pg_temp.want('ann told of the removal', n::text, '1');
+
+  -- Blocking ends both ways and coaching, and hides both from each other.
+  perform social_follow('zz_soc_cleo');
+  perform pg_temp.act_as('user_soc_cleo');
+  perform social_follow('zz_soc_ann');
+  reset role;
+  perform coach_invite('user_soc_cleo', 'user_soc_ann', 'Cleo');
+  set local role authenticated;
+  if not social_block('zz_soc_ann') then raise exception 'could not block'; end if;
+  perform pg_temp.want('my block stays mine to undo', social_person('zz_soc_ann') ->> 'blocked', 'true');
+  perform pg_temp.want('and shows nothing else', social_person('zz_soc_ann') ->> 'bio', null);
+  perform pg_temp.want('list of blocked', social_list('blocked') -> 0 ->> 'handle', 'zz_soc_ann');
+  perform pg_temp.want('search while blocking', social_search('zz_soc_ann')::text, '[]');
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('blocked: no page', social_person('zz_soc_cleo')::text, null);
+  perform pg_temp.want('blocked: no search', social_search('zz_soc_cleo')::text, '[]');
+  perform pg_temp.want('blocked: same words as nobody', social_follow('zz_soc_cleo'), 'gone');
+  perform pg_temp.want('blocked: gone from my list', social_list('following')::text, '[]');
+  if social_unblock('zz_soc_cleo') then raise exception 'ann undid cleo''s block'; end if;
+  if social_report('zz_soc_cleo', 'spam') then raise exception 'reporting shows who blocked me'; end if;
+  reset role;
+  if exists (select 1 from relationships where 'user_soc_ann' in (from_user, to_user) and status <> 'ended') then raise exception 'coaching survived the block'; end if;
+  perform coach_invite('user_soc_ann', 'user_soc_cleo', 'Ann');
+  if exists (select 1 from relationships where from_user = 'user_soc_ann') then raise exception 'coaching past a block'; end if;
+  if exists (select 1 from inbox_items where user_id = 'user_soc_cleo' and kind = 'coach_invite') then raise exception 'blocked person reached the inbox'; end if;
+  set local role authenticated;
+
+  -- Unblocking restores nothing.
+  perform pg_temp.act_as('user_soc_cleo');
+  if not social_unblock('zz_soc_ann') then raise exception 'could not unblock'; end if;
+  perform pg_temp.want('after unblocking', social_person('zz_soc_ann') ->> 'mine', 'none');
+
+  -- Reports: once a day per person, unknown reasons refused.
+  if not social_report('zz_soc_ann', 'spam', 'x') or not social_report('zz_soc_ann', 'spam', 'x') then raise exception 'could not report'; end if;
+  refused := false;
+  begin perform social_report('zz_soc_ben', 'because'); exception when check_violation then refused := true; end;
+  if not refused then raise exception 'unknown reason accepted'; end if;
+
+  -- Going public lets in who was waiting. Going private again keeps them.
+  perform pg_temp.act_as('user_soc_cleo');
+  perform social_follow('zz_soc_ben');
+  reset role;
+  select count(*) into n from person_reports where reporter = 'user_soc_cleo';
+  perform pg_temp.want('reports', n::text, '1');
+  update profiles set account_visibility = 'public' where user_id = 'user_soc_ben';
+  update profiles set account_visibility = 'private' where user_id = 'user_soc_ben';
+  set local role authenticated;
+  perform pg_temp.want('let in', social_person('zz_soc_ben') ->> 'mine', 'following');
+
+  -- Switching off hides at once; on again brings the followers back.
+  perform pg_temp.act_as('user_soc_ben'); perform social_set(false);
+  perform pg_temp.act_as('user_soc_cleo');
+  perform pg_temp.want('off is gone', social_person('zz_soc_ben')::text, null);
+  perform pg_temp.act_as('user_soc_ben'); perform social_set(true);
+  perform pg_temp.act_as('user_soc_cleo');
+  perform pg_temp.want('back', social_person('zz_soc_ben') ->> 'mine', 'following');
+
+  -- Signed out.
+  perform pg_temp.act_as(null);
+  perform pg_temp.want('me signed out', social_me()::text, null);
+  perform pg_temp.want('follow signed out', social_follow('zz_soc_ben'), 'off');
+  perform pg_temp.want('person signed out', social_person('zz_soc_ben')::text, null);
+
+  reset role;
+  -- The daily limit.
+  insert into follows (from_user, to_user, status) select 'user_soc_ann', 'user_soc_fill' || g, 'left' from generate_series(1, 50) g;
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('51st in a day', social_follow('zz_soc_cleo'), 'limit');
+
+  -- Deleting an account takes everything of theirs with it.
+  perform purge_user_rows('user_soc_ben');
+  if exists (select 1 from follows where 'user_soc_ben' in (from_user, to_user)) or exists (select 1 from social_settings where user_id = 'user_soc_ben') then
+    raise exception 'something survived the deletion';
+  end if;
+end;
+$test$;
+rollback;
+select 'ok' as social_access;

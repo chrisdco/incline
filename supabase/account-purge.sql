@@ -58,6 +58,18 @@ begin
     get diagnostics n = row_count;
     total := total + n;
   end if;
+  -- The same for follows, blocks and reports (social.sql).
+  if to_regclass('public.follows') is not null then
+    delete from public.follows where p_user in (from_user, to_user);
+    get diagnostics n = row_count;
+    total := total + n;
+    delete from public.blocks where p_user in (blocker, blocked);
+    get diagnostics n = row_count;
+    total := total + n;
+    delete from public.person_reports where p_user in (reporter, reported);
+    get diagnostics n = row_count;
+    total := total + n;
+  end if;
   return total;
 end;
 $$;
