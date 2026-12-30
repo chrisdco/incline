@@ -34,6 +34,7 @@ vi.mock('../client', () => ({
 import {
   createTemplate,
   createTemplateFromWorkoutLog,
+  createTemplateWithExercises,
   duplicateTemplate,
   getTemplate,
   sanitizeEstimatedMinutes,
@@ -41,9 +42,12 @@ import {
 
 let closeDb = () => {};
 
+const faults: { failOn: RegExp | null } = { failOn: null };
+
 function mountDb() {
   closeDb();
-  const t = createTestDatabase({ failOn: null });
+  faults.failOn = null;
+  const t = createTestDatabase(faults);
   currentDb = t.db;
   closeDb = t.close;
 }
@@ -97,6 +101,42 @@ describe('a new routine', () => {
     await db().runAsync("INSERT OR REPLACE INTO user_profile (id, name, goal, unit, experience_level, updated_at) VALUES (1, 'Sam', 'strength', 'metric', 'beginner', 1)");
     expect((await getTemplate(await createTemplate('Push', '', null)))?.difficulty).toBe('beginner');
     expect((await getTemplate(await createTemplate('Pull', '', 'advanced')))?.difficulty).toBe('advanced');
+  });
+});
+
+describe('a routine made in the editor', () => {
+  const row = (over: object = {}) => ({
+    exerciseId: 1, targetSets: 3, targetRepsMin: 8, targetRepsMax: 12, restSeconds: 90, notes: '', supersetGroup: null, warmupSets: 0, ...over,
+  });
+  const total = async (table: string) => (await db().getFirstAsync<{ c: number }>(`SELECT COUNT(*) c FROM ${table}`))!.c;
+  const make = () => createTemplateWithExercises('Push', '', 'beginner', 50, [
+    row({ supersetGroup: 1_790_000_000_000, notes: 'Slow' }),
+    row({ supersetGroup: 1_790_000_000_000, warmupSets: 2 }),
+    row(),
+  ]);
+
+  beforeEach(async () => {
+    await db().runAsync(`INSERT OR IGNORE INTO exercises (id, name, primary_muscle, equipment, category, is_custom, created_at, updated_at)
+      VALUES (1, 'Bench', 'chest', 'barbell', 'strength', 0, 1, 1)`);
+  });
+
+  it('is saved whole, with everything it needs to sync', async () => {
+    const id = await make();
+    const t = await getTemplate(id);
+    expect(t).toMatchObject({ name: 'Push', estimatedMinutes: 50 });
+    expect(t!.exercises!.map((e) => [e.sortOrder, e.supersetGroup, e.warmupSets, e.notes])).toEqual([[0, 1, 0, 'Slow'], [1, 1, 2, ''], [2, null, 0, '']]);
+    expect(await total("sync_outbox WHERE table_name = 'user_templates'")).toBe(1);
+    expect(await total("sync_outbox WHERE table_name = 'user_template_exercises'")).toBe(3);
+  });
+
+  it('leaves nothing behind when an exercise fails, so trying again makes one routine', async () => {
+    const before = await total('workout_templates');
+    faults.failOn = /INSERT INTO template_exercises/;
+    await expect(make()).rejects.toThrow(/injected fault/);
+    faults.failOn = null;
+    expect([await total('workout_templates'), await total('sync_outbox')]).toEqual([before, 0]);
+    await make();
+    expect(await total('workout_templates')).toBe(before + 1);
   });
 });
 

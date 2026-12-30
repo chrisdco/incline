@@ -29,7 +29,7 @@ import { commitOpenNumber } from '@/lib/open-number';
 import { useToast } from '@/components/ui/toast';
 import {
   getTemplate,
-  createTemplate,
+  createTemplateWithExercises,
   updateTemplate,
   deleteTemplate,
   addExerciseToTemplate,
@@ -41,6 +41,7 @@ import {
 } from '@/db/queries';
 import { useProfile } from '@/hooks/use-data';
 import { captureError } from '@/lib/error-sink';
+import { writeOrSay } from '@/lib/write-or-say';
 import { DIFFICULTY_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
 import { TABLES } from '@/lib/query-keys';
@@ -55,19 +56,6 @@ const DIFFICULTIES: Difficulty[] = ['beginner', 'intermediate', 'advanced'];
 // Module-level so the editor's try blocks stay free of conditionals (React Compiler).
 function templateExercises(t: NonNullable<Awaited<ReturnType<typeof getTemplate>>>): Exercise[] {
   return (t.exercises ?? []) as Exercise[];
-}
-
-async function addTemplateExercises(templateId: number, exercises: Exercise[]) {
-  for (const ex of exercises) {
-    const teId = await addExerciseToTemplate(templateId, ex.exerciseId, ex.targetSets, ex.targetRepsMin, ex.targetRepsMax, ex.restSeconds);
-    if (ex.notes?.trim() || ex.supersetGroup != null || ex.warmupSets > 0) {
-      await updateTemplateExercise(teId, {
-        ...(ex.notes?.trim() ? { notes: ex.notes } : null),
-        ...(ex.supersetGroup != null ? { supersetGroup: ex.supersetGroup } : null),
-        ...(ex.warmupSets > 0 ? { warmupSets: ex.warmupSets } : null),
-      });
-    }
-  }
 }
 
 const DRAFT_NAME = 'New routine';
@@ -247,8 +235,7 @@ export default function TemplateEditorScreen() {
     setSaving(true);
     try {
       if (isNew) {
-        const newId = await createTemplate(name.trim(), description.trim(), pickedDifficulty, estimatedMinutes);
-        await addTemplateExercises(newId, exercises);
+        const newId = await createTemplateWithExercises(name.trim(), description.trim(), pickedDifficulty, estimatedMinutes, exercises);
         toast({ title: 'Routine created', variant: 'success' });
         setLeaving(true);
         router.replace(`/workout/${newId}`);
@@ -267,7 +254,11 @@ export default function TemplateEditorScreen() {
   const handleDelete = async () => {
     if (!templateId) return;
     setLeaving(true);
-    await deleteTemplate(templateId);
+    if (!(await writeOrSay(toast, 'Could not delete routine', 'template.delete', () => deleteTemplate(templateId)))) {
+      // Still here: unsaved changes ask before leaving again.
+      setLeaving(false);
+      return;
+    }
     setDeleteOpen(false);
     toast({ title: 'Routine deleted', variant: 'success' });
     router.replace('/(app)/(tabs)/workouts');
@@ -286,10 +277,11 @@ export default function TemplateEditorScreen() {
   };
 
   const onReorder = async (data: Exercise[]) => {
+    const before = exercises;
     setExercises(data);
-    if (templateId) {
-      await reorderTemplateExercises(templateId, data.map((e) => e.id));
-    }
+    if (!templateId) return;
+    const ok = await writeOrSay(toast, 'Could not save the new order', 'template.reorder', () => reorderTemplateExercises(templateId, data.map((e) => e.id)));
+    if (!ok) setExercises(before);
   };
 
   if (loading) {
@@ -509,9 +501,12 @@ export default function TemplateEditorScreen() {
                   variant="outline"
                   className="flex-1"
                   onPress={async () => {
-                    await linkTemplateExerciseWithNext(editingExercise.id);
-                    const t = await getTemplate(templateId);
-                    if (t) setExercises((t.exercises ?? []) as Exercise[]);
+                    const ok = await writeOrSay(toast, 'Could not link exercises', 'template.link', async () => {
+                      await linkTemplateExerciseWithNext(editingExercise.id);
+                      const t = await getTemplate(templateId);
+                      if (t) setExercises(templateExercises(t));
+                    });
+                    if (!ok) return;
                     toast({ title: 'Linked with next exercise', variant: 'success' });
                   }}>
                   Link with next
@@ -520,7 +515,7 @@ export default function TemplateEditorScreen() {
                   variant="outline"
                   className="flex-1"
                   onPress={async () => {
-                    await unlinkTemplateExercise(editingExercise.id);
+                    if (!(await writeOrSay(toast, 'Could not remove from superset', 'template.unlink', () => unlinkTemplateExercise(editingExercise.id)))) return;
                     applyEdit({ supersetGroup: null });
                     toast({ title: 'Removed from superset', variant: 'success' });
                   }}>
