@@ -12,7 +12,6 @@ What is open, in order. One line each: what a person gets, and the link that has
 Before it starts:
 
 - [ ] Build 4: freeze 1 January, build 1–2 January, check 3 January. If not ready: Build 3 plus a phone update.
-- [ ] Build 4's own card in What's new.
 - [ ] After installing Build 4 over Build 3: app data stays small, music controls (allow, refuse, take back, music stops halfway, app reopened), rest on the lock screen, offline, an empty account.
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
 - [ ] Security and privacy report, ranked by risk. Report first, fix after.

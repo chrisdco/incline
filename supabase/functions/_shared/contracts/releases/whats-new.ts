@@ -72,6 +72,18 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'build-4',
+    addedAt: '2026-12-30',
+    icon: 'sparkles',
+    title: 'Build 4: music, rest and friends',
+    body: 'Control your music from a workout, see your rest on the lock screen, and try Friends in beta.',
+    bullets: ['Old update files no longer pile up on your phone', 'The first start is quicker to respond', 'The keyboard no longer covers the set you type in'],
+    href: '/(app)/changelog',
+    cta: 'See everything',
+    native: true,
+    nativeModule: 'InclineMediaSession',
+  },
+  {
     id: 'friends-follow-v1',
     addedAt: '2026-12-30',
     icon: 'share',
