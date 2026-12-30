@@ -8,6 +8,9 @@ import { Mascot } from "@/components/mascot";
 import { HandleForm } from "@/components/handle-form";
 import { formatVolume, formatWeight } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { getMyAccess } from "@/lib/access";
+import { IntentLink } from "@/components/intent-link";
+import { showsFeature } from "../../../../src/contracts/access/features";
 import {
   AUDIENCES,
   AUDIENCE_COPY,
@@ -61,7 +64,7 @@ export default async function ProfilePage({
       </div>
     );
   }
-  const page = await getProfilePage(profile);
+  const [page, { access }] = await Promise.all([getProfilePage(profile), getMyAccess()]);
   const viewer: Viewer = params.as === "follower" || params.as === "signed_in" ? params.as : "self";
   const metric: WeeklyMetric = METRICS.some((m) => m.value === params.metric) ? (params.metric as WeeklyMetric) : "volume";
   const own = viewer === "self";
@@ -102,7 +105,10 @@ export default async function ProfilePage({
       ) : (
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-extrabold tracking-tight">Profile</h1>
-          <Link href={href({ as: "follower" })} className="rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium">View as others</Link>
+          <div className="flex gap-2">
+            {showsFeature(access, "social.follow") ? <IntentLink href="/people" className="rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium">Friends</IntentLink> : null}
+            <Link href={href({ as: "follower" })} className="rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium">View as others</Link>
+          </div>
         </div>
       )}
 
@@ -272,7 +278,7 @@ export default async function ProfilePage({
               ))}
               <p className="text-xs text-zinc-500">
                 A private account shows Everyone settings to followers only. You always see all of your own data.
-                Nobody else can see your profile until following ships.
+                Others can find you only after you turn on Friends.
               </p>
               <button type="submit" className="self-start rounded-xl bg-teal-600 px-4 py-2 font-semibold text-white">Save privacy</button>
             </form>

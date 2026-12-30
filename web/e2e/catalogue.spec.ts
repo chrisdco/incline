@@ -54,6 +54,9 @@ const SCREENS = [
   { slug: "welcome", path: "/welcome" },
   { slug: "people", path: "/admin/people" },
   // Demo-only ids: signed in to a real account these show "nothing here".
+  { slug: "friends", path: "/people" },
+  { slug: "friend-requests", path: "/people/list/requests" },
+  { slug: "friend", path: "/people/leo.lifts" },
   { slug: "person", path: "/admin/people/user_demo2" },
   { slug: "coach-invite", path: "/coach/c0000000-0000-4000-8000-000000000401" },
 ] as const;
