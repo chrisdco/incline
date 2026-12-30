@@ -87,6 +87,16 @@ describe('detectDeload', () => {
     expect(detectDeload({ weeklyStreak: 4, weeklyVolumes: cut })).toBeNull();
   });
 
+  it('gives the same answer all through the running week', () => {
+    // Wednesday 2026-08-12: the week of the 10th is still running.
+    const now = new Date(2026, 7, 12, 12).getTime();
+    const full = ['2026-07-13', '2026-07-20', '2026-07-27', '2026-08-03'].map((weekStart) => ({ weekStart, volume: 10_000, sessions: 4 }));
+    for (const sessions of [0, 1, 2, 3]) {
+      const running = { weekStart: '2026-08-10', volume: sessions * 2500, sessions };
+      expect(detectDeload({ weeklyStreak: 5, weeklyVolumes: [...full, running], now })?.weeksTrained).toBe(5);
+    }
+  });
+
   it('respects snooze and cooldown', () => {
     const now = Date.parse('2026-08-12');
     expect(detectDeload({ weeklyStreak: 4, weeklyVolumes: weeks, snoozeUntil: now + 1000, now })).toBeNull();
@@ -132,6 +142,20 @@ describe('collectCoachingInsights', () => {
     const list = collectCoachingInsights({ stats, unit: 'metric', weeklyStreak: 4 });
     expect(list[0]?.kind).toBe('deload');
     expect(list.some((i) => i.kind === 'muscle_balance')).toBe(true);
+  });
+
+  it('never calls an unfinished week a dip', () => {
+    const now = new Date(2026, 7, 12, 12).getTime();
+    const trend = (volumes: [string, number][]) =>
+      collectCoachingInsights({
+        stats: { ...stats, streak: 2, weeklyVolume: volumes.map(([weekStart, volume]) => ({ weekStart, volume, sessions: volume ? 3 : 0 })) },
+        unit: 'metric',
+        now,
+      }).find((i) => i.kind === 'volume_trend');
+    expect(trend([['2026-08-03', 10_000], ['2026-08-10', 0]])).toBeUndefined();
+    expect(trend([['2026-08-03', 10_000], ['2026-08-10', 2500]])).toBeUndefined();
+    // Two finished weeks do compare.
+    expect(trend([['2026-07-27', 10_000], ['2026-08-03', 8000], ['2026-08-10', 0]])?.body).toBe('-20% last week vs the week before (8.0k kg)');
   });
 
   it('pickHomeCoachingInsight still returns a single card', () => {

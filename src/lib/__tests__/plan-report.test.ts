@@ -90,6 +90,20 @@ describe('planReport', () => {
     expect(r.summary).toBe('So far: week 3 of 6. 3 of 4 sessions (mostly kept), Bench up 5 kg e1RM (5%), 1 record, bodyweight -1 kg.');
   });
 
+  it('writes the sentence in lb for someone who lifts in lb', () => {
+    const input = {
+      progress: progress(3, []),
+      phases,
+      experience: 'intermediate' as const,
+      lifts: [{ key: 'bench', name: 'Bench', status: 'no_target' as const, startE1rm: 90.72, bestE1rm: 95.25, targetE1rm: null, expectedE1rm: null, fraction: null }],
+      sets: null,
+      bodyweight: [{ at: at(0), kg: 80 }, { at: at(15), kg: 79 }],
+      now: at(15),
+    };
+    expect(planReport({ ...input, unit: 'imperial' }).summary).toBe('So far: week 3 of 6. Bench up 9.9 lb e1RM (5%), bodyweight -2.2 lb.');
+    expect(planReport(input).summary).toBe('So far: week 3 of 6. Bench up 4.5 kg e1RM (5%), bodyweight -1 kg.');
+  });
+
   it('does not judge volume in a deload phase', () => {
     const r = planReport({ progress: progress(6, [], [], true), phases, experience: 'intermediate', lifts: [], sets: [], bodyweight: [], now: at(45) });
     expect(r.final).toBe(true);

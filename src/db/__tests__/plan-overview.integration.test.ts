@@ -38,7 +38,7 @@ vi.mock('../client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
-import { ACTIVE_PROGRAM_KEY, createProgram, getActivePlanOverview, setProgramDay } from '../queries/programs';
+import { ACTIVE_PROGRAM_KEY, createProgram, getActivePlanOverview, getActivePlanReport, setProgramDay, updateProgram } from '../queries/programs';
 import { addDays } from '@/contracts/plans/plan-progress';
 
 let closeDb = () => {};
@@ -112,6 +112,29 @@ async function logWorkout(name: string, startedAt: number, sets: [exerciseId: nu
 async function activate(programId: number) {
   await db().runAsync('INSERT INTO kv (key, value) VALUES (?, ?)', ACTIVE_PROGRAM_KEY, JSON.stringify({ programId, startedAt: MON, updatedAt: MON }));
 }
+
+describe('getActivePlanReport', () => {
+  it('dates imported history by its workouts, not by the day of the import', async () => {
+    await exercise(1, 'Bench Press', 'chest');
+    const upper = await routine('Upper', [[1, 3]]);
+    const programId = await createProgram('Block', '', 4);
+    await setProgramDay(programId, 1, 1, upper);
+    await updateProgram(programId, { keyLifts: [{ key: 'catalog:seed:1', name: 'Bench Press', target: { kg: 100, reps: 5 } }] });
+    await activate(programId);
+    await logWorkout('Upper', at(0), [[1, 5]]);
+    await logWorkout('Upper', at(8), [[1, 5]]);
+    for (let i = 0; i < 60; i++) await logWorkout('Old', at(-5 * (i + 1)), [[1, 5], [1, 5], [1, 5]]);
+    // Imported on day 9 of the plan.
+    await db().runAsync("UPDATE set_entries SET created_at = ?, weight = 100 WHERE workout_log_id IN (SELECT id FROM workout_logs WHERE name = 'Old')", at(9));
+
+    const r = (await getActivePlanReport(at(9, 20)))!;
+    const chest = r.muscles!.flatMap((p) => p.muscles.filter((m) => m.muscle === 'chest').map((m) => m.avg));
+    expect(Math.max(...chest)).toBe(1);
+    // 60 kg in the plan never beat the 100 kg before it.
+    expect(r.records.count).toBe(0);
+    expect((await getActivePlanOverview(at(9, 20)))!.keyLifts[0]).toMatchObject({ status: 'behind', startE1rm: 116.67, bestE1rm: 70 });
+  });
+});
 
 describe('getActivePlanOverview (plan screen)', () => {
   it('is null on an empty account and with no active plan', async () => {

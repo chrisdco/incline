@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Body, Caption } from '@/components/common/text';
 import { FlushGroup, Section } from '@/components/layout';
 import type { PlanPhase } from '@/contracts/plans/plan-overview';
-import type { PlanReport } from '@/contracts/plans/plan-report';
+import { reportSummary, type PlanReport } from '@/contracts/plans/plan-report';
 import { nextPlanOffer } from '@/contracts/plans/crowds';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -89,7 +89,7 @@ function ReportBody({ report: r, unit }: { report: PlanReport; unit: Unit }) {
     .filter((x) => x.low.length);
   return (
     <Section title={r.final ? 'Plan report' : 'So far'}>
-      <Body className="mb-1 px-1 text-foreground">{r.summary}</Body>
+      <Body className="mb-1 px-1 text-foreground">{reportSummary(r, unit)}</Body>
       <FlushGroup>
         {r.adherence.byPhase.map((p) => (
           <Row

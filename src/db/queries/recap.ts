@@ -20,7 +20,7 @@ import type {
   Unit,
   WeeklyRecap,
 } from '../types';
-import { getStreak } from './progress';
+import { getStreak, muscleDistributionBetween } from './progress';
 import { getWorkingVolumes } from './helpers';
 
 const MONTH_NARROW = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -159,30 +159,6 @@ function pctDelta(current: number, previous: number, previousHadActivity: boolea
   return null;
 }
 
-async function windowMuscles(
-  db: Awaited<ReturnType<typeof openDatabase>>,
-  startMs: number,
-  endMs: number,
-): Promise<MuscleDistribution[]> {
-  const muscleRows = await db.getAllAsync<{ primary_muscle: string; sets: number; volume: number }>(
-    `SELECT e.primary_muscle, COUNT(s.id) as sets,
-       COALESCE(SUM(CASE WHEN ${ghostWorkingSql('s')} THEN s.weight * s.reps ELSE 0 END), 0) as volume
-     FROM set_entries s
-     JOIN workout_logs w ON w.id = s.workout_log_id
-     JOIN exercises e ON e.id = s.exercise_id
-     WHERE w.ended_at IS NOT NULL AND w.deleted_at IS NULL AND s.deleted_at IS NULL
-       AND s.completed = 1 AND w.started_at >= ? AND w.started_at < ?
-     GROUP BY e.primary_muscle ORDER BY sets DESC`,
-    startMs,
-    endMs,
-  );
-  return muscleRows.map((r) => ({
-    muscle: r.primary_muscle as MuscleGroup,
-    sets: r.sets,
-    volume: r.volume,
-  }));
-}
-
 /**
  * Calendar-week recap (Monday–Sunday). Pass any timestamp in the desired week;
  * defaults to the week containing `now`.
@@ -229,7 +205,7 @@ export async function getWeeklyRecap(
     endMs,
   );
 
-  const muscles = await windowMuscles(db, startMs, endMs);
+  const muscles = await muscleDistributionBetween(startMs, endMs);
   const prs = await getCelebrationPrsInWindow(startMs, endMs, 8);
   const volumeLabel = formatVolume(totalVolume, unit);
   const line = weekInsightLine({
@@ -354,8 +330,8 @@ export async function getMonthlyRecap(
     prev.endMs,
   );
 
-  const muscles = await windowMuscles(db, startMs, endMs);
-  const previousMuscles = await windowMuscles(db, prev.startMs, prev.endMs);
+  const muscles = await muscleDistributionBetween(startMs, endMs);
+  const previousMuscles = await muscleDistributionBetween(prev.startMs, prev.endMs);
   const prs = await getCelebrationPrsInWindow(startMs, endMs, 10);
 
   const topRows = await db.getAllAsync<{

@@ -30,6 +30,7 @@ vi.mock('../client', () => ({
 
 import { shapeTrainingSummary, type NormSet } from '@/contracts/mcp/shape';
 import { getPeriodStats, getProgressStats } from '../queries/progress';
+import { getMonthlyRecap, getWeeklyRecap } from '../queries/recap';
 
 let closeDb = () => {};
 const now = Date.now();
@@ -84,6 +85,15 @@ describe('sets per muscle', () => {
     ];
     expect((await getPeriodStats('1w')).muscleDistribution).toEqual(expected);
     expect((await getProgressStats()).muscleDistribution).toEqual(expected);
+  });
+
+  it('counts the week and month reports the same way', async () => {
+    await logWorkout(1, now);
+    const sets = (list: { muscle: string; sets: number }[]) => list.map((m) => [m.muscle, m.sets]);
+    // Warm-ups and drops out, half a set for the helper muscle.
+    const expected = [['chest', 3], ['triceps', 1.5]];
+    expect(sets((await getWeeklyRecap(now)).muscles)).toEqual(expected);
+    expect(sets((await getMonthlyRecap(now)).muscles)).toEqual(expected);
   });
 
   it('counts the period before the same way', async () => {

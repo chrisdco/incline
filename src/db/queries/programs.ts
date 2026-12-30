@@ -662,7 +662,8 @@ async function keyLiftsFor(lifts: readonly KeyLift[], start: number, end: number
   const db = await openDatabase();
   const rows = local.length
     ? await db.getAllAsync<{ exercise_id: number; at: number; weight: number; reps: number }>(
-        `SELECT s.exercise_id, s.created_at AS at, s.weight, s.reps
+        // The workout's day, not the typing's: imports and late edits keep their date.
+        `SELECT s.exercise_id, w.started_at AS at, s.weight, s.reps
          FROM set_entries s JOIN workout_logs w ON w.id = s.workout_log_id
          WHERE s.exercise_id IN (${inList(local.length)}) AND ${WORKING_PR_PREDICATE}`,
         ...local,
@@ -810,7 +811,7 @@ export async function getActivePlanReport(now = Date.now()): Promise<PlanReport 
   const start = overview.progress.startsOn;
   const [rows, weighIns, profile] = await Promise.all([
     db.getAllAsync<{ exercise_id: number; name: string; primary_muscle: string | null; at: number; weight: number; reps: number }>(
-      `SELECT s.exercise_id, e.name, e.primary_muscle, s.created_at AS at, s.weight, s.reps
+      `SELECT s.exercise_id, e.name, e.primary_muscle, w.started_at AS at, s.weight, s.reps
        FROM set_entries s
        JOIN workout_logs w ON w.id = s.workout_log_id
        JOIN exercises e ON e.id = s.exercise_id
@@ -829,7 +830,7 @@ export async function getActivePlanReport(now = Date.now()): Promise<PlanReport 
       start,
       now,
     ),
-    db.getFirstAsync<{ experience_level: string | null }>('SELECT experience_level FROM user_profile WHERE id = 1'),
+    db.getFirstAsync<{ experience_level: string | null; unit: string | null }>('SELECT experience_level, unit FROM user_profile WHERE id = 1'),
   ]);
   const ids = [...new Set(rows.map((r) => r.exercise_id))];
   const secondary = new Map<number, string[]>();
@@ -856,6 +857,7 @@ export async function getActivePlanReport(now = Date.now()): Promise<PlanReport 
       secondary: secondary.get(r.exercise_id) ?? [],
     })),
     bodyweight: weighIns.map((w) => ({ at: w.recorded_at, kg: labelledToCanonical(w.weight, w.unit) })),
+    unit: profile?.unit === 'imperial' ? 'imperial' : 'metric',
     now,
   });
 }

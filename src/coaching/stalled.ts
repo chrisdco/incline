@@ -1,7 +1,8 @@
+import { STALLED_RECENT_DAYS } from '@/contracts/coaching/progression';
 import { detectPlateau, plateauSignal, type TopSetSample } from './reason';
 
 /** Only lifts trained this recently count as "stalled"; older ones are just paused. */
-export const STALLED_RECENT_DAYS = 42;
+export { STALLED_RECENT_DAYS };
 /** Progress shows a compact list, not every lift. */
 export const STALLED_MAX = 5;
 

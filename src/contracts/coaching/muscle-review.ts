@@ -27,7 +27,8 @@ const MAINTAIN_SETS_WK = 4;
 const PUSH_PULL_SKEW = 1.5;
 const LOWER_SHARE_MIN = 0.25;
 const CHANGE_MIN_SETS = 4;
-const RECOVERY_GAP_DAYS = 8;
+/** Days without training a muscle before we say something. */
+export const RECOVERY_GAP_DAYS = 8;
 
 /** Muscles the review talks about; core, forearms, traps and full-body are left out of ratio maths. */
 const MAJOR = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves'] as const;
