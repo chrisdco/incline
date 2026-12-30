@@ -10,6 +10,7 @@ import { mutate, type Tx } from '@/db/write';
 import { captureError } from '@/lib/error-sink';
 import { getAuthedSupabase, type GetToken } from './supabase-auth';
 import { enqueueSync } from './outbox';
+import { currentPhotoUri } from './photo-path';
 
 const BUCKET = 'workout-photos';
 const MAX_ATTEMPTS = 8;
@@ -164,7 +165,7 @@ async function uploadPhoto(
   if (row.deleted_at) return;
   const owner = (await getLocalAccountOwner()) ?? userId;
   const path = row.storage_path ?? `${owner}/${row.log_uuid}/${photoUuid}.jpg`;
-  const file = new File(row.uri);
+  const file = new File(currentPhotoUri(row.uri));
   if (!file.exists) throw new Error('local photo missing');
   const buf = await file.arrayBuffer();
   const { error } = await client.storage.from(BUCKET).upload(path, buf, {

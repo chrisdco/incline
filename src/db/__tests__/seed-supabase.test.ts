@@ -143,4 +143,23 @@ describe('seedFromSupabase', () => {
     expect(await count('exercise_images')).toBe(1);
     expect(writesOutsideMutate).toBe(0);
   });
+
+  it('keeps an exercise gone upstream when a set or a routine uses it', async () => {
+    remote = ['a', 'logged', 'planned', 'unused'].map((id) => exercise(id));
+    await seedFromSupabase(currentDb as never);
+    const idOf = async (ext: string) =>
+      (await currentDb!.getFirstAsync<{ id: number }>('SELECT id FROM exercises WHERE external_id = ?', ext))!.id;
+    const log = await currentDb!.runAsync("INSERT INTO workout_logs (name, started_at, uuid, created_at, updated_at) VALUES ('Push', 1, 'log', 1, 1)");
+    await currentDb!.runAsync('INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, created_at) VALUES (?, ?, 0, 60, 5, 1)', log.lastInsertRowId, await idOf('logged'));
+    const routine = await currentDb!.runAsync("INSERT INTO workout_templates (name, is_custom, uuid, created_at, updated_at) VALUES ('Mine', 1, 't', 1, 1)");
+    await currentDb!.runAsync('INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max) VALUES (?, ?, 0, 3, 6, 10)', routine.lastInsertRowId, await idOf('planned'));
+
+    remote = [exercise('a')];
+    await seedFromSupabase(currentDb as never);
+
+    const left = await currentDb!.getAllAsync<{ external_id: string }>("SELECT external_id FROM exercises WHERE source = 'exercisedb' ORDER BY external_id");
+    expect(left.map((r) => r.external_id)).toEqual(['a', 'logged', 'planned']);
+    expect(await count('template_exercises')).toBe(1);
+    expect(await count('exercise_images')).toBe(3);
+  });
 });

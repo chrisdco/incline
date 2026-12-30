@@ -7,6 +7,7 @@ import { openDatabase } from '../client';
 import { mutate, type Tx } from '../write';
 import { enqueueSync } from '@/sync/outbox';
 import { checksumFile, compressPhotoToJpeg, enqueuePhotoBlob, localPhotoPath } from '@/sync/photo-blobs';
+import { currentPhotoUri } from '@/sync/photo-path';
 
 export const MAX_SESSION_PHOTOS = 6;
 
@@ -22,7 +23,7 @@ function mapPhoto(r: PhotoRow): WorkoutPhoto {
   return {
     id: r.id,
     workoutLogId: r.workout_log_id,
-    uri: r.uri,
+    uri: currentPhotoUri(r.uri),
     sortOrder: r.sort_order,
     createdAt: r.created_at,
   };
@@ -171,7 +172,7 @@ export async function addWorkoutPhotos(logId: number, sourceUris: string[]): Pro
 async function deleteLocalPhotoFile(uri: string): Promise<void> {
   if (!uri.includes('workout-photos/')) return;
   try {
-    await deleteAsync(uri, { idempotent: true });
+    await deleteAsync(currentPhotoUri(uri), { idempotent: true });
   } catch {
     /* file may already be gone */
   }
@@ -272,7 +273,7 @@ function mapProgressPhoto(r: ProgressPhotoRow): ProgressPhoto {
   return {
     id: r.id,
     workoutLogId: r.workout_log_id,
-    uri: r.uri,
+    uri: currentPhotoUri(r.uri),
     sortOrder: r.sort_order,
     createdAt: r.created_at,
     workoutName: r.workout_name,
