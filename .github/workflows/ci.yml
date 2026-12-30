@@ -50,6 +50,9 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      # The web's reads and import are tested here too, with the app's test runner.
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
 
       # ESLint (content strategy: checkout mtimes are always new) and tsc
       # incremental state. A stale cache only costs speed, never correctness.
