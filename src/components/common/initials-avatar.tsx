@@ -5,13 +5,13 @@ import { cn } from '@/lib/cn';
 import { Text } from '@/components/common/text';
 
 // Identity palette, not theme colors: a name must keep the same avatar hue
-// across accents and schemes, so the hex entries are deliberately fixed.
+// across accents and schemes, so the entries are fixed hex, never classes.
 const COLORS = [
-  'bg-primary',
-  'bg-info',
-  'bg-warning',
-  'bg-destructive',
-  'bg-success',
+  '#0f8b7d',
+  '#3b82f6',
+  '#c2710c',
+  '#dc2626',
+  '#23913f',
   '#6366f1',
   '#ec4899',
   '#8b5cf6',
@@ -62,13 +62,10 @@ export function InitialsAvatar({
     );
   }
 
-  // Hex entries are not classes: they go in style, or the avatar paints no
-  // fill and the white initials vanish on light cards.
-  const isHex = bgColor.startsWith('#');
   return (
     <View
-      className={cn('items-center justify-center rounded-full', !isHex && bgColor, className)}
-      style={{ width: size, height: size, backgroundColor: isHex ? bgColor : undefined }}>
+      className={cn('items-center justify-center rounded-full', className)}
+      style={{ width: size, height: size, backgroundColor: bgColor }}>
       <Text className="font-semibold text-white" style={{ fontSize: size * 0.4 }}>
         {initials}
       </Text>
