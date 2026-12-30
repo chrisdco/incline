@@ -31,8 +31,20 @@ function List() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title={copy.title} />
+      {/* The list throws when its last row goes, so an empty one is not drawn by it. */}
+      {!list.data?.length ? (
+        <View className="flex-1 px-4">
+          {list.isPending ? (
+            <ListSkeleton count={4} />
+          ) : list.isError ? (
+            <ErrorState title="Could not load this" description="Check your connection and try again." onRetry={() => void list.refetch()} />
+          ) : (
+            <EmptyState mood="idle" title={copy.empty} description={copy.hint} />
+          )}
+        </View>
+      ) : (
       <FlashList
-        data={list.data ?? []}
+        data={list.data}
         keyExtractor={(p) => p.handle}
         renderItem={({ item }) =>
           kind === 'requests' ? (
@@ -47,16 +59,8 @@ function List() {
         contentContainerStyle={SCREEN_CONTENT}
         onRefresh={() => void list.refetch()}
         refreshing={list.isRefetching}
-        ListEmptyComponent={
-          list.isPending ? (
-            <ListSkeleton count={4} />
-          ) : list.isError ? (
-            <ErrorState title="Could not load this" description="Check your connection and try again." onRetry={() => void list.refetch()} />
-          ) : (
-            <EmptyState mood="idle" title={copy.empty} description={copy.hint} />
-          )
-        }
       />
+      )}
     </SafeAreaView>
   );
 }

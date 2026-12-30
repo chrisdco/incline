@@ -14,7 +14,7 @@ export class Person {
     this.base = base;
     this.out = out;
     page.setDefaultTimeout(WAIT);
-    page.on('pageerror', (e) => this.#errors.push(e.message.split('\n')[0]));
+    page.on('pageerror', (e) => this.#errors.push([e.message.split('\n')[0], ...[...String(e.stack).matchAll(/at (?:async )?([\w.$ ]+) \(/g)].slice(0, 8).map((m) => m[1])].join(' < ')));
   }
 
   crashes() {
@@ -100,7 +100,12 @@ export class Person {
   async type(what, value, { first = false, exact = false } = {}) {
     let el = await this.#find(what, { exact });
     if (first) el = await this.#firstInFront(what);
-    await el.evaluate((x) => x.focus());
+    // A field on a screen that is still sliding in can't take the focus yet, and nobody types without a cursor.
+    const until = Date.now() + WAIT;
+    while (!(await el.evaluate((x) => (x.focus(), document.activeElement === x)))) {
+      if (Date.now() > until) throw new Error(`"${what}" never took the focus${this.#errors.length ? `; the app threw: ${this.#errors[0]}` : ''}`);
+      await this.page.waitForTimeout(50);
+    }
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.type(value);
     await this.page.waitForTimeout(200);

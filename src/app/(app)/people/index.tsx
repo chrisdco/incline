@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
@@ -15,6 +15,7 @@ import { FollowButton } from '@/components/social/follow-button';
 import { FriendsOff } from '@/components/social/friends-off';
 import { PersonRow } from '@/components/social/person-row';
 import { PEOPLE_LIST_COPY, SOCIAL_LIMITS, type SocialMe } from '@/contracts/social/people';
+import { useDebounce } from '@/hooks/use-debounce';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { usePeopleSearch, useSocialMe } from '@/lib/social';
 
@@ -46,29 +47,19 @@ function Friends() {
 function Find({ me }: { me: SocialMe }) {
   const router = useRouter();
   const [q, setQ] = useState('');
-  const query = useDeferredValue(q);
+  const query = useDebounce(q, 200);
   const found = usePeopleSearch(query);
   const typing = query.trim().replace(/^@+/, '').length >= SOCIAL_LIMITS.searchMin;
   const counts = { requests: me.requests, followers: me.followers, following: me.following };
   return (
-    <FlashList
-      data={typing ? (found.data ?? []) : []}
-      keyExtractor={(p) => p.handle}
-      renderItem={({ item }) => (
-        <PersonRow person={item}>
-          <FollowButton person={item} />
-        </PersonRow>
-      )}
-      ItemSeparatorComponent={() => <View className="h-px bg-hairline" />}
-      contentContainerStyle={SCREEN_CONTENT}
-      keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={
-        <View className="mb-2 pt-2">
-          <SearchBar value={q} onChangeText={setQ} placeholder="Name or @username" />
-        </View>
-      }
-      ListEmptyComponent={
-        !typing ? (
+    <View className="flex-1">
+      <View className="mb-2 px-4 pt-2">
+        <SearchBar value={q} onChangeText={setQ} placeholder="Name or @username" />
+      </View>
+      {/* The list throws when its last row goes, so an empty one is not drawn by it. */}
+      {!typing || !found.data?.length ? (
+        <View className="flex-1 px-4">
+          {!typing ? (
           <ListGroup className="mt-2">
             {(['requests', 'followers', 'following'] as const).map((kind) => (
               <ListRow key={kind} title={PEOPLE_LIST_COPY[kind].title} onPress={() => router.push(`/(app)/people/list/${kind}` as Href)}>
@@ -82,8 +73,22 @@ function Find({ me }: { me: SocialMe }) {
           <ListSkeleton count={3} />
         ) : (
           <EmptyState mood="idle" act="search" title="Nobody found" description="They may not use Friends yet, or only be found by their exact @username." />
-        )
-      }
+        )}
+        </View>
+      ) : (
+    <FlashList
+      data={found.data}
+      keyExtractor={(p) => p.handle}
+      renderItem={({ item }) => (
+        <PersonRow person={item}>
+          <FollowButton person={item} />
+        </PersonRow>
+      )}
+      ItemSeparatorComponent={() => <View className="h-px bg-hairline" />}
+      contentContainerStyle={SCREEN_CONTENT}
+      keyboardShouldPersistTaps="handled"
     />
+      )}
+    </View>
   );
 }
