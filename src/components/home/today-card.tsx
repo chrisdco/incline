@@ -7,6 +7,7 @@ import { Caption, Text, Title } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { MuscleThumb } from '@/components/workout/muscle-thumb';
+import { useIsDark } from '@/lib/use-color-scheme';
 import type { MuscleGroup } from '@/db/types';
 
 /** Side of the muscle picture: as high as the title and its two lines. */
@@ -59,6 +60,8 @@ export function TodayCard({
   /** A quiet offer under the action (LighterNudge). */
   below?: ReactNode;
 }) {
+  // One step off the card it sits on (SYSTEM.md, layers).
+  const dark = useIsDark();
   const heading = (
     <View className="mt-1 flex-row gap-3">
       <View className="min-w-0 flex-1">
@@ -70,7 +73,7 @@ export function TodayCard({
         {sentence ? <Text className="mt-1 text-sm text-foreground">{sentence}</Text> : null}
         {meta ? <Caption numberOfLines={2} className="mt-1">{meta}</Caption> : null}
       </View>
-      {muscles && muscles.length > 0 ? <MuscleThumb muscles={muscles} size={PICTURE} className="bg-surface2" /> : null}
+      {muscles && muscles.length > 0 ? <MuscleThumb muscles={muscles} size={PICTURE} className={dark ? 'bg-surface3' : 'bg-surface2'} /> : null}
     </View>
   );
   return (
