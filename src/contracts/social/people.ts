@@ -119,6 +119,20 @@ export const REPORT_REASONS = [
 ] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number]['id'];
 
+/** What someone sends a friend so they can find each other. */
+export function shareUsername(handle: string, webUrl: string): string {
+  return `Follow me on Incline: I'm @${handle}\n${webUrl.replace(/\/$/, '')}/people/${handle}`;
+}
+
+/** Opening someone's profile while my own Friends is off: they may well exist. */
+export const FRIENDS_OFF_COPY = { title: 'Friends is off', hint: 'Turn it on to see profiles and follow people.' } as const;
+
+/** Asked before a private account goes public with Friends on; `waiting` people are let in at once. */
+export function goPublicQuestion(waiting: number): { title: string; body: string; confirm: string } {
+  const who = waiting === 1 ? ' 1 person waiting follows you right away.' : waiting > 1 ? ` ${waiting} people waiting follow you right away.` : '';
+  return { title: 'Make your account public?', body: `Anyone on Incline can follow you without asking.${who}`, confirm: 'Make public' };
+}
+
 export const PEOPLE_LISTS = ['requests', 'followers', 'following', 'blocked'] as const;
 export type PeopleList = (typeof PEOPLE_LISTS)[number];
 export const PEOPLE_LIST_COPY: Record<PeopleList, { title: string; empty: string; hint: string }> = {

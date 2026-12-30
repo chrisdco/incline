@@ -15,6 +15,7 @@ import {
   Upload,
   UserRound,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -62,6 +63,7 @@ export const NAV: NavItem[] = [
   { href: "/inbox", label: "Inbox", key: "n", icon: Inbox, section: "footer" },
   { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer", also: ["/import", "/export", "/connected-ai", "/memory", "/ai-limits", "/privacy", "/messages", "/coach"] },
   { href: "/profile", label: "Profile", key: "u", icon: UserRound, section: null },
+  { href: "/people", label: "Friends", key: "f", icon: UsersRound, section: null, feature: "social.follow" },
   { href: "/import", label: "Import", key: "i", icon: Upload, section: null },
   { href: "/export", label: "Export", key: "x", icon: Download, section: null },
   { href: "/connected-ai", label: "Connected AI", key: "c", icon: Bot, section: null, feature: "mcp" },
@@ -76,7 +78,7 @@ export const NAV_SECTIONS: { id: Exclude<NavSection, "footer">; label: string | 
 ];
 
 /** The account menu (avatar): rare pages that don't earn a sidebar row. */
-export const ACCOUNT_LINKS = ["/profile", "/import", "/export", "/connected-ai"] as const;
+export const ACCOUNT_LINKS = ["/profile", "/people", "/import", "/export", "/connected-ai"] as const;
 
 function under(path: string, pathname: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);

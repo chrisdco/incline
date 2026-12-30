@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { followAction, personAction, reportAction, setFriendsAction, type Reply } from "@/lib/friends-actions";
-import { followButton, leaveQuestion, REPORT_REASONS, type Person, type SocialMe } from "../../../src/contracts/social/people";
+import { followButton, leaveQuestion, REPORT_REASONS, shareUsername, type Person, type SocialMe } from "../../../src/contracts/social/people";
 
 const quiet =
   "min-h-9 rounded-xl border border-hairline px-3 py-1.5 text-sm font-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50";
@@ -125,6 +125,25 @@ export function TurnOnFriends() {
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" disabled={busy} onClick={() => run(() => setFriendsAction({ on: true }))} className={strong}>Turn on Friends</button>
       {failed}
+    </div>
+  );
+}
+
+/** Copied, not sent: the person picks where it goes. */
+export function ShareUsername({ handle }: { handle: string }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUsername(handle, window.location.origin));
+      setSaid("Copied. Send it to a friend.");
+    } catch {
+      setSaid(`Couldn't copy. Your username is @${handle}.`);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" onClick={() => void copy()} className={quiet}>Copy your invite</button>
+      <p role="status" className="text-sm text-zinc-500">{said ?? `Friends find you as @${handle}`}</p>
     </div>
   );
 }

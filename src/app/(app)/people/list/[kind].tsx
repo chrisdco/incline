@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { FeatureGate } from '@/components/common/feature-gate';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -24,6 +24,7 @@ export default function PeopleListScreen() {
 }
 
 function List() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ kind: string }>();
   const kind = isPeopleList(params.kind) ? params.kind : 'followers';
   const copy = PEOPLE_LIST_COPY[kind];
@@ -39,7 +40,7 @@ function List() {
           ) : list.isError ? (
             <ErrorState title="Could not load this" description="Check your connection and try again." onRetry={() => void list.refetch()} />
           ) : (
-            <EmptyState mood="idle" title={copy.empty} description={copy.hint} />
+            <EmptyState mood="idle" title={copy.empty} description={copy.hint} actionLabel={kind === 'following' ? 'Find people' : undefined} onAction={kind === 'following' ? () => router.back() : undefined} />
           )}
         </View>
       ) : (

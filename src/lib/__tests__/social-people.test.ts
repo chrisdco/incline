@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { inboxAppHref, inboxGroupOf, inboxWebHref } from '@/contracts/inbox/items';
-import { followButton, leaveQuestion, parsePerson, parsePersonPage, parseSharedWorkouts, routeHandle, SOCIAL_LIMITS, viewerOf, type FollowState } from '@/contracts/social/people';
+import { followButton, goPublicQuestion, leaveQuestion, parsePerson, parsePersonPage, parseSharedWorkouts, routeHandle, shareUsername, SOCIAL_LIMITS, viewerOf, type FollowState } from '@/contracts/social/people';
 import { ACCOUNT_VISIBILITIES, AUDIENCES, canSee, DEFAULT_VISIBILITY, SECTION_KEYS, type AccountVisibility, type Audience, type Viewer } from '@/contracts/social/visibility';
 
 const read = (f: string) => readFileSync(path.resolve(__dirname, '../../../supabase', f), 'utf8');
@@ -58,5 +58,20 @@ describe('friends: reading what the server sent', () => {
     expect(inboxWebHref({ link: 'person', data: { handle: 'leo.lifts' } })).toBe('/people/leo.lifts');
     expect(inboxAppHref({ link: 'person', data: { handle: '../settings' } })).toBeNull();
     expect(routeHandle('@Leo.Lifts')).toBe('leo.lifts');
+  });
+});
+
+describe('friends: finding each other', () => {
+  it('shares a username with a link that opens that person', () => {
+    const text = shareUsername('sam_lifts', 'https://incline.example/');
+    expect(text).toContain('@sam_lifts');
+    expect(routeHandle(text.split('/people/')[1])).toBe('sam_lifts');
+    expect(text).toContain('https://incline.example/people/');
+  });
+
+  it('says who is let in before an account goes public', () => {
+    expect(goPublicQuestion(0).body).not.toContain('waiting');
+    expect(goPublicQuestion(1).body).toContain('1 person waiting follows you');
+    expect(goPublicQuestion(3).body).toContain('3 people waiting follow you');
   });
 });

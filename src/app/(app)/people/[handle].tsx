@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Lock, MoreHorizontal } from 'lucide-react-native';
 
 import { FeatureGate } from '@/components/common/feature-gate';
@@ -20,13 +20,13 @@ import { SharedWorkoutCard } from '@/components/social/shared-workout-card';
 import { IconButton } from '@/components/ui/icon-button';
 import { Sheet } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
-import { routeHandle, viewerOf, type PersonPage } from '@/contracts/social/people';
+import { FRIENDS_OFF_COPY, routeHandle, viewerOf, type PersonPage } from '@/contracts/social/people';
 import { isLockedFor } from '@/contracts/social/visibility';
 import type { Goal } from '@/db/types';
 import { useProfile } from '@/hooks/use-data';
 import { GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
-import { usePerson, usePersonWorkouts, useSocialActions } from '@/lib/social';
+import { usePerson, usePersonWorkouts, useSocialActions, useSocialMe } from '@/lib/social';
 import { useSettings } from '@/store/settings-store';
 
 /** Someone else's profile: only what the server says this person may see. */
@@ -42,15 +42,18 @@ function Person() {
   const handle = routeHandle(useLocalSearchParams<{ handle: string }>().handle);
   const router = useRouter();
   const person = usePerson(handle);
+  const me = useSocialMe();
   if (person.data) return <Profile person={person.data} onRefresh={() => void person.refetch()} />;
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title={handle ? `@${handle}` : 'Profile'} />
       <View className="flex-1 px-4">
-        {handle && person.isPending ? (
+        {handle && (person.isPending || me.isPending) ? (
           <ListSkeleton count={4} />
         ) : person.isError ? (
           <ErrorState title="Could not load this profile" description="Check your connection and try again." onRetry={() => void person.refetch()} />
+        ) : me.data && !me.data.on ? (
+          <EmptyState mood="idle" title={FRIENDS_OFF_COPY.title} description={FRIENDS_OFF_COPY.hint} actionLabel="Open Friends" onAction={() => router.push('/(app)/people' as Href)} />
         ) : (
           <EmptyState mood="idle" title="This profile isn’t available" description="The username may have changed, or they don’t use Friends." actionLabel="Go back" onAction={() => router.back()} />
         )}
