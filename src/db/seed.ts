@@ -108,7 +108,7 @@ interface SeedProgram {
 }
 
 const PROGRAMS: SeedProgram[] = [
-  { id: 1, name: 'Push / Pull / Legs', description: 'A classic 6-day split built for hypertrophy and strength.', weeks: 4, days: [{ week: 1, day: 1, templateId: 3 }, { week: 1, day: 2, templateId: 4 }, { week: 1, day: 3, templateId: 5 }] },
+  { id: 1, name: 'Push / Pull / Legs', description: 'A classic split for size and strength: push, pull, legs, one of each a week.', weeks: 4, days: [{ week: 1, day: 1, templateId: 3 }, { week: 1, day: 2, templateId: 4 }, { week: 1, day: 3, templateId: 5 }] },
   { id: 2, name: 'Upper / Lower', description: 'A balanced 4-day split for steady progression.', weeks: 4, days: [{ week: 1, day: 1, templateId: 6 }, { week: 1, day: 2, templateId: 5 }, { week: 1, day: 4, templateId: 6 }, { week: 1, day: 5, templateId: 2 }] },
 ];
 
