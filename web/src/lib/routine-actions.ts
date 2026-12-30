@@ -47,8 +47,8 @@ export async function saveRoutineAction(id: string | null, input: unknown): Prom
         .eq("user_id", userId)
         .is("deleted_at", null),
     ]);
+    if (tplRes.error || rowsRes.error) return { ok: false, error: "Couldn't reach your routine. Nothing was saved. Try again." };
     if (!tplRes.data) return { ok: false, error: "That routine was deleted, maybe on your phone. Nothing was saved." };
-    if (rowsRes.error) return { ok: false, error: "Couldn't load the routine. Nothing was saved." };
     stored = (rowsRes.data ?? []) as StoredRoutineRow[];
     const { error } = await supabase
       .from("user_templates")

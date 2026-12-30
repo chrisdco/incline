@@ -117,14 +117,24 @@ export function SuggestionCard({ s }: { s: PlanSuggestion }) {
 /** A session marked lighter: put it back to its normal sets. */
 export function NormalSetsButton({ sessionKey }: { sessionKey: string }) {
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => start(async () => void (await planSuggestionAction("light_off", [sessionKey]).catch(() => null)))}
-      className="text-sm font-medium text-teal-700 hover:underline disabled:opacity-50 dark:text-teal-300">
-      Normal sets
-    </button>
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const res = await planSuggestionAction("light_off", [sessionKey]).catch(() => ({ ok: false as const, error: "Couldn't reach Incline. Try again." }));
+            if (!res.ok) setError(res.error);
+          })
+        }
+        className="text-sm font-medium text-teal-700 hover:underline disabled:opacity-50 dark:text-teal-300">
+        Normal sets
+      </button>
+      <Err error={error} />
+    </>
   );
 }
 
