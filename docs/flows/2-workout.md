@@ -8,6 +8,9 @@ Must hold: the first thing offered is what they would pick themselves.
 
 - [walk] Without a plan, their own order: A, B, then A again · walk: next-workout · test: follows the order they train in
 - [test] Back after months: the last one; a deleted routine never · test: back after months: the last one
+- [walk] Tired: the card shows the old and the new weight, the workout starts with the new one, Undo takes it back · walk: go-lighter · test: the workout starts with the weights Home showed
+- [walk] Tired inside a plan, with or without half the sets · walk: change-plan
+- [phone] A bad night in Health offers it by itself · last: never
 - [walk] The app left open overnight shows the new day · walk: overnight · test: says so once when the day changes
 - [test] The plan's session for today, moved when a day was missed · test: moves a missed session to today and pushes the rest in order
 - [walk] Started from a home screen widget with the app closed: Done leads Home · walk: from-widget

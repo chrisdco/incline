@@ -52,7 +52,7 @@ Write workouts to Health Connect: after read is proven (Build 3).
 - Readiness rule: last night's sleep (<6h strain, <7h mild), HRV vs the
   median of the user's last 4 weeks (≤ −15% strain), resting HR (≥ +5 bpm
   strain); needs 5+ baseline days. Two strains or <5h sleep → suggests
-  Tired, one → OK, all good → Fresh. Advisory: shown on the Home check-in,
+  Tired, one → OK, all good → Fresh. Advisory: shown on Home as an offer to go lighter,
   the user still picks.
 - Weight: last 30 days imported into `bodyweight_entries` once a day; a
   reading within 10 min of any row (deleted ones too) is the same weigh-in.

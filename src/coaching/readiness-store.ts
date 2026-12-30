@@ -30,12 +30,13 @@ export async function getTodayReadiness(now = Date.now()): Promise<ReadinessLeve
 
 export async function setTodayReadiness(level: ReadinessLevel, now = Date.now()): Promise<void> {
   const payload: StoredReadiness = { day: dayKey(now), level };
-  // Through mutate so screens reading today's check-in (plan suggestions) refresh.
+  // Through mutate so screens reading today's choice (plan suggestions, Home) refresh.
   await mutate(['kv'], (tx) =>
     tx.runAsync('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', READINESS_KEY, JSON.stringify(payload)),
   );
 }
 
+/** Back to the usual weights; through mutate for the same reason. */
 export async function clearTodayReadiness(): Promise<void> {
-  await kvStorage.removeItem(READINESS_KEY);
+  await mutate(['kv'], (tx) => tx.runAsync('DELETE FROM kv WHERE key = ?', READINESS_KEY));
 }

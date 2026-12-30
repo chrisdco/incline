@@ -122,7 +122,7 @@ say the same thing. Days are day numbers (no timezone maths inside).
   hold"), a stall in **Base/Build** goes to the normal fix card. Program-wide
   fatigue (fix #1) proposes **pulling the deload forward** instead of
   inserting one.
-- **Readiness** (Health / check-in) adjusts *today*, never the plan:
+- **Readiness** (Health / "Go lighter") adjusts *today*, never the plan:
   low readiness offers today's session at deload volume (same exercises,
   half the sets). Session-aware adaptation is PRODUCT-STRATEGY §3.
 - **Autonomy** reuses `progressionAutonomy` (PROGRESSION §6): Ask first /
@@ -133,7 +133,7 @@ say the same thing. Days are day numbers (no timezone maths inside).
 Shipped (plans-adapt, `contracts/plans/plan-adapt.ts`): "Take a lighter
 week" when several lifts stall together (program-wide fatigue) and the
 deload isn't next week; "Hold until the deload" when it is; "Make today
-lighter" after a tired check-in (app only, the check-in lives there).
+lighter" after "Go lighter" on Home (app only, the choice lives there).
 Lighter = same exercises, half the working sets (rounded up), applied when
 the session starts. It's stored in the plan's adjustments (`light`,
 `dismissed`), so app and web agree. Stall context in Peak or just before a

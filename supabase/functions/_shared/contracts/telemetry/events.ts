@@ -35,6 +35,8 @@ export interface EventProps {
   suggestion_override: { lift: string; suggested: number; used: number };
   /** A plan adjustment from the plan screen (contracts/plans/plan-shift). */
   plan_adjust: { op: string };
+  /** Today's weights were made lighter or put back; `from` says what they tapped. */
+  go_lighter: { action: 'on' | 'off'; from: 'link' | 'health' | 'card' };
   /** A plan suggestion (contracts/plans/plan-adapt) was shown, applied or dismissed. */
   plan_suggestion: { kind: string; action: 'shown' | 'applied' | 'dismissed'; rules: number };
   /** A plan saved from the builder: which preset (crowd, arc) people actually start from. */
@@ -57,6 +59,7 @@ export const EVENT_NAMES: readonly EventName[] = [
   'workout_discarded',
   'suggestion_override',
   'plan_adjust',
+  'go_lighter',
   'plan_suggestion',
   'plan_built',
   'feedback_sent',

@@ -1,6 +1,6 @@
 import { effectiveRpe } from '@/contracts/coaching/rep-quality';
 import { usualRepRange, type RepRange } from '@/contracts/coaching/set-targets';
-import { loadSteps, type StepPrefs } from '@/contracts/coaching/load-step';
+import { loadSteps, stepPrefs, type StepPrefs } from '@/contracts/coaching/load-step';
 import { TRAINING } from '@/contracts/coaching/training-rules';
 import { openDatabase } from '../../client';
 import { getLastSetsForExercises, getRecentTopSetsForExercises, listExercises, getExercise } from '../exercises';
@@ -15,7 +15,7 @@ import { explainSuggestion, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
 import { getTodayReadiness } from '@/coaching/readiness-store';
 import { collectStalledLifts, STALLED_RECENT_DAYS, type StalledLift } from '@/coaching/stalled';
 import { rankSubstitutes } from '@/coaching/substitution';
-import type { TrainingSuggestion } from '@/coaching/types';
+import type { ReadinessLevel, TrainingSuggestion } from '@/coaching/types';
 import type { Exercise, SetEntry, Unit } from '../../types';
 import { resolveWeightUnit } from '@/lib/units';
 
@@ -57,6 +57,8 @@ interface SuggestionOptions {
   now?: number;
   /** Own weight steps and what a dumbbell weight means, from settings. */
   steps?: StepPrefs;
+  /** Suggest as if this were today's choice; omitted = what they chose. */
+  readiness?: ReadinessLevel | null;
 }
 
 /** Suggestions for these lifts: batched reads, then the shared rules. */
@@ -73,7 +75,7 @@ async function buildSuggestions(
   const [lastMap, historyMap, readiness, gym, resets] = await Promise.all([
     getLastSetsForExercises(ids),
     getRecentTopSetsForExercises(ids, REASON_HISTORY_SESSIONS),
-    getTodayReadiness(now),
+    opts.readiness === undefined ? getTodayReadiness(now) : opts.readiness,
     resolveGym(opts.gymUuid),
     getResetOverrides(ids),
   ]);
@@ -149,6 +151,54 @@ export async function getTemplateSuggestions(
   opts: SuggestionOptions = {},
 ): Promise<TrainingSuggestion[]> {
   return buildSuggestions(await routineTargets(templateId), unit, unitOverrides, opts);
+}
+
+/**
+ * The sets a workout starts with when they chose to go lighter today, per
+ * exercise; null on any other day. The same numbers Home showed for it.
+ */
+export async function getLighterStart(templateId: number, now = Date.now()): Promise<Map<number, TrainingSuggestion['sets']> | null> {
+  if ((await getTodayReadiness(now)) !== 'tired') return null;
+  const { useSettings } = await import('@/store/settings-store');
+  const s = useSettings.getState();
+  const list = await getTemplateSuggestions(templateId, s.unit, s.exerciseWeightUnits, { steps: stepPrefs(s), now, readiness: 'tired' });
+  return new Map(list.map((x) => [x.exerciseId, x.sets]));
+}
+
+/** One lift that gets a smaller weight by going lighter today. Weights in kg. */
+export interface LighterLift {
+  exerciseId: number;
+  name: string;
+  from: number;
+  to: number;
+  unit: Unit;
+}
+
+/**
+ * What "Go lighter" does to a routine: today's weights beside the usual ones,
+ * from the same rules the workout uses. Lifts it leaves alone (no weight yet,
+ * or already coming back lighter) are not in it.
+ */
+export async function getLighterLifts(
+  templateId: number,
+  unit: Unit,
+  unitOverrides: Readonly<Record<string, Unit>> = {},
+  opts: Omit<SuggestionOptions, 'readiness'> = {},
+): Promise<LighterLift[]> {
+  const targets = await routineTargets(templateId);
+  const [usual, lighter] = await Promise.all([
+    buildSuggestions(targets, unit, unitOverrides, { ...opts, readiness: null }),
+    buildSuggestions(targets, unit, unitOverrides, { ...opts, readiness: 'tired' }),
+  ]);
+  const to = new Map(lighter.map((s) => [s.exerciseId, s.weight]));
+  const refs = new Map(targets.map((t) => [t.exerciseId, t.refKey]));
+  const seen = new Set<number>();
+  return usual.flatMap((s) => {
+    const next = to.get(s.exerciseId) ?? s.weight;
+    if (seen.has(s.exerciseId) || !(next > 0 && next < s.weight)) return [];
+    seen.add(s.exerciseId);
+    return { exerciseId: s.exerciseId, name: s.exerciseName, from: s.weight, to: next, unit: resolveWeightUnit(unitOverrides, refs.get(s.exerciseId), unit) };
+  });
 }
 
 /**

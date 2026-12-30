@@ -170,6 +170,41 @@ export const WALKS = {
     await me.shot('home');
   },
 
+  /** A tired day: the weights Home promises are the ones in the sets, and Undo takes it all back. */
+  async 'go-lighter'(me) {
+    await me.signUp();
+    await me.dontSee('Go lighter');
+    for (const routine of [1, 2]) {
+      await me.start(routine);
+      await me.log(1, 40);
+      await me.finish();
+    }
+    await me.open();
+    await me.shot('home');
+    await me.tap('Tired? Go lighter');
+    await me.see('Lighter today');
+    await me.see('37.5 kg');
+    await me.dontSee('Tired? Go lighter');
+    await me.dontSee('Half the sets');
+    await me.shot('lighter');
+    await me.tap('Undo', { exact: true });
+    await me.see('Tired? Go lighter');
+    await me.dontSee('Lighter today');
+    await me.tap('Tired? Go lighter');
+    // Closed and opened again: the choice holds for today.
+    await me.open();
+    await me.see('Lighter today');
+    await me.tap('Start workout');
+    await me.see('Duration');
+    await me.holds('Weight, set 1', '37.5');
+    await me.shot('workout');
+    // With the workout open there is nothing left to choose.
+    await me.open();
+    await me.tap('Not now').catch(() => {});
+    await me.dontSee('Undo');
+    await me.shot('during');
+  },
+
   /** The phone keeps the app open overnight; the plan and the date must move on. */
   async overnight(me) {
     await me.signUp();
@@ -387,6 +422,7 @@ export const WALKS = {
     await me.open();
     await me.see('Full Body A');
     await me.see('Week 1 of 4');
+    await me.dontSee('Go lighter');
     await train();
     await me.daysLater(1);
     await me.open();
@@ -398,6 +434,15 @@ export const WALKS = {
     await me.see('Week 2 of 4');
     await me.see('Full Body A');
     await me.shot('week-2');
+    await me.tap('Tired? Go lighter');
+    await me.see('37.5 kg');
+    await me.tap('Half the sets today');
+    await me.page.waitForTimeout(800);
+    await me.dontSee(', about');
+    await me.shot('half-the-sets');
+    await me.tap('Undo', { exact: true });
+    await me.see('Tired? Go lighter');
+    await me.see(', about');
     await me.open('/workouts');
     await me.tap('Plans', { exact: true });
     await me.tap('My block');

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { PlanReport } from '@/contracts/plans/plan-report';
 import { useIsFocused } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useShallow } from 'zustand/react/shallow';
 
 import {
   getExercise,
@@ -41,6 +42,8 @@ import {
   type WorkoutLogFilters,
 } from '@/db/queries';
 import { getProfilePage, type ProfilePage } from '@/db/queries/profile-page';
+import { getLighterLifts } from '@/db/queries/coaching/suggestions';
+import { stepPrefs } from '@/contracts/coaching/load-step';
 import { getSameLiftCandidate } from '@/db/queries/exercise-merge';
 import type { FeedWorkoutLog, Exercise, MonthlyRecap, PeriodStats, PR, ProgressRange, Program, ProgressStats, SearchHit, UserProfile, WeeklyRecap, WorkoutTemplate } from '@/db/types';
 import { plateauSignal, REASON_HISTORY_SESSIONS } from '@/coaching/reason';
@@ -165,6 +168,16 @@ export function useExerciseGymRecords(exerciseId: number, gymUuid: string | null
 }
 
 /* ---- templates & programs ---- */
+/** What "Go lighter" does to this routine; null = nothing asked. */
+export function useLighterLifts(templateId: number | null) {
+  const unit = useSettings((s) => s.unit);
+  const exerciseWeightUnits = useSettings((s) => s.exerciseWeightUnits);
+  const steps = useSettings(useShallow(stepPrefs));
+  return useDbQuery(TABLES.coaching, ['lighterLifts', templateId, unit, exerciseWeightUnits, steps], () =>
+    templateId === null ? Promise.resolve([]) : getLighterLifts(templateId, unit, exerciseWeightUnits, { steps }),
+  );
+}
+
 export function useTemplateSummaries() {
   return useDbQuery(TABLES.templates, ['templateSummaries'], () => listTemplateSummaries());
 }

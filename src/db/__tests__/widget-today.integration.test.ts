@@ -37,7 +37,8 @@ vi.mock('../client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
-import { createProgram, getTodayProgramSlot, setActiveProgram, setProgramDay } from '../queries/programs';
+import { createProgram, getTodayProgramSlot, setActiveProgram, setProgramDay, updatePlanAdjustments } from '../queries/programs';
+import { withLight } from '@/contracts/plans/plan-shift';
 import { getWidgetDoneToday, getWidgetRoutine, hasFinishedWorkout } from '../queries/widget-today';
 import { addDays } from '@/contracts/plans/plan-progress';
 
@@ -141,6 +142,9 @@ describe('today widget queries', () => {
     await setActiveProgram(programId, MON);
     const before = await getTodayProgramSlot(at(0, 9));
     expect(before!.sessionKey).not.toBeNull();
+    expect(before!.light).toBe(false);
+    await updatePlanAdjustments((a) => withLight(a, [before!.sessionKey!], true));
+    expect((await getTodayProgramSlot(at(0, 9)))!.light).toBe(true);
     expect(before!.upcoming.map((u) => u.at)).toEqual([MON, addDays(MON, 3)]);
     expect(before!.upcoming[0]).toMatchObject({ templateId: push, name: 'Push' });
     await log(push, at(0, 10), [[1, 80, 8]]);
