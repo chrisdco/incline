@@ -1,126 +1,50 @@
-# Incline
+<p align="center">
+  <img src="assets/brand/incline-icon.svg" width="88" alt="The Incline mark">
+</p>
 
-Offline-first strength training app for React Native + Expo. Log sets in the gym, follow programs and routines, and get **explainable progressive overload** suggestions from your own history — even without a network.
+<h1 align="center">Incline</h1>
 
-> **Status:** pre-alpha, single developer. Core loop (onboard → log → finish → progress) works locally. Cloud sync is **implemented in code** (Clerk JWT + Supabase outbox/RLS) but **ops are not fully proven** for multi-device yet — see [#57](https://github.com/chrisdco/incline/issues/57). Accounts (Clerk) are required.
+<p align="center">
+  A strength training app that tells you the next weight, and why.<br>
+  Log in the gym without a signal. See it all on the web.
+</p>
 
-**Product north star:** the offline coach that tells you the next weight/reps, shows *why*, and knows when to hold — not another social logger.
+<p align="center">
+  <a href="https://incline-web.vercel.app">Website</a> ·
+  <a href="https://incline-web.vercel.app/changelog">What's new</a> ·
+  <a href="https://incline-web.vercel.app/privacy">Privacy</a>
+</p>
 
-## What’s in the app today
+![Home with today's workout, a workout with suggested weights, a finished workout with a new record, and the muscles trained](docs/design/readme/app.webp)
 
-### Logging & gym UX
-- Live sessions: weight/reps, warm-up sets (`set_type`), previous-session carry-over (tap to copy), one-tap complete, undo
-- Rest timer: per-exercise / after-superset, OS alerts, sound + haptics
-- Swap / remove / reorder exercises in-session; save-as-routine from summary
-- Templates (routines) with search/sort, superset builder, program builder (local), Quick Start
+## What it does
 
-### Habit loops
-- Dynamic Home context cards (reports, inactivity, weekly goal, coaching, announcements)
-- Workout reminders, Sunday digest, monthly recap, session nudges (abandoned / streak / milestones — all local, opt-in)
-- Weekly / monthly recaps and share slides
-- Calendar heatmap, weekly streak, weekly workout goal
-- Bodyweight + circumference measures; JSON/CSV export (incl. measurements)
+- **The next weight, with a reason.** Every exercise has a target worked out from your own sets. Tap "Why?" to see how.
+- **Made for the gym.** Last time's numbers sit beside each set, one tap copies them, and the rest timer runs on its own.
+- **Works offline.** Your log lives on your phone. It syncs when there is a connection, and two phones keep both edits.
+- **Plans that bend.** Miss a day or a week, and the plan moves instead of falling apart.
+- **Progress you can read.** Records, volume, body map, measurements, and a report for the week and the month.
+- **Friends, if you want them.** In beta and off until you turn it on. You choose who sees what.
+- **Your data is yours.** No ads. Download everything whenever you like.
 
-### Coaching (offline rules — Stage A–C)
-- Plate-aware double progression with reason codes
-- Fatigue cues, deload suggestions, optional RPE chips, daily readiness check-in
-- User-confirmed program-week diffs (catch-up / lighter day) at `/(app)/program-adjust`
-- Surfaces: workout preview, session assist, post-workout “Next time”, Home insight card
-- Rules live in `src/coaching/`; suggestions are recomputed from SQLite (not synced)
+## On the web
 
-### Progress & tools
-- Working-set volume (warm-ups excluded from displays; stored totals kept), estimated 1RM / PRs, muscle distribution, achievements
-- Progress photo compare (local session pics, week vs week) — Progress → Photos
-- Plate calculator, 1RM / bodyweight tools
-- Settings: units, theme + aurora skins, accent, rest defaults, calendar prefs, reminders, optional AI explanations
+The same account in a browser: look back, plan ahead, and build routines on a bigger screen.
 
-### Trust & identity
-- Clerk email auth (mandatory)
-- Local SQLite source of truth; sync outbox → Supabase when configured
-- Pending-upload badge, account-switch loss guard, Settings “Backup & restore” triggers sync
+![The web app's home with the next workout, weekly volume and the muscles trained](docs/design/readme/web.webp)
 
-## What is *not* ready yet
+<sub>Pictures show made-up sample data.</sub>
 
-| Area | Notes |
-|------|--------|
-| Sync ops | Deploy schema + multi-device verification — [#57](https://github.com/chrisdco/incline/issues/57) |
-| Cloud AI narrations | Code shipped ([#99](https://github.com/chrisdco/incline/issues/99)); deploy Edge Function + secrets still required |
-| Photo cloud sync | Local compare shipped ([#23](https://github.com/chrisdco/incline/issues/23)); Storage later — [#109](https://github.com/chrisdco/incline/issues/109) |
-| Social / Health / marketplace | P3+ |
-| Satellite ecosystem | Directions tracked in [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) (coach rules, insights, MCP, export bridges) |
+## Where it stands
 
-## Docs for humans & agents
+Android, in alpha, by invitation for now. Curious? Start at the [website](https://incline-web.vercel.app).
 
-| Doc | Purpose |
-|-----|---------|
-| [docs/HANDOFF.md](docs/HANDOFF.md) | **Start here after `git pull`** — current state (generated), next pointers |
-| [docs/WORK-QUEUE.md](docs/WORK-QUEUE.md) | **What is open**, in order, one line each |
-| [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) | Satellite directions + reference catalog |
-| [ROADMAP.md](ROADMAP.md) | Milestones P0–P4 index |
-| [docs/decisions/](docs/decisions/) | Standing decisions (storage/lists, deletion, Amber port) |
-| [docs/archive/](docs/archive/) | Shipped history (sprint, P1–P2 notes, audits) — read-only |
-| [AGENTS.md](AGENTS.md) | Agent entry (Expo SDK 58 + rules) |
+## How it is built
 
-Tracking: [GitHub milestones](https://github.com/chrisdco/incline/milestones).
+Expo and React Native on the phone, with SQLite as the source of truth. Next.js on the web, Supabase for sync, Clerk for sign-in. The coaching is plain, tested TypeScript, not a model guessing. To look inside: [working on Incline](docs/DEVELOPING.md) and [why things are as they are](docs/decisions/).
 
-## Tech stack
+## Licence
 
-| Layer | Technology |
-|-------|------------|
-| App | Expo SDK 58, React Native 0.88, Expo Router, React Compiler |
-| UI | NativeWind v4, Reanimated, Lucide, Gifted Charts, FlashList, Geist |
-| Local data | expo-sqlite (schema v19: search text, set order, session notes), `mutate()` write path, TanStack Query reads, Zustand + SQLite `kv` |
-| Auth | Clerk (`@clerk/expo`) |
-| Cloud | Supabase (exercise catalog + user sync tables / RLS) |
-| Coaching | Pure TypeScript rules in `src/coaching/` (no model keys in the app) |
+The code is public to read. All rights are reserved for now; see [LICENSE](LICENSE). The Incline name, logo and character are not part of any licence.
 
-## Getting started
-
-Prerequisites: Node 22+, pnpm 12+ (`corepack enable`), Expo tooling for device/simulator.
-
-```bash
-pnpm install
-cp .env.example .env.local   # fill Clerk (required); Supabase optional for catalog/sync
-pnpm exec expo start
-# pnpm exec expo start --android | --ios
-```
-
-### Environment
-
-| Variable | Required | Purpose |
-|----------|----------|---------|
-| `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Yes | Auth |
-| `EXPO_PUBLIC_SUPABASE_URL` | No* | Catalog + sync |
-| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | No* | Catalog + sync |
-
-\*Without Supabase, the app uses the bundled exercise catalog and stays fully local. Sync needs a deployed `supabase/sync-schema.sql` and a Clerk JWT template named `supabase`.
-
-## Project structure (high level)
-
-```
-src/
-├── app/                 # Expo Router routes (auth, onboarding, tabs, session, reports…)
-├── components/          # UI, workout, progress, home context cards
-├── coaching/            # Offline overload + insight rules
-├── db/                  # Schema, migrations, queries (incl. coaching/)
-├── sync/                # Outbox → Supabase engine
-├── lib/                 # Home context, announcements, notifications, export…
-├── store/               # Settings, active workout
-├── hooks/               # Data, rest timer, sync, reminders
-└── auth/                # Clerk secure token cache
-docs/                    # HANDOFF (state), WORK-QUEUE (pickup list), decisions/, archive/
-supabase/                # Catalog + sync SQL
-```
-
-## Verify
-
-```bash
-pnpm run typecheck
-pnpm run test
-pnpm run lint
-```
-
-## License
-
-All rights reserved — not for distribution. (Deliberately proprietary while
-pre-alpha; see the license note below before flipping to MIT.)
+Exercise illustrations by Bryl Lim / Everkinetic, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
