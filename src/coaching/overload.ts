@@ -47,7 +47,7 @@ function reasonText(code: ReasonCode, input: OverloadInput, targets: readonly Ta
     case 'comeback':
       return `You had a break from this lift, so start a little lighter: ${aim}.`;
     case 'readiness_hold':
-      return `You checked in tired, so go a little lighter: ${aim}.`;
+      return `You chose to go lighter today: ${aim}.`;
     default:
       return 'No sets logged yet. Start with a weight you can control.';
   }

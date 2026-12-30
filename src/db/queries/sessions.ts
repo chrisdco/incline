@@ -24,6 +24,9 @@ import type {
   WorkoutLog,
 } from '../types';
 import { getCelebrationPrExercises } from './coaching/prs';
+import { getLighterStart } from './coaching/suggestions';
+import { targetAt } from '@/contracts/coaching/set-targets';
+import { captureError } from '@/lib/error-sink';
 import { bestSet } from '@/contracts/coaching/best-set';
 import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
 import { enqueueLogUpserts } from './log-outbox';
@@ -222,6 +225,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
   let lastByExercise: Awaited<ReturnType<typeof getLastSetsForExercises>> = {};
   let lastWarmups: Awaited<ReturnType<typeof getLastSetsForExercises>> = {};
   let light = false;
+  let lighter: Awaited<ReturnType<typeof getLighterStart>> = null;
   if (templateId != null) {
     teRows = await db.getAllAsync<TemplateExerciseRow>(
       'SELECT * FROM template_exercises WHERE template_id = ? AND deleted_at IS NULL ORDER BY sort_order',
@@ -230,6 +234,11 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
     // Today's plan session marked lighter (plan-adapt): half the working sets.
     // Lazy: programs pulls in the plan calendar, which most starts don't need.
     light = await import('./programs').then((m) => m.isLightPlanStart(templateId, now)).catch(() => false);
+    // "Go lighter" on Home: the sets start with the weights it showed.
+    lighter = await getLighterStart(templateId, now).catch((e: unknown) => {
+      captureError(e, { where: 'start-workout.lighter' });
+      return null;
+    });
     const ids = teRows.map((te) => te.exercise_id);
     const withWarmups = teRows.filter((te) => (te.warmup_sets ?? 0) > 0).map((te) => te.exercise_id);
     [lastByExercise, lastWarmups] = await Promise.all([
@@ -254,6 +263,8 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       // Back after 4+ weeks off this lift (PLANS §7, crowds): start ~10% under last time.
       const lastAt = last[0]?.createdAt ?? null;
       const load = (kg: number) => comebackLoad(kg, lastAt, now, unit).weightKg;
+      const aims = lighter?.get(te.exercise_id) ?? [];
+      const first = targetAt(aims, 0)?.weight || load(last[0]?.weight ?? 0);
       // Routine warm-ups first (WORK-QUEUE 7): last time's warm-ups, else a
       // ramp to the first working weight. Working sets follow, seeded as before.
       const warmups = clampWarmups(te.warmup_sets);
@@ -262,7 +273,7 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'warmup', ?, ?, ?, ?)`,
           logId, te.exercise_id, w,
-          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(load(last[0]?.weight ?? 0), w, warmups, unit),
+          lastW[w] ? load(lastW[w].weight) : warmupSeedWeight(first, w, warmups, unit),
           lastW[w]?.reps ?? 10,
           te.superset_group ?? null, newUuid(), now, now,
         );
@@ -270,9 +281,10 @@ async function startWorkoutInner(templateId: number | null, name: string): Promi
       }
       const working = light ? lightSets(te.target_sets) : te.target_sets;
       for (let s = 0; s < working; s++) {
+        const aim = targetAt(aims, s);
         const setRes = await tx.runAsync(
           `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)`,
-          logId, te.exercise_id, warmups + s, load(last[s]?.weight ?? 0), last[s]?.reps || te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
+          logId, te.exercise_id, warmups + s, aim?.weight || load(last[s]?.weight ?? 0), (aim?.weight ? aim.reps : last[s]?.reps) || te.target_reps_min, te.superset_group ?? null, newUuid(), now, now,
         );
         setIds.push(setRes.lastInsertRowId);
       }

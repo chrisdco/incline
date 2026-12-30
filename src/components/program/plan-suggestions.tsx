@@ -15,7 +15,7 @@ import { usePlanShiftActions } from './plan-shift-actions';
 /**
  * Plan suggestions (PLANS.md §4b, contracts/plans/plan-adapt): a lighter week
  * for program-wide fatigue, "hold until the deload" when it's next, a lighter
- * session when checked in tired. Nothing changes until the person taps Apply;
+ * session when they chose to go lighter today. Nothing changes until the person taps Apply;
  * Apply and Dismiss both have Undo.
  */
 export function PlanSuggestions({ overview }: { overview: ActivePlanOverview }) {

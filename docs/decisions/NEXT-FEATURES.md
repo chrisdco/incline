@@ -260,8 +260,10 @@ Still open: the name and contact address for the terms (the owner's to give).
 
 First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built. Friends: [friends-feed.html](../design/friends-feed.html), in the app's own sizes.
 
-**Home is not decided.** The Home in that drawing was made for looks. Compared from the person's side in [home-compare.html](../design/home-compare.html), which the owner tries by feel:
+**Home, decided 31 December 2026:** the new suggestion in [home-compare.html](../design/home-compare.html), not the Home in that drawing, which was made for looks. Built on `next`:
 
 - **Muscle picture:** stays. It says what today is faster than words. Small beside the name, as in the routine rows, it leaves room for the feed.
 - **"How do you feel?":** Fresh and OK give the same weights, only Tired changes them. So no daily question: a quiet "Tired? Go lighter" that shows what changes and can be undone, and a line by itself when Health says you slept badly.
+- The workout starts with the weights the card showed, however it is started. Once it is open there is nothing left to choose.
+- "Half the sets" only inside a plan: without one there is no session to mark.
 - Whether that is better in use is for the test week to say: do people find it when they are tired, and do they miss the question?

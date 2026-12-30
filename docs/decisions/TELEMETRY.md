@@ -14,6 +14,7 @@ Sentry already covers crashes and caught errors. This covers *friction*: things 
 | `exercise_merged` | Shows which built-in/catalog pairs confuse people | `SEED_TWINS` |
 | `workout_finished` / `workout_discarded` | Discard rate per version spots a broken session flow | session UX |
 | `suggestion_override` | Suggested weight vs used, per lift | progression thresholds (future) |
+| `go_lighter` (on or off, from the link, Health or the card) | Whether people find it on a tired day, and take it back | Home, easing off |
 | `plan_adjust` (op) | Which shift operations people need | plans-adapt suggestions |
 | `plan_suggestion` (kind, shown/applied/dismissed, rules version) | Whether a suggestion rule helps or gets ignored | `ADAPT_RULES` (contracts/plans/plan-adapt.ts) |
 | `plan_built` (crowd, arc, weeks, days, minutes) | Which builder presets people start from; tune `CROWD_PRESETS` | `CROWD_PRESETS` (contracts/plans/crowds.ts) |

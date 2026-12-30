@@ -96,7 +96,7 @@ export function planSuggestions(input: AdaptInput): PlanSuggestion[] {
       id: `light_today:${todayKey}`,
       kind: 'light_today',
       title: 'Make today lighter',
-      body: `You checked in tired. ${o.today.planned ?? "Today's session"} with half the working sets keeps the habit without digging a hole.`,
+      body: `You chose to go lighter today. ${o.today.planned ?? "Today's session"} with half the working sets keeps the habit without digging a hole.`,
       light: [todayKey],
       rulesVersion: ADAPT_RULES.version,
     });

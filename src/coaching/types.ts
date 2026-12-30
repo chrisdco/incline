@@ -92,7 +92,7 @@ export interface OverloadInput {
   targetRepsMax: number;
   targetSets: number;
   unit: Unit;
-  /** Optional daily check-in. Only `tired` softens load suggestions. */
+  /** `tired` when they chose to go lighter today; the other levels change no weight. */
   readiness?: ReadinessLevel | null;
   /** How far one step goes for this lift (contracts/coaching/load-step); omitted = standard plates. */
   increment?: StepRule;

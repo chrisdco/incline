@@ -11,7 +11,7 @@ import { plateauInsight } from '@/coaching/plateau-insight';
 import { getProgressionReview } from '@/db/queries/progression';
 import { getMonthSessionCounts } from '@/db/queries/recap';
 import { useSettings } from '@/store/settings-store';
-import { getTodayReadiness, setTodayReadiness } from '@/coaching/readiness-store';
+import { clearTodayReadiness, getTodayReadiness, setTodayReadiness } from '@/coaching/readiness-store';
 import type { ReadinessLevel } from '@/coaching/types';
 import { kvStorage } from '@/db/kv';
 import {
@@ -134,9 +134,9 @@ export function useHomeCoachingContext({
   }, [stats, unit, weeklyWorkoutGoal, dismissedAnnouncementIds, userId]);
 
   const onReadiness = useCallback(
-    async (level: ReadinessLevel) => {
+    async (level: ReadinessLevel | null) => {
       setReadiness(level);
-      await setTodayReadiness(level);
+      await (level ? setTodayReadiness(level) : clearTodayReadiness());
       onReadinessImpact?.();
     },
     [onReadinessImpact],

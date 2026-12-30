@@ -61,8 +61,8 @@ vi.mock('@/db/client', () => ({
 
 import { kvStorage } from '@/db/kv';
 import { getExerciseLiftSets, getExercisePRSummaries, getLastSetsForExercises } from '@/db/queries/exercises';
-import { setTodayReadiness } from '@/coaching/readiness-store';
-import { getSessionSuggestions } from '@/db/queries/coaching/suggestions';
+import { clearTodayReadiness, setTodayReadiness } from '@/coaching/readiness-store';
+import { getLighterLifts, getSessionSuggestions } from '@/db/queries/coaching/suggestions';
 import { getPeriodPrs, getWorkoutPrs } from '@/db/queries/coaching/prs';
 import { getRoutineForSession, restoreTemplateVersion, saveWorkoutAsRoutineCopy, updateRoutineFromWorkout } from '@/db/queries/routine-versions';
 import { getDailyCalendarMetrics, getProgressStats } from '@/db/queries/progress';
@@ -827,6 +827,36 @@ describe('what the coach says next time', () => {
     expect(open!.sets).toEqual(tired.sets);
     // A workout started now does not carry yesterday's answer.
     expect((await nextBench()).sets).toEqual(rested.sets);
+  });
+
+  it('"Go lighter": the workout starts with the weights Home showed, and Undo brings the usual ones back', async () => {
+    await seed();
+    await phone.train([[100, 8], [100, 8], [100, 8]]);
+    wait(3 * DAY);
+    await setTodayReadiness('tired');
+    const shown = await getLighterLifts(PUSH, 'metric');
+    // Only the bench has a weight to lower; the row was never done.
+    expect(shown.map((l) => l.exerciseId)).toEqual([BENCH]);
+    expect(shown[0]!.to).toBeLessThan(100);
+    expect(shown[0]!.to).toBeLessThan(shown[0]!.from);
+    const lighter = await q.startWorkout(PUSH, 'Push');
+    expect((await storedSets(lighter)).map((s) => s.weight)).toEqual([97.5, 97.5, 97.5]);
+    expect(shown[0]!.to).toBe(97.5);
+    await q.deleteWorkout(lighter);
+    await clearTodayReadiness();
+    const usual = await q.startWorkout(PUSH, 'Push');
+    expect((await storedSets(usual)).map((s) => s.weight)).toEqual([100, 100, 100]);
+  });
+
+  it('"Go lighter" after weeks away does not lower a comeback a second time', async () => {
+    await seed();
+    await phone.train([[100, 8], [100, 8], [100, 8]]);
+    wait(40 * DAY);
+    const back = (await nextBench()).sets;
+    await setTodayReadiness('tired');
+    expect(await getLighterLifts(PUSH, 'metric')).toEqual([]);
+    const next = await q.startWorkout(PUSH, 'Push');
+    expect((await storedSets(next)).map((s) => s.weight)).toEqual(back.map((t) => t.weight));
   });
 
   it('a workout left open past the comeback line keeps the targets it started with', async () => {

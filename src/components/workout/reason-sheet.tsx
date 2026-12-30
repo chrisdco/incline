@@ -62,9 +62,9 @@ export function ReasonSheet({
                 <Text className="text-sm tabular-nums text-muted-foreground">{i.lastSetRpe}</Text>
               </ListRow>
             ) : null}
-            {i.readiness ? (
-              <ListRow title="Today’s check-in">
-                <Text className="text-sm text-muted-foreground">{i.readiness}</Text>
+            {i.readiness === 'tired' ? (
+              <ListRow title="Lighter today">
+                <Text className="text-sm text-muted-foreground">Your choice on Home</Text>
               </ListRow>
             ) : null}
             {out.kind === 'load' && out.weight > 0 ? (

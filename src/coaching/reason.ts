@@ -69,7 +69,7 @@ export const RULE_LABEL: Record<CoachingRule | CoachingSignalRule, string> = {
   'rpe-hold': 'Hard last set: hold',
   'cut-short': 'Cut short: same weight',
   typo: 'Looks like a typo',
-  readiness: 'Tired check-in: lighter',
+  readiness: 'Lighter today, your choice',
   deload: 'Deload',
   'plateau-reset': 'Plateau reset',
   plateau: 'Plateau',
@@ -237,7 +237,7 @@ export function reasonSentence(
     case 'typo':
       return `You did ${last} ${when}. ${formatWeight(topWeight, unit)} looks like a typo, so it is left out: ${next}. You can fix it in that workout.`;
     case 'readiness':
-      return `You did ${last} ${when}, but checked in tired today, so go a little lighter: ${next}.`;
+      return `You did ${last} ${when}, but chose to go lighter today: ${next}.`;
     case 'deload':
       return `Lighter week suggested: ${next}.`;
     case 'plateau-reset':

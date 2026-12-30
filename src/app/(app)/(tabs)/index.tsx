@@ -23,7 +23,7 @@ import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
 import { restDayCopy } from '@/contracts/plans/next-workout';
-import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress, useTemplateSummaries } from '@/hooks/use-data';
+import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress, useLighterLifts, useTemplateSummaries } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
 import { AskNoteSource } from '@/components/ai/ask-note-source';
@@ -41,9 +41,10 @@ import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { setCachedSession } from '@/lib/query-keys';
 import { formatFullDate } from '@/db/calc';
-import { ReadinessCheckIn } from '@/components/home/readiness-checkin';
+import { CardLink, LighterNudge, LighterToday } from '@/components/home/go-lighter';
+import { usePlanShiftActions } from '@/components/program/plan-shift-actions';
+import { track } from '@/lib/telemetry/track';
 import { healthSnapshotQuery } from '@/health/query';
-import { healthStatusLine } from '@/health/readiness';
 import { releaseSplash } from '@/lib/splash';
 import { WhatsNewSheet } from '@/components/whats-new/whats-new-sheet';
 import { BuildUpdateCard } from '@/components/home/build-update-card';
@@ -96,6 +97,7 @@ export default function HomeScreen() {
   const { session } = useActiveSession();
   const clear = useActiveWorkout((s) => s.clear);
   const feed = useWorkoutFeedLogs();
+  const planActions = usePlanShiftActions();
   const refreshFeed = feed.refresh;
   const showStreaks = useSettings((s) => s.showStreaks);
   const healthOn = useSettings((s) => s.healthConnectEnabled);
@@ -218,6 +220,31 @@ export default function HomeScreen() {
     .filter((m, i, arr): m is MuscleGroup => !!m && arr.indexOf(m) === i);
 
   const programWorkout = todaySlot && !todaySlot.isRestDay ? todaySlot.workout : null;
+  // Going lighter is about today's workout: no workout on the card, nothing to offer.
+  const cardTemplateId = todaySlot?.finished || todaySlot?.isRestDay ? null : programWorkout?.templateId ?? suggested?.id ?? null;
+  const tired = readiness === 'tired';
+  const halfSets = programWorkout && todaySlot?.sessionKey ? todaySlot.light : null;
+  const lighterLifts = useLighterLifts(tired ? cardTemplateId : null);
+  const goLighter = (from: 'link' | 'health') => {
+    track('go_lighter', { action: 'on', from });
+    void onReadiness('tired');
+  };
+  const undoLighter = () => {
+    track('go_lighter', { action: 'off', from: 'card' });
+    if (tired) void onReadiness(null);
+    if (halfSets && todaySlot?.sessionKey) planActions.light([todaySlot.sessionKey], false, null);
+  };
+  const lighter = tired || halfSets ? (
+    <LighterToday
+      lifts={tired ? lighterLifts.data : null}
+      halfSets={session ? null : halfSets}
+      onHalfSets={(on) => planActions.light([todaySlot!.sessionKey!], on, null)}
+      onUndo={session ? null : undoLighter}
+    />
+  ) : null;
+  const badNight = hasData && !session && !lighter && health?.suggestion?.level === 'tired' ? (
+    <LighterNudge signals={health.suggestion.signals.map((s) => s.text)} onPress={() => goLighter('health')} />
+  ) : null;
   const upNext = todaySlot?.upcoming[0];
   const restCopy = restDayCopy(
     !!todaySlot?.doneToday,
@@ -231,11 +258,12 @@ export default function HomeScreen() {
   );
   const todayMuscles = programWorkout ? todaySlot?.muscles ?? [] : suggestedMuscles;
   // The same facts as the Workouts row: your usual time once you've done it.
-  const sentenceFor = (templateId: number, estimate: number | null | undefined) => {
+  // With half the sets the usual time is wrong, so it is left out.
+  const sentenceFor = (templateId: number, estimate: number | null | undefined, half = false) => {
     const known = routines?.find((r) => r.template.id === templateId);
     return workoutSentence({
       muscles: todayMuscles.map((m) => MUSCLE_LABELS[m]),
-      minutes: known?.typical?.minutes ?? estimate ?? null,
+      minutes: half ? null : known?.typical?.minutes ?? estimate ?? null,
       lastDoneAt: known?.lastDoneAt ?? null,
       now: nowMs,
     });
@@ -292,7 +320,7 @@ export default function HomeScreen() {
           <TodayCard
             eyebrow={`Today · ${todaySlot!.program.name}`}
             title={programWorkout.templateName ?? 'Workout'}
-            sentence={sentenceFor(programWorkout.templateId, programWorkout.estimatedMinutes)}
+            sentence={sentenceFor(programWorkout.templateId, programWorkout.estimatedMinutes, halfSets === true)}
             meta={planMeta(todaySlot!.week, planProgress, todaySlot!.movedFrom, showStreaks)}
             footnote={planFootnote(todaySlot)}
             muscles={todayMuscles}
@@ -301,7 +329,9 @@ export default function HomeScreen() {
               beginTemplate(programWorkout.templateId, programWorkout.templateName ?? todaySlot!.program.name)
             }
             disabled={starting}
-          />
+            below={badNight}>
+            {lighter}
+          </TodayCard>
         ) : todaySlot?.isRestDay ? (
           <TodayCard
             eyebrow={`Today · ${todaySlot.program.name}`}
@@ -326,23 +356,17 @@ export default function HomeScreen() {
             onAction={() => beginTemplate(suggested.id, suggested.name)}
             disabled={starting}
             footnote={planFootnote(todaySlot) ?? 'Suggested from your recent training'}
-          />
+            below={badNight}>
+            {lighter}
+          </TodayCard>
         ) : null}
 
         {hasData && !todaySlot?.isRestDay ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<Icon icon={Plus} size={16} color="foreground" />}
-            onPress={quickStart}
-            disabled={starting}>
-            Something else
-          </Button>
+          <View className="-my-2 flex-row justify-between">
+            <CardLink label="Something else" onPress={quickStart} disabled={starting} />
+            {cardTemplateId !== null && !session && !lighter && !badNight ? <CardLink label="Tired? Go lighter" onPress={() => goLighter('link')} /> : null}
+          </View>
         ) : null}
-      </View>
-
-      <View className="mt-4">
-        <ReadinessCheckIn value={readiness} suggestion={health?.suggestion} status={health ? healthStatusLine(health) : null} onChange={(level) => { void onReadiness(level); }} />
       </View>
 
       {/* Announcements sit under today's plan: the screen leads with the task (SYSTEM.md §3.1). */}
