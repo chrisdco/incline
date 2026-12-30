@@ -14,7 +14,7 @@ Before it starts:
 - [ ] Build 4: freeze 1 January, build 1–2 January, check 3 January. If not ready: Build 3 plus a phone update.
 - [ ] After installing Build 4 over Build 3: app data stays small, music controls (allow, refuse, take back, music stops halfway, app reopened), rest on the lock screen, offline, an empty account.
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
-- [ ] Pick the licence. Turn account deletion on, after one test account went through it start to end.
+- [ ] Turn account deletion on, after one test account went through it start to end.
 - [ ] Go through [TEST-WEEK](TEST-WEEK.md) daily, with a second, brand-new account.
 - [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage` with the next phone update. Until then the live server still has the old AI rule.
 
