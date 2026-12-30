@@ -19,6 +19,7 @@ import { useProfile } from '@/hooks/use-data';
 import { useToast } from '@/components/ui/toast';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { parseDayParam } from '@/lib/route-params';
+import { writeOrSay } from '@/lib/write-or-say';
 import type { FeedWorkoutLog } from '@/db/types';
 import { ScreenHeader } from '@/components/layout/screen-header';
 
@@ -145,7 +146,7 @@ export default function DayScreen() {
               variant="destructive"
               onPress={async () => {
                 if (deleteId === null) return;
-                await deleteWorkout(deleteId);
+                if (!(await writeOrSay(toast, 'Could not delete workout', 'day.delete-workout', () => deleteWorkout(deleteId)))) return;
                 setDeleteId(null);
                 reload();
                 toast({ title: 'Workout deleted', variant: 'info' });

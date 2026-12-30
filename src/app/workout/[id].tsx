@@ -27,6 +27,7 @@ import { startWorkout, getTemplateSuggestions, getSessionGhost, getTypicalDurati
 import { useShallow } from 'zustand/react/shallow';
 import { stepPrefs } from '@/contracts/coaching/load-step';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
 import { formatVolume } from '@/db/calc';
 import { formatRest } from '@/lib/format-rest';
 import { describeTargets } from '@/coaching/targets-text';
@@ -108,7 +109,8 @@ export default function WorkoutPreviewScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardOpenWorkout(session.id);
+      const { id } = session;
+      if (!(await writeOrSay(toast, 'Could not discard workout', 'workout.discard', () => discardOpenWorkout(id)))) return;
       clear();
     }
     await doStart();
