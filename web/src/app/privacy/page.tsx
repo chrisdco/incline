@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 /** The public contact for privacy and deletion requests. */
 const CONTACT = "chrisdcosta.work@gmail.com";
-const UPDATED = "17 December 2026";
+const UPDATED = "30 December 2026";
 
 const LINK = "font-medium text-teal-700 underline underline-offset-2 dark:text-teal-300";
 
@@ -35,7 +35,7 @@ export default function PrivacyPage() {
         <section>
           <h2>The short version</h2>
           <ul>
-            <li>Your training log is yours. We store it so it syncs between your phone and the web, and for nothing else.</li>
+            <li>Your training log is yours. We store it so it syncs between your phone and the web, and to show it to people you choose.</li>
             <li>No ads, and we don&apos;t sell or share your data for advertising.</li>
             <li>AI features send only what a request needs, and the app keeps a list of every request that left your phone.</li>
             <li>You can export everything as CSV, and ask us to delete everything.</li>
@@ -51,6 +51,8 @@ export default function PrivacyPage() {
               you write. Your phone keeps the full log; a copy syncs to our database so the web app and your other
               devices see the same thing.
             </li>
+            <li><strong>Your profile:</strong> your username, bio, goal and who may see what. If you use Friends, also who you follow, block or report.</li>
+            <li><strong>What you write to us:</strong> messages, and which app version they came from.</li>
             <li><strong>Settings</strong> you choose in the app, such as units and the character&apos;s look.</li>
             <li>
               <strong>Crash and error reports:</strong> what broke, on which screen and device, so we can fix it.
@@ -69,6 +71,21 @@ export default function PrivacyPage() {
             workouts, stalled lifts and plan progress, and separately the searches and discarded workouts where you got stuck. Your
             body weight, photos, notes and Ask chats are never shared. You can change it or stop at any time, and their access ends
             right away.
+          </p>
+        </section>
+
+        <section>
+          <h2>If you use Friends</h2>
+          <p>
+            Friends is off until you turn it on. Then other people who use it can find you by username, and by name unless you
+            switch that off, and see your name, username and bio. Followers can see your goal and your workouts: the exercises,
+            sets, weights, time and date. On a private account, which is the default, you approve every follower. On a public
+            account anyone can follow you. You choose per section who sees it.
+          </p>
+          <p>
+            Your notes, photos, gym, body weight, measurements and Ask chats are never shown to friends. If you unfollow, remove
+            or block someone, or turn Friends off, it takes effect right away. We read reports to act on them, and the person
+            reported isn&apos;t told who sent one.
           </p>
         </section>
 

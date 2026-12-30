@@ -1,9 +1,12 @@
 /** What a person has right after installing: nothing they did not do. */
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { ensureSyncUuids } from '../ensure-uuids';
 import { removeSampleHistory, seedDatabase } from '../seed';
 import { createTestDatabase } from './sqlite-adapter';
+
+vi.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 
 async function install(sampleHistory: boolean) {
   const { db } = createTestDatabase();
@@ -50,5 +53,21 @@ describe('an install that was given made-up workouts', () => {
     expect(await clean()).toBe(23);
     expect(await db.getAllAsync('SELECT id FROM workout_logs ORDER BY id')).toEqual([{ id: 3 }, { id: 5 }]);
     expect(await count('set_entries WHERE workout_log_id NOT IN (3, 5)')).toBe(0);
+  });
+});
+
+describe('the second open, after the exercise library came in', () => {
+  it('gives every exercise its own id in a few saves, not one each, and keeps the ids that were there', async () => {
+    const { db } = await install(false);
+    await db.execAsync(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1300)
+      INSERT INTO exercises (name, primary_muscle, equipment, category, created_at, updated_at) SELECT 'Library ' || i, 'chest', 'barbell', 'strength', 0, 0 FROM n`);
+    await db.runAsync("UPDATE exercises SET uuid = 'kept' WHERE id = 1");
+    const writes = vi.spyOn(db, 'runAsync');
+    await ensureSyncUuids(db as unknown as SQLiteDatabase);
+    expect(writes.mock.calls.length).toBeLessThan(20);
+    const all = await db.getFirstAsync<{ n: number; ids: number }>('SELECT COUNT(*) AS n, COUNT(DISTINCT uuid) AS ids FROM exercises');
+    expect(all!.n).toBeGreaterThan(1300);
+    expect(all!.ids).toBe(all!.n);
+    expect(await db.getFirstAsync('SELECT uuid FROM exercises WHERE id = 1')).toEqual({ uuid: 'kept' });
   });
 });

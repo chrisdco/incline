@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, Globe, Lock, Users, type LucideIcon } from 'lucide-react-native';
 
@@ -12,6 +12,8 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { useProfile } from '@/hooks/use-data';
 import { FriendsPrivacy } from '@/components/social/friends-privacy';
+import { goPublicQuestion } from '@/contracts/social/people';
+import { useSocialMe } from '@/lib/social';
 import { useFeature } from '@/lib/access';
 import { useSettings } from '@/store/settings-store';
 import { saveProfile } from '@/db/queries';
@@ -39,6 +41,7 @@ export default function PrivacyScreen() {
   const [editing, setEditing] = useState<SectionKey | null>(null);
   const usageEvents = useSettings((s) => s.usageEventsEnabled);
   const friends = useFeature('social.follow');
+  const social = useSocialMe(friends).data;
   const setUsageEvents = useSettings((s) => s.setUsageEventsEnabled);
 
   if (!profile) return <SafeAreaView className="flex-1 bg-background" />;
@@ -50,6 +53,15 @@ export default function PrivacyScreen() {
     } catch {
       toast({ title: 'Could not save. Try again.', variant: 'destructive' });
     }
+  };
+
+  const setPrivate = (on: boolean) => {
+    if (on || !social?.on) return void save({ accountVisibility: on ? 'private' : 'public' });
+    const ask = goPublicQuestion(social.requests);
+    Alert.alert(ask.title, ask.body, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: ask.confirm, onPress: () => void save({ accountVisibility: 'public' }) },
+    ]);
   };
 
   const pick = (audience: Audience) => {
@@ -70,7 +82,7 @@ export default function PrivacyScreen() {
               subtitle={account === 'private' ? 'People ask to follow; you approve' : 'Anyone signed in can follow you'}>
               <Switch
                 value={account === 'private'}
-                onValueChange={(v) => void save({ accountVisibility: v ? 'private' : 'public' })}
+                onValueChange={setPrivate}
                 accessibilityLabel="Private account"
               />
             </ListRow>
@@ -115,6 +127,7 @@ export default function PrivacyScreen() {
         <Caption className="mt-3">
           A private account shows Everyone settings to followers only. Coaches see only what you grant them. You, Ask and
           your connected AI always see all of your own data. Others see a change once this phone has been online.
+          {friends ? ' Friends shows your header, goal and workouts for now; the rest follows later.' : ''}
         </Caption>
       </ScrollView>
 

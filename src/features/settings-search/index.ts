@@ -89,6 +89,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'h-ask', title: 'Use in Ask', section: 'Health', route: HEALTH, feature: 'ai.ask', keywords: ['share health with ai'] },
   { id: 'look-accent', title: 'Accent', section: 'Appearance', route: LOOK, keywords: ['colour', 'color', 'tint'] },
   // Profile and its tools (PROFILE.md §5): every tool stays reachable from search.
+  { id: 'p-friends', title: 'Friends', section: 'Profile', route: '/(app)/people', feature: 'social.follow', keywords: ['follow', 'followers', 'following', 'requests', 'find people', 'social', 'block', 'share username'] },
   { id: 'p-privacy', title: 'Profile privacy', section: 'Profile', route: '/(app)/privacy', keywords: ['who sees', 'visibility', 'private account', 'public', 'followers', 'hide'] },
   { id: 'p-username', title: 'Username', section: 'Profile', route: '/(app)/edit-profile?focus=handle', keywords: ['handle', '@', 'name', 'bio', 'banner', 'edit profile'] },
   { id: 't-records', title: 'Records', section: 'Progress', route: '/(app)/records', keywords: ['pr', 'personal best', 'max'] },

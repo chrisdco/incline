@@ -50,7 +50,7 @@ import { useAppColorScheme, useSyncNativeColorScheme } from '@/lib/use-color-sch
 import { useSettings } from '@/store/settings-store';
 import { Image } from 'expo-image';
 import { clearLegacyGifCacheOnce, sweepShareTemp } from '@/lib/cache-sweep';
-import { armSplashSafety, releaseSplash } from '@/lib/splash';
+import { armSplashSafety, releaseSplash, SPLASH_DIRECT_MS, SPLASH_SAFETY_MS } from '@/lib/splash';
 import { SplashMorph } from '@/components/brand/splash-morph';
 import { stackHeader } from '@/components/layout/screen-header';
 
@@ -155,12 +155,13 @@ function AppShell() {
   useAppEvents(dbReady);
 
   const dbFailed = db.status === 'error';
+  const direct = usePathname() !== '/';
   // The first real screen releases the splash (src/lib/splash.ts); a DB
   // error releases it now so the error screen is never hidden behind it.
   useEffect(() => {
     if (dbFailed) releaseSplash();
-    else if (fontsLoaded && dbReady) armSplashSafety();
-  }, [fontsLoaded, dbReady, dbFailed]);
+    else if (fontsLoaded && dbReady) armSplashSafety(direct ? SPLASH_DIRECT_MS : SPLASH_SAFETY_MS);
+  }, [fontsLoaded, dbReady, dbFailed, direct]);
 
   // AI kill switches (AI-PLATFORM §5): once per app open, never on a timer.
   useEffect(() => {

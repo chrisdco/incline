@@ -39,6 +39,8 @@ export function onSplashRelease(cb: () => void): () => void {
 
 /** Longest the splash may outlive DB open. */
 export const SPLASH_SAFETY_MS = 2500;
+/** Opened straight into another screen (widget, notification, link): only Home hands off by itself, so don't sit out the safety. */
+export const SPLASH_DIRECT_MS = 300;
 
 export function armSplashSafety(ms = SPLASH_SAFETY_MS): void {
   if (released || safety) return;

@@ -7,7 +7,7 @@ import { Card, EmptyState, PageHeader, SectionTitle, StatRow } from "@/component
 import { formatDuration, formatVolume, formatWeight, kgToDisplay } from "@/lib/format";
 import { getPerson, getSharedWorkouts, getSocialMe } from "@/lib/friends-actions";
 import { getProfile } from "@/lib/queries";
-import { routeHandle, SOCIAL_LIMITS, viewerOf, type SharedExercise } from "../../../../../src/contracts/social/people";
+import { FRIENDS_OFF_COPY, routeHandle, SOCIAL_LIMITS, viewerOf, type SharedExercise } from "../../../../../src/contracts/social/people";
 import { isLockedFor } from "../../../../../src/contracts/social/visibility";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +21,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const [{ person, failed }, workouts, me, mine] = handle
     ? await Promise.all([getPerson(handle), getSharedWorkouts(handle, before), getSocialMe(), getProfile()])
     : [{ person: null, failed: false }, null, null, null];
+  if (!person && me && !me.on) {
+    return <EmptyState title={FRIENDS_OFF_COPY.title} description={FRIENDS_OFF_COPY.hint} action={<IntentLink href="/people" className="text-sm font-medium text-teal-700 underline underline-offset-4 dark:text-teal-300">Open Friends</IntentLink>} />;
+  }
   if (!person) {
     return failed ? <PageHeader title="Friends" context="Couldn't load this. Reload to try again." /> : <EmptyState title="This profile isn’t available" description="The username may have changed, or they don’t use Friends." action={<IntentLink href="/people" className="text-sm font-medium underline underline-offset-4">Back to Friends</IntentLink>} />;
   }
