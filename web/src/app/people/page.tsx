@@ -4,7 +4,7 @@ import { FeatureOff } from "@/components/feature-off";
 import { IntentLink } from "@/components/intent-link";
 import { FollowButton, FriendsSwitches, TurnOnFriends } from "@/components/people";
 import { PersonRow } from "@/components/person-row";
-import { EmptyState, PageHeader, ROW_LINK, ROWS, SectionTitle } from "@/components/ui";
+import { Beta, EmptyState, PageHeader, ROW_LINK, ROWS, SectionTitle } from "@/components/ui";
 import { getMyAccess } from "@/lib/access";
 import { getSocialMe, searchPeople } from "@/lib/friends-actions";
 import { showsFeature } from "../../../../src/contracts/access/features";
@@ -24,7 +24,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   if (!me.on) {
     return (
       <div className="flex max-w-2xl flex-col gap-6">
-        <PageHeader title="Train with friends" context="Follow each other and see the workouts you both choose to share." />
+        <PageHeader title={<>Train with friends<Beta /></>} context="Follow each other and see the workouts you both choose to share." />
         <ul className={ROWS}>
           {[
             ["You decide who follows", "Your account is private unless you change it: people ask, you answer."],
@@ -39,7 +39,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const counts = { requests: me.requests, followers: me.followers, following: me.following, blocked: null };
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader title="Friends" />
+      <PageHeader title={<>Friends<Beta /></>} />
       <form action="/people" role="search" className="flex gap-2">
         <input name="q" type="search" defaultValue={q} minLength={SOCIAL_LIMITS.searchMin} maxLength={40} aria-label="Name or @username" placeholder="Name or @username" autoComplete="off" className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-zinc-700 dark:bg-zinc-950" />
         <button type="submit" className="rounded-xl border border-hairline px-4 py-2 text-sm font-medium hover:bg-surface-2">Search</button>
