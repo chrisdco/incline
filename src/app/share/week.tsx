@@ -52,7 +52,7 @@ export default function ShareWeekScreen() {
   const rangeLabel = formatWeekRangeLabel(weekStartMs);
   const bg = shareBackgroundById(bgId);
   const muscles = useMemo(
-    () => (recap?.muscles ?? []).map((m) => m.muscle) as MuscleGroup[],
+    () => (recap?.muscles ?? []).filter((m) => m.sets >= 1).map((m) => m.muscle) as MuscleGroup[],
     [recap?.muscles],
   );
 

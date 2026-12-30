@@ -626,6 +626,7 @@ async function getPlanReport(ctx: Ctx): Promise<ToolResult> {
       at: Date.parse(r.recorded_at),
       kg: r.unit === 'lb' ? r.weight * 0.45359237 : r.weight,
     })),
+    unit: prof.unit,
     now,
   });
   // Suggestions (plan-adapt): stalls from the same review get_progression_review gives; no check-in here.

@@ -124,6 +124,21 @@ describe('findPlateaus: cause and fix', () => {
   });
 });
 
+describe('findPlateaus: wording', () => {
+  it('8-12 to 5-8 reps is heavier, not lighter', () => {
+    const [f] = findPlateaus([lift('catalog:bench', flat(8, 80, 8))], ctx());
+    const rr = [f!.fix, ...f!.alternatives].find((o) => o.plan.remedy === 'rep_range')!;
+    expect(rr.plan).toMatchObject({ min: 5, max: 8, fromMin: 8, fromMax: 12 });
+    expect(rr.sentence).toContain('for the next block, heavier.');
+  });
+
+  it('never names an 800-for-80 typo as the best', () => {
+    const s = flat(8, 80, 8).map((x, i) => (i === 6 ? { ...x, weightKg: 800 } : x));
+    const [f] = findPlateaus([lift('catalog:bench', s)], ctx());
+    expect(f!.best).toMatchObject({ weightKg: 80, reps: 8 });
+  });
+});
+
 describe('findPlateaus: decisions', () => {
   it('a proposed fix is reported, not re-suggested', () => {
     const [f] = findPlateaus([lift('catalog:bench', flat(5))], ctx({ decisions: [decision({ status: 'proposed', createdAt: NOW - DAY })] }));

@@ -1,3 +1,4 @@
+import { beatsKg } from '@/contracts/coaching/load-step';
 import { estimated1RM, setVolume } from '@/db/calc';
 import type { PR, PrKind, SetType } from '@/db/types';
 
@@ -84,11 +85,12 @@ export function detectSetRecords(
   if (opts?.requirePriorHistory && !hasPriorPrHistory(prior)) return [];
 
   const kinds: PrKind[] = [];
-  if (set.weight > prior.heaviestWeight) kinds.push('heaviest_weight');
+  if (beatsKg(set.weight, prior.heaviestWeight)) kinds.push('heaviest_weight');
   const e1rm = estimated1RM(set.weight, set.reps);
-  if (e1rm > prior.estimated1RM) kinds.push('estimated_1rm');
-  if (set.weight > (prior.heaviestByReps[set.reps] ?? 0)) kinds.push('rep_record');
-  if (setVolume(set.weight, set.reps) > prior.bestSetVolume) kinds.push('volume_record');
+  if (beatsKg(e1rm, prior.estimated1RM)) kinds.push('estimated_1rm');
+  if (beatsKg(set.weight, prior.heaviestByReps[set.reps] ?? 0)) kinds.push('rep_record');
+  // The same load may differ by a hair on every rep.
+  if (beatsKg(setVolume(set.weight, set.reps) / set.reps, prior.bestSetVolume / set.reps)) kinds.push('volume_record');
   return kinds;
 }
 
@@ -101,11 +103,11 @@ export function applySetToBests(prior: ExerciseBests, set: PrSetInput): Exercise
   return {
     heaviestWeight: Math.max(prior.heaviestWeight, set.weight),
     heaviestReps:
-      set.weight > prior.heaviestWeight
+      beatsKg(set.weight, prior.heaviestWeight)
         ? set.reps
-        : set.weight === prior.heaviestWeight
-          ? Math.max(prior.heaviestReps, set.reps)
-          : prior.heaviestReps,
+        : beatsKg(prior.heaviestWeight, set.weight)
+          ? prior.heaviestReps
+          : Math.max(prior.heaviestReps, set.reps),
     estimated1RM: Math.max(prior.estimated1RM, e1rm),
     bestSetVolume: Math.max(prior.bestSetVolume, vol),
     heaviestByReps,
@@ -167,9 +169,8 @@ export function collapseRecordsByExercise(
       continue;
     }
     const union = [...new Set([...prev.kinds, ...matched])];
-    const preferNew =
-      (matched.includes('heaviest_weight') && !prev.kinds.includes('heaviest_weight'))
-      || r.createdAt >= prev.createdAt;
+    // Records come oldest first: the latest heaviest set, or the latest record when none is.
+    const preferNew = matched.includes('heaviest_weight') || !prev.kinds.includes('heaviest_weight');
     map.set(r.exerciseId, {
       ...(preferNew ? r : prev),
       kinds: union,

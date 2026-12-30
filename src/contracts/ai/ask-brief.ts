@@ -1,3 +1,4 @@
+import { beatsKg } from '../coaching/load-step';
 import type { NormSet } from '../mcp/shape';
 import type { AnswerCard } from './answer-card';
 import { estimate1rm, toUnit, unitLabel, weeklyMuscleSets, type Unit } from '../mcp/tools';
@@ -113,7 +114,7 @@ function liftInsights(sets: readonly NormSet[], unit: Unit, now: number): Insigh
     const before = sessions.slice(0, -1);
     if (last && before.length >= MIN_SESSIONS - 1 && now - last.at <= 7 * DAY) {
       const prev = Math.max(...before.map((s) => s.e1rm));
-      if (last.e1rm > prev) {
+      if (beatsKg(last.e1rm, prev)) {
         prs.push({
           kind: 'pr',
           headline: `New best on ${name}`,

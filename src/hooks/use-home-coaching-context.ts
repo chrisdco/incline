@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { pickHomeCoachingInsight, recentRecords, topMuscleGap } from '@/coaching/insights';
 import { buildFeaturePackV1 } from '@/coaching/feature-pack';
 import { requestCoachNarration, SAFE_HOME_NARRATE_KINDS } from '@/coaching/narrate-client';
-import { DELOAD_APPLIED_KEY, DELOAD_SNOOZE_KEY } from '@/coaching/deload';
+import { DELOAD_APPLIED_KEY, DELOAD_SNOOZE_KEY, finishedWeeks } from '@/coaching/deload';
 import { programPlanInsight } from '@/coaching/program-plan';
 import { plateauInsight } from '@/coaching/plateau-insight';
 import { getProgressionReview } from '@/db/queries/progression';
@@ -101,12 +101,11 @@ export function useHomeCoachingContext({
     setContextCards((prev) => (sameHomeContextCards(prev, cards) ? prev : cards));
     setNarrationHeadline(null);
     if (coaching && SAFE_HOME_NARRATE_KINDS.has(coaching.kind)) {
-      const weeks = stats?.weeklyVolume ?? [];
-      const thisWeek = weeks[weeks.length - 1];
-      const prevWeek = weeks.length > 1 ? weeks[weeks.length - 2] : null;
+      // Finished weeks, like the card it sits on.
+      const [before, last] = finishedWeeks(stats?.weeklyVolume ?? [], Date.now()).slice(-2);
       const volumeDeltaPct =
-        thisWeek && prevWeek && prevWeek.volume > 0
-          ? Math.round(((thisWeek.volume - prevWeek.volume) / prevWeek.volume) * 100)
+        before && last && before.volume > 0
+          ? Math.round(((last.volume - before.volume) / before.volume) * 100)
           : null;
       const gap = stats ? topMuscleGap(stats.muscleDistribution) : null;
       const pack = buildFeaturePackV1({

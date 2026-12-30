@@ -57,7 +57,8 @@ export default function WeekReportScreen() {
 
   const rangeLabel = formatWeekRangeLabel(recap.weekStartMs);
   const volumeLabel = formatVolume(recap.totalVolume, unit);
-  const muscles = recap.muscles.map((m) => m.muscle) as MuscleGroup[];
+  // Helpers count half: one lights up from a full set on.
+  const muscles = recap.muscles.filter((m) => m.sets >= 1).map((m) => m.muscle) as MuscleGroup[];
   // A running week against a whole one always looks like a drop. Progress
   // compares the same days instead (so-far.ts); here, wait until it's over.
   const running = recap.weekStartMs === defaultWeekStart;

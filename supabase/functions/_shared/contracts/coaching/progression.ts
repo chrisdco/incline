@@ -36,6 +36,8 @@ export const FATIGUE_LIFTS = TRAINING.fatigueLifts;
 export const FATIGUE_STREAK_WEEKS = TRAINING.fatigueWeeks;
 /** No second deload this soon after one. */
 export const DELOAD_COOLDOWN_DAYS = 21;
+/** Share of the sets a deload week keeps. */
+export const DELOAD_SCALE = 0.6;
 /** A declined fix stays quiet for this many more sessions of the lift. */
 export const DECLINE_RESUME_SESSIONS = 3;
 
@@ -307,7 +309,7 @@ function option(plan: RemedyPlan, lift: LiftHistory, ctx: ProgressionContext): F
       sentence = `Add a set: ${plan.fromSets} → ${plan.sets} sets of ${lift.name} each session.`;
       break;
     case 'rep_range':
-      sentence = `Switch ${lift.name} to ${plan.min}–${plan.max} reps for the next block${plan.max < plan.fromMin ? ', heavier' : ', lighter'}.`;
+      sentence = `Switch ${lift.name} to ${plan.min}–${plan.max} reps for the next block${plan.max < plan.fromMax ? ', heavier' : ', lighter'}.`;
       break;
     case 'swap':
       sentence = plan.substituteName
@@ -349,7 +351,7 @@ function candidates(lift: LiftHistory, ctx: ProgressionContext): Record<Remedy, 
         : null,
     rep_range: { remedy: 'rep_range', min: range.min, max: range.max, fromMin: now.range.min, fromMax: now.range.max },
     swap: { remedy: 'swap', substituteKey: null, substituteName: null },
-    deload: deloadOk ? { remedy: 'deload', scale: 0.6 } : null,
+    deload: deloadOk ? { remedy: 'deload', scale: DELOAD_SCALE } : null,
   };
 }
 
@@ -459,10 +461,12 @@ export function findPlateaus(lifts: readonly LiftHistory[], ctx: ProgressionCont
     else if (s.sessions >= LONG_STALL_SESSIONS) cause = 'long_stall';
     const order = ALT_ORDER[cause].filter((r) => c[r] !== null);
     const [first, ...rest] = order.map((r) => option(c[r]!, s.lift, ctx));
-    const bestRow = s.window.slice(s.sessions).reduce<LiftSession | null>(
+    // Counted without typos, so the best must be too: never "800 kg" for 80.
+    const real = withoutTypos(s.window);
+    const bestRow = real.slice(s.sessions).reduce<LiftSession | null>(
       (b, r) => (b === null || e1rm(r.weightKg, r.reps) > e1rm(b.weightKg, b.reps) ? r : b),
       null,
-    ) ?? s.window[0]!;
+    ) ?? real[0]!;
     const status: FindingStatus = s.decision?.status === 'proposed' ? 'proposed' : s.decision?.status === 'applied' ? 'applied' : 'open';
     return {
       exerciseKey: s.lift.key,

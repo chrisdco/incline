@@ -1,15 +1,17 @@
+import { DELOAD_COOLDOWN_DAYS, DELOAD_SCALE, FATIGUE_STREAK_WEEKS } from '@/contracts/coaching/progression';
 import { TRAINING } from '@/contracts/coaching/training-rules';
+import { isoDate, startOfWeek } from '@/db/calc';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
 import type { WeeklyVolume } from '@/db/types';
 
 export const DELOAD_SNOOZE_KEY = 'coaching.deload.snoozeUntil';
 export const DELOAD_APPLIED_KEY = 'coaching.deload.lastAppliedAt';
 
-export const MIN_STREAK_WEEKS = 4;
-export const VOLUME_SCALE = 0.6;
+export const MIN_STREAK_WEEKS = FATIGUE_STREAK_WEEKS;
+export const VOLUME_SCALE = DELOAD_SCALE;
 export const ALREADY_DELOADED_RATIO = 0.7;
 const SNOOZE_MS = 14 * 86_400_000;
-export const COOLDOWN_DAYS = 21;
+export const COOLDOWN_DAYS = DELOAD_COOLDOWN_DAYS;
 const COOLDOWN_MS = COOLDOWN_DAYS * 86_400_000;
 
 export interface DeloadSuggestion {
@@ -24,6 +26,12 @@ export function scaleDeloadSets(targetSets: number): number {
 
 export function deloadSnoozeUntil(now = Date.now()): number {
   return now + SNOOZE_MS;
+}
+
+/** Weeks that are over: the running one can't be compared with a full one. */
+export function finishedWeeks(weeks: readonly WeeklyVolume[], now: number): WeeklyVolume[] {
+  const thisWeek = isoDate(startOfWeek(now));
+  return weeks.filter((w) => w.weekStart < thisWeek);
 }
 
 /**
@@ -42,10 +50,11 @@ export function detectDeload(input: {
   if (input.snoozeUntil != null && input.snoozeUntil > now) return null;
   if (input.lastAppliedAt != null && now - input.lastAppliedAt < COOLDOWN_MS) return null;
 
-  // A week with one workout (or none) was already a rest; this week may just not be over.
-  if (input.weeklyVolumes.slice(-4, -1).some((w) => w.sessions <= TRAINING.easyWeekSessions)) return null;
+  const finished = finishedWeeks(input.weeklyVolumes, now);
+  // A week with one workout (or none) was already a rest.
+  if (finished.slice(-3).some((w) => w.sessions <= TRAINING.easyWeekSessions)) return null;
 
-  const weeks = input.weeklyVolumes.filter((w) => w.sessions > 0);
+  const weeks = finished.filter((w) => w.sessions > 0);
   if (weeks.length >= 2) {
     const last = weeks[weeks.length - 1];
     const prior = weeks.slice(Math.max(0, weeks.length - 4), -1);
