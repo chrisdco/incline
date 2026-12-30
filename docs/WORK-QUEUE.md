@@ -16,7 +16,7 @@ Before it starts:
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
 - [ ] Turn account deletion on, after one test account went through it start to end.
 - [ ] Go through [TEST-WEEK](TEST-WEEK.md) daily, with a second, brand-new account.
-- [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage`, `account-purge` with the next phone update. Until then the live server still runs the older code.
+- [ ] The server functions were redeployed on 31 December. Open the app once signed in: Ask, People and the usage page still load.
 - [ ] On a phone, with the real sign-in: a code by email, and signing out while offline.
 
 Found on the way and fixed:
@@ -73,6 +73,7 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 **Web**
 - First-run, empty and error states on every page; charts on the exercise page; photos and records on the workout page.
 - Speed: less startup JavaScript, Ask's consent in a cookie. [WEB-PASS](design/WEB-PASS.md).
+- One of the two measuring scripts (visits or speed) is missing on the live site: switch it on at Vercel or remove it.
 - Profile still follows the server's clock. The browser's Back button does not ask about unsaved edits.
 - The privacy page and [PEOPLE](decisions/PEOPLE.md) still mention Ask: decide what someone without AI should read.
 - The landing page still advertises Ask and Claude, and needs terms, an FAQ and real screenshots.
