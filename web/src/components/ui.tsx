@@ -27,6 +27,11 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 }
 
 /** Top of a page: its name, one plain line about what is here, the main action on the right. */
+/** Beside the name of something that works but is still changing. */
+export function Beta() {
+  return <span className="ml-2 inline-block rounded-full bg-surface-2 px-2 py-0.5 align-middle text-xs font-semibold tracking-normal text-zinc-600 dark:text-zinc-300">Beta</span>;
+}
+
 export function PageHeader({ title, context, action }: { title: ReactNode; context?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">

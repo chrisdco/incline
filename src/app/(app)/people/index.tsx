@@ -16,6 +16,7 @@ import { FriendsOff } from '@/components/social/friends-off';
 import { PersonRow } from '@/components/social/person-row';
 import { PEOPLE_LIST_COPY, SOCIAL_LIMITS, type SocialMe } from '@/contracts/social/people';
 import { useDebounce } from '@/hooks/use-debounce';
+import { Badge } from '@/components/ui/badge';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { usePeopleSearch, useSocialMe } from '@/lib/social';
 
@@ -32,7 +33,7 @@ function Friends() {
   const me = useSocialMe();
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScreenHeader title="Friends" />
+      <ScreenHeader title="Friends" right={<Badge variant="neutral" className="mr-2">Beta</Badge>} />
       {me.data?.on ? (
         <Find me={me.data} />
       ) : (

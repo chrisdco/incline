@@ -10,6 +10,7 @@ import { Icon } from '@/components/common/icon';
 import { Heading, Caption, Text } from '@/components/common/text';
 import { Mascot } from '@/components/common/mascot';
 import { SegmentedControl } from '@/components/common/segmented-control';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BLEED_MARGIN, ListGroup, ListRow, Section, StatBlock } from '@/components/layout';
 import { InboxButton } from '@/components/common/inbox-button';
@@ -267,8 +268,9 @@ export default function ProfileScreen() {
                   icon={<Icon icon={Users} size={18} color="muted-foreground" />}
                   title="Friends"
                   subtitle={friendsLine(social.data)}
-                  onPress={() => router.push('/(app)/people' as Href)}
-                />
+                  onPress={() => router.push('/(app)/people' as Href)}>
+                  <Badge variant="neutral">Beta</Badge>
+                </ListRow>
               ) : null}
               <ListRow
                 icon={<Icon icon={Share2} size={18} color="muted-foreground" />}
