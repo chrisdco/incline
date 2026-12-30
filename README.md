@@ -54,7 +54,7 @@ Offline-first strength training app for React Native + Expo. Log sets in the gym
 | Doc | Purpose |
 |-----|---------|
 | [docs/HANDOFF.md](docs/HANDOFF.md) | **Start here after `git pull`** — current state (generated), next pointers |
-| [docs/WORK-QUEUE.md](docs/WORK-QUEUE.md) | **The only pickup list** — batches, verify-to-close, slices, deferred |
+| [docs/WORK-QUEUE.md](docs/WORK-QUEUE.md) | **What is open**, in order, one line each |
 | [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) | Satellite directions + reference catalog |
 | [ROADMAP.md](ROADMAP.md) | Milestones P0–P4 index |
 | [docs/decisions/](docs/decisions/) | Standing decisions (storage/lists, deletion, Amber port) |
