@@ -25,6 +25,7 @@ import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { sharedText } from '@/contracts/people/coach';
 import { useCoachLinks } from '@/lib/coach';
+import { writeOrSay } from '@/lib/write-or-say';
 import { searchSettings, SETTINGS } from '@/features/settings-search';
 
 import { Caption } from '@/components/common/text';
@@ -254,7 +255,7 @@ export default function SettingsScreen() {
 
   const clearHistory = async () => {
     setClearOpen(false);
-    await clearWorkoutHistory();
+    if (!(await writeOrSay(toast, 'Could not clear workout history', 'settings.clear-history', clearWorkoutHistory))) return;
     toast({ title: 'Workout history cleared', variant: 'info' });
   };
 

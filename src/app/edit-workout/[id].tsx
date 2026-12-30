@@ -238,7 +238,11 @@ export default function EditWorkoutScreen() {
   // Times behave like a calendar event: the field you didn't touch stays put
   // (contracts/workout-time). Invalid edits explain themselves, never write.
   const retime = async (change: RetimeChange) => {
-    const r = await retimeWorkoutLog(logId, change);
+    const r = await retimeWorkoutLog(logId, change).catch(() => null);
+    if (!r) {
+      toast({ title: 'Time not changed', description: 'Please try again.', variant: 'destructive' });
+      return;
+    }
     if (!r.ok) {
       toast({ title: 'Time not changed', description: RETIME_ERROR_MESSAGE[r.error], variant: 'warning' });
       return;

@@ -20,6 +20,8 @@ import { DiscardSessionDialog, LeftOpenDialog, ResumeSessionDialog } from '@/com
 import { useActiveSession } from '@/hooks/use-active-session';
 import { useLeftOpen } from '@/hooks/use-left-open';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
+import { useToast } from '@/components/ui/toast';
 import { setCachedSession } from '@/lib/query-keys';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
@@ -34,6 +36,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { session, loading, refetch, nextExercise } = useActiveSession();
   const clear = useActiveWorkout((s) => s.clear);
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
 
@@ -106,7 +109,7 @@ export default function TabsLayout() {
     setDiscardOpen(false);
     const id = leftOpen?.workout.id ?? session?.id;
     if (id == null) return;
-    await discardOpenWorkout(id);
+    if (!(await writeOrSay(toast, 'Could not discard workout', 'tabs.discard', () => discardOpenWorkout(id)))) return;
     clear();
     refetch();
     if (pathname === `/session/${id}`) router.replace('/(app)/(tabs)');
