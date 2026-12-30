@@ -26,8 +26,8 @@ files like any note. `pnpm flows` checks them.
 | [Afterwards](3-after.md) | Fix or delete an old workout | 4 | 2 |  |  |
 | [Afterwards](3-after.md) | See progress | 5 | 1 |  | 2 |
 | [Afterwards](3-after.md) | Body | 2 | 1 | 1 | 1 |
-| [Routines and plans](4-plan.md) | Make a routine | 2 | 3 |  |  |
-| [Routines and plans](4-plan.md) | Follow a plan | 3 | 2 |  |  |
+| [Routines and plans](4-plan.md) | Make a routine | 3 | 3 |  |  |
+| [Routines and plans](4-plan.md) | Follow a plan | 4 | 2 |  |  |
 | [Routines and plans](4-plan.md) | What the coach suggests | 4 | 1 |  | 1 |
 | [Routines and plans](4-plan.md) | Settings that change a workout | 2 | 1 | 1 |  |
 | [Ask and AI](5-ask.md) | Ask a question | 4 |  | 1 |  |
@@ -36,8 +36,8 @@ files like any note. `pnpm flows` checks them.
 | [Other people, account and sync](6-people.md) | A coach, a friend | 1 | 1 |  | 1 |
 | [Other people, account and sync](6-people.md) | Friends | 4 | 2 | 1 | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
-| [Other people, account and sync](6-people.md) | Leave | 2 |  | 1 | 1 |
-| | **Total: 127 cases** | **69** | **35** | **14** | **9** |
+| [Other people, account and sync](6-people.md) | Leave | 3 |  | 1 | 1 |
+| | **Total: 130 cases** | **72** | **35** | **14** | **9** |
 <!-- summary:end -->
 
 ## Using it
