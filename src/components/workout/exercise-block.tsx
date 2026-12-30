@@ -8,10 +8,12 @@ import {
   DUMBBELL_LOADS,
   type DumbbellLoad,
 } from '@/contracts/coaching/dumbbell-load';
+import { LOADED_EQUIPMENT as LOADED, STEP_CHOICES } from '@/contracts/coaching/load-step';
 import { restPill } from '@/lib/format-rest';
 import { cn } from '@/lib/cn';
 import { Icon } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
+import { Chip } from '@/components/common/chip';
 import { SectionLabel } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
@@ -27,7 +29,7 @@ import type { TargetSet, TrainingSuggestion } from '@/coaching/types';
 import { detectSetFatigue } from '@/coaching/fatigue';
 import { describeTargets } from '@/coaching/targets-text';
 import { targetAt } from '@/contracts/coaching/set-targets';
-import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ChevronUp, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
+import { Plus, Check, Clock, Flame, CircleHelp, ChevronDown, ChevronRight, ChevronUp, TrendingUp, ArrowLeftRight, ArrowUpDown, Trash2, MoreVertical, Scale, Dumbbell, SkipForward, MessageSquarePlus } from 'lucide-react-native';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { SET_CELL, SET_COL } from './set-layout';
 import { SET_TYPE_BADGE, previousSets, setNumbers } from '@/lib/set-marker';
@@ -91,6 +93,8 @@ function ExerciseBlockImpl({
   equipment,
   dumbbellLoad,
   onChangeDumbbellLoad,
+  weightStep,
+  onChangeWeightStep,
   className,
 }: {
   name: string;
@@ -100,6 +104,9 @@ function ExerciseBlockImpl({
   /** Dumbbell exercises only: what the weight number means. Null hides it. */
   dumbbellLoad?: DumbbellLoad | null;
   onChangeDumbbellLoad?: (exerciseId: number, mode: DumbbellLoad) => void;
+  /** The person's own weight step for this exercise; null = automatic. */
+  weightStep?: number | null;
+  onChangeWeightStep?: (exerciseId: number, step: number | null) => void;
   sets: SetEntry[];
   unit: Unit;
   lastSets: SetEntry[];
@@ -207,9 +214,10 @@ function ExerciseBlockImpl({
 
   const repsMin = loadSuggestion?.reason?.inputs?.targetRepsMin;
   const repsMax = loadSuggestion?.reason?.inputs?.targetRepsMax;
+  const steps = loadSuggestion?.steps;
   const fatigue = useMemo(
-    () => detectSetFatigue(sets, unit, repsMin != null && repsMax != null ? { min: repsMin, max: repsMax } : null),
-    [sets, unit, repsMin, repsMax],
+    () => detectSetFatigue(sets, unit, repsMin != null && repsMax != null ? { min: repsMin, max: repsMax } : null, steps),
+    [sets, unit, repsMin, repsMax, steps],
   );
 
   // Shown set numbers: drops ride on the set above and don't take one.
@@ -544,6 +552,29 @@ function ExerciseBlockImpl({
                     if (next !== dumbbellLoad) onChangeDumbbellLoad(exerciseId, next);
                   }}
                 />
+              </View>
+            </View>
+          ) : null}
+          {onChangeWeightStep && LOADED.has(equipment ?? '') ? (
+            <View className="gap-2 rounded-xl px-3 py-2.5">
+              <View className="flex-row items-center gap-3">
+                <Icon icon={TrendingUp} size={18} color="foreground" />
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-foreground">Weight step</Text>
+                  <Caption>How much the next weight goes up</Caption>
+                </View>
+              </View>
+              <View className="flex-row flex-wrap gap-2 pl-8">
+                <Chip size="sm" label="Automatic" selected={weightStep == null} onPress={() => onChangeWeightStep(exerciseId, null)} />
+                {STEP_CHOICES[unit].map((s) => (
+                  <Chip
+                    key={s}
+                    size="sm"
+                    label={`${s} ${unit === 'metric' ? 'kg' : 'lb'}`}
+                    selected={weightStep === s}
+                    onPress={() => onChangeWeightStep(exerciseId, s)}
+                  />
+                ))}
               </View>
             </View>
           ) : null}

@@ -5,6 +5,7 @@
  */
 import type { Unit } from '../mcp/tools';
 import { comebackLoad } from '../plans/crowds';
+import type { StepRule } from './load-step';
 import { e1rm, stepLoadKg } from './progression';
 import { TRAINING } from './training-rules';
 
@@ -39,7 +40,7 @@ export interface TargetInput {
   sets: number;
   unit: Unit;
   /** Load step in the display unit (gym plates); omitted = standard. */
-  increment?: number;
+  increment?: StepRule;
   tired?: boolean;
   lastAt?: number | null;
   now?: number;

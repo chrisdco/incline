@@ -5,7 +5,15 @@ import { ListRow, SectionLabel } from '@/components/layout';
 import { Sheet } from '@/components/ui/sheet';
 import { describeSets, registeredRule, RULE_LABEL, type CoachingReason } from '@/coaching/reason';
 import { describeTargets } from '@/coaching/targets-text';
+import type { StepSource } from '@/contracts/coaching/load-step';
 import { gradeText } from '@/contracts/coaching/training-rules';
+
+const STEP_FROM: Record<StepSource, string | undefined> = {
+  standard: undefined,
+  gym: 'From this gym’s plates',
+  light: 'Light dumbbells go up in smaller steps',
+  own: 'Your choice for this exercise',
+};
 
 /**
  * "Why this weight?" — compact explanation of a load suggestion.
@@ -45,7 +53,7 @@ export function ReasonSheet({
                 {i.targetRepsMin}–{i.targetRepsMax}
               </Text>
             </ListRow>
-            <ListRow title="Smallest step" subtitle={i.incrementSource === 'gym' ? 'From this gym’s plates' : undefined}>
+            <ListRow title="Weight step" subtitle={STEP_FROM[i.incrementSource]}>
               <Text className="text-sm tabular-nums text-muted-foreground">
                 {i.increment} {i.unit === 'metric' ? 'kg' : 'lb'}
               </Text>

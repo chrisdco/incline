@@ -1,7 +1,8 @@
+import type { LoadSteps, StepRule } from '@/contracts/coaching/load-step';
 import type { Unit } from '@/db/types';
 import type { CoachingReason } from './reason';
 
-export const COACHING_RULE_VERSION = '1.5.0';
+export const COACHING_RULE_VERSION = '1.6.0';
 
 export type ReasonCode =
   | 'no_history'
@@ -54,6 +55,8 @@ export interface TrainingSuggestion {
   ruleVersion: string;
   /** Structured "why" (rule, inputs, sentence). Explains `weight`/`reps`; never changes them. */
   reason?: CoachingReason;
+  /** How far a step goes for this lift, for a drop or a lighter set today. */
+  steps?: LoadSteps;
 }
 
 export interface CoachingInsight {
@@ -91,8 +94,8 @@ export interface OverloadInput {
   unit: Unit;
   /** Optional daily check-in. Only `tired` softens load suggestions. */
   readiness?: ReadinessLevel | null;
-  /** Load step in the display unit from the workout's gym (#243); omitted = standard plates. */
-  increment?: number;
+  /** How far one step goes for this lift (contracts/coaching/load-step); omitted = standard plates. */
+  increment?: StepRule;
   /** When the last session was, and now: weeks away start lighter. */
   lastAt?: number | null;
   now?: number;
