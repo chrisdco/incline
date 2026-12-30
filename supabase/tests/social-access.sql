@@ -1,4 +1,4 @@
--- Friends as four people, checked against the real functions (supabase/social.sql).
+-- Friends as four people, checked against the real functions (supabase/social.sql, social-comments.sql).
 -- Everything rolls back. Raises on the first wrong answer, so "ok" means all passed:
 --   npx supabase db query --project-ref <ref> --linked -f supabase/tests/social-access.sql
 begin;
@@ -138,7 +138,8 @@ begin
   -- The tables and the inner functions are closed.
   perform pg_temp.act_as('user_soc_ann');
   foreach stmt in array array[
-    'select * from workout_likes', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
+    'select * from workout_likes', 'select * from workout_comments', 'insert into workout_comments (id, workout_id, user_id, body) values (gen_random_uuid(), gen_random_uuid(), ''user_soc_ann'', ''x'')',
+    'select * from comment_likes', 'select * from workout_comments_off', 'select * from comments_seen(''user_soc_ben'', gen_random_uuid())', 'select comments_note(''user_soc_ben'', ''user_soc_ann'', gen_random_uuid(), false, true)', 'select * from social_comment_counts(''user_soc_ben'', ''{}'')', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
     'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')', 'select social_viewer_of(''a'', ''b'')',
     'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
@@ -282,12 +283,12 @@ begin
   perform pg_temp.want('like a hidden one', social_like(w_old, true), 'gone');
   perform pg_temp.want('like nothing', social_like(gen_random_uuid(), true), 'gone');
   perform pg_temp.want('names are not for the one who liked', social_likers(w_new)::text, '[]');
-  perform pg_temp.want('nor the count by id', social_my_likes(array[w_new])::text, '{}');
+  perform pg_temp.want('nor the count by id', social_my_counts(array[w_new])::text, '{}');
   perform pg_temp.act_as('user_soc_cleo');
   perform pg_temp.want('like without following', social_like(w_new, true), 'gone');
   perform pg_temp.act_as('user_soc_ben');
   perform pg_temp.want('like my own', social_like(w_new, true), 'gone');
-  perform pg_temp.want('my likes', social_my_likes(array[w_new, w_old]) ->> w_new::text, '1');
+  perform pg_temp.want('my likes', social_my_counts(array[w_new, w_old]) -> w_new::text ->> 'likes', '1');
   perform pg_temp.want('who', social_likers(w_new) -> 0 ->> 'handle', 'zz_soc_ann');
   perform pg_temp.want('note', (select title from inbox_items where kind = 'workout_like' and deleted_at is null), 'Ann Soctest liked New');
   update inbox_items set read_at = now() where kind = 'workout_like';
@@ -318,10 +319,144 @@ begin
   -- A block takes the like with it.
   begin
     perform social_block('zz_soc_ann');
-    perform pg_temp.want('blocked: like gone', social_my_likes(array[w_new])::text, '{}');
+    perform pg_temp.want('blocked: like gone', social_my_counts(array[w_new])::text, '{}');
     raise exception 'undo the block';
   exception when raise_exception then
     if sqlerrm <> 'undo the block' then raise; end if;
+  end;
+
+  -- Comments. Ann and Cleo both follow Ben and see his workout.
+  reset role;
+  insert into follows (from_user, to_user, status) values ('user_soc_cleo', 'user_soc_ben', 'active');
+  set local role authenticated;
+  declare
+    c1 uuid := gen_random_uuid(); r1 uuid := gen_random_uuid(); r2 uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); c3 uuid := gen_random_uuid();
+    notes text;
+  begin
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('comment', comments_add(c1, w_new, E'  Nice\n\n\n\nsquat  '), 'ok');
+    perform pg_temp.want('sent twice is one', comments_add(c1, w_new, 'Nice squat'), 'ok');
+    perform pg_temp.want('trimmed', comments_list(w_new) -> 'items' -> 0 ->> 'text', E'Nice\n\nsquat');
+    perform pg_temp.want('on the card', social_feed() -> 0 ->> 'comments', '1');
+    perform pg_temp.want('empty', comments_add(gen_random_uuid(), w_new, E' \n '), 'invalid');
+    perform pg_temp.want('too long', comments_add(gen_random_uuid(), w_new, repeat('x', 501)), 'invalid');
+    perform pg_temp.want('on a hidden one', comments_add(gen_random_uuid(), w_old, 'x'), 'gone');
+    perform pg_temp.want('list of a hidden one', comments_list(w_old)::text, null);
+    perform pg_temp.want('answer to nothing', comments_add(gen_random_uuid(), w_new, 'x', gen_random_uuid()), 'reply_gone');
+    if comments_list(w_new)::text like '%user_soc%' then raise exception 'comments show an account id'; end if;
+
+    -- Cleo answers Ann, Ben answers Cleo: one thread, and each note goes to the one who was answered.
+    perform pg_temp.act_as('user_soc_cleo');
+    perform pg_temp.want('someone else''s id', comments_add(c1, w_new, 'x'), 'invalid');
+    perform pg_temp.want('reply', comments_add(r1, w_new, 'Agreed', c1), 'ok');
+    perform pg_temp.want('like a comment', comments_like(c1, true), 'ok');
+    perform pg_temp.want('not my own', comments_like(r1, true), 'gone');
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('reply to a reply', comments_add(r2, w_new, 'Thanks', r1), 'ok');
+    perform pg_temp.want('same thread', comments_list(w_new) -> 'items' -> 2 ->> 'thread', c1::text);
+    perform pg_temp.want('liked once', comments_list(w_new) -> 'items' -> 0 ->> 'likes', '1');
+    perform pg_temp.want('my counts', social_my_counts(array[w_new]) -> w_new::text ->> 'comments', '3');
+    select string_agg(title || ' ' || body, '|' order by title) into notes from inbox_items where kind in ('workout_comment', 'comment_reply');
+    perform pg_temp.want('notes to ben', notes, E'Ann Soctest commented on New “Nice\n\nsquat”|Cleo Soctest commented on New “Agreed”');
+    perform pg_temp.act_as('user_soc_cleo');
+    perform pg_temp.want('note to cleo', (select title from inbox_items where kind = 'comment_reply'), 'Ben Soctest replied to you');
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('note to ann', (select title from inbox_items where kind = 'comment_reply'), 'Cleo Soctest replied to you');
+
+    -- Several are one note, counted since the last look.
+    perform comments_add(c2, w_new, 'Second');
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('two in one note', (select title from inbox_items where kind = 'workout_comment' and title like 'Ann%'), 'Ann Soctest wrote 2 comments on New');
+    update inbox_items set read_at = clock_timestamp() where kind = 'workout_comment';
+    perform pg_temp.act_as('user_soc_ann');
+    perform comments_add(c3, w_new, 'Third');
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('unread again, only the new one', (select title || (read_at is null)::text from inbox_items where kind = 'workout_comment' and title like 'Ann%'), 'Ann Soctest commented on Newtrue');
+
+    -- Deleting: Ann can't touch Cleo's, Ben can under his own workout. The words leave the inbox too.
+    perform pg_temp.act_as('user_soc_ann');
+    perform comments_delete(r1);
+    perform pg_temp.want('not hers to delete', jsonb_array_length(comments_list(w_new) -> 'items')::text, '5');
+    perform comments_delete(c3);
+    perform comments_delete(c1);
+    perform pg_temp.want('answers stay', comments_list(w_new) -> 'items' -> 0 ->> 'text', 'Agreed');
+    perform pg_temp.want('and know their thread', comments_list(w_new) -> 'items' -> 0 ->> 'thread', c1::text);
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('words gone from the note', (select body from inbox_items where kind = 'workout_comment' and title like 'Ann%'), '“Second”');
+    perform comments_delete(c2);
+    perform pg_temp.want('note gone', (select count(*)::text from inbox_items where kind = 'workout_comment' and title like 'Ann%' and deleted_at is null), '0');
+
+    -- Off hides, on brings back. One workout, or all.
+    perform comments_set(w_new, false);
+    perform pg_temp.want('off for ben', comments_list(w_new) ->> 'open', 'false');
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('off: nothing shown', comments_list(w_new) ->> 'items', '[]');
+    perform pg_temp.want('off: no number', social_feed() -> 0 ->> 'comments', null);
+    perform pg_temp.want('off: no writing', comments_add(gen_random_uuid(), w_new, 'x'), 'off');
+    perform pg_temp.want('ann can''t switch ben''s', comments_set(w_new, true)::text, 'false');
+    perform pg_temp.act_as('user_soc_ben');
+    perform comments_set(w_new, true); perform comments_set(null, false);
+    perform pg_temp.want('all off', comments_list(w_new) ->> 'all_off', 'true');
+    perform comments_set(null, true);
+    perform pg_temp.want('back', jsonb_array_length(comments_list(w_new) -> 'items')::text, '2');
+
+    -- A report hides it for the one who reported, and nobody else.
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('report', comments_report(r1, 'spam')::text, 'true');
+    perform pg_temp.want('hidden for ann', jsonb_array_length(comments_list(w_new) -> 'items')::text, '1');
+    perform pg_temp.want('and not counted', social_feed() -> 0 ->> 'comments', '1');
+    perform pg_temp.want('report a hidden one', comments_report(gen_random_uuid(), 'spam')::text, 'false');
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('still there for ben', jsonb_array_length(comments_list(w_new) -> 'items')::text, '2');
+    perform pg_temp.want('export', jsonb_array_length(comments_export() -> 'received')::text, '1');
+    reset role;
+    perform pg_temp.want('the words are kept with the report', (select quote from person_reports where comment_id = r1), 'Agreed');
+    delete from person_reports where comment_id = r1;
+    set local role authenticated;
+
+    -- Ann blocks Cleo: under Ben's workout neither sees the other, Ben sees both.
+    perform pg_temp.act_as('user_soc_ann');
+    perform comments_add(c1, w_new, 'Hello');
+    begin
+      perform social_block('zz_soc_cleo');
+      perform pg_temp.want('blocker', (select string_agg(x ->> 'text', ',') from jsonb_array_elements(comments_list(w_new) -> 'items') x), 'Thanks,Hello');
+      perform pg_temp.want('note about her put away', (select count(*)::text from inbox_items where kind = 'comment_reply' and deleted_at is null), '0');
+      perform pg_temp.act_as('user_soc_cleo');
+      perform pg_temp.want('blocked', (select string_agg(x ->> 'text', ',') from jsonb_array_elements(comments_list(w_new) -> 'items') x), 'Agreed,Thanks');
+      perform pg_temp.want('blocked: no reply', comments_add(gen_random_uuid(), w_new, 'x', c1), 'reply_gone');
+      perform pg_temp.want('blocked: no like', comments_like(c1, true), 'gone');
+      perform pg_temp.want('blocked: no report', comments_report(c1, 'spam')::text, 'false');
+      perform pg_temp.act_as('user_soc_ben');
+      perform pg_temp.want('ben sees all', jsonb_array_length(comments_list(w_new) -> 'items')::text, '3');
+      -- Ben blocks Cleo: what she wrote under his workout goes for everyone.
+      perform social_block('zz_soc_cleo');
+      perform pg_temp.want('cleo''s gone', (select string_agg(x ->> 'text', ',') from jsonb_array_elements(comments_list(w_new) -> 'items') x), 'Thanks,Hello');
+      raise exception 'undo the block';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the block' then raise; end if;
+    end;
+
+    -- Not faster than a person writes.
+    perform pg_temp.act_as('user_soc_ann');
+    for n in 1..29 loop perform comments_add(gen_random_uuid(), w_new, 'x' || n); end loop;
+    perform pg_temp.want('31st in an hour', comments_add(gen_random_uuid(), w_new, 'x'), 'limit');
+
+    -- A deleted account takes its words along; an answer to it stays without the id.
+    reset role;
+    begin
+      perform purge_user_rows('user_soc_cleo');
+      perform pg_temp.want('cleo''s words', (select count(*)::text from workout_comments where user_id = 'user_soc_cleo' or reply_to = 'user_soc_cleo'), '0');
+      perform pg_temp.want('ben''s answer to her', (select count(*)::text from workout_comments where id = r2), '1');
+      raise exception 'undo the deletion';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the deletion' then raise; end if;
+    end;
+    delete from workout_comments where workout_id = w_new;
+    delete from inbox_items where kind in ('workout_comment', 'comment_reply') and user_id like 'user_soc%';
+    delete from follows where from_user = 'user_soc_cleo' and to_user = 'user_soc_ben';
+    set local role authenticated;
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('comments signed in, none left', comments_list(w_new) ->> 'items', '[]');
   end;
 
   -- Ben shares older ones too, then hides workouts altogether.
@@ -414,6 +549,7 @@ begin
   perform pg_temp.want('follow signed out', social_follow('zz_soc_ben'), 'off');
   perform pg_temp.want('feed signed out', social_feed()::text, '[]');
   perform pg_temp.want('workout signed out', social_workout(w_new)::text, null);
+  perform pg_temp.want('comments signed out', coalesce(comments_list(w_new)::text, '') || comments_add(gen_random_uuid(), w_new, 'x'), 'gone');
   perform pg_temp.want('person signed out', social_person('zz_soc_ben')::text, null);
 
   reset role;
