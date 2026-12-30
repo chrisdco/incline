@@ -6,21 +6,21 @@ import { evaluateAchievements } from '@/lib/achievements';
 import {
   abandonedNudgeDelaySeconds,
   cancelAbandonedNudge,
+  milestonePass,
   mondayWeekKey,
-  newlyUnlockedAchievementIds,
   scheduleAbandonedNudge,
   scheduleMilestoneNudge,
   scheduleStreakNudge,
   shouldNudgeAbandoned,
   shouldNudgeStreak,
 } from '@/lib/notifications/nudges';
+import { isDevAuthBypassEnabled } from '@/lib/env';
 import { runExclusive } from '@/lib/run-exclusive';
+import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
+import { getSyncStatus, syncBackendReady } from '@/sync';
 
 type NudgeFamilies = { abandonedEnabled: boolean; streakEnabled: boolean; milestoneEnabled: boolean };
-
-/** The abandoned ping scheduled on leaving the app: which session, and when it fires. */
-type PendingAbandoned = { logId: number; at: number } | null;
 
 function lastActivityOf(active: NonNullable<Awaited<ReturnType<typeof getActiveWorkout>>>): number {
   // Log updated_at moves on every set write (see recomputeVolume),
@@ -33,30 +33,43 @@ function lastActivityOf(active: NonNullable<Awaited<ReturnType<typeof getActiveW
  * idle window, so it reaches the user who walked out of the gym (the
  * foreground check alone only ever fired once they came back).
  */
-async function scheduleOnLeave(pending: { current: PendingAbandoned }) {
+async function scheduleOnLeave() {
   try {
     const active = await getActiveWorkout();
-    if (!active) return;
+    if (!active) {
+      await cancelAbandonedNudge();
+      return;
+    }
     const s = useSettings.getState();
     const now = Date.now();
     const delay = abandonedNudgeDelaySeconds(now, lastActivityOf(active), s.lastAbandonedNudgeLogId, active.id);
     if (delay == null) return;
-    if (await scheduleAbandonedNudge(active.id, active.name, delay)) pending.current = { logId: active.id, at: now + delay * 1000 };
+    if (await scheduleAbandonedNudge(active.id, active.name, delay)) s.setPendingAbandonedNudge({ logId: active.id, at: now + delay * 1000 });
+    // Already back while this was being set up.
+    if (AppState.currentState === 'active') await settleOnReturn();
   } catch {
     // Best effort: the foreground check still covers the next open.
   }
 }
 
 /**
- * Back in the app: a ping whose time passed already fired, so count it
- * (one per session); one still pending is cancelled, since the user is here.
+ * Back in the app, or just opened: a ping whose time passed already fired, so
+ * count it (one per session); one still pending is cancelled, since the user is here.
  */
-async function settleOnReturn(pending: { current: PendingAbandoned }) {
-  const p = pending.current;
-  if (!p) return;
-  pending.current = null;
-  if (Date.now() >= p.at) useSettings.getState().markAbandonedNudged(p.logId);
-  else await cancelAbandonedNudge();
+async function settleOnReturn() {
+  const s = useSettings.getState();
+  const p = s.pendingAbandonedNudge;
+  if (p) {
+    s.setPendingAbandonedNudge(null);
+    if (Date.now() >= p.at) s.markAbandonedNudged(p.logId);
+  }
+  await cancelAbandonedNudge();
+}
+
+/** The account's history is on this phone (or there is no account to wait for). */
+async function historyReady(): Promise<boolean> {
+  if (!syncBackendReady() || isDevAuthBypassEnabled()) return true;
+  return (await getSyncStatus()).lastPullAt != null;
 }
 
 /**
@@ -108,21 +121,25 @@ async function evaluateNudges(
 
   if (milestoneEnabled && !isCancelled()) {
     try {
+      // Asked first: a download that ends in between leaves the stats older, never the answer.
+      const ready = await historyReady();
       const stats = await getProgressStats(8);
       if (!isCancelled()) {
         const fresh = useSettings.getState();
         const statuses = evaluateAchievements(stats, unit, fresh.showStreaks);
-        const ids = newlyUnlockedAchievementIds(fresh.seenAchievementIds, statuses);
-        for (const id of ids) {
+        const pass = milestonePass({
+          primed: fresh.milestonesPrimed,
+          historyReady: ready,
+          seenIds: fresh.seenAchievementIds,
+          statuses,
+        });
+        for (const id of pass.ping) {
           const def = statuses.find((a) => a.id === id);
           if (!def) continue;
           const ok = await scheduleMilestoneNudge(id, def.title, def.description);
           if (!ok || isCancelled()) break;
         }
-        if (!isCancelled()) {
-          const unlockedNow = statuses.filter((a) => a.unlocked).map((a) => a.id);
-          fresh.markAchievementsSeen(unlockedNow);
-        }
+        if (pass.seen && !isCancelled()) fresh.markAchievementsSeen(pass.seen);
       }
     } catch {
       // try again next foreground
@@ -131,8 +148,8 @@ async function evaluateNudges(
 }
 
 /**
- * Abandoned pings are scheduled on leaving the app and settled on return
- * (see scheduleOnLeave). Evaluate capped nudges on foreground: abandoned session, streak at risk,
+ * Abandoned pings are scheduled on leaving the app, settled on launch and
+ * return, and dropped once no workout is open (see scheduleOnLeave). Evaluate capped nudges on foreground: abandoned session, streak at risk,
  * newly unlocked milestones. Each family is opt-in and self-capping (one
  * ping per session / week / achievement — see nudges.ts).
  */
@@ -142,7 +159,12 @@ export function useNudgeSync() {
   const milestoneEnabled = useSettings((s) => s.milestoneNudgeEnabled);
   const unit = useSettings((s) => s.unit);
   const syncing = useRef(false);
-  const pendingAbandoned = useRef<PendingAbandoned>(null);
+  const activeLogId = useActiveWorkout((s) => s.activeLogId);
+
+  // No workout open (finished, discarded, or none at launch): nothing to ask about.
+  useEffect(() => {
+    if (activeLogId == null) void cancelAbandonedNudge();
+  }, [activeLogId]);
 
   useEffect(() => {
     if (!abandonedEnabled && !streakEnabled && !milestoneEnabled) return;
@@ -153,13 +175,13 @@ export function useNudgeSync() {
         evaluateNudges({ abandonedEnabled, streakEnabled, milestoneEnabled }, unit, () => cancelled),
       );
 
-    void run();
+    void settleOnReturn().then(run);
 
     const onAppState = (state: AppStateStatus) => {
       if (state === 'active') {
-        void settleOnReturn(pendingAbandoned).then(run);
+        void settleOnReturn().then(run);
       } else if (state === 'background' && abandonedEnabled) {
-        void scheduleOnLeave(pendingAbandoned);
+        void scheduleOnLeave();
       }
     };
     const sub = AppState.addEventListener('change', onAppState);

@@ -62,6 +62,24 @@ export function shouldNudgeStreak(
   return lastNudgeWeekKey !== mondayWeekKey(now);
 }
 
+/**
+ * One pass over the milestones. The first one only takes note of what is
+ * already unlocked, and waits for the account's history to be on the phone.
+ * `seen` null: nothing to remember yet.
+ */
+export function milestonePass(i: {
+  primed: boolean;
+  historyReady: boolean;
+  seenIds: readonly string[];
+  statuses: { id: string; unlocked: boolean }[];
+}): { ping: string[]; seen: string[] | null } {
+  if (!i.primed && !i.historyReady) return { ping: [], seen: null };
+  return {
+    ping: i.primed ? newlyUnlockedAchievementIds(i.seenIds, i.statuses) : [],
+    seen: i.statuses.filter((s) => s.unlocked).map((s) => s.id),
+  };
+}
+
 /** Achievement ids that unlocked since the last seen set. */
 export function newlyUnlockedAchievementIds(
   seenIds: readonly string[],

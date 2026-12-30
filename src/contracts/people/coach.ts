@@ -14,7 +14,7 @@ export const COACH_SCOPES = [
 ] as const;
 export type CoachScope = (typeof COACH_SCOPES)[number]['id'];
 
-export const NEVER_SHARED = 'Never shared: body weight, photos, notes and Ask chats.';
+export const NEVER_SHARED = 'Never shared: body weight, photos and notes.';
 
 export type CoachLinkStatus = 'pending' | 'active' | 'ended';
 export type CoachLink = { id: string; from_name: string; status: CoachLinkStatus; scopes: CoachScope[] };

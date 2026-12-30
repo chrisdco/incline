@@ -6,6 +6,7 @@ import { useSignIn } from '@clerk/expo/legacy';
 import * as WebBrowser from 'expo-web-browser';
 
 import { signInErrorText } from '@/auth/auth-error';
+import { RESET_NEXT_COPY, SIGN_IN_OTHER_COPY, signInStep } from '@/auth/sign-in-step';
 import { useGoogleSignIn } from '@/auth/use-google-sign-in';
 import { Heading, Caption, Text } from '@/components/common/text';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,12 @@ export default function SignInScreen() {
   const [resetNewPassword, setResetNewPassword] = React.useState('');
   const [resetError, setResetError] = React.useState('');
 
+  // The emailed code some password sign-ins ask for (a new phone).
+  const [codeVisible, setCodeVisible] = React.useState(false);
+  const [code, setCode] = React.useState('');
+  const [codeBusy, setCodeBusy] = React.useState(false);
+  const [codeError, setCodeError] = React.useState('');
+
   React.useEffect(() => {
     if (Platform.OS === 'web') return;
     void WebBrowser.warmUpAsync();
@@ -64,14 +71,42 @@ export default function SignInScreen() {
     setError('');
     try {
       const result = await signIn.create({ identifier: emailAddress, password });
-      if (result.status === 'complete') {
+      const step = signInStep(result.status, result.supportedSecondFactors);
+      if (step === 'done') {
         await setActive({ session: result.createdSessionId });
         router.replace('/');
+      } else if (step === 'email_code') {
+        await result.prepareSecondFactor({ strategy: 'email_code' });
+        setCode('');
+        setCodeError('');
+        setCodeVisible(true);
+      } else {
+        setError(SIGN_IN_OTHER_COPY);
       }
     } catch (err: any) {
       setError(signInErrorText(err, 'Sign in failed. Please try again.'));
     }
     setLoading(false);
+  };
+
+  const submitCode = async () => {
+    if (!isLoaded || codeBusy) return;
+    setCodeBusy(true);
+    setCodeError('');
+    try {
+      const result = await signIn.attemptSecondFactor({ strategy: 'email_code', code: code.trim() });
+      if (result.status === 'complete') {
+        await setActive({ session: result.createdSessionId });
+        setCodeVisible(false);
+        router.replace('/');
+      } else {
+        setCodeVisible(false);
+        setError(SIGN_IN_OTHER_COPY);
+      }
+    } catch (err: any) {
+      setCodeError(signInErrorText(err, 'That code didn’t work. Try again.'));
+    }
+    setCodeBusy(false);
   };
 
   const openReset = () => {
@@ -116,6 +151,12 @@ export default function SignInScreen() {
         setResetVisible(false);
         setPassword('');
         router.replace('/');
+      } else {
+        setResetStep('idle');
+        setResetVisible(false);
+        setEmailAddress(resetEmail);
+        setPassword('');
+        setError(RESET_NEXT_COPY);
       }
     } catch (err: any) {
       setResetError(err?.errors?.[0]?.message ?? 'Reset failed. Check the code and try again.');
@@ -217,6 +258,39 @@ export default function SignInScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Dialog
+        open={codeVisible}
+        onOpenChange={(open) => { if (!codeBusy) setCodeVisible(open); }}
+        title="Check your email"
+        description={`Enter the code sent to ${emailAddress}`}
+        footer={
+          <Button variant="ghost" onPress={() => setCodeVisible(false)} disabled={codeBusy}>
+            Cancel
+          </Button>
+        }>
+        <View className="gap-4">
+          <View className="gap-1.5">
+            <Caption>Verification code</Caption>
+            <Input
+              value={code}
+              onChangeText={setCode}
+              placeholder="123456"
+              accessibilityLabel="Verification code"
+              autoCapitalize="none"
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              returnKeyType="go"
+              onSubmitEditing={() => { void submitCode(); }}
+            />
+          </View>
+          {codeError ? <Caption className="text-destructive" accessibilityLiveRegion="polite">{codeError}</Caption> : null}
+          <Button size="lg" onPress={submitCode} disabled={codeBusy || !code.trim()}>
+            {codeBusy ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </View>
+      </Dialog>
 
       {/* Password reset: the app Dialog, not a hand-rolled Modal (#176). */}
       <Dialog
