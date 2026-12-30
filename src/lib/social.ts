@@ -44,18 +44,19 @@ async function rpc(getToken: GetToken, fn: string, args: Record<string, unknown>
   return data;
 }
 
-function useSocialQuery<T>(key: readonly unknown[], read: (call: (fn: string, args?: Record<string, unknown>) => Promise<unknown>) => Promise<T>, enabled = true) {
+function useSocialQuery<T>(key: readonly unknown[], read: (call: (fn: string, args?: Record<string, unknown>) => Promise<unknown>) => Promise<T>, enabled = true, subscribed = true) {
   const { isSignedIn, userId, getToken } = useAppAuth();
   return useQuery({
     queryKey: [...SOCIAL_KEY, userId, ...key],
     queryFn: () => read((fn, args) => rpc(getToken, fn, args)),
     enabled: isSignedIn && enabled,
+    subscribed,
     staleTime: 30_000,
     retry: 1,
   });
 }
 
-export function useSocialMe(enabled = true) {
+export function useSocialMe(enabled = true, onFocus = true) {
   const { userId } = useAppAuth();
   return useSocialQuery(['me'], async (call): Promise<SocialMe> => {
     const { wipes, save } = useFriends.getState();
@@ -63,21 +64,29 @@ export function useSocialMe(enabled = true) {
     if (!me) throw new Error('failed');
     if (userId) save(userId, wipes, { me });
     return me;
-  }, enabled);
+  }, enabled, onFocus);
 }
 
-/** The server's answer, else the last one it gave this account: for what must also work offline. */
-export function useKnownMe(enabled = true): SocialMe | null {
+/**
+ * The server's answer, else the last one it gave this account: for what must
+ * also work offline. `ifOn`: someone who has Friends off isn't asked about it
+ * again; turning it on goes through a screen that asks.
+ */
+export function useKnownMe(enabled = true, ifOn = false): SocialMe | null {
   const { userId } = useAppAuth();
   const kept = useFriends((s) => (s.userId === userId ? s.me : null));
-  return useSocialMe(enabled).data ?? kept;
+  return useSocialMe(enabled && !(ifOn && kept?.on === false)).data ?? kept;
 }
 
 type Cursor = { at: string; id: string } | null;
-const nextCursor = (last: SharedWorkout[]): Cursor | undefined => {
-  const w = last[last.length - 1];
-  return !w || last.length < SOCIAL_LIMITS.page ? undefined : { at: w.startedAt, id: w.id };
-};
+/** `next` is fixed when the page arrives: cards taken out later must not look like the end of the list. */
+type Page = { items: SharedWorkout[]; next?: Cursor };
+type Pages = InfiniteData<Page>;
+async function readPage(getToken: GetToken, handle: string | null, from: Cursor): Promise<Page> {
+  const items = parseSharedWorkouts(await rpc(getToken, 'social_feed', { p_handle: handle, p_before: from?.at ?? null, p_before_id: from?.id ?? null, p_limit: SOCIAL_LIMITS.page }));
+  const last = items[items.length - 1];
+  return { items, next: last && items.length >= SOCIAL_LIMITS.page ? { at: last.startedAt, id: last.id } : undefined };
+}
 const feedKey = (userId: string | null) => [...SOCIAL_KEY, userId, 'feed'];
 const NONE: SharedWorkout[] = [];
 
@@ -88,6 +97,7 @@ const NONE: SharedWorkout[] = [];
  */
 export function useFriendsFeed(enabled: boolean) {
   const { userId, getToken } = useAppAuth();
+  const queryClient = useQueryClient();
   const focused = useIsFocused();
   const kept = useFriends((s) => (s.userId === userId && feedStillKept(s.feedAt, Date.now()) ? s.feed : NONE));
   const keptAt = useFriends((s) => s.feedAt);
@@ -95,18 +105,19 @@ export function useFriendsFeed(enabled: boolean) {
     queryKey: feedKey(userId),
     queryFn: async ({ pageParam }) => {
       const { wipes, save } = useFriends.getState();
-      const page = parseSharedWorkouts(await rpc(getToken, 'social_feed', { p_before: pageParam?.at ?? null, p_before_id: pageParam?.id ?? null, p_limit: SOCIAL_LIMITS.page }));
-      if (!pageParam && userId) save(userId, wipes, { feed: page });
+      const page = await readPage(getToken, null, pageParam);
+      if (!pageParam && userId) save(userId, wipes, { feed: page.items });
       return page;
     },
     initialPageParam: null as Cursor,
-    getNextPageParam: nextCursor,
+    getNextPageParam: (last) => last.next,
     enabled,
     subscribed: focused,
-    staleTime: 60_000,
+    // Reading again reads every loaded page. Someone back from a card further down keeps their place instead.
+    staleTime: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? 600_000 : 60_000),
     retry: 1,
   });
-  const items = !enabled ? NONE : q.data ? q.data.pages.flat() : kept;
+  const items = !enabled ? NONE : q.data ? q.data.pages.flatMap((p) => p.items) : kept;
   return {
     items,
     /** Nothing to show yet, and an answer is on its way. */
@@ -115,10 +126,18 @@ export function useFriendsFeed(enabled: boolean) {
     /** When what is shown was read. */
     readAt: q.data ? q.dataUpdatedAt : keptAt,
     more: enabled && q.hasNextPage,
+    loadingMore: enabled && q.isFetchingNextPage,
+    /** Older ones could not be read: they no longer hold back my own. */
+    stuck: enabled && q.isFetchNextPageError,
     loadMore: () => {
       if (q.hasNextPage && !q.isFetching) void q.fetchNextPage();
     },
-    refresh: () => (enabled ? q.refetch() : Promise.resolve()),
+    /** From the top of the list, so only the first page: older ones load again on the way down. */
+    refresh: () => {
+      if (!enabled) return Promise.resolve();
+      queryClient.setQueryData<Pages>(feedKey(userId), (old) => old && { pages: old.pages.slice(0, 1), pageParams: old.pageParams.slice(0, 1) });
+      return q.refetch();
+    },
   };
 }
 
@@ -129,8 +148,8 @@ export function useSharedWorkout(id: string | null) {
   const kept = useFriends((s) => (s.userId === userId ? s.feed.find((w) => w.id === id) : undefined));
   const query = useSocialQuery(['workout', id], async (call) => parseSharedWorkouts([await call('social_workout', { p_id: id })])[0] ?? null, id != null);
   const card = [feedKey(userId), [...SOCIAL_KEY, userId, 'workouts']]
-    .flatMap((queryKey) => queryClient.getQueriesData<InfiniteData<SharedWorkout[]>>({ queryKey }))
-    .flatMap(([, data]) => data?.pages.flat() ?? [])
+    .flatMap((queryKey) => queryClient.getQueriesData<Pages>({ queryKey }))
+    .flatMap(([, data]) => data?.pages.flatMap((p) => p.items) ?? [])
     .find((w) => w.id === id);
   return { query, card: card ?? kept ?? null };
 }
@@ -138,7 +157,9 @@ export function useSharedWorkout(id: string | null) {
 /** Unfollowed or blocked: gone from the phone now, not at the next refresh. */
 function dropPerson(queryClient: QueryClient, userId: string | null, handle: string) {
   useFriends.getState().drop(handle);
-  queryClient.setQueryData<InfiniteData<SharedWorkout[]>>(feedKey(userId), (old) => old && { ...old, pages: old.pages.map((p) => p.filter((w) => w.handle !== handle)) });
+  queryClient.setQueryData<Pages>(feedKey(userId), (old) => old && { ...old, pages: old.pages.map((p) => ({ ...p, items: p.items.filter((w) => w.handle !== handle) })) });
+  // Setting it made it look fresh.
+  void queryClient.invalidateQueries({ queryKey: feedKey(userId) });
   queryClient.removeQueries({ queryKey: [...SOCIAL_KEY, userId, 'workout'] });
 }
 
@@ -160,10 +181,9 @@ export function usePersonWorkouts(handle: string | null, enabled: boolean) {
   const { userId, getToken } = useAppAuth();
   return useInfiniteQuery({
     queryKey: [...SOCIAL_KEY, userId, 'workouts', handle],
-    queryFn: async ({ pageParam }) =>
-      parseSharedWorkouts(await rpc(getToken, 'social_feed', { p_handle: handle, p_before: pageParam?.at ?? null, p_before_id: pageParam?.id ?? null, p_limit: SOCIAL_LIMITS.page })),
+    queryFn: ({ pageParam }) => readPage(getToken, handle, pageParam),
     initialPageParam: null as Cursor,
-    getNextPageParam: nextCursor,
+    getNextPageParam: (last) => last.next,
     enabled: enabled && handle != null,
     staleTime: 30_000,
     retry: 1,

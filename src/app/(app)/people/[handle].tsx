@@ -77,7 +77,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScreenHeader title={`@${person.handle}`} right={own ? null : <IconButton icon={MoreHorizontal} accessibilityLabel={`More options for ${person.name}`} onPress={() => setMenu(true)} />} />
       <FlashList
-        data={sharesWorkouts ? (workouts.data?.pages.flat() ?? []) : []}
+        data={sharesWorkouts ? (workouts.data?.pages.flatMap((p) => p.items) ?? []) : []}
         keyExtractor={(w) => w.id}
         renderItem={({ item }) => (
           <View style={BLEED_MARGIN}>
@@ -125,7 +125,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
                 ))}
               </View>
             ) : null}
-            {workouts.data?.pages[0]?.length ? <SectionLabel className="mb-0">Workouts</SectionLabel> : null}
+            {workouts.data?.pages[0]?.items.length ? <SectionLabel className="mb-0">Workouts</SectionLabel> : null}
           </View>
         }
         ListEmptyComponent={

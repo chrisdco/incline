@@ -102,7 +102,7 @@ export default function HomeScreen() {
   const planActions = usePlanShiftActions();
   const refreshFeed = feed.refresh;
   const homeFeed = useHomeFeed(feed);
-  const refreshFriends = homeFeed.theirs.refresh;
+  const refreshFriends = homeFeed.refresh;
   const showStreaks = useSettings((s) => s.showStreaks);
   const healthOn = useSettings((s) => s.healthConnectEnabled);
   const { data: health } = useQuery({ ...healthSnapshotQuery, enabled: healthOn });

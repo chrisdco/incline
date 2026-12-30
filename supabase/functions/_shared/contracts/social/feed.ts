@@ -65,17 +65,20 @@ export interface WorkoutAudience {
   shareOlder: boolean;
 }
 
+/** Not "only you": a coach you share training with still sees it (visibility.ts). */
+export const HIDDEN = 'Not shared with friends';
+
 /** The line under a finished workout, and what each choice would mean. */
 export function whoSees(w: WorkoutAudience): string {
   const audience = effectiveAudience(w.account, w.section, w.item);
-  if (audience === 'only_me') return 'Only you can see this';
-  if (!w.shareOlder && w.since != null && w.startedAt < w.since) return 'Only you: it’s from before you turned on Friends';
+  if (audience === 'only_me') return HIDDEN;
+  if (!w.shareOlder && w.since != null && w.startedAt < w.since) return `${HIDDEN}: it’s from before you turned on Friends`;
   return audience === 'everyone' ? 'Everyone on Incline can see this' : 'Followers can see this';
 }
 
 export function audienceChoice(choice: Audience | null, account: AccountVisibility, section: Audience): { title: string; hint: string } {
-  const say: Record<Audience, string> = { everyone: 'Everyone on Incline', followers: 'People who follow you', only_me: 'Nobody else' };
+  const say: Record<Audience, string> = { everyone: 'Everyone on Incline', followers: 'People who follow you', only_me: 'Nobody in Friends' };
   if (choice === null) return { title: 'As in Privacy', hint: `${say[effectiveAudience(account, section)]}. Changes when you change Privacy.` };
-  if (choice === 'only_me') return { title: 'Only me', hint: 'Nobody else sees it.' };
+  if (choice === 'only_me') return { title: 'Only me', hint: 'Nobody in Friends sees it. A coach you share your training with still does.' };
   return choice === 'everyone' ? { title: 'Everyone', hint: say[effectiveAudience(account, 'everyone')] + '.' } : { title: 'Followers', hint: `${say.followers}.` };
 }

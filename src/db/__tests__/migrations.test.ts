@@ -14,6 +14,8 @@ import { migration019 } from '../migrations/019_exercise_search_text';
 import { migration020 } from '../migrations/020_ai_activity';
 import { migration021 } from '../migrations/021_ai_activity_actor';
 import { migration022 } from '../migrations/022_gyms';
+import { SYNC_BASE_DDL } from '../migrations/034_sync_merge';
+import { migration035 } from '../migrations/035_workout_audience';
 import { createTestDatabase } from './sqlite-adapter';
 
 function createV1Db() {
@@ -321,6 +323,22 @@ describe('schema migrations (better-sqlite3)', () => {
     const cols = await fresh.db.getAllAsync<{ name: string }>('PRAGMA table_info(ai_activity)');
     expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(['actor', 'device_id']));
     fresh.close();
+  });
+
+  it('an update keeps a workout hidden that another phone hid (035, real up)', async () => {
+    const t = createTestDatabase({ ddl: [] });
+    await t.db.execAsync('CREATE TABLE workout_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, name TEXT NOT NULL)');
+    await t.db.runAsync(`INSERT INTO workout_logs (uuid, name) VALUES ('a', 'Hidden'), ('b', 'Shared'), (NULL, 'Never sent')`);
+    await t.db.execAsync(SYNC_BASE_DDL);
+    await t.db.runAsync(`INSERT INTO sync_base (table_name, row_uuid, row) VALUES ('workout_logs', 'a', '{"audience":"only_me"}'), ('workout_logs', 'b', '{"audience":null}'), ('templates', 'b', '{"audience":"x"}')`);
+    await migration035.up(t.db as unknown as SQLiteDatabase);
+    await migration035.up(t.db as unknown as SQLiteDatabase);
+    expect(await t.db.getAllAsync('SELECT name, audience FROM workout_logs ORDER BY id')).toEqual([
+      { name: 'Hidden', audience: 'only_me' },
+      { name: 'Shared', audience: null },
+      { name: 'Never sent', audience: null },
+    ]);
+    t.close();
   });
 
   it('creates gyms and tags workout_logs with gym_uuid, idempotent (022, real up)', async () => {

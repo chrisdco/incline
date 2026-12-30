@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { CloudOff } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
@@ -15,7 +15,8 @@ import { relativeTime } from '@/db/calc';
 import type { FeedWorkoutLog } from '@/db/types';
 import type { useWorkoutFeedLogs } from '@/hooks/use-data';
 import { useFeature } from '@/lib/access';
-import { useFriendsFeed, useKnownMe } from '@/lib/social';
+import { useAppAuth } from '@/auth/use-app-auth';
+import { useFriendsFeed, useSocialMe } from '@/lib/social';
 import { useFriends } from '@/store/friends-store';
 
 export type HomeRow = { from: 'mine'; item: FeedWorkoutLog } | { from: 'theirs'; item: SharedWorkout };
@@ -25,6 +26,14 @@ const VIEWS = [...FEED_VIEWS];
 const mineAt = (w: FeedWorkoutLog) => w.startedAt;
 const theirsAt = (w: SharedWorkout) => Date.parse(w.startedAt);
 const NO_MINE: FeedWorkoutLog[] = [];
+/** The same row for the same card, so loading more doesn't draw the ones above again. */
+const rows = new WeakMap<object, HomeRow>();
+function rowOf(row: HomeRow): HomeRow {
+  const known = rows.get(row.item);
+  if (known) return known;
+  rows.set(row.item, row);
+  return row;
+}
 
 /**
  * Recent workouts on Home. With Friends off, or nobody followed yet, it is my
@@ -33,23 +42,28 @@ const NO_MINE: FeedWorkoutLog[] = [];
 export function useHomeFeed(mine: ReturnType<typeof useWorkoutFeedLogs>) {
   const follow = useFeature('social.follow');
   const allowed = useFeature('social.feed') && follow;
-  const me = useKnownMe(allowed);
+  const { userId } = useAppAuth();
+  const kept = useFriends((s) => (s.userId === userId ? s.me : null));
+  // Read again on coming back: a request may have been accepted in the meantime.
+  const asked = useSocialMe(allowed, useIsFocused());
+  const me = asked.data ?? kept;
   const mixed = allowed && me?.on === true && me.following > 0;
   const chosen = useFriends((s) => s.view);
   const view: FeedView = mixed ? chosen : 'mine';
   const theirs = useFriendsFeed(mixed && view !== 'mine');
 
-  const { items, load } = useMemo(
-    () => mergeFeed({ items: view === 'following' ? NO_MINE : mine.items, more: view !== 'following' && mine.hasMore }, { items: theirs.items, more: theirs.more }, mineAt, theirsAt),
-    [view, mine.items, mine.hasMore, theirs.items, theirs.more],
-  );
+  const { items, load } = useMemo(() => {
+    const merged = mergeFeed({ items: view === 'following' ? NO_MINE : mine.items, more: view !== 'following' && mine.hasMore }, { items: theirs.items, more: theirs.more && !theirs.stuck }, mineAt, theirsAt);
+    return { items: merged.items.map((r) => rowOf(r)), load: merged.load };
+  }, [view, mine.items, mine.hasMore, theirs.items, theirs.more, theirs.stuck]);
   return {
-    rows: items as HomeRow[],
+    rows: items,
     view,
     mixed,
     /** Friends is on, but there is nobody in the list yet. */
     alone: allowed && me?.on === true && me.following === 0,
     theirs,
+    refresh: () => Promise.all([allowed ? asked.refetch() : null, theirs.refresh()]),
     loadMore: () => {
       if (load.mine && !mine.loading) mine.loadMore();
       if (load.theirs) theirs.loadMore();
@@ -87,7 +101,17 @@ export function FeedHeader({ feed }: { feed: HomeFeed }) {
 
 /** After the last card, or instead of the first: friends' workouts on their way, missing or not there yet. */
 export function FeedStatus({ feed }: { feed: HomeFeed }) {
-  if (!feed.mixed || feed.view === 'mine' || feed.theirs.items.length) return null;
+  if (!feed.mixed || feed.view === 'mine') return null;
+  if (feed.theirs.items.length) {
+    if (feed.theirs.loadingMore) return <CardOutline />;
+    if (!feed.theirs.stuck) return null;
+    return (
+      <Tappable onPress={feed.theirs.loadMore} pressedOpacity={0.6} accessibilityRole="button" className="min-h-11 flex-row flex-wrap items-center gap-x-2 px-4 py-3">
+        <Caption>Couldn’t load older ones from friends.</Caption>
+        <Caption className="font-medium text-primary-text">Try again</Caption>
+      </Tappable>
+    );
+  }
   if (feed.theirs.loading) return feed.view === 'following' ? <CardOutline /> : null;
   if (feed.theirs.failed) {
     return (

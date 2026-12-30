@@ -15,6 +15,7 @@ import { routeWorkoutId, type SharedExercise, type SharedSet } from '@/contracts
 import { formatFullDateTime } from '@/db/calc';
 import { isSetType, type Unit } from '@/db/types';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { setNumbers } from '@/lib/set-marker';
 import { useSharedWorkout } from '@/lib/social';
 import { useSettings } from '@/store/settings-store';
 
@@ -90,6 +91,7 @@ function Gap() {
 }
 
 function SharedSets({ exercise, unit }: { exercise: SharedExercise; unit: Unit }) {
+  const sets = exercise.list?.map(row);
   return (
     <>
       <View className="mb-2 min-h-11 flex-row items-center gap-3">
@@ -102,7 +104,7 @@ function SharedSets({ exercise, unit }: { exercise: SharedExercise; unit: Unit }
           <Text className="text-sm tabular-nums text-foreground">{bestSetText(exercise, unit)}</Text>
         )}
       </View>
-      {exercise.list ? <SummarySetTable sets={exercise.list.map(row)} numbers={exercise.list.map((_, i) => i + 1)} unit={unit} showRpe={false} prSetId={null} /> : null}
+      {sets ? <SummarySetTable sets={sets} numbers={setNumbers(sets)} unit={unit} showRpe={false} prSetId={null} /> : null}
     </>
   );
 }
