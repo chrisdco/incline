@@ -36,6 +36,7 @@ export function WorkoutFeedCard({
   unit,
   profileName,
   avatarUrl,
+  you = false,
   onMenuPress,
   className,
 }: {
@@ -43,6 +44,8 @@ export function WorkoutFeedCard({
   unit: Unit;
   profileName: string;
   avatarUrl?: string | null;
+  /** Beside other people's workouts: says You. */
+  you?: boolean;
   /** Opens overflow sheet (edit / save routine / delete). Share has its own icon. */
   onMenuPress?: () => void;
   className?: string;
@@ -66,7 +69,7 @@ export function WorkoutFeedCard({
       <View className="flex-row items-center gap-3">
         <InitialsAvatar name={profileName} uri={avatarUrl} size={40} />
         <View className="flex-1">
-          <Text className="text-sm font-semibold text-foreground">{profileName}</Text>
+          <Text className="text-sm font-semibold text-foreground">{you ? 'You' : profileName}</Text>
           <Caption>{relativeTime(log.startedAt)}</Caption>
         </View>
         <Pressable

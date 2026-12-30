@@ -1,0 +1,123 @@
+import { useMemo } from 'react';
+import { View } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { CloudOff } from 'lucide-react-native';
+
+import { Icon } from '@/components/common/icon';
+import { SegmentedControl } from '@/components/common/segmented-control';
+import { Skeleton } from '@/components/common/skeleton';
+import { ErrorState } from '@/components/common/states';
+import { Caption } from '@/components/common/text';
+import { Tappable } from '@/components/ui/tappable';
+import { FEED_VIEWS, mergeFeed, type FeedView } from '@/contracts/social/feed';
+import type { SharedWorkout } from '@/contracts/social/people';
+import { relativeTime } from '@/db/calc';
+import type { FeedWorkoutLog } from '@/db/types';
+import type { useWorkoutFeedLogs } from '@/hooks/use-data';
+import { useFeature } from '@/lib/access';
+import { useFriendsFeed, useKnownMe } from '@/lib/social';
+import { useFriends } from '@/store/friends-store';
+
+export type HomeRow = { from: 'mine'; item: FeedWorkoutLog } | { from: 'theirs'; item: SharedWorkout };
+export const homeRowKey = (r: HomeRow) => `${r.from}-${r.item.id}`;
+
+const VIEWS = [...FEED_VIEWS];
+const mineAt = (w: FeedWorkoutLog) => w.startedAt;
+const theirsAt = (w: SharedWorkout) => Date.parse(w.startedAt);
+const NO_MINE: FeedWorkoutLog[] = [];
+
+/**
+ * Recent workouts on Home. With Friends off, or nobody followed yet, it is my
+ * own list exactly as before; my own never waits for the friends' part.
+ */
+export function useHomeFeed(mine: ReturnType<typeof useWorkoutFeedLogs>) {
+  const follow = useFeature('social.follow');
+  const allowed = useFeature('social.feed') && follow;
+  const me = useKnownMe(allowed);
+  const mixed = allowed && me?.on === true && me.following > 0;
+  const chosen = useFriends((s) => s.view);
+  const view: FeedView = mixed ? chosen : 'mine';
+  const theirs = useFriendsFeed(mixed && view !== 'mine');
+
+  const { items, load } = useMemo(
+    () => mergeFeed({ items: view === 'following' ? NO_MINE : mine.items, more: view !== 'following' && mine.hasMore }, { items: theirs.items, more: theirs.more }, mineAt, theirsAt),
+    [view, mine.items, mine.hasMore, theirs.items, theirs.more],
+  );
+  return {
+    rows: items as HomeRow[],
+    view,
+    mixed,
+    /** Friends is on, but there is nobody in the list yet. */
+    alone: allowed && me?.on === true && me.following === 0,
+    theirs,
+    loadMore: () => {
+      if (load.mine && !mine.loading) mine.loadMore();
+      if (load.theirs) theirs.loadMore();
+    },
+  };
+}
+
+type HomeFeed = ReturnType<typeof useHomeFeed>;
+
+/** Between the heading and the first card: which list, and how old it is when it could not be read again. */
+export function FeedHeader({ feed }: { feed: HomeFeed }) {
+  const router = useRouter();
+  const setView = useFriends((s) => s.setView);
+  if (feed.alone) {
+    return (
+      <Tappable onPress={() => router.push('/(app)/people' as Href)} pressedOpacity={0.6} accessibilityRole="button" className="-mt-2 mb-1 min-h-11 justify-center">
+        <Caption className="font-medium text-primary-text">Find people to see their workouts here</Caption>
+      </Tappable>
+    );
+  }
+  if (!feed.mixed) return null;
+  const { failed, readAt, items } = feed.theirs;
+  return (
+    <View className="mb-3">
+      <SegmentedControl values={VIEWS} value={feed.view} onChange={setView} />
+      {failed && items.length && readAt ? (
+        <View className="mt-3 flex-row items-center gap-2">
+          <Icon icon={CloudOff} size={16} color="muted-foreground" />
+          <Caption className="shrink">Couldn’t refresh your friends’ workouts. Last updated {relativeTime(readAt)}.</Caption>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** After the last card, or instead of the first: friends' workouts on their way, missing or not there yet. */
+export function FeedStatus({ feed }: { feed: HomeFeed }) {
+  if (!feed.mixed || feed.view === 'mine' || feed.theirs.items.length) return null;
+  if (feed.theirs.loading) return feed.view === 'following' ? <CardOutline /> : null;
+  if (feed.theirs.failed) {
+    return (
+      <View className="px-4 pt-6">
+        <ErrorState title="Couldn’t load your friends’ workouts" description="Check your connection and try again." onRetry={() => void feed.theirs.refresh()} />
+      </View>
+    );
+  }
+  return feed.view === 'following' ? <Caption className="px-4 py-6">Nothing yet. Workouts show here when they finish one.</Caption> : null;
+}
+
+/** The outline of a real card, so nothing jumps when it arrives. */
+function CardOutline() {
+  return (
+    <View className="bg-card p-4" accessibilityLabel="Loading">
+      <View className="flex-row items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-full" />
+        <View className="gap-2">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-2.5 w-14" />
+        </View>
+      </View>
+      <Skeleton className="mt-5 h-5 w-32" />
+      <View className="mt-5 flex-row gap-12">
+        <Skeleton className="h-8 w-16" />
+        <Skeleton className="h-8 w-16" />
+        <Skeleton className="h-8 w-16" />
+      </View>
+      <Skeleton className="mt-6 h-3 w-full" />
+      <Skeleton className="mt-4 h-3 w-full" />
+    </View>
+  );
+}
