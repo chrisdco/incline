@@ -11,7 +11,7 @@ Must hold: nothing finished is ever lost, whichever phone was offline.
 ## A coach, a friend
 Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /messages/index, /messages/[id]
 - [test] Body data and photos stay private unless changed · test: defaults keep body data and photos to the owner
-- [walk] A new account never meets AI: not in setup, settings, search or news, nor by an old link · walk: no-ai
+- [walk] A new account never meets AI: not in setup, settings, search or news, nor by an old link · walk: no-ai · walk: no-ai-links
 - [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
 
 ## Tell us, get told

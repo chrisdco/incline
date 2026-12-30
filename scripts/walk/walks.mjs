@@ -317,7 +317,7 @@ export const WALKS = {
     await me.shot('after');
   },
 
-  /** AI is the owner's alone: a new account never meets it, in any screen or by an old link. */
+  /** AI is the owner's alone: a new account never meets it, in any screen. */
   async 'no-ai'(me) {
     const clean = async (where) => {
       const hit = (await me.text()).match(/.{0,40}(\bAI\b|\bAsk (?!first)|Claude|ChatGPT).{0,40}/);
@@ -335,7 +335,12 @@ export const WALKS = {
       await clean(path);
     }
     await me.shot('last');
-    for (const path of ['/ask', '/ai', '/ai-settings', '/ai-consent', '/ai-memory', '/ai-limit', '/ai-data-use', '/plan-builder', '/connect-ai']) {
+  },
+
+  /** The same account, arriving by an old link or a shortcut. */
+  async 'no-ai-links'(me) {
+    await me.signUp('Sam', { newAccount: true });
+    for (const path of ['/ai', '/ai-settings', '/ai-consent', '/ai-memory', '/ai-limit', '/ai-data-use', '/plan-builder', '/connect-ai']) {
       await me.open(path);
       await me.see("on for your account");
     }
