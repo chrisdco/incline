@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { checkOauthClaims, oauthClientLabel, protectedResourceMetadata, wwwAuthenticate } from '@/contracts/mcp/oauth';
+import { checkOauthClaims, isSessionToken, oauthClientLabel, protectedResourceMetadata, wwwAuthenticate } from '@/contracts/mcp/oauth';
 
 const resource = 'https://x.supabase.co/functions/v1/incline-mcp';
 const issuer = 'https://clerk.example.com';
@@ -41,5 +41,19 @@ describe('discovery', () => {
     expect(oauthClientLabel('https://claude.ai/oauth/client.json')).toBe('Claude');
     expect(oauthClientLabel('https://cursor.com/mcp.json')).toBe('cursor.com');
     expect(oauthClientLabel('x', 'My App')).toBe('My App');
+  });
+});
+
+describe('isSessionToken', () => {
+  const ours = ['authenticated'];
+  it('takes the app and web sign-in, with our audience or none', () => {
+    expect(isSessionToken({ sub: 'u1', aud: 'authenticated', role: 'authenticated' }, ours)).toBe(true);
+    expect(isSessionToken({ sub: 'u1', sid: 's1', azp: 'https://x' }, ours)).toBe(true);
+  });
+  it('is not a token made for a connected app or another service', () => {
+    expect(isSessionToken({ sub: 'u1', client_id: 'c1' }, ours)).toBe(false);
+    expect(isSessionToken({ sub: 'u1', aud: 'authenticated', scope: 'openid' }, ours)).toBe(false);
+    expect(isSessionToken({ sub: 'u1', aud: ['https://other'] }, ours)).toBe(false);
+    expect(isSessionToken({ aud: 'authenticated' }, ours)).toBe(false);
   });
 });
