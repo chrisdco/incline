@@ -14,8 +14,8 @@ Before it starts:
 - [ ] Build 4: freeze 1 January, build 1–2 January, check 3 January. If not ready: Build 3 plus a phone update.
 - [ ] After installing Build 4 over Build 3: app data stays small, music controls (allow, refuse, take back, music stops halfway, app reopened), rest on the lock screen, offline, an empty account.
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
-- [ ] Security and privacy report, ranked by risk. Report first, fix after.
-- [ ] A short daily checklist, with a second, brand-new account.
+- [ ] Fix what the security and privacy report of 30 December found, once the owner picks. The report is with the owner, not here: this repository is public.
+- [ ] Go through [TEST-WEEK](TEST-WEEK.md) daily, with a second, brand-new account.
 - [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage` with the next phone update. Until then the live server still has the old AI rule.
 
 Found on the way and fixed:
@@ -38,7 +38,7 @@ Found on the way and fixed:
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
    - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
 2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
-3. **Notifications.** One plan for who sends what and when, then push. Built and hidden in Build 4 ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
+3. **Notifications.** One plan for who sends what and when, then push. Built, but left out of Build 4 on purpose ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
 4. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
@@ -60,7 +60,6 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 - Lookalike exercises keep separate histories: offer to merge (`duplicate-lifts`). Exercise filters: look at other apps after the week.
 - A skipped exercise leaves no trace once finished (`skip-in-history`). Earlier routine versions stay on one phone (`routine-versions-sync`).
 - Switches for coach links, messages, Health and widgets: decide which get one (`src/contracts/access/features.ts`).
-- The "Push / Pull / Legs" plan says 6 days and has 3 (`src/db/seed.ts`).
 
 **Web**
 - First-run, empty and error states on every page; charts on the exercise page; photos and records on the workout page.
@@ -70,6 +69,7 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 **Native, with the next build**
 - Expo SDK 59, after the test week: stable is planned for early January, and Clerk must allow it first ([clerk/javascript#11422](https://github.com/clerk/javascript/pull/11422)). It needs a new build, and phones on the old one get no more updates from main. Our `expo-widgets` patch and the three uses of `expo-file-system/legacy` move with it.
 - Widgets follow dark mode and roll over at midnight; new picker previews. [WIDGETS](design/WIDGETS.md).
+- A shared `/people/name` link opens the website; opening the app needs Android app links.
 - A smaller download (`smaller-apk`). The iOS launch is [#282](https://github.com/chrisdco/incline/issues/282).
 
 **AI and Claude (owner only, so when useful)**
