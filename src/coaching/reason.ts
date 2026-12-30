@@ -21,8 +21,7 @@ import {
 import { trainingRule, type TrainingRule } from '@/contracts/coaching/training-rules';
 import { formatWeight } from '@/db/calc';
 import type { Unit } from '@/db/types';
-import { stepAt, stepSource, type LoadSteps, type StepSource } from '@/contracts/coaching/load-step';
-import { kgToDisplay } from '@/lib/units';
+import { stepAt, type LoadSteps, type StepSource } from '@/contracts/coaching/load-step';
 import { describeTargets } from './targets-text';
 import {
   ALREADY_DELOADED_RATIO,
@@ -302,7 +301,6 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
   // A dirty set only counts as a 10; nobody rated it, so never show one.
   const lastSet = lastSets.at(-1);
   const lastRpe = lastSet && !lastSet.dirty ? lastSet.rpe ?? null : null;
-  const topShown = kgToDisplay(Math.max(0, ...lastSets.map((x) => x.weight)), ctx.unit);
   const inputs: CoachingReasonInputs = {
     lastSets,
     lastTicked: ctx.lastTicked,
@@ -314,8 +312,8 @@ export function explainSuggestion(s: TrainingSuggestion, ctx: ExplainContext): C
     targetSets: s.targetSets,
     setsAtTarget: lastSets.filter((x) => x.reps >= ctx.targetRepsMax).length,
     sessionsAtTarget: sessionsAtTarget(ctx.history, ctx.targetRepsMax),
-    increment: stepAt(topShown, ctx.unit, ctx.increment, 1),
-    incrementSource: stepSource(topShown, ctx.increment ?? {}),
+    increment: stepAt(ctx.unit, ctx.increment),
+    incrementSource: ctx.increment?.source ?? 'standard',
     unit: ctx.unit,
     unitSource: ctx.unitSource,
     readiness: ctx.readiness ?? null,

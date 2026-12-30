@@ -79,13 +79,13 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     body: 'After three quiet hours Incline asks if you are still training, and can finish the workout at your last set. Starting another workout offers to save the open one first.',
   },
   {
-    id: 'light-steps-v1',
+    id: 'weight-step-v1',
     kind: 'improved',
     addedAt: '2026-12-30',
     icon: 'trending',
     level: 'note',
-    title: 'Smaller steps for light dumbbells',
-    body: 'Dumbbells up to 10 kg now go up by 1 kg instead of 2.5. Pick your own step for any exercise under its ⋮ menu during a workout.',
+    title: 'Pick your own weight step',
+    body: 'Weights go up by 2.5 kg or 5 lb. For any exercise you can pick a smaller or bigger step under its ⋮ menu during a workout.',
   },
   {
     id: 'widgets-today',

@@ -8,7 +8,7 @@ import { displayToKg, kgToDisplay } from '@/lib/units';
  * that land on real plates (135 → 140 lb), not 2.5 kg jumps shown as 5.5 lb.
  *
  * Every helper takes an optional step rule (contracts/coaching/load-step):
- * a gym's plates (#243), light dumbbells, or the person's own step.
+ * a gym's plates (#243) or the person's own step.
  */
 
 /** Smallest standard load increment, in the display unit. */
@@ -47,7 +47,7 @@ export function roundToIncrement(
   rule?: StepRule,
 ): number {
   if (weightKg <= 0) return weightKg;
-  const inc = stepAt(kgToDisplay(weightKg, unit), unit, rule);
+  const inc = stepAt(unit, rule);
   return displayToKg(roundDisplay(kgToDisplay(weightKg, unit), inc, direction), unit);
 }
 
@@ -69,7 +69,7 @@ export const DROP_SET_FRACTION = 0.8;
 export function dropSetLoad(weightKg: number, unit: Unit, rule?: StepRule): number {
   if (!(weightKg > 0)) return 0;
   const shown = kgToDisplay(weightKg, unit);
-  const inc = stepAt(shown * DROP_SET_FRACTION, unit, rule);
+  const inc = stepAt(unit, rule);
   const target = Math.min(roundDisplay(shown * DROP_SET_FRACTION, inc, 'nearest'), shown - inc);
   return Math.max(0, displayToKg(target, unit));
 }
