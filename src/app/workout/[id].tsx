@@ -208,6 +208,7 @@ export default function WorkoutPreviewScreen() {
       />
       <ActiveSessionConflictDialog
         open={conflictOpen}
+        session={session}
         onOpenChange={setConflictOpen}
         onResume={resumeActive}
         onStartNew={startNewAndDiscard}

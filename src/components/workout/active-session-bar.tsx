@@ -20,6 +20,8 @@ export function ActiveSessionBar({
   logId,
   name,
   startedAt,
+  leftOpenAt,
+  onLeftOpen,
   nextExercise,
   refetch,
   onDiscard,
@@ -30,6 +32,9 @@ export function ActiveSessionBar({
   logId: number;
   name?: string;
   startedAt?: number;
+  /** Nothing logged since then, for hours: the clock stops and the bar asks. */
+  leftOpenAt?: number | null;
+  onLeftOpen?: () => void;
   nextExercise?: string;
   refetch?: () => void;
   onDiscard?: () => void;
@@ -46,7 +51,7 @@ export function ActiveSessionBar({
   const [elapsed, setElapsed] = useState(() => (startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0));
 
   useEffect(() => {
-    if (!startedAt) return;
+    if (!startedAt || leftOpenAt != null) return;
     const tick = () => {
       const now = Date.now();
       setElapsed(Math.floor((now - startedAt - pausedMsAt({ pausedAt, totalPausedMs }, now)) / 1000));
@@ -55,7 +60,7 @@ export function ActiveSessionBar({
     if (pausedAt != null) return;
     const iv = setInterval(tick, 1000);
     return () => clearInterval(iv);
-  }, [startedAt, pausedAt, totalPausedMs]);
+  }, [startedAt, pausedAt, totalPausedMs, leftOpenAt]);
 
   useEffect(() => {
     if (!refetch) return;
@@ -71,6 +76,7 @@ export function ActiveSessionBar({
   // finishes, the session screen usually mounts onto cached rows instead of
   // a spinner. Fire-and-forget — mount still refreshes from SQLite.
   const open = () => {
+    if (leftOpenAt != null && onLeftOpen) return onLeftOpen();
     void getWorkoutLog(logId)
       .then((s) => {
         if (s) setCachedSession(s);
@@ -106,13 +112,15 @@ export function ActiveSessionBar({
         className="flex-1 flex-row items-center px-2">
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
-            <View className="h-3 w-3 rounded-full bg-success" />
-            <Text className="text-base font-semibold text-foreground">{displayName}</Text>
-            {startedAt ? (
+            <View className={cn('h-3 w-3 rounded-full', leftOpenAt != null ? 'bg-muted-foreground' : 'bg-success')} />
+            <Text className="shrink text-base font-semibold text-foreground" numberOfLines={1}>{displayName}</Text>
+            {startedAt && leftOpenAt == null ? (
               <Text className="text-base text-muted-foreground">{formatDuration(elapsed)}</Text>
             ) : null}
           </View>
-          {nextExercise && !compact ? (
+          {leftOpenAt != null && !compact ? (
+            <Text className="text-base text-muted-foreground" numberOfLines={1}>Still training?</Text>
+          ) : nextExercise && !compact ? (
             <Text className="text-base text-muted-foreground" numberOfLines={1}>{nextExercise}</Text>
           ) : null}
         </View>

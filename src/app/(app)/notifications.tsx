@@ -181,12 +181,12 @@ export default function NotificationsScreen() {
           <ListGroup>
             <ListRow
               icon={<Icon icon={History} size={18} color="muted-foreground" />}
-              title="Abandoned session"
+              title="Forgotten workout"
               subtitle="One ping if a workout sits idle 25+ min">
               <Switch
                 value={abandonedNudgeEnabled}
                 onValueChange={(v) => digestGate(v, setAbandonedNudgeEnabled, 'Session nudges')}
-                accessibilityLabel="Abandoned session nudge"
+                accessibilityLabel="Forgotten workout reminder"
               />
             </ListRow>
             {showStreaks ? (

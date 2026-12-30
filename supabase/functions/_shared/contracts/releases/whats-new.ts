@@ -72,6 +72,23 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'left-open-v1',
+    kind: 'improved',
+    addedAt: '2026-12-30',
+    icon: 'wrench',
+    title: 'Forgot to tap Finish?',
+    body: 'After three quiet hours Incline asks if you are still training, and can finish the workout at your last set. Starting another workout offers to save the open one first.',
+  },
+  {
+    id: 'light-steps-v1',
+    kind: 'improved',
+    addedAt: '2026-12-30',
+    icon: 'trending',
+    level: 'note',
+    title: 'Smaller steps for light dumbbells',
+    body: 'Dumbbells up to 10 kg now go up by 1 kg instead of 2.5. Pick your own step for any exercise under its ⋮ menu during a workout.',
+  },
+  {
     id: 'widgets-today',
     kind: 'improved',
     addedAt: '2026-12-21',

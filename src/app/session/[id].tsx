@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
@@ -456,6 +456,17 @@ export default function SessionScreen() {
         setPlanReady(true);
       });
   };
+  // Finish chosen from the "Still training?" question: ask here, where the routine changes are known.
+  const finishAsked = useActiveWorkout((s) => s.finishAsked);
+  const sessionReady = !loading && session != null && !session.isComplete;
+  const askFinishNow = useEffectEvent(() => {
+    useActiveWorkout.getState().askFinish(null);
+    openFinish();
+  });
+  useEffect(() => {
+    if (sessionReady && finishAsked === logId) askFinishNow();
+  }, [sessionReady, finishAsked, logId]);
+
   const finish = async (choice: RoutineChoice = 'keep') => {
     setFinishOpen(false);
     const ok = await engine.finish(choice);
@@ -660,6 +671,8 @@ export default function SessionScreen() {
                     dumbbellLoadDefault,
                   )}
                   onChangeDumbbellLoad={changeDumbbellLoad}
+                  weightStep={g.refKey ? exerciseWeightSteps[g.refKey] ?? null : null}
+                  onChangeWeightStep={changeWeightStep}
                 />
               </View>
               </Animated.View>
@@ -671,8 +684,6 @@ export default function SessionScreen() {
           <Button variant="outline" className="mt-5" leftIcon={<Icon icon={Plus} size={16} color="primary" />} onPress={openAddExercise}>
             Add exercise
           </Button>
-                  weightStep={g.refKey ? exerciseWeightSteps[g.refKey] ?? null : null}
-                  onChangeWeightStep={changeWeightStep}
         ) : null}
 
         {session.sets.length > 0 ? (

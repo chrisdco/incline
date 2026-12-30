@@ -49,6 +49,8 @@ Must hold: whatever happens to the phone, every ticked set is there.
 - [walk] Killed halfway, reopened: asked to resume, numbers and rest intact · walk: killed-halfway · test: locked during rest and the OS kills the app
 - [test] The battery dies at any moment of Finish · test: the battery dies at any moment of Finish
 - [test] Left open overnight, finished next morning · test: left open overnight, finished next morning
+- [walk] Left open for hours: asked "Still training?", finished at the last set, never closed by itself · walk: left-open · test: a workout is forgotten after three quiet hours
+- [walk] Another workout started while one is open: offers to save the open one first · walk: start-over-open
 - [test] The phone's clock jumps · test: the phone clock jumps back an hour mid-workout
 - [test] Another workout started by accident · test: starting another workout by accident does not touch the first
 - [phone] A phone call during a set; the phone in battery saver · last: never

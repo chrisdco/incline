@@ -76,7 +76,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'n-reminders', title: 'Workout reminders', section: 'Notifications', route: NOTIFS, keywords: ['remind', 'schedule'] },
   { id: 'n-digest', title: 'Sunday digest', section: 'Notifications', route: NOTIFS, keywords: ['weekly summary', 'week summary'] },
   { id: 'n-recap', title: 'Monthly recap', section: 'Notifications', route: NOTIFS, keywords: ['month summary'] },
-  { id: 'n-abandoned', title: 'Abandoned session', section: 'Notifications', route: NOTIFS, keywords: ['idle', 'forgot to finish'] },
+  { id: 'n-abandoned', title: 'Forgotten workout', section: 'Notifications', route: NOTIFS, keywords: ['idle', 'forgot to finish'] },
   { id: 'n-streak', title: 'Streak at risk', section: 'Notifications', route: NOTIFS, keywords: ['streak'] },
   { id: 'n-milestones', title: 'Milestones', section: 'Notifications', route: NOTIFS, keywords: ['achievements', 'congrats'] },
   { id: 'ai-data-use', title: 'AI data use', section: 'AI coaching', route: AI, feature: 'any-ai', keywords: ['privacy', 'what is sent'] },
