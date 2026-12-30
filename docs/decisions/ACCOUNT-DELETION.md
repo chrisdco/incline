@@ -22,14 +22,15 @@ stick around for 30 days before the wipe, and signing back in cancels it.
   Settings shows the scheduled banner with an Undo button. Cancel = delete
   the flag row; cloud rows were never tombstoned, so the next sync restores
   everything automatically. Undo is genuinely free.
-- **Purge** (moved into Supabase 2026-11-30): pg_cron runs on the 1st and
-  15th (03:00 UTC) and calls the `account-purge` edge function with a secret
+- **Purge** (moved into Supabase 2026-11-30): pg_cron runs every night
+  (03:00 UTC; until 2026-12-30 it was twice a month) and calls the `account-purge` edge function with a secret
   generated inside Vault (`supabase/account-purge.sql`). For each account
   past `purge_at`: Storage photos, every row in any public table with a
   `user_id` (`purge_user_rows`, discovered at run time so new tables are
   never missed), the Clerk user, then the flag row last so a failure retries
-  next run. With the 30-day grace, data is gone 30-45 days after the
-  request. Idempotent and re-runnable. Earlier it was a GitHub Actions cron
+  next run. With the 30-day grace, data is gone the night the 30 days end.
+  `supabase/tests/account-purge.sql` wipes a copy of a full account on the real
+  database and checks that nothing names it and nobody else lost a row, then undoes it all. Idempotent and re-runnable. Earlier it was a GitHub Actions cron
   calling a web route; that list had fallen behind (it missed
   `coach_memory`, `mcp_tokens`, `account_access`).
 
