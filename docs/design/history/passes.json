@@ -170,5 +170,20 @@
     "moved": [
       { "what": "The seven day circles on Home", "now": "At the top of Progress; every past day is in Calendar" }
     ]
+  },
+  {
+    "id": "go-lighter", "title": "Home: a small muscle picture, and Go lighter", "date": "2026-12-31",
+    "commits": ["3e4cd10c", "727cd191"],
+    "why": "Home asked how you feel every day, and two of the three answers changed nothing. The muscle picture says what today is faster than words, but took a third of the card.",
+    "changed": ["The muscle picture is small and beside the workout's name", "\"Tired? Go lighter\" shows each weight before and after, with Undo, and the workout starts with those weights", "Inside a plan the sets can be halved as well", "After a bad night in Health the card offers it by itself"],
+    "pairs": [
+      ["before-week-line/home_dark.webp", "after-go-lighter/home_dark.webp", "home"],
+      ["", "after-go-lighter/home-lighter_dark.webp", "home, lighter"]
+    ],
+    "moved": [
+      { "what": "How do you feel: Fresh, OK, Tired", "now": "Tired is \"Tired? Go lighter\" under today's card. Fresh and OK are gone on purpose: both gave the usual weights" },
+      { "what": "The full muscle picture, front and back", "now": "On the workout's page, one tap on the card" },
+      { "what": "What Health is still learning about you", "now": "On the Health screen, where it already was" }
+    ]
   }
 ]
