@@ -185,5 +185,26 @@
       { "what": "The full muscle picture, front and back", "now": "On the workout's page, one tap on the card" },
       { "what": "What Health is still learning about you", "now": "On the Health screen, where it already was" }
     ]
+  },
+  {
+    "id": "friends-feed",
+    "title": "Home: friends' workouts beside mine",
+    "date": "2026-12-31",
+    "commits": ["dee416c3", "8d9be104"],
+    "why": "Friends could be followed, but their workouts were only on their own pages. Home is where people look, so they belong in the list that is already there.",
+    "changed": [
+      "Recent workouts has All, Following and Mine, once you follow someone. Without friends Home is as before",
+      "A friend's workout opens on its own page with every set",
+      "Under a finished workout: who can see it, and Change",
+      "Every person has a coloured circle; half of all names had none on Android"
+    ],
+    "pairs": [
+      ["", "after-friends-feed/home-friends_dark.webp", "home, friends"],
+      ["", "after-friends-feed/friend-workout_dark.webp", "a friend's workout"],
+      ["", "after-friends-feed/who-sees_dark.webp", "who can see this"]
+    ],
+    "moved": [
+      {"what": "\"+2 more exercises\" opening in place on a person's page", "now": "The workout's own page, one tap on the card, with every set"}
+    ]
   }
 ]
