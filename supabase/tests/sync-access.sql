@@ -78,6 +78,14 @@ begin
     jsonb_build_object('id', st, 'updated_at', '2027-01-01T00:00:00Z'))));
   if s <> 'absent' then raise exception 'B''s delete of A''s set: %', s; end if;
 
+  -- B's own rows only ever belong to B's own workout, routine and exercise.
+  select status into s from sync_push('set_entries', jsonb_build_array(jsonb_build_object('op', 'upsert', 'row',
+    jsonb_build_object('id', gen_random_uuid(), 'workout_log_id', log, 'ref_type', 'catalog', 'catalog_external_id', 'x', 'weight', 1, 'reps', 1, 'updated_at', t0))));
+  if s <> 'error' then raise exception 'B''s set in A''s workout: %', s; end if;
+  select status into s from sync_push('user_template_exercises', jsonb_build_array(jsonb_build_object('op', 'upsert', 'row',
+    jsonb_build_object('id', gen_random_uuid(), 'template_id', tpl, 'ref_type', 'catalog', 'catalog_external_id', 'x', 'updated_at', t0))));
+  if s <> 'error' then raise exception 'B''s row in A''s routine: %', s; end if;
+
   -- Back to A, two devices: the later edit wins, whichever arrives first.
   perform set_config('request.jwt.claims', '{"sub":"user_syncA","role":"authenticated"}', true);
   select string_agg(status, ',' order by idx) into s from sync_push('workout_logs', jsonb_build_array(

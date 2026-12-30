@@ -18,6 +18,8 @@ Who: someone with history who gets a new phone.
 Must hold: their history arrives; they are not asked to sign up again.
 
 - [test] The same owner signing in again keeps everything · test: reports no switch for the same owner
+- [test] The first download fails or never finishes: it says so with Try again, and never shows setup · test: shows an error when the download did not finish
+- [phone] Signing in with a code by email · last: never
 - [test] Another account on this phone starts clean, and unsent changes are counted first · test: counts pending outbox rows on switch
 - [phone] Old history appears on a fresh install · last: never
 - [test] A returning person on a new phone sees no old "What's new" cards · test: shows no old news to someone who used the app before

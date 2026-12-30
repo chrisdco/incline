@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getPrefs, getWorkout, isWorkingSetRow } from "@/lib/queries";
+import { getPrefs, getProfile, getWorkout, isWorkingSetRow } from "@/lib/queries";
+import { localToday } from "@/lib/viewer-day";
 import { dumbbellLabel, dumbbellPrefKey, isDumbbellExercise } from "@/lib/dumbbell-load";
-import { formatDateTime, formatDuration, formatVolume, formatWeight } from "@/lib/format";
+import { formatDateTime, formatDuration, formatVolume, formatWeight, toDisplayWeight } from "@/lib/format";
 import { Badge, Card, SectionTitle, StatRow } from "@/components/ui";
 import type { SetEntryRow } from "@/lib/types";
 import { bestSet, displayE1rm } from "../../../../../src/contracts/coaching/best-set";
@@ -12,9 +13,11 @@ export const dynamic = "force-dynamic";
 
 export default async function WorkoutDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const workout = await getWorkout(id);
+  const [workout, profile, { tz }] = await Promise.all([getWorkout(id), getProfile(), localToday()]);
   if (!workout) notFound();
   const { log, sets, names } = workout;
+  const unit = profile?.unit ?? "metric";
+  const show = (weight: number) => formatWeight(toDisplayWeight(weight, log.unit, unit), unit);
 
   // Account prefs only when there's a dumbbell exercise to label.
   const prefs = [...names.values()].some((n) => isDumbbellExercise(n.equipment)) ? await getPrefs() : {};
@@ -39,13 +42,13 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
       <div>
         <Link href="/workouts" className="text-sm text-zinc-500 hover:underline">← Workouts</Link>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{log.name}</h1>
-        <p className="text-sm text-zinc-500">{formatDateTime(log.started_at)}</p>
+        <p className="text-sm text-zinc-500">{formatDateTime(log.started_at, tz)}</p>
         {log.notes ? <p className="mt-2 text-sm">{log.notes}</p> : null}
       </div>
 
       <StatRow
         stats={[
-          { label: "Volume", value: formatVolume(workingVolume, log.unit) },
+          { label: "Volume", value: formatVolume(toDisplayWeight(workingVolume, log.unit, unit), unit) },
           ...(log.duration_seconds > 0 ? [{ label: "Duration", value: formatDuration(log.duration_seconds) }] : []),
           { label: "Sets", value: completed === sets.length ? String(completed) : `${completed} of ${sets.length}` },
         ]}
@@ -83,12 +86,12 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
                     return (
                     <tr key={s.id} className={`border-t border-zinc-100 tabular-nums dark:border-zinc-800${isBest ? " font-semibold" : ""}`}>
                       <td className="py-1.5 text-zinc-500">{i + 1}</td>
-                      <td>{s.weight > 0 ? formatWeight(s.weight, log.unit) : <span className="text-zinc-500">Body</span>}</td>
+                      <td>{s.weight > 0 ? show(s.weight) : <span className="text-zinc-500">Body</span>}</td>
                       <td>{s.reps}</td>
                       <td className="text-zinc-500">{s.set_type}{s.completed ? "" : " · open"}</td>
                       <td>{s.rpe}{s.rep_quality === "dirty" ? <span className="ml-1 text-amber-600">dirty</span> : null}</td>
                       <td className="text-right">
-                        {e1rm != null ? formatWeight(e1rm, log.unit) : ""}
+                        {e1rm != null ? show(e1rm) : ""}
                         {isBest ? <span className="ml-1 text-xs font-medium text-zinc-500">best</span> : null}
                       </td>
                     </tr>

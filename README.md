@@ -45,6 +45,6 @@ Expo and React Native on the phone, with SQLite as the source of truth. Next.js 
 
 ## Licence
 
-The code is public to read. All rights are reserved for now; see [LICENSE](LICENSE). The Incline name, logo and character are not part of any licence.
+[PolyForm Noncommercial 1.0.0](LICENSE). Read it, learn from it, change it and share it, as long as it is not commercial. For anything commercial, [ask first](https://github.com/chrisdco/incline/issues).
 
-Exercise illustrations by Bryl Lim / Everkinetic, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The Incline name, logo and character are not covered: a version of your own needs its own name and look. Work by others keeps its own licence, listed in [NOTICE](NOTICE.md).

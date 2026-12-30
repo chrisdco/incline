@@ -52,6 +52,8 @@ describe('resetAccountPreferences', () => {
     s.markAbandonedNudged(42);
     s.markStreakNudged('2026-09-28');
     s.markAchievementsSeen(['first_session']);
+    s.setPendingAbandonedNudge({ logId: 42, at: 1 });
+    expect(useSettings.getState().milestonesPrimed).toBe(true);
     s.setExerciseMediaStyle('gif');
     s.dismissAnnouncement('welcome-v1');
 
@@ -73,6 +75,8 @@ describe('resetAccountPreferences', () => {
     expect(after.lastAbandonedNudgeLogId).toBe(null);
     expect(after.lastStreakNudgeWeekKey).toBe(null);
     expect(after.seenAchievementIds).toEqual([]);
+    expect(after.milestonesPrimed).toBe(false);
+    expect(after.pendingAbandonedNudge).toBe(null);
     expect(after.exerciseMediaStyle).toBe('auto');
     // Device taste survives.
     expect(after.dismissedAnnouncementIds).toContain('welcome-v1');

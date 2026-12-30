@@ -7,7 +7,9 @@
  * Built to be tuned from use: REPORT_RULES holds every threshold, and the
  * report carries `rulesVersion` so a change can be compared before/after.
  */
+import { beatsKg } from '../coaching/load-step';
 import { e1rm } from '../coaching/progression';
+import { toUnit, unitLabel, type Unit } from '../mcp/tools';
 import { bandStatus, fractionalSets, type BandStatus, type PlanPhase } from './plan-overview';
 import type { PlanProgress } from './plan-progress';
 import type { KeyLiftProgress } from './plan-goal';
@@ -38,6 +40,8 @@ export interface PlanReportInput {
   now: number;
   /** Bodyweight entries inside the plan window (kg), any order. */
   bodyweight: readonly { at: number; kg: number }[];
+  /** Display unit of the summary sentence; every number in the report stays kg. */
+  unit?: Unit;
 }
 
 export interface ReportSet {
@@ -84,7 +88,7 @@ export function recordsInPlan(sets: readonly ReportSet[], start: number, now: nu
   }
   const out: { name: string; at: number }[] = [];
   // Only a lift with history before the plan can set a record in it.
-  for (const [key, best] of inPlan) if ((before.get(key) ?? Infinity) < best.v) out.push({ name: best.name, at: best.at });
+  for (const [key, best] of inPlan) if (beatsKg(best.v, before.get(key) ?? Infinity)) out.push({ name: best.name, at: best.at });
   return out.sort((a, b) => b.at - a.at);
 }
 
@@ -234,12 +238,13 @@ export function planReport(input: PlanReportInput): PlanReport {
     bodyweight,
     summary: '',
   };
-  report.summary = reportSummary(report);
+  report.summary = reportSummary(report, input.unit);
   return report;
 }
 
-/** One sentence, numbers only from the report. */
-export function reportSummary(r: PlanReport): string {
+/** One sentence, numbers only from the report, weights in `unit`. */
+export function reportSummary(r: PlanReport, unit: Unit = 'metric'): string {
+  const load = (kg: number) => `${toUnit(Math.abs(kg), unit)} ${unitLabel(unit)}`;
   if (!r.ready) return 'Too early for a report: it starts after your first full week.';
   const lead = r.final ? `Plan done: ${r.weeks.total} weeks` : `So far: week ${r.weeks.covered} of ${r.weeks.total}`;
   const parts: string[] = [];
@@ -252,12 +257,12 @@ export function reportSummary(r: PlanReport): string {
   const moved = r.lifts.filter((l) => l.changePct != null);
   if (moved.length) {
     const best = moved.reduce((a, b) => (b.changePct! > a.changePct! ? b : a));
-    if (best.changePct! / 100 >= REPORT_RULES.liftFlat) parts.push(`${best.name} up ${best.changeKg} kg e1RM (${best.changePct}%)`);
+    if (best.changePct! / 100 >= REPORT_RULES.liftFlat) parts.push(`${best.name} up ${load(best.changeKg!)} e1RM (${best.changePct}%)`);
     else parts.push('key lifts held');
   }
   if (r.records.count) parts.push(`${r.records.count} record${r.records.count === 1 ? '' : 's'}`);
   if (r.bodyweight && Math.abs(r.bodyweight.changeKg) >= 0.5) {
-    parts.push(`bodyweight ${r.bodyweight.changeKg > 0 ? '+' : ''}${r.bodyweight.changeKg} kg`);
+    parts.push(`bodyweight ${r.bodyweight.changeKg > 0 ? '+' : '-'}${load(r.bodyweight.changeKg)}`);
   }
   return parts.length ? `${lead}. ${parts.join(', ')}.` : `${lead}.`;
 }

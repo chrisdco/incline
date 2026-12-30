@@ -66,7 +66,7 @@ vi.mock('@/db/client', () => ({
   __resetDatabaseCacheForTests: () => {},
 }));
 
-import { deleteWorkoutPhoto } from '../queries/photos';
+import { deleteWorkoutPhoto, listWorkoutPhotos } from '../queries/photos';
 import {
   formatPhotoStorage,
   getPhotoStorageStats,
@@ -189,6 +189,24 @@ describe('findOrphanPhotoFiles', () => {
     ];
     const live = new Set(['file:///tmp/workout-photos/1/live.jpg']);
     expect(findOrphanPhotoFiles(files, live, now)).toEqual(['file:///tmp/workout-photos/1/orphan.jpg']);
+  });
+
+  it('keeps a known photo whose stored folder is out of date', () => {
+    const files = [
+      { uri: 'file:///new-app/workout-photos/1/live.jpg', modifiedMs: 0 },
+      { uri: 'file:///new-app/workout-photos/1/orphan.jpg', modifiedMs: 0 },
+    ];
+    const live = new Set(['file:///old-app/workout-photos/1/live.jpg']);
+    expect(findOrphanPhotoFiles(files, live, now)).toEqual(['file:///new-app/workout-photos/1/orphan.jpg']);
+  });
+});
+
+describe('a photo saved before the app folder moved', () => {
+  it('is shown from the folder the app has now', async () => {
+    const id = await seedPhoto('moved', 100);
+    const row = await db().getFirstAsync<{ log: number }>('SELECT workout_log_id AS log FROM workout_photos WHERE id = ?', id);
+    await db().runAsync('UPDATE workout_photos SET uri = ? WHERE id = ?', `file:///old-app/workout-photos/${row!.log}/moved.jpg`, id);
+    expect((await listWorkoutPhotos(row!.log))[0].uri).toBe(`file:///tmp/workout-photos/${row!.log}/moved.jpg`);
   });
 });
 

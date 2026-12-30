@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import { must } from "./all-rows";
 import { supabaseForUser } from "./supabase";
 import { localToday, zoneOffsetMs } from "./viewer-day";
 import { getActivePlanInputs, getRoutine, muscleLabels, routineFacts } from "./queries";
@@ -56,8 +57,8 @@ export const getNextWorkout = cache(async function getNextWorkout(): Promise<Nex
     supabase.from("user_templates").select("id").eq("user_id", userId).is("deleted_at", null).order("name").limit(1000),
   ]);
 
-  const logs = (lastRes.data ?? []) as { template_id: string; started_at: string; duration_seconds: number }[];
-  const routineIds = ((routinesRes.data ?? []) as { id: string }[]).map((r) => r.id);
+  const logs = (must(lastRes) ?? []) as { template_id: string; started_at: string; duration_seconds: number }[];
+  const routineIds = ((must(routinesRes) ?? []) as { id: string }[]).map((r) => r.id);
   const alive = new Set(routineIds);
 
   const pick = pickNextWorkout<string>({

@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter, useSegments } from 'expo-router';
+import { accountReachable, SIGN_OUT_OFFLINE } from '@/auth/reachable';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { clearCoachNarrationCache } from '@/coaching/narrate-client';
 
 import { PrimaryActivityIndicator } from '@/components/common/primary-activity-indicator';
 import { releaseSplash } from '@/lib/splash';
+import { AccountLoadFailedScreen } from '@/components/auth/account-load-failed';
 import { DeletionScheduledScreen } from '@/components/auth/deletion-scheduled-screen';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { useToast } from '@/components/ui/toast';
 import { bindLocalAccount, completeAccountSwitch, prepareAccountSwitch } from '@/db/account';
 import { useDatabaseReady } from '@/hooks/use-database';
 import { useProfile } from '@/hooks/use-data';
 import { cancelDeletion, getDeletionStatus, type DeletionStatus } from '@/lib/account-deletion';
 import { isDevAuthBypassEnabled } from '@/lib/env';
+import { afterFirstDownload } from '@/lib/first-download';
 import { ACCOUNT_DELETION_ENABLED } from '@/constants/config';
-import { isLocalProfileReady, runSync, syncBackendReady } from '@/sync';
+import { getSyncStatus, isLocalProfileReady, runSync, syncBackendReady } from '@/sync';
 
 /**
  * Root gate: routes based on auth state → deletion check → onboarding → app.
@@ -39,6 +43,11 @@ export default function Gate() {
   // finished. Routing holds here until the user picks: lose them or stay.
   const [switchGuard, setSwitchGuard] = useState<{ pending: number } | null>(null);
   const [switching, setSwitching] = useState(false);
+  // The account couldn't be opened or downloaded: say so, never setup or a spinner.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const { toast } = useToast();
   const getTokenRef = useRef(getToken);
 
   useEffect(() => {
@@ -69,7 +78,6 @@ export default function Gate() {
       setBound(true);
       return;
     }
-    const skipSync = !check.ok;
     // Same account with a filled-in local profile: open on local data now.
     // The app shell's CloudSyncProvider syncs on mount, so waiting here only
     // ran the same sync twice and held the spinner for every round trip
@@ -79,11 +87,25 @@ export default function Gate() {
     // Otherwise pull cloud profile/workouts before routing so a returning
     // account does not land in empty onboarding after a local wipe.
     // Skipped under the dev auth bypass (no token by design — stays local).
-    if (!localReady && !skipSync && syncBackendReady() && !isDevAuthBypassEnabled()) {
-      await runSync({
-        userId: uid,
-        getToken: (opts) => getTokenRef.current(opts),
+    const downloadNeeded = !localReady && syncBackendReady() && !isDevAuthBypassEnabled();
+    if (downloadNeeded) {
+      // Asked first: without a connection the sync itself retries for minutes.
+      if (check.ok && (await accountReachable((opts) => getTokenRef.current(opts)))) {
+        await runSync({
+          userId: uid,
+          getToken: (opts) => getTokenRef.current(opts),
+        });
+      }
+      const next = afterFirstDownload({
+        profileReady: await isLocalProfileReady(),
+        downloadNeeded,
+        downloadFinished: (await getSyncStatus()).lastPullAt != null,
       });
+      if (next === 'error') {
+        setLoadFailed(true);
+        setBound(true);
+        return;
+      }
     } else if (switched) {
       console.info('[gate] account switched; sync backend not configured — local wipe only');
     }
@@ -94,13 +116,17 @@ export default function Gate() {
   useEffect(() => {
     if (!ready || !authLoaded || !isSignedIn || !userId) {
       setBound(!isSignedIn);
-      if (!isSignedIn) setDeletion(undefined);
+      if (!isSignedIn) {
+        setDeletion(undefined);
+        setLoadFailed(false);
+      }
       return;
     }
     let active = true;
     setBound(false);
     setDeletion(undefined);
     setSwitchGuard(null);
+    setLoadFailed(false);
     (async () => {
       try {
         const prepared = await prepareAccountSwitch(userId);
@@ -117,13 +143,16 @@ export default function Gate() {
         await finishBindFlow(userId, result.switched);
       } catch (err) {
         console.warn('[gate] bindLocalAccount failed', err);
-        if (active) setBound(true);
+        if (active) {
+          setLoadFailed(true);
+          setBound(true);
+        }
       }
     })();
     return () => {
       active = false;
     };
-  }, [ready, authLoaded, isSignedIn, userId, refetchProfile, finishBindFlow]);
+  }, [ready, authLoaded, isSignedIn, userId, refetchProfile, finishBindFlow, attempt]);
 
   const confirmSwitch = async () => {
     if (!userId || switching) return;
@@ -134,8 +163,11 @@ export default function Gate() {
       await finishBindFlow(userId, true);
     } catch (err) {
       console.warn('[gate] account switch failed', err);
-      setSwitching(false);
+      // Try again starts over, and asks again if there is still something to lose.
+      setSwitchGuard(null);
+      setLoadFailed(true);
     }
+    setSwitching(false);
   };
 
   const stayOnAuth = async () => {
@@ -151,7 +183,23 @@ export default function Gate() {
     router.replace('/(auth)/sign-in');
   };
 
+  const leaveFailed = async () => {
+    setLeaving(true);
+    if (!(await accountReachable(getToken))) {
+      setLeaving(false);
+      toast({ ...SIGN_OUT_OFFLINE, variant: 'warning' });
+      return;
+    }
+    await signOut().catch(() => undefined);
+    setLeaving(false);
+    router.replace('/(auth)/sign-in');
+  };
+
   useEffect(() => {
+    if (loadFailed) {
+      releaseSplash();
+      return;
+    }
     // The deletion check only runs for a signed-in user, so only they wait on
     // it. Signed out it stays undefined, and gating on it left a fresh
     // install spinning here forever instead of reaching sign-in (alpha 2).
@@ -195,7 +243,11 @@ export default function Gate() {
     } else if ((profile.onboardingCompleted || profile.name) && !inApp) {
       router.replace('/(app)/(tabs)');
     }
-  }, [ready, authLoaded, bound, deletion, isSignedIn, profileLoading, profile, segments, router, switchGuard]);
+  }, [ready, authLoaded, bound, deletion, isSignedIn, profileLoading, profile, segments, router, switchGuard, loadFailed]);
+
+  if (loadFailed && isSignedIn) {
+    return <AccountLoadFailedScreen busy={leaving} onRetry={() => setAttempt((n) => n + 1)} onSignOut={() => void leaveFailed()} />;
+  }
 
   if (deletion && userId) {
     return (

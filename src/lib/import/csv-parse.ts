@@ -64,7 +64,9 @@ function header(row: Row, ...names: string[]): string {
 }
 
 function num(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, "").trim();
+  const t = raw.trim();
+  // "82,5" is 82.5 where people write decimals with a comma; "1,000" is a thousand.
+  const cleaned = /^-?\d+,\d{1,2}$/.test(t) ? t.replace(",", ".") : t.replace(/,/g, "");
   if (!cleaned) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;

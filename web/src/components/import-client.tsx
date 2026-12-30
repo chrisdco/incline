@@ -5,15 +5,15 @@ import { useMemo, useState } from "react";
 import { Card, EmptyState, SectionTitle } from "@/components/ui";
 import {
   detectSource,
-  normalizeExerciseName,
   parseHevy,
   parseStrong,
   type ImportWorkout,
   type ParseResult,
 } from "@/lib/csv-import";
 import { getCatalogNameMapAction, importBatchAction } from "@/lib/import-actions";
+import { matchExerciseNames, type MatchEquipment } from "../../../src/lib/import/match";
 
-type CatalogEntry = { name: string; external_id: string; target_muscle: string };
+type CatalogEntry = { name: string; external_id: string; equipment: MatchEquipment };
 
 interface PreviewExercise {
   name: string;
@@ -33,14 +33,15 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<{ workouts: number; sets: number; skipped: number; created: number; failed: { title: string; error: string }[] } | null>(null);
 
-  const catalogByNorm = useMemo(() => {
-    const map = new Map<string, CatalogEntry>();
-    for (const c of catalog ?? []) {
-      const key = normalizeExerciseName(c.name);
-      if (!map.has(key)) map.set(key, c);
-    }
-    return map;
-  }, [catalog]);
+  // Same matcher as the app. Only sure matches: there is no step here to check the doubtful ones.
+  const matches = useMemo(() => {
+    const list = catalog ?? [];
+    const names = [...new Set((parsed?.workouts ?? []).flatMap((w) => w.exercises.map((e) => e.name)))];
+    const found = matchExerciseNames(names, list.map((c, id) => ({ id, name: c.name, aliases: [], equipment: c.equipment })));
+    return new Map(
+      found.map((m) => [m.importName, { externalId: m.confidence === "confident" && m.exerciseId !== null ? list[m.exerciseId]!.external_id : null, equipment: m.equipment }]),
+    );
+  }, [catalog, parsed]);
 
   const preview: { workouts: ImportWorkout[]; exercises: PreviewExercise[]; sets: number; warmups: number; from: string; to: string } | null = useMemo(() => {
     if (!parsed) return null;
@@ -49,7 +50,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
     let warmups = 0;
     for (const w of parsed.workouts) {
       for (const ex of w.exercises) {
-        const cur = exMap.get(ex.name) ?? { name: ex.name, matched: catalogByNorm.has(normalizeExerciseName(ex.name)), sets: 0 };
+        const cur = exMap.get(ex.name) ?? { name: ex.name, matched: !!matches.get(ex.name)?.externalId, sets: 0 };
         cur.sets += ex.sets.length;
         exMap.set(ex.name, cur);
         sets += ex.sets.length;
@@ -65,7 +66,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
       from: dates[0]?.slice(0, 10) ?? "",
       to: dates[dates.length - 1]?.slice(0, 10) ?? "",
     };
-  }, [parsed, catalogByNorm]);
+  }, [parsed, matches]);
 
   async function onFile(file: File) {
     // A 200 MB export read fully into memory would hang the tab — cap early.
@@ -98,11 +99,12 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
     if (res.workouts.length === 0) {
       setParseError(`No usable workouts found (${res.errors.length} row errors). Check the dry-run details after fixing the file.`);
     }
+    setCatalog(null);
     setParsed(res);
     try {
       setCatalog(await getCatalogNameMapAction());
-    } catch (e) {
-      setParseError(e instanceof Error ? e.message : "Could not load the exercise catalog");
+    } catch {
+      setParseError("Could not load the exercise catalog. Choose the file again.");
     }
   }
 
@@ -123,7 +125,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
       let currentSets = 0;
       for (const w of parsed.workouts) {
         const n = w.exercises.reduce((a, e) => a + e.sets.length, 0);
-        if (current.length > 0 && currentSets + n > 300) {
+        if (current.length > 0 && (currentSets + n > 300 || current.length >= 40)) {
           chunks.push(current);
           current = [];
           currentSets = 0;
@@ -143,11 +145,11 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
             notes: w.notes,
             fileUnit: parsed.fileUnit,
             exercises: w.exercises.map((ex) => {
-              const match = catalogByNorm.get(normalizeExerciseName(ex.name));
+              const match = matches.get(ex.name);
               return {
-                ref: match
-                  ? { kind: "catalog", external_id: match.external_id } as const
-                  : { kind: "custom", name: ex.name.trim().slice(0, 120) } as const,
+                ref: match?.externalId
+                  ? { kind: "catalog", external_id: match.externalId } as const
+                  : { kind: "custom", name: ex.name.trim().slice(0, 120), equipment: match?.equipment ?? "other" } as const,
                 fallbackName: ex.name.trim().slice(0, 120),
                 notes: ex.notes,
                 sets: ex.sets.map((s) => ({
@@ -169,8 +171,8 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
         setProgress({ done, total: parsed.workouts.length });
       }
       setResult({ workouts, sets, skipped, created, failed });
-    } catch (e) {
-      setParseError(e instanceof Error ? e.message : "The import stopped partway. Run it again: what already landed is skipped.");
+    } catch {
+      setParseError("The import stopped partway. Run it again: what already landed is skipped.");
     } finally {
       setImporting(false);
     }
@@ -268,7 +270,7 @@ export default function ImportClient({ defaultUnit }: { defaultUnit: "kg" | "lb"
           ) : null}
           <button
             onClick={() => void onImport()}
-            disabled={importing || preview.workouts.length === 0}
+            disabled={importing || !catalog || preview.workouts.length === 0}
             className="rounded-full bg-zinc-900 px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900"
           >
             {importing && progress ? `Importing ${progress.done}/${progress.total}…` : `Import ${preview.workouts.length} workouts`}

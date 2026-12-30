@@ -2,7 +2,9 @@ import Link from "next/link";
 import { TrendChart } from "@/components/charts-lazy";
 import { Suspense } from "react";
 
-import { getBodyweight, getMeasurementMetrics, getMeasurements } from "@/lib/queries";
+import { kgToDisplay, toDisplayWeight } from "@/lib/format";
+import { ymdReader, localToday } from "@/lib/viewer-day";
+import { getBodyweight, getMeasurementMetrics, getMeasurements, getProfile } from "@/lib/queries";
 import { Mascot } from "@/components/mascot";
 import { Card, PageHeader, SectionTitle } from "@/components/ui";
 
@@ -12,7 +14,11 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
   const params = await searchParams;
   // Bodyweight + metric list start together; the measurements query needs the
   // resolved metric, so it follows (unless ?metric= is already present).
-  const [bodyweight, metrics] = await Promise.all([getBodyweight(365), getMeasurementMetrics()]);
+  const [bodyweight, metrics, profile, { tz }] = await Promise.all([getBodyweight(365), getMeasurementMetrics(), getProfile(), localToday()]);
+  const unit = profile?.unit ?? "metric";
+  const day = ymdReader(tz);
+  const shownWeight = (b: { weight: number; unit: string }) =>
+    Math.round((b.unit === "lb" ? toDisplayWeight(b.weight, "imperial", unit) : kgToDisplay(b.weight, unit)) * 10) / 10;
   const activeMetric = params.metric ?? metrics[0] ?? "";
   const measurements = activeMetric ? await getMeasurements(activeMetric, 365) : [];
 
@@ -25,8 +31,8 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
         {bodyweight.length >= 2 ? (
           <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none dark:bg-zinc-900" />}>
             <TrendChart
-              data={bodyweight.map((b) => ({ date: b.recorded_at.slice(0, 10), value: b.weight }))}
-              unit={bodyweight[bodyweight.length - 1]?.unit === "lb" ? "lb" : "kg"}
+              data={bodyweight.map((b) => ({ date: day(b.recorded_at), value: shownWeight(b) }))}
+              unit={unit === "imperial" ? "lb" : "kg"}
             />
           </Suspense>
         ) : (
@@ -60,7 +66,7 @@ export default async function MeasurementsPage({ searchParams }: { searchParams:
               {measurements.length >= 2 ? (
                 <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none dark:bg-zinc-900" />}>
                   <TrendChart
-                    data={measurements.map((r) => ({ date: r.recorded_at.slice(0, 10), value: r.value }))}
+                    data={measurements.map((r) => ({ date: day(r.recorded_at), value: r.value }))}
                     unit={measurements[measurements.length - 1]?.unit ?? "cm"}
                   />
                 </Suspense>

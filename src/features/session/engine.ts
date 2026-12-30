@@ -81,6 +81,8 @@ export interface SessionEngineState {
   notesDraft: string;
   /** Exercises set aside for today: collapsed, never a routine change. */
   skipped: number[];
+  /** Swapped in here -> the exercise it took the place of. */
+  replaced: Record<number, number>;
   /** Newest last. Capped; each entry is undone independently. */
   undo: UndoEntry[];
   finishing: boolean;
@@ -107,6 +109,7 @@ export interface VolatileSessionState {
   restSetId: number | null;
   notesDraft: string;
   skipped: number[];
+  replaced: Record<number, number>;
 }
 
 /** What finishing does to the routine when the workout changed its shape. */
@@ -139,6 +142,8 @@ export interface SessionEngineDeps {
   }) => Promise<SessionGhost | null>;
   /** Differs once another finished workout changed; missing = never. */
   getHistoryStamp?: (logId: number) => Promise<string>;
+  /** Started as a lighter plan session, with fewer sets than its routine; missing = never. */
+  isLightWorkout?: (logId: number) => Promise<boolean>;
   updateSet: (setId: number, patch: SetPatch) => Promise<void>;
   addSet: (logId: number, exerciseId: number) => Promise<number>;
   addWarmUpSet: (logId: number, exerciseId: number) => Promise<number>;
@@ -225,6 +230,7 @@ const IDLE: SessionEngineState = {
   totalPausedMs: 0,
   notesDraft: '',
   skipped: [],
+  replaced: {},
   undo: [],
   finishing: false,
   discarding: false,
@@ -271,6 +277,7 @@ function parseVolatile(raw: string | null, startedAt: number | undefined): Volat
       restSetId: typeof v.restSetId === 'number' ? v.restSetId : null,
       notesDraft: typeof v.notesDraft === 'string' ? v.notesDraft : '',
       skipped: ids(v.skipped) ?? [],
+      replaced: v.replaced && typeof v.replaced === 'object' ? v.replaced : {},
     };
   } catch {
     return null;
@@ -310,6 +317,31 @@ export function sessionSlots(
     ...slot,
     usualReps: middleReps(reps),
   }));
+}
+
+/**
+ * A lighter plan session starts with half the routine's sets. Fewer sets than
+ * the routine say nothing about it then, and an exercise swapped in stands for
+ * the full count of the one it replaced: a halved count never reaches a routine.
+ */
+export function fullSetCounts(
+  slots: readonly SessionSlot[],
+  routine: RoutineForSession['slots'],
+  replaced: Readonly<Record<number, number>>,
+): SessionSlot[] {
+  const planned = new Map(routine.map((r) => [r.exerciseId, r.sets]));
+  const fullFor = (exerciseId: number): number => {
+    const seen = new Set<number>();
+    for (let id: number | undefined = exerciseId; id !== undefined && !seen.has(id); id = replaced[id]) {
+      const sets = planned.get(id);
+      if (sets !== undefined) return sets;
+      seen.add(id);
+    }
+    return 0;
+  };
+  return slots.map((s) =>
+    s.workingSets > 0 ? { ...s, workingSets: Math.max(s.workingSets, fullFor(s.exerciseId)) } : s,
+  );
 }
 
 const formatTimeOfDay = (ms: number) =>
@@ -378,6 +410,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       restSetId,
       notesDraft: s.notesDraft,
       skipped: s.skipped,
+      replaced: s.replaced,
     };
   }
 
@@ -802,7 +835,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       // Changed on the cached rows while the rest was read: that is newer.
       const onScreen = get();
       const changed =
-        Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0;
+        Object.keys(mine.rest).length > 0 || mine.notes !== undefined || onScreen.pausedAt != null || onScreen.totalPausedMs > 0 || onScreen.skipped.length > 0 || Object.keys(onScreen.replaced).length > 0;
       early = null;
       restSetId ??= saved?.restSetId ?? null;
       set({
@@ -816,6 +849,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
         // A saved draft beats the committed notes: it is newer by definition.
         notesDraft: mine.notes ?? saved?.notesDraft ?? s?.notes ?? '',
         skipped: [...new Set([...(saved?.skipped ?? []), ...onScreen.skipped])],
+        replaced: { ...saved?.replaced, ...onScreen.replaced },
       });
       if (changed) void persistVolatile();
       mergeRestDefaults(defaults);
@@ -974,7 +1008,7 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       const nextSets = session.sets
         .filter((s) => s.exerciseId === target.exerciseId || !skipped.includes(s.exerciseId))
         .map((s) => (s.id === setId ? { ...s, completed: true } : s));
-      const decision = shouldStartRestAfterComplete(nextSets, setId);
+      const decision = shouldStartRestAfterComplete(nextSets, setId, get().replaced);
       if (!decision.start) return;
       // Only ever the time the header shows; "Off" there means no timer.
       const start = (seconds: number | undefined) => {
@@ -1078,10 +1112,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
 
     /** An exercise swapped for another: the new one is up today and rests as long as the old one did. */
     onReplaced(logId: number, fromId: number, toId: number) {
-      if (get().logId === logId) engine.unskipExercise(toId);
-      const { logId: open, restSeconds, restPicked } = get();
+      if (get().logId !== logId) return;
+      engine.unskipExercise(toId);
+      if (fromId !== toId) {
+        set((s) => ({ replaced: { ...s.replaced, [toId]: fromId } }));
+        void persistVolatile();
+      }
+      const { restSeconds, restPicked } = get();
       const seconds = restSeconds[fromId];
-      if (open !== logId || seconds === undefined || restPicked.includes(toId)) return;
+      if (seconds === undefined || restPicked.includes(toId)) return;
       engine.setRest(toId, seconds);
     },
 
@@ -1233,13 +1272,15 @@ export function createSessionEngine(deps: SessionEngineDeps) {
     async routinePlan(): Promise<RoutinePlan | null> {
       if (get().session?.templateId == null) return null;
       await settleRest();
-      const { session, restSeconds, restPicked, skipped } = get();
+      const { session, restSeconds, restPicked, skipped, replaced } = get();
       if (!session || session.templateId == null) return null;
       const routine = await deps.routines.get(session.templateId);
       if (!routine) return null;
+      const light = (await deps.isLightWorkout?.(session.id)) ?? false;
       // Rest nobody picked here says nothing: writing it back would undo an edit made to the routine meanwhile.
       const own = new Set(routine.slots.map((r) => r.exerciseId));
-      const slots = sessionSlots(session, restSeconds, skipped).map((x) =>
+      const done = sessionSlots(session, restSeconds, skipped);
+      const slots = (light ? fullSetCounts(done, routine.slots, replaced) : done).map((x) =>
         own.has(x.exerciseId) && !restPicked.includes(x.exerciseId) ? { ...x, restSeconds: null } : x,
       );
       return { routine, slots, diff: diffSessionAgainstRoutine(routine.slots, slots) };

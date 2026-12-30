@@ -39,7 +39,9 @@ export function usePlanReminderSync() {
         }
         const active = await getActiveProgramState();
         const [program, progress] = active ? await Promise.all([getProgram(active.programId), getActivePlanProgress()]) : [null, null];
-        if (!active || !program || cancelled) {
+        // A newer run took over: leave the reminders to it.
+        if (cancelled) return;
+        if (!active || !program) {
           await syncPlanReminders(null);
           return;
         }

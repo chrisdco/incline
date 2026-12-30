@@ -119,6 +119,30 @@ describe('foldRecords', () => {
   });
 });
 
+describe('ties and the heaviest set', () => {
+  it('140 lb suggested after 140 lb typed is no record, either way round', () => {
+    const typed = 140 / 2.2046226218;
+    const suggested = 63.503;
+    for (const [first, second] of [[typed, suggested], [suggested, typed]] as const) {
+      const { records } = foldRecords([
+        set({ exerciseId: 1, weight: first, reps: 8, workoutLogId: 1, createdAt: 1 }),
+        set({ exerciseId: 1, weight: second, reps: 8, workoutLogId: 2, createdAt: 2 }),
+      ]);
+      expect(records.filter((r) => r.workoutLogId === 2)).toEqual([]);
+    }
+  });
+
+  it('shows the 100 kg set as heaviest when a lighter set follows with a better e1RM', () => {
+    const { records } = foldRecords([
+      set({ exerciseId: 1, weight: 95, reps: 5, workoutLogId: 1, createdAt: 1 }),
+      set({ exerciseId: 1, weight: 100, reps: 5, workoutLogId: 2, createdAt: 2, setIndex: 0 }),
+      set({ exerciseId: 1, weight: 90, reps: 10, workoutLogId: 2, createdAt: 2, setIndex: 1 }),
+    ]);
+    const [row] = collapseRecordsByExercise(records.filter((r) => r.workoutLogId === 2));
+    expect(row).toMatchObject({ weight: 100, reps: 5, kinds: ['heaviest_weight', 'estimated_1rm'] });
+  });
+});
+
 describe('record set id', () => {
   it('pins the collapsed session record to the set that made it', () => {
     const { records } = foldRecords([

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, Clock, Calendar, Plus, Flame, Undo2, Play, Flag, Timer } from 'lucide-react-native';
@@ -45,7 +45,9 @@ import {
   withClockTime,
   type RetimeChange,
 } from '@/contracts/workout-time';
+import { repsEdit, weightEdit } from '@/features/session/edit-set';
 import { workingSetVolume } from '@/lib/session-ghost';
+import { setNumbers } from '@/lib/set-marker';
 import type { Exercise, SetEntry } from '@/db/types';
 import { METRIC_ICONS } from '@/lib/metric-icons';
 import { usePrimaryHex } from '@/lib/theme';
@@ -76,10 +78,19 @@ export default function EditWorkoutScreen() {
   const [removedSet, setRemovedSet] = useState<{ setEntry: SetEntry; exerciseId: number; logId: number } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** The notes as stored; null until the first read. */
+  const savedNotes = useRef<string | null>(null);
+  /** Sets unticked by hand here: typing in them does not tick them again. */
+  const unticked = useRef(new Set<number>());
+
   const load = useCallback(async () => {
     const s = await getWorkoutLog(logId);
     setLog(s);
-    if (s) setNotes(s.notes ?? '');
+    // Once: a later read must not replace what is being typed.
+    if (s && savedNotes.current == null) {
+      savedNotes.current = (s.notes ?? '').trim();
+      setNotes(s.notes ?? '');
+    }
     setLoading(false);
   }, [logId]);
 
@@ -148,17 +159,23 @@ export default function EditWorkoutScreen() {
 
   const onChangeWeight = async (setId: number, value: number) => {
     impact();
-    await mutate('Could not save weight', () => updateSet(setId, { weight: value }));
+    const target = log?.sets.find((x) => x.id === setId);
+    const patch = target ? weightEdit(target, value, unticked.current.has(setId)) : { weight: value };
+    await mutate('Could not save weight', () => updateSet(setId, patch));
   };
 
   const onChangeReps = async (setId: number, value: number) => {
     impact();
-    await mutate('Could not save reps', () => updateSet(setId, { reps: value }));
+    const target = log?.sets.find((x) => x.id === setId);
+    const patch = target ? repsEdit(target, value, unticked.current.has(setId)) : { reps: value };
+    await mutate('Could not save reps', () => updateSet(setId, patch));
   };
 
   const onToggleComplete = async (setId: number) => {
     const target = log?.sets.find((x) => x.id === setId);
     const next = !target?.completed;
+    if (next) unticked.current.delete(setId);
+    else unticked.current.add(setId);
     await mutate('Could not save set', () => updateSet(setId, { completed: next }));
     impact();
   };
@@ -169,7 +186,12 @@ export default function EditWorkoutScreen() {
 
   const onAddSet = async (exerciseId: number) => {
     impact();
-    await mutate('Could not add set', () => addSet(logId, exerciseId));
+    // It copies the last set's numbers: a set added to a finished workout was done.
+    const filled = log?.sets.some((s) => s.exerciseId === exerciseId && s.reps > 0);
+    await mutate('Could not add set', async () => {
+      const id = await addSet(logId, exerciseId);
+      if (filled) await updateSet(id, { completed: true });
+    });
   };
 
   const onAddWarmUp = async (exerciseId: number) => {
@@ -228,26 +250,44 @@ export default function EditWorkoutScreen() {
   const onChangeDuration = (minutes: number) => void retime({ kind: 'duration', seconds: minutes * 60 });
 
   // Emptied notes are a change too: skipping them brought the old text back.
-  const savedNotes = useRef<string | null>(null);
-  const saveNotes = async () => {
+  // False when they could not be saved; the person is told here.
+  const saveNotes = async (): Promise<boolean> => {
     const next = notes.trim();
-    if (next === (savedNotes.current ?? (log?.notes ?? '').trim())) return;
-    await updateWorkoutNotes(logId, next);
+    const before = savedNotes.current;
+    if (before == null || next === before) return true;
     savedNotes.current = next;
+    try {
+      await updateWorkoutNotes(logId, next);
+      return true;
+    } catch {
+      if (savedNotes.current === next) savedNotes.current = before;
+      toast({ title: 'Could not save notes', description: 'Please try again.', variant: 'destructive' });
+      return false;
+    }
   };
+
+  // Android's Back hides the keyboard but keeps the cursor in the field, so
+  // leaving gives no blur: save on the way out and when the app goes away.
+  const saveNotesOnLeave = useEffectEvent(() => void saveNotes());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') saveNotesOnLeave();
+    });
+    return () => {
+      sub.remove();
+      saveNotesOnLeave();
+    };
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
     impact();
-    try {
-      await saveNotes();
-      toast({ title: 'Changes saved', variant: 'success' });
-      router.back();
-    } catch (error) {
-      setSaving(false);
-      throw error;
-    }
+    const ok = await saveNotes();
     setSaving(false);
+    // Stay: the text is still in the field.
+    if (!ok) return;
+    toast({ title: 'Changes saved', variant: 'success' });
+    router.back();
   };
 
   const onPickTime = (field: 'date' | 'start' | 'end', picked: Date) => {
@@ -306,7 +346,7 @@ export default function EditWorkoutScreen() {
         {/* Workout name with close button */}
         <View className="mb-4 flex-row items-center justify-between">
           <Body className="flex-1 text-xl font-bold text-foreground">{log.name}</Body>
-          <Pressable onPress={() => router.back()} className="p-1" accessibilityRole="button" accessibilityLabel="Close">
+          <Pressable onPress={() => { void handleSave(); }} disabled={saving} className="p-1" accessibilityRole="button" accessibilityLabel="Close">
             <View className="h-6 w-6 items-center justify-center rounded-full bg-muted">
               <Icon icon={X} size={14} color="muted-foreground" />
             </View>
@@ -330,7 +370,7 @@ export default function EditWorkoutScreen() {
           <TextInput
             value={notes}
             onChangeText={setNotes}
-            onBlur={() => { saveNotes().catch(() => toast({ title: 'Could not save notes', variant: 'destructive' })); }}
+            onBlur={() => { void saveNotes(); }}
             placeholder="How did your workout go? Leave some notes here..."
             placeholderTextColor={PLACEHOLDER_COLOR}
             multiline
@@ -418,7 +458,11 @@ export default function EditWorkoutScreen() {
 
         {/* Exercise list */}
         <View className="gap-5">
-          {groups.map((g) => (
+          {groups.map((g) => {
+            // The exercise's own unit: the header names what the fields hold.
+            const groupUnit = resolveWeightUnit(exerciseWeightUnits, g.sets[0]?.exerciseRefKey, unit);
+            const numbers = setNumbers(g.sets);
+            return (
             <View key={g.exerciseId}>
               {/* Exercise header */}
               <Tappable
@@ -437,8 +481,9 @@ export default function EditWorkoutScreen() {
               {/* Set table header */}
               <View className="mb-1 flex-row items-center gap-2 px-1">
                 <View style={{ width: SET_COL.index }} className="items-center"><Caption>SET</Caption></View>
-                <View style={SET_CELL.prev} className="items-center"><Caption>PREV</Caption></View>
-                <View style={SET_CELL.input} className="items-center"><Caption>{unit === 'metric' ? 'KG' : 'LB'}</Caption></View>
+                {/* No "last time" here; the room stays so the columns line up with the rows. */}
+                <View style={SET_CELL.prev} />
+                <View style={SET_CELL.input} className="items-center"><Caption>{groupUnit === 'metric' ? 'KG' : 'LB'}</Caption></View>
                 <View style={SET_CELL.input} className="items-center"><Caption>REPS</Caption></View>
                 <View style={{ width: SET_COL.done }} />
               </View>
@@ -447,23 +492,15 @@ export default function EditWorkoutScreen() {
               {g.sets.map((s, i) => (
                 <View key={s.id}>
                   <SetRow
-                    index={s.setIndex}
+                    index={i}
+                    number={numbers[i]}
+                    setType={s.setType}
                     weight={s.weight}
                     reps={s.reps}
-                    previousWeight={i > 0 ? g.sets[i - 1].weight : undefined}
-                    previousReps={i > 0 ? g.sets[i - 1].reps : undefined}
                     completed={s.completed}
-                    unit={resolveWeightUnit(exerciseWeightUnits, s.exerciseRefKey, unit)}
+                    unit={groupUnit}
                     onChangeWeight={(v) => onChangeWeight(s.id, v)}
                     onChangeReps={(v) => onChangeReps(s.id, v)}
-                    onApplyPrevious={
-                      i > 0 && g.sets[i - 1].weight > 0
-                        ? () => {
-                            onChangeWeight(s.id, g.sets[i - 1].weight);
-                            onChangeReps(s.id, g.sets[i - 1].reps);
-                          }
-                        : undefined
-                    }
                     onToggleComplete={() => onToggleComplete(s.id)}
                     onRemove={g.sets.length > 1 ? () => onRemoveSet(s.id) : undefined}
                   />
@@ -495,7 +532,8 @@ export default function EditWorkoutScreen() {
                 <Body className="text-sm font-medium text-muted-foreground">Warm-up (~50%)</Body>
               </Tappable>
             </View>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
 

@@ -1,42 +1,62 @@
 name: CI
 
-# web/** is skipped too: web.yml reports the required "quality" check for
-# web-only PRs. A PR touching web and app code still runs both.
+# Most of web/** is skipped too: web.yml reports the required "quality" check for
+# web-only PRs. The web files that tests here read still run this one.
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', 'web/**']
+    paths: ['**', '!docs/**', '!**/*.md', '!web/**', 'web/next.config.ts', 'web/src/lib/**']
   pull_request:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', 'web/**']
+    paths: ['**', '!docs/**', '!**/*.md', '!web/**', 'web/next.config.ts', 'web/src/lib/**']
 
 # A new push to a PR cancels its older run; main keeps every run.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
+  # The edge functions are Deno, so tsc never sees them.
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.x
+      - run: |
+          fail=0
+          for f in supabase/functions/*/index.ts; do echo "== $f"; (cd "$(dirname "$f")" && deno check --node-modules-dir=none index.ts) || fail=1; done
+          exit $fail
+
   quality:
     runs-on: ubuntu-latest
     # Real runs take ~80 s; anything near this is a hang, not slowness.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 12.6.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      # The web's reads and import are tested here too, with the app's test runner.
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
 
       # ESLint (content strategy: checkout mtimes are always new) and tsc
       # incremental state. A stale cache only costs speed, never correctness.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: node_modules/.cache/ci
           key: ci-cache-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', '.oxlintrc.json', 'tsconfig.json') }}-${{ github.sha }}

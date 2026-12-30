@@ -28,6 +28,17 @@ export const LOADED_EQUIPMENT: ReadonlySet<string> = new Set(['barbell', 'dumbbe
 
 const EPS = 1e-6;
 
+/**
+ * Loads (or estimated maxes) closer than this are the same: 140 lb typed is
+ * 63.50293 kg, 140 lb suggested is 63.503.
+ */
+export const SAME_LOAD_KG = 0.01;
+
+/** Whether `kg` is really more than `best`: a tie is never a record. */
+export function beatsKg(kg: number, best: number): boolean {
+  return kg - best > SAME_LOAD_KG + EPS;
+}
+
 export function standardStep(unit: Unit): number {
   return unit === 'imperial' ? 5 : 2.5;
 }

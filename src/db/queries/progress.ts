@@ -86,7 +86,7 @@ export async function getWeeklyConsistency(weeklyGoal: number, now = Date.now())
  * Sets per muscle for finished workouts started in [from, to), counted by the
  * shared rule (contracts/coaching/muscle-sets). Kilos stay with the main muscle.
  */
-async function muscleDistributionBetween(from: number, to = Number.MAX_SAFE_INTEGER): Promise<MuscleDistribution[]> {
+export async function muscleDistributionBetween(from: number, to = Number.MAX_SAFE_INTEGER): Promise<MuscleDistribution[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<{ exercise_id: number; primary_muscle: string; set_type: string | null; reps: number; n: number; volume: number }>(
     `SELECT s.exercise_id, e.primary_muscle, s.set_type, s.reps, COUNT(*) as n,

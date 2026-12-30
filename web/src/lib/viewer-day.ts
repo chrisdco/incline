@@ -2,11 +2,12 @@ import { headers } from "next/headers";
 
 /** Local calendar date for the viewer (Vercel sends the IP's timezone; UTC otherwise). */
 export async function localToday(): Promise<{ ymd: string; weekdayMon1: number; tz: string }> {
-  const tz = (await headers()).get("x-vercel-ip-timezone") || "UTC";
+  let tz = (await headers()).get("x-vercel-ip-timezone") || "UTC";
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date());
   } catch {
+    tz = "UTC";
     parts = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date());
   }
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
@@ -20,6 +21,12 @@ export function ymdIn(tz: string, iso: string): string {
   } catch {
     return iso.slice(0, 10);
   }
+}
+
+/** Reads calendar dates (YYYY-MM-DD) in one zone; made once for many rows. */
+export function ymdReader(tz: string): (at: string | number) => string {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  return (at) => day.format(new Date(at));
 }
 
 /**

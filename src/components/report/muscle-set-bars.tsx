@@ -40,7 +40,7 @@ export function MuscleSetBars({
                   }}
                 />
               </View>
-              <Body className="w-7 text-right text-base font-bold text-foreground">{m.sets}</Body>
+              <Body className="w-10 text-right text-base font-bold text-foreground">{m.sets}</Body>
             </View>
           </View>
         ))}

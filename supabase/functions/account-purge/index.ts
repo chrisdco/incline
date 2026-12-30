@@ -76,6 +76,7 @@ Deno.serve(async (req) => {
       const clerk = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${clerkSecret}` },
+        signal: AbortSignal.timeout(15_000),
       });
       // 404: already deleted in the Clerk dashboard, still a success.
       if (!clerk.ok && clerk.status !== 404) throw new Error(`clerk: ${clerk.status}`);
@@ -88,6 +89,14 @@ Deno.serve(async (req) => {
     }
   }
   const failed = results.filter((r) => !r.ok);
-  if (failed.length) console.error('[account-purge] failures', failed);
-  return json(200, { ok: true, due: results.length, purged: results.length - failed.length, failed: failed.length });
+  if (failed.length) {
+    console.error('[account-purge] failures', failed);
+    // Someone was promised a date: the owner hears about it. Tried again the next night.
+    await db.rpc('inbox_notify_admins', {
+      p_kind: 'account_purge',
+      p_title: 'Deleting an account failed',
+      p_body: `${failed.length} of ${results.length} could not be deleted. It is tried again tomorrow night.`,
+    });
+  }
+  return json(failed.length ? 500 : 200, { ok: failed.length === 0, due: results.length, purged: results.length - failed.length, failed: failed.length });
 });

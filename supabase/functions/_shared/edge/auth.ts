@@ -1,5 +1,7 @@
 import * as jose from 'npm:jose@5';
 
+import { isSessionToken } from '../contracts/mcp/oauth.ts';
+
 /**
  * Clerk is a third-party JWT for Supabase (template `supabase`). Functions run
  * with `verify_jwt = false` and check the bearer here, so `sub` is trusted even
@@ -46,16 +48,13 @@ export async function verifyBearerSub(req: Request): Promise<string | null> {
   const token = auth.slice(7).trim();
   const set = token ? keySet() : null;
   if (!set) return null;
-  const audience = Deno.env.get('AI_JWT_AUD') ?? 'authenticated';
-  for (const opts of [{ audience }, {}]) {
-    try {
-      const { payload } = await jose.jwtVerify(token, set, opts);
-      if (typeof payload.sub === 'string' && payload.sub) return payload.sub;
-    } catch {
-      // try the next option
-    }
+  try {
+    const { payload } = await jose.jwtVerify(token, set);
+    const audiences = ['authenticated', Deno.env.get('AI_JWT_AUD')?.trim() ?? ''].filter(Boolean);
+    return isSessionToken(payload as Record<string, unknown>, audiences) ? (payload.sub as string) : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /**

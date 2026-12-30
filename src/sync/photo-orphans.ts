@@ -1,6 +1,7 @@
 import { deleteAsync, documentDirectory, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 
 import { openDatabase } from '@/db/client';
+import { photoFileName } from './photo-path';
 
 /**
  * Files younger than this are never swept: addWorkoutPhotos copies the file
@@ -15,8 +16,9 @@ export interface PhotoFileInfo {
 
 /**
  * Pure: files under workout-photos/ that no live photo row points at and
- * that are past the grace window. Tombstoned rows count as not live — their
- * file is meant to be gone already (#147).
+ * that are past the grace window. Compared by file name (the photo's uuid): the
+ * folder in a stored path goes out of date when iOS moves the app. Tombstoned
+ * rows count as not live — their file is meant to be gone already (#147).
  */
 export function findOrphanPhotoFiles(
   files: readonly PhotoFileInfo[],
@@ -24,8 +26,9 @@ export function findOrphanPhotoFiles(
   nowMs: number,
   graceMs = ORPHAN_GRACE_MS,
 ): string[] {
+  const live = new Set([...liveUris].map(photoFileName));
   return files
-    .filter((f) => !liveUris.has(f.uri) && nowMs - f.modifiedMs >= graceMs)
+    .filter((f) => !live.has(photoFileName(f.uri)) && nowMs - f.modifiedMs >= graceMs)
     .map((f) => f.uri);
 }
 

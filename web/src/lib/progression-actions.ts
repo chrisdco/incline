@@ -9,6 +9,7 @@ import {
   type Remedy,
 } from "../../../src/contracts/coaching/progression";
 import { liftHistories, progressionFindings } from "../../../src/contracts/mcp/shape";
+import { savePref } from "./save-pref";
 import { loadProgressionInputs } from "./progression";
 import { supabaseForUser } from "./supabase";
 
@@ -63,12 +64,13 @@ export async function withdrawProposalAction(formData: FormData): Promise<void> 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   const { supabase, userId } = await supabaseForUser();
   const now = new Date().toISOString();
-  await supabase
+  const { error } = await supabase
     .from("progression_decisions")
     .update({ status: "declined", resolved_at: now, updated_at: now, resume_after_sessions: DECLINE_RESUME_SESSIONS })
     .eq("id", id)
     .eq("user_id", userId)
     .eq("status", "proposed");
+  if (error) throw new Error("Could not withdraw it; try again.");
   revalidatePath("/progress");
 }
 
@@ -76,12 +78,7 @@ export async function withdrawProposalAction(formData: FormData): Promise<void> 
 export async function setAutonomyAction(formData: FormData): Promise<void> {
   const mode = formData.get("autonomy");
   if (!isProgressionAutonomy(mode)) return;
-  const { supabase, userId } = await supabaseForUser();
-  const { data } = await supabase.from("user_preferences").select("payload").eq("user_id", userId).maybeSingle();
-  const payload = { ...((data as { payload?: Record<string, unknown> } | null)?.payload ?? {}), progressionAutonomy: mode };
-  await supabase
-    .from("user_preferences")
-    .upsert({ user_id: userId, payload, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  await savePref({ progressionAutonomy: mode });
   revalidatePath("/settings");
   revalidatePath("/progress");
 }

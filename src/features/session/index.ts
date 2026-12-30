@@ -27,6 +27,7 @@ import {
   saveWorkoutAsRoutineCopy,
   updateRoutineFromWorkout,
 } from '@/db/queries/routine-versions';
+import { isLightWorkout } from '@/db/queries/sessions';
 import { useSettings } from '@/store/settings-store';
 
 import { createSessionEngine, type SessionEngineState } from './engine';
@@ -50,6 +51,7 @@ export const sessionEngine = createSessionEngine({
   getSessionSuggestions,
   getSessionGhost,
   getHistoryStamp,
+  isLightWorkout,
   updateSet,
   addSet,
   addWarmUpSet,

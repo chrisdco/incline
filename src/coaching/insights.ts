@@ -1,10 +1,10 @@
+import { RECOVERY_GAP_DAYS } from '@/contracts/coaching/muscle-review';
 import type { MuscleDistribution, ProgressStats, Unit, WeeklyVolume } from '@/db/types';
 import { formatVolume } from '@/db/calc';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
-import { deloadInsight, detectDeload } from './deload';
+import { deloadInsight, detectDeload, finishedWeeks } from './deload';
 
-const RECOVERY_GAP_DAYS = 8;
 const IMBALANCE_RATIO = 1.4;
 
 function muscleLabel(muscle: string): string {
@@ -74,18 +74,18 @@ export interface CoachingInsightInput {
   now?: number;
 }
 
-function volumeTrendInsight(weeks: WeeklyVolume[], unit: Unit): CoachingInsight | null {
-  const thisWeek = weeks[weeks.length - 1];
-  const prevWeek = weeks.length > 1 ? weeks[weeks.length - 2] : null;
-  if (!prevWeek || prevWeek.volume <= 0 || !thisWeek) return null;
-  const delta = Math.round(((thisWeek.volume - prevWeek.volume) / prevWeek.volume) * 100);
+/** Last week against the week before; the running week is never compared with a full one. */
+function volumeTrendInsight(weeks: WeeklyVolume[], unit: Unit, now: number): CoachingInsight | null {
+  const [before, last] = finishedWeeks(weeks, now).slice(-2);
+  if (!before || before.volume <= 0 || !last) return null;
+  const delta = Math.round(((last.volume - before.volume) / before.volume) * 100);
   if (Math.abs(delta) < 10) return null;
   return {
     id: 'volume-trend',
     kind: 'volume_trend',
     severity: delta >= 0 ? 'success' : 'warning',
     title: delta >= 0 ? 'Volume is climbing' : 'Volume dipped',
-    body: `${delta >= 0 ? '+' : ''}${delta}% vs last week (${formatVolume(thisWeek.volume, unit)})`,
+    body: `${delta >= 0 ? '+' : ''}${delta}% last week vs the week before (${formatVolume(last.volume, unit)})`,
     href: '/(app)/(tabs)/progress',
     ruleVersion: COACHING_RULE_VERSION,
   };
@@ -113,7 +113,7 @@ export function collectCoachingInsights(input: CoachingInsightInput): CoachingIn
   // Active program plan card owns week changes; keep template deload only when no plan diff.
   if (deload && !input.programPlanInsight) out.push(deloadInsight(deload));
 
-  const trend = volumeTrendInsight(weeks, unit);
+  const trend = volumeTrendInsight(weeks, unit, now);
   if (trend) out.push(trend);
 
   out.push(...recoveryGapInsights(input.muscleExposureDays ?? null));

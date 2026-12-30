@@ -70,3 +70,15 @@ export function oauthClientLabel(clientId: string, name?: unknown): string {
   }
   return 'AI app (OAuth)';
 }
+
+/**
+ * Is this the person's own sign-in (app or web), not a token made for a connected app?
+ * Sign-in tokens carry one of our audiences or none, and never a client or a scope.
+ */
+export function isSessionToken(payload: Record<string, unknown>, audiences: readonly string[]): boolean {
+  if (typeof payload.sub !== 'string' || !payload.sub) return false;
+  if (payload.client_id != null || payload.scope != null || payload.scp != null) return false;
+  if (payload.aud == null) return true;
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  return aud.some((a) => typeof a === 'string' && audiences.includes(a));
+}

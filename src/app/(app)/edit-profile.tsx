@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -80,6 +80,8 @@ export default function EditProfileScreen() {
   const [discarding, setDiscarding] = useState(false);
 
   const [handleDraft, setHandleDraft] = useState('');
+  // A suggestion nobody touched is not an edit.
+  const [handleTyped, setHandleTyped] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -125,6 +127,15 @@ export default function EditProfileScreen() {
     }, 400);
     return () => clearTimeout(t);
   }, [normalized, check.ok, unchangedHandle, isSignedIn, getToken]);
+
+  // Off the screen (discarded while a claim was running): the rest of Save stops.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   const pickAvatar = useCallback(async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -176,6 +187,7 @@ export default function EditProfileScreen() {
     setClaiming(false);
     if (res.ok) {
       setHandleDraft(res.handle);
+      setHandleTyped(false);
       refetch();
       toast({ title: `You're @${res.handle}`, variant: 'success' });
     } else {
@@ -190,10 +202,15 @@ export default function EditProfileScreen() {
     return prevKg != null ? (commitInputToKg(bw as number, prevKg, unit) ?? prevKg) : displayToKg(bw as number, unit);
   };
 
+  const handleEdited = handleTyped && !unchangedHandle && normalized !== '';
+  // Sent here to pick a username: Save takes the suggestion too.
+  const claimOnSave = handleEdited || (focus === 'handle' && !unchangedHandle && normalized !== '');
+
   const dirty =
     loaded &&
     !!profile &&
-    (name.trim() !== (profile.name ?? '').trim() ||
+    (handleEdited ||
+      name.trim() !== (profile.name ?? '').trim() ||
       bio.trim() !== profile.bio.trim() ||
       goal !== profile.goal ||
       experienceLevel !== profile.experienceLevel ||
@@ -217,7 +234,25 @@ export default function EditProfileScreen() {
     ]);
   });
 
+  /** False: refused, and the reason is under the field. */
+  const claimFirst = async (): Promise<boolean> => {
+    setClaiming(true);
+    setClaimError(null);
+    const res = await claimHandle(handleDraft, getToken).catch(() => ({ ok: false as const, message: 'Could not claim it. Try again.' }));
+    if (!onScreen.current) return false;
+    setClaiming(false);
+    if (!res.ok) {
+      setClaimError(res.message);
+      toast({ title: 'Username not saved', description: res.message, variant: 'destructive' });
+      return false;
+    }
+    setHandleDraft(res.handle);
+    setHandleTyped(false);
+    return true;
+  };
+
   const save = async () => {
+    if (claimOnSave && !(await claimFirst())) return;
     setSaving(true);
     const savedBodyweight = bodyweightKg();
     const patch = {
@@ -279,6 +314,7 @@ export default function EditProfileScreen() {
                   value={handleDraft}
                   onChangeText={(t) => {
                     setClaimError(null);
+                    setHandleTyped(true);
                     setHandleDraft(t.replace(/\s/g, '').toLowerCase());
                   }}
                   placeholder="username"
@@ -417,8 +453,8 @@ export default function EditProfileScreen() {
           </ListGroup>
         </Section>
 
-        <Button className="mt-8" onPress={() => void save()} disabled={saving}>
-          {saving ? 'Saving…' : 'Save'}
+        <Button className="mt-8" onPress={() => void save()} disabled={saving || claiming}>
+          {saving || claiming ? 'Saving…' : 'Save'}
         </Button>
       </ScrollView>
     </SafeAreaView>

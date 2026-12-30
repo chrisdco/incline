@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { LogOut } from 'lucide-react-native';
 
+import { accountReachable, SIGN_OUT_OFFLINE } from '@/auth/reachable';
 import { useAppAuth } from '@/auth/use-app-auth';
 import { Icon } from '@/components/common/icon';
 import { ListRow } from '@/components/layout';
@@ -44,14 +45,14 @@ async function wipeLocal(): Promise<boolean> {
 
 /**
  * Sign out with a local wipe (#145). Confirms first; when changes haven't
- * synced, offers "Sync now" before "Sign out anyway". The wipe runs before
- * the Clerk sign-out, and a failed wipe aborts it so data is never left
+ * synced, offers "Sync now" before "Sign out anyway". Needs a connection, asked
+ * for before anything is removed. The wipe runs before the Clerk sign-out, and a failed wipe aborts it so data is never left
  * behind under a signed-out app. Drop-in for the Profile → Account row.
  */
 export function SignOutRow() {
   const router = useRouter();
   const { toast } = useToast();
-  const { signOut } = useAppAuth();
+  const { signOut, getToken } = useAppAuth();
   const { enabled: backupOn, syncing, syncNow } = useCloudSync({ auto: false });
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(0);
@@ -77,6 +78,11 @@ export function SignOutRow() {
 
   const confirm = async () => {
     setBusy(true);
+    if (!(await accountReachable(getToken))) {
+      setBusy(false);
+      toast({ ...SIGN_OUT_OFFLINE, variant: 'warning' });
+      return;
+    }
     const wiped = await wipeLocal();
     if (!wiped) {
       setBusy(false);

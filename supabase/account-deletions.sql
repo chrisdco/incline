@@ -12,6 +12,20 @@ CREATE TABLE IF NOT EXISTS account_deletions (
   CONSTRAINT purge_window CHECK (purge_at > requested_at AND purge_at <= requested_at + INTERVAL '31 days')
 );
 
+-- The server sets the dates, whatever was sent: nobody can shorten the 30 days.
+CREATE OR REPLACE FUNCTION public.account_deletion_dates() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  NEW.requested_at := now();
+  NEW.created_at := now();
+  NEW.purge_at := now() + INTERVAL '30 days';
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.account_deletion_dates() FROM public, anon, authenticated;
+DROP TRIGGER IF EXISTS account_deletion_dates ON account_deletions;
+CREATE TRIGGER account_deletion_dates BEFORE INSERT ON account_deletions
+  FOR EACH ROW EXECUTE FUNCTION public.account_deletion_dates();
+
 ALTER TABLE account_deletions ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "account_deletions_select_own" ON account_deletions;
