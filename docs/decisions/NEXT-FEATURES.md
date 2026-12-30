@@ -258,4 +258,10 @@ One board per group, made in Claude, sample names only, light and dark:
 
 Still open: the name and contact address for the terms (the owner's to give).
 
-First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built. Friends: [friends-feed.html](../design/friends-feed.html), in the app's own sizes. It also proposes a calmer Home: "How do you feel?" inside today's card, and the muscle picture only on the workout's own page.
+First drawings of all three boards were shown to the owner on 31 December. A detailed mockup follows per part, right before it is built. Friends: [friends-feed.html](../design/friends-feed.html), in the app's own sizes.
+
+**Home is not decided.** The Home in that drawing was made for looks. Compared from the person's side in [home-compare.html](../design/home-compare.html), which the owner tries by feel:
+
+- **Muscle picture:** stays. It says what today is faster than words. Small beside the name, as in the routine rows, it leaves room for the feed.
+- **"How do you feel?":** Fresh and OK give the same weights, only Tired changes them. So no daily question: a quiet "Tired? Go lighter" that shows what changes and can be undone, and a line by itself when Health says you slept badly.
+- Whether that is better in use is for the test week to say: do people find it when they are tired, and do they miss the question?
