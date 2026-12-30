@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { documentDirectory, makeDirectoryAsync, copyAsync } from 'expo-file-system/legacy';
-import { Eye, FlaskConical, Lock, Pencil, Settings as SettingsIcon, Share2 } from 'lucide-react-native';
+import { Eye, FlaskConical, Lock, Pencil, Settings as SettingsIcon, Share2, Users } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { Heading, Caption, Text } from '@/components/common/text';
@@ -22,8 +22,11 @@ import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useSettings } from '@/store/settings-store';
 import { useToast } from '@/components/ui/toast';
 import { saveProfile, resetUserData } from '@/db/queries';
+import { useFeature } from '@/lib/access';
 import { SCREEN_HEADER } from '@/lib/layout';
+import { useSocialMe } from '@/lib/social';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
+import type { SocialMe } from '@/contracts/social/people';
 import {
   SECTION_COPY,
   hiddenSections,
@@ -31,6 +34,12 @@ import {
   visibleSections,
   type Viewer,
 } from '@/contracts/social/visibility';
+
+function friendsLine(me: SocialMe | undefined): string {
+  if (!me?.on) return 'Follow people and share workouts';
+  if (me.requests) return me.requests === 1 ? '1 person wants to follow you' : `${me.requests} people want to follow you`;
+  return `${me.followers} follower${me.followers === 1 ? '' : 's'} · ${me.following} following`;
+}
 
 type ViewAs = Exclude<Viewer, 'self'>;
 const VIEW_AS: { value: ViewAs; label: string }[] = [
@@ -54,6 +63,8 @@ export default function ProfileScreen() {
   const { data: profile, refetch } = useProfile();
   const { data: page } = useProfilePage(profile?.pinnedLifts ?? [], weekStartsOn);
   const { data: workouts } = useProfileWorkouts(5);
+  const friends = useFeature('social.follow');
+  const social = useSocialMe(friends);
   const [peek, setPeek] = useState(false);
   const [viewAs, setViewAs] = useState<ViewAs | null>(null);
 
@@ -251,6 +262,14 @@ export default function ProfileScreen() {
         {own ? (
           <Section title="Sharing">
             <ListGroup>
+              {friends ? (
+                <ListRow
+                  icon={<Icon icon={Users} size={18} color="muted-foreground" />}
+                  title="Friends"
+                  subtitle={friendsLine(social.data)}
+                  onPress={() => router.push('/(app)/people' as Href)}
+                />
+              ) : null}
               <ListRow
                 icon={<Icon icon={Share2} size={18} color="muted-foreground" />}
                 title="Privacy"

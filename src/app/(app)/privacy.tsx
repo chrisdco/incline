@@ -11,6 +11,8 @@ import { Sheet } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { useProfile } from '@/hooks/use-data';
+import { FriendsPrivacy } from '@/components/social/friends-privacy';
+import { useFeature } from '@/lib/access';
 import { useSettings } from '@/store/settings-store';
 import { saveProfile } from '@/db/queries';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -36,6 +38,7 @@ export default function PrivacyScreen() {
   const { data: profile } = useProfile();
   const [editing, setEditing] = useState<SectionKey | null>(null);
   const usageEvents = useSettings((s) => s.usageEventsEnabled);
+  const friends = useFeature('social.follow');
   const setUsageEvents = useSettings((s) => s.setUsageEventsEnabled);
 
   if (!profile) return <SafeAreaView className="flex-1 bg-background" />;
@@ -74,6 +77,8 @@ export default function PrivacyScreen() {
           </ListGroup>
         </Section>
 
+        {friends ? <FriendsPrivacy /> : null}
+
         <Section title="Improving Incline">
           <ListGroup>
             <ListRow
@@ -109,7 +114,7 @@ export default function PrivacyScreen() {
 
         <Caption className="mt-3">
           A private account shows Everyone settings to followers only. Coaches see only what you grant them. You, Ask and
-          your connected AI always see all of your own data. Nobody else can see your profile until following ships.
+          your connected AI always see all of your own data. Others see a change once this phone has been online.
         </Caption>
       </ScrollView>
 
