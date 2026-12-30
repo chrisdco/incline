@@ -9,11 +9,11 @@ import { muscleThumbView } from '@/lib/muscle-thumb';
 import { useThemeHex } from '@/lib/theme';
 import type { MuscleGroup } from '@/db/types';
 
-/** Tile side in points. */
+/** Tile side in points, and the figure's scale at that side. */
 const SIZE = 48;
-/** The figure is 724 × 1448 units, drawn 200 × 400 points at scale 1. */
 const SCALE = 0.32;
-const PT_PER_UNIT = (200 * SCALE) / 724;
+/** The figure is 724 × 1448 units, drawn 200 × 400 points at scale 1. */
+const UNITS_WIDE = 724;
 /** Centre of each window, in figure units: chest height, and mid-thigh to calf. */
 const CENTRE_Y = { upper: 500, lower: 960 } as const;
 
@@ -22,13 +22,15 @@ const CENTRE_Y = { upper: 500, lower: 960 } as const;
  * quarter that says the most (Nodge reference, docs/design/REFERENCES.md).
  * Decorative: the row's words carry the meaning for screen readers.
  */
-export const MuscleThumb = memo(function MuscleThumb({ muscles }: { muscles: readonly MuscleGroup[] }) {
+export const MuscleThumb = memo(function MuscleThumb({ muscles, size = SIZE, className = 'bg-card' }: { muscles: readonly MuscleGroup[]; size?: number; className?: string }) {
+  const scale = (SCALE * size) / SIZE;
+  const ptPerUnit = (200 * scale) / UNITS_WIDE;
   const theme = useThemeHex();
   const view = muscleThumbView(muscles);
   return (
     <View
-      className="items-center justify-center overflow-hidden rounded-xl bg-card"
-      style={{ width: SIZE, height: SIZE }}
+      className={`items-center justify-center overflow-hidden rounded-xl ${className}`}
+      style={{ width: size, height: size }}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
@@ -36,14 +38,14 @@ export const MuscleThumb = memo(function MuscleThumb({ muscles }: { muscles: rea
         <View
           style={{
             position: 'absolute',
-            left: SIZE / 2 - 362 * PT_PER_UNIT,
-            top: SIZE / 2 - CENTRE_Y[view.half] * PT_PER_UNIT,
+            left: size / 2 - 362 * ptPerUnit,
+            top: size / 2 - CENTRE_Y[view.half] * ptPerUnit,
           }}>
           <Body
             data={withRestingFill(bodyPartsForMuscles([...muscles]).map((p) => ({ ...p, color: theme.primary })), theme.muted)}
             side={view.side}
             gender="male"
-            scale={SCALE}
+            scale={scale}
             border="none"
             defaultFill={theme.muted}
             colors={[theme.primary, theme.primary, theme.primary]}
