@@ -394,16 +394,56 @@ export async function createTemplate(
   difficulty: Difficulty | null,
   estimatedMinutes = 45,
 ): Promise<number> {
+  return mutate(TEMPLATE_TABLES, (tx) => insertTemplate(tx, name, description, difficulty, estimatedMinutes));
+}
+
+async function insertTemplate(
+  tx: Tx,
+  name: string,
+  description: string,
+  difficulty: Difficulty | null,
+  estimatedMinutes: number,
+): Promise<number> {
   const now = Date.now();
-  const uuid = newUuid();
+  const res = await tx.runAsync(
+    `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
+     VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, 1, ?, ?, ?)`,
+    name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), newUuid(), now, now,
+  );
+  await enqueueTemplateUpsert(tx, res.lastInsertRowId);
+  return res.lastInsertRowId;
+}
+
+export type NewTemplateExercise = Pick<
+  TemplateExercise,
+  'exerciseId' | 'targetSets' | 'targetRepsMin' | 'targetRepsMax' | 'restSeconds' | 'notes' | 'supersetGroup' | 'warmupSets'
+>;
+
+/** A new routine with its exercises in one write: all of it is saved, or none, so trying again never makes a second. */
+export async function createTemplateWithExercises(
+  name: string,
+  description: string,
+  difficulty: Difficulty | null,
+  estimatedMinutes: number,
+  exercises: readonly NewTemplateExercise[],
+): Promise<number> {
   return mutate(TEMPLATE_TABLES, async (tx) => {
-    const res = await tx.runAsync(
-      `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
-       VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, 1, ?, ?, ?)`,
-      name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), uuid, now, now,
-    );
-    await enqueueTemplateUpsert(tx, res.lastInsertRowId);
-    return res.lastInsertRowId;
+    const templateId = await insertTemplate(tx, name, description, difficulty, estimatedMinutes);
+    const now = Date.now();
+    // The editor's group ids are only unique on screen; stored ones count from 1, like linking a saved routine.
+    const groups = new Map<number, number>();
+    for (const [i, ex] of exercises.entries()) {
+      if (ex.supersetGroup != null && !groups.has(ex.supersetGroup)) groups.set(ex.supersetGroup, groups.size + 1);
+      const res = await tx.runAsync(
+        `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, notes, superset_group, warmup_sets, uuid, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        templateId, ex.exerciseId, i, ex.targetSets, ex.targetRepsMin, ex.targetRepsMax, ex.restSeconds,
+        ex.notes?.trim() ? ex.notes : '', ex.supersetGroup != null ? groups.get(ex.supersetGroup)! : null,
+        clampWarmups(ex.warmupSets), newUuid(), now,
+      );
+      await enqueueTemplateExerciseUpsert(tx, res.lastInsertRowId);
+    }
+    return templateId;
   });
 }
 
