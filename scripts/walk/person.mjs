@@ -130,11 +130,13 @@ export class Person {
     }, days * 86_400_000);
   }
 
-  async signUp(name = 'Sam') {
+  /** `newAccount`: only what a stranger's account gets, instead of everything. */
+  async signUp(name = 'Sam', { newAccount = false } = {}) {
+    if (newAccount) await this.page.addInitScript(() => localStorage.setItem('walk-as', 'new-account'));
     await this.open();
     await this.see('Welcome to Incline', { timeout: 60_000 });
     await this.page.locator('input').first().fill(name);
-    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', 'Skip', 'Not now']) await this.tap(step);
+    for (const step of ['Continue', 'Continue', 'Build muscle', 'Continue', 'Skip', newAccount ? 'Start training' : 'Not now']) await this.tap(step);
     await this.see(`train, ${name}`);
   }
 

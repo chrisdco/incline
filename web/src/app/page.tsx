@@ -140,7 +140,7 @@ function NextWorkoutCard({ next, look, className }: { next: NextWorkout; look: M
     return (
       <Card className={className}>
         <SectionTitle>Next up</SectionTitle>
-        <p className="text-sm text-zinc-500">No routines yet. Create one here, in the app, or ask Claude to, and it shows here.</p>
+        <p className="text-sm text-zinc-500">No routines yet. Create one here or in the app, and it shows here.</p>
         <Link href="/routines/new" className={cn(LINK, "mt-3 inline-block")}>Create a routine</Link>
       </Card>
     );
@@ -286,7 +286,7 @@ async function MusclesSection() {
             ) : null}
           </div>
         ) : null}
-        <p className="mt-3 text-[11px] text-zinc-500">Sets count 1 for the main muscle and ½ for each helper, like the app and Claude. Change is against the 7 days before.</p>
+        <p className="mt-3 text-[11px] text-zinc-500">Sets count 1 for the main muscle and ½ for each helper, like the app. Change is against the 7 days before.</p>
       </div>
     </div>
   );

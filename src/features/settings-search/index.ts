@@ -23,7 +23,7 @@ export interface SettingEntry {
   /** Lives on another screen: the result opens it. */
   route?: string;
   /** Left out of search when this is off for the account. */
-  feature?: FeatureKey;
+  feature?: FeatureKey | 'any-ai';
 }
 
 const NOTIFS = '/(app)/notifications';
@@ -54,9 +54,9 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'haptics', title: 'Haptics', section: 'During a workout', keywords: ['vibration', 'vibrate', 'feedback', 'buzz'] },
   { id: 'coach', title: 'Your coach', section: 'Coaching', keywords: ['coach', 'trainer', 'sharing', 'invite', 'who can see'] },
   { id: 'plateau', title: 'Plateau fixes', section: 'Coaching', keywords: ['progression', 'stuck', 'stall', 'deload', 'autonomy'] },
-  { id: 'notifications', title: 'Notifications', section: 'Notifications, health and AI', keywords: ['alerts', 'push', 'reminders'] },
-  { id: 'health', title: 'Health', section: 'Notifications, health and AI', keywords: ['health connect', 'samsung health', 'google fit', 'readiness'] },
-  { id: 'ai', title: 'AI coaching', section: 'Notifications, health and AI', keywords: ['ask', 'claude', 'model', 'api key', 'byok', 'explanations'] },
+  { id: 'notifications', title: 'Notifications', section: 'Notifications and health', keywords: ['alerts', 'push', 'reminders'] },
+  { id: 'health', title: 'Health', section: 'Notifications and health', keywords: ['health connect', 'samsung health', 'google fit', 'readiness'] },
+  { id: 'ai', title: 'AI coaching', section: 'Notifications and health', feature: 'any-ai', keywords: ['ask', 'claude', 'model', 'api key', 'byok', 'explanations'] },
   { id: 'demo-images', title: 'Demonstration images', section: 'Exercise demos', keywords: ['gif', 'illustration', 'media', 'exercise images'] },
   { id: 'demo-motion', title: 'Illustration motion', section: 'Exercise demos', keywords: ['animation', 'frames', 'reduce motion'] },
   { id: 'backup', title: 'Backup & restore', section: 'Backup', keywords: ['sync', 'cloud', 'restore', 'upload'] },
@@ -79,11 +79,11 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: 'n-abandoned', title: 'Abandoned session', section: 'Notifications', route: NOTIFS, keywords: ['idle', 'forgot to finish'] },
   { id: 'n-streak', title: 'Streak at risk', section: 'Notifications', route: NOTIFS, keywords: ['streak'] },
   { id: 'n-milestones', title: 'Milestones', section: 'Notifications', route: NOTIFS, keywords: ['achievements', 'congrats'] },
-  { id: 'ai-data-use', title: 'AI data use', section: 'AI coaching', route: AI, keywords: ['privacy', 'what is sent'] },
-  { id: 'ai-memory', title: 'What Incline knows', section: 'AI coaching', route: AI, keywords: ['memory', 'facts', 'remembers'] },
+  { id: 'ai-data-use', title: 'AI data use', section: 'AI coaching', route: AI, feature: 'any-ai', keywords: ['privacy', 'what is sent'] },
+  { id: 'ai-memory', title: 'What Incline knows', section: 'AI coaching', route: AI, feature: 'any-ai', keywords: ['memory', 'facts', 'remembers'] },
   { id: 'ai-mcp', title: 'Connect Claude and others', section: 'AI coaching', route: AI, feature: 'mcp', keywords: ['mcp', 'chatgpt', 'integrations'] },
   { id: 'h-permissions', title: 'Manage permissions', section: 'Health', route: HEALTH, keywords: ['sleep', 'hrv', 'heart rate', 'steps', 'weight'] },
-  { id: 'h-ask', title: 'Use in Ask', section: 'Health', route: HEALTH, keywords: ['share health with ai'] },
+  { id: 'h-ask', title: 'Use in Ask', section: 'Health', route: HEALTH, feature: 'ai.ask', keywords: ['share health with ai'] },
   { id: 'look-accent', title: 'Accent', section: 'Appearance', route: LOOK, keywords: ['colour', 'color', 'tint'] },
   // Profile and its tools (PROFILE.md §5): every tool stays reachable from search.
   { id: 'p-privacy', title: 'Profile privacy', section: 'Profile', route: '/(app)/privacy', keywords: ['who sees', 'visibility', 'private account', 'public', 'followers', 'hide'] },
@@ -167,9 +167,15 @@ export interface SettingsSearchResult {
   empty: boolean;
 }
 
-export function searchSettings(query: string, entries: readonly SettingEntry[] = SETTINGS): SettingsSearchResult {
+/** `allowed` leaves out what is off for the account, so "nothing found" is true to what is shown. */
+export function searchSettings(
+  query: string,
+  entries: readonly SettingEntry[] = SETTINGS,
+  allowed: (feature: NonNullable<SettingEntry['feature']>) => boolean = () => true,
+): SettingsSearchResult {
   const q = norm(query);
-  const items = entries === SETTINGS ? INDEX : entries.map((entry) => ({ entry, title: norm(entry.title), words: norm([entry.title, entry.section, ...(entry.keywords ?? [])].join(' ')).split(' ') }));
+  const all = entries === SETTINGS ? INDEX : entries.map((entry) => ({ entry, title: norm(entry.title), words: norm([entry.title, entry.section, ...(entry.keywords ?? [])].join(' ')).split(' ') }));
+  const items = all.filter((i) => !i.entry.feature || allowed(i.entry.feature));
   if (!q) {
     return { visible: new Set(items.filter((i) => !i.entry.route).map((i) => i.entry.id)), elsewhere: [], empty: false };
   }

@@ -42,14 +42,15 @@ features until it is over, unless the owner asks.
 - [x] Feature switches: with AI plans off (every new account) the AI box on
   routines and plans still showed and led to a "Turn on AI" button that could
   not help. Hidden now, and old links into a switched-off part say so.
+- [x] The week: seven days moved from Home to the top of Progress, Home keeps one line.
+- [x] AI is the owner's alone: no other account gets it or sees it mentioned, setup
+  included, and an own AI key is no way around it.
 
 **Open**
-- [ ] The week: seven days moved from Home to the top of Progress, Home keeps one
-  line. Waits for the owner's look.
 - [ ] A number pad of our own (next set, plates): decide after the week.
 - [ ] Exercise filters: look at how other apps do it, after the week.
 - [ ] Notifications: one plan for who sends what, and when, before push is switched on.
-- [ ] Redeploy `ai-chat`, `incline-mcp`, `ai-task` together with the next phone update.
+- [ ] Redeploy `people`, `ai-chat`, `incline-mcp`, `ai-task`, `ai-usage` (AI is the owner's alone only once this is live) together with the next phone update.
 - [ ] No switch yet: coach links, messages, photos in Ask, Health, widgets. Decide which get one
   (`src/contracts/access/features.ts`).
 - [ ] Before the week: speed on the A33, security report, daily checklist.

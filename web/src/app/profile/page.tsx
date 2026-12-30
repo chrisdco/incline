@@ -271,7 +271,7 @@ export default async function ProfilePage({
                 </label>
               ))}
               <p className="text-xs text-zinc-500">
-                A private account shows Everyone settings to followers only. You, Ask and your connected AI always see all of your own data.
+                A private account shows Everyone settings to followers only. You always see all of your own data.
                 Nobody else can see your profile until following ships.
               </p>
               <button type="submit" className="self-start rounded-xl bg-teal-600 px-4 py-2 font-semibold text-white">Save privacy</button>

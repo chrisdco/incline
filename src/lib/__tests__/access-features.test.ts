@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_FEATURES,
   FEATURES,
+  TIERS,
   accessDenial,
   effectiveFeatures,
   featureForAiTask,
   parseClientAccess,
   resolveAccess,
+  showsAnyAi,
   showsFeature,
   type AccessRow,
 } from '@/contracts/access/features';
@@ -25,11 +28,15 @@ describe('effectiveFeatures', () => {
     expect(effectiveFeatures('owner')).toEqual([...FEATURES]);
   });
 
-  it('keeps friends off MCP and plans by default', () => {
-    const f = effectiveFeatures('friend');
-    expect(f).toContain('ai.ask');
-    expect(f).not.toContain('mcp');
-    expect(f).not.toContain('ai.plans');
+  it('gives AI to the owner alone, until someone is given a part of it', () => {
+    for (const tier of TIERS.filter((t) => t !== 'owner')) {
+      expect(effectiveFeatures(tier).filter((k) => AI_FEATURES.includes(k)), tier).toEqual([]);
+    }
+    expect(effectiveFeatures('friend', ['ai.ask']).filter((k) => AI_FEATURES.includes(k))).toEqual(['ai.ask']);
+  });
+
+  it('counts every AI key as AI', () => {
+    expect(FEATURES.filter((k) => k === 'mcp' || k.startsWith('ai.'))).toEqual(AI_FEATURES);
   });
 
   it('adds on, removes off, and ignores unknown keys', () => {
@@ -83,17 +90,13 @@ describe('client access', () => {
     expect(parseClientAccess(null)).toBeNull();
   });
 
-  it('shows everything until known, then only what is on', () => {
-    expect(showsFeature(null, 'ai.plans')).toBe(true);
+  it('shows what a new account gets until known, then only what is on', () => {
+    expect(showsAnyAi(null)).toBe(false);
+    expect(showsFeature(null, 'social.feed')).toBe(true);
     const a = { status: 'active' as const, features: ['ai.ask' as const] };
     expect(showsFeature(a, 'ai.plans')).toBe(false);
     expect(showsFeature(a, 'ai.ask')).toBe(true);
-  });
-
-  it('keeps AI with a personal key, but not MCP', () => {
-    const a = { status: 'active' as const, features: [] };
-    expect(showsFeature(a, 'ai.plans', true)).toBe(true);
-    expect(showsFeature(a, 'mcp', true)).toBe(false);
+    expect(showsAnyAi(a)).toBe(true);
   });
 });
 
@@ -123,7 +126,8 @@ describe('resolveAccess', () => {
 
   it('denies a feature that is off', () => {
     expect(accessDenial(resolveAccess(row({})), 'mcp')).toBe('feature_off');
-    expect(accessDenial(resolveAccess(row({})), 'ai.ask')).toBeNull();
+    expect(accessDenial(resolveAccess(row({})), 'ai.ask')).toBe('feature_off');
+    expect(accessDenial(resolveAccess(row({ features_on: ['ai.ask'] })), 'ai.ask')).toBeNull();
   });
 });
 

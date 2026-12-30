@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/common/states';
 import type { FeatureKey } from '@/contracts/access/features';
-import { useFeature } from '@/lib/access';
+import { useAccessKnown, useAnyAi, useFeature } from '@/lib/access';
 
 /**
  * A screen whose feature is off for this account (ACCESS.md): say so instead
@@ -13,13 +13,22 @@ import { useFeature } from '@/lib/access';
  * web's FeatureOff.
  */
 export function FeatureGate({ feature, name, children }: { feature: FeatureKey; name: string; children: ReactNode }) {
+  return useFeature(feature) ? children : <Off name={name} />;
+}
+
+/** The same for a screen that belongs to AI as a whole: its settings, limits, memory. */
+export function AiGate({ children }: { children: ReactNode }) {
+  return useAnyAi() ? children : <Off name="AI" />;
+}
+
+function Off({ name }: { name: string }) {
   const router = useRouter();
-  if (useFeature(feature)) return children;
+  const known = useAccessKnown();
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <EmptyState
-        title={`${name} isn't on for your account`}
-        description="Your training and everything else work as usual. If you'd like it, send a message."
+        title={known ? `${name} isn't on for your account` : "Couldn't check your account yet"}
+        description={known ? "Your training and everything else work as usual. If you'd like it, send a message." : 'Connect to the internet and open this again. Your training works as usual.'}
         steps={[
           { label: 'Back to training', hint: 'Home', onPress: () => router.navigate('/(app)/(tabs)' as Href) },
           { label: 'Ask for it', hint: 'Send a message to Incline', onPress: () => router.push('/feedback?topic=question' as Href) },

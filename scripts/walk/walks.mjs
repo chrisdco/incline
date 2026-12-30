@@ -317,6 +317,31 @@ export const WALKS = {
     await me.shot('after');
   },
 
+  /** AI is the owner's alone: a new account never meets it, in any screen or by an old link. */
+  async 'no-ai'(me) {
+    const clean = async (where) => {
+      const hit = (await me.text()).match(/.{0,40}(\bAI\b|\bAsk (?!first)|Claude|ChatGPT).{0,40}/);
+      if (hit) throw new Error(`${where} mentions AI: "${hit[0]}"`);
+    };
+    await me.signUp('Sam', { newAccount: true });
+    await clean('Home');
+    await me.start();
+    await me.log(1, 40);
+    await me.finish();
+    await clean('the summary');
+    for (const path of ['/', '/workouts', '/progress', '/profile', '/settings', '/health', '/exercise/1', '/template/1', '/changelog', '/muscle-distribution', '/notifications']) {
+      await me.open(path);
+      await me.page.waitForTimeout(1200);
+      await clean(path);
+    }
+    await me.shot('last');
+    for (const path of ['/ask', '/ai', '/ai-settings', '/ai-consent', '/ai-memory', '/ai-limit', '/ai-data-use', '/plan-builder', '/connect-ai']) {
+      await me.open(path);
+      await me.see("on for your account");
+    }
+    await me.shot('off');
+  },
+
   // Every screen opens for someone who has done one workout, with no error.
   'screens-1': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 0)),
   'screens-2': (me) => openAll(me, SCREENS.filter((_, i) => i % 3 === 1)),

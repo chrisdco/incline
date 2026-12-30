@@ -13,7 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
-import { unseenWhatsNew, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { newsFor, unseenWhatsNew, type WhatsNewItem } from '@/contracts/releases/whats-new';
+import { useFeature } from '@/lib/access';
 import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
 import { motionDuration } from '@/styles/motion';
@@ -44,8 +45,9 @@ export function WhatsNewSheetClassic() {
     useShallow((s) => ({ seenIds: s.dismissedAnnouncementIds, markSeen: s.markWhatsNewSeen })),
   );
   // Freeze the list for this open: marking seen must not reshuffle pages mid-swipe.
+  const ask = useFeature('ai.ask');
   const [items, setItems] = useState<WhatsNewItem[] | null>(null);
-  if (hydrated && items === null) setItems(unseenWhatsNew(seenIds));
+  if (hydrated && items === null) setItems(unseenWhatsNew(seenIds, newsFor((k) => k !== 'ai.ask' || ask)));
   const [closed, setClosed] = useState(false);
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);

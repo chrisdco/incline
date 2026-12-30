@@ -59,16 +59,20 @@ This decision extends those. It does not replace them.
 
 ## Default tiers (starting point, tune in data)
 
-Revised 2026-12-02 for 5-10 people on free model pools; see AI-USAGE.md, "Models and pools".
+**AI is the owner's alone for now (owner, 2026-12-30).** No other tier has Ask,
+AI plans, workout notes or connected AI until sharing it is decided. One person
+can be given a part of it on the People page. An own AI key does not get around
+it, and until the server has answered once, the app shows what a new account
+gets. The quotas below count for whoever is given AI.
 
 | Tier | Logging + sync | Ask / AI tasks | MCP | Social | AI quota |
 |---|---|---|---|---|---|
 | owner | yes | all | yes | all | ×4 (plus "think harder" in Ask) |
-| staff | yes | all | yes | all | ×2 |
-| tester | yes | all | yes | all | ×1 |
-| friend | yes | Ask, narration | no | all | ×1 |
-| free | yes | narration only | no | feed + follow | ×0.5 |
-| pro | yes | all | yes | all | ×3 |
+| staff | yes | no | no | all | ×2 |
+| tester | yes | no | no | all | ×1 |
+| friend | yes | no | no | all | ×1 |
+| free | yes | no | no | feed + follow | ×0.5 |
+| pro | yes | no | no | all | ×3 |
 
 `free` and `pro` exist now so payments (store billing, likely RevenueCat)
 can later just set the tier. Nothing is sold yet.

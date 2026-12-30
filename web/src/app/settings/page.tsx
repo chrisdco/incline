@@ -3,7 +3,7 @@ import Link from "next/link";
 import { IntentLink } from "@/components/intent-link";
 import { sharedText } from "../../../../src/contracts/people/coach";
 import { getMyAccess } from "@/lib/access";
-import { showsFeature } from "../../../../src/contracts/access/features";
+import { showsAnyAi, showsFeature } from "../../../../src/contracts/access/features";
 import { getPrefs, getProfile, updateProfileAction } from "@/lib/queries";
 import { getCoachLinks } from "@/lib/coach-actions";
 import { getDeletionStatusAction } from "@/lib/account-actions";
@@ -122,7 +122,7 @@ export default async function SettingsPage() {
           <button className="self-start rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600">
             Save
           </button>
-          <p className="text-xs text-zinc-500">Syncs to your phone. Suggestions from Claude or Ask always wait for you.</p>
+          <p className="text-xs text-zinc-500">Syncs to your phone.{showsAnyAi(access) ? " Suggestions from Claude or Ask always wait for you." : null}</p>
         </form>
       </Card>
 
