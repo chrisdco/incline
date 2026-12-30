@@ -15,6 +15,7 @@ export {
   shouldNudgeAbandoned,
   shouldNudgeStreak,
   newlyUnlockedAchievementIds,
+  milestonePass,
 } from '@/lib/notifications/nudge-rules';
 
 /**

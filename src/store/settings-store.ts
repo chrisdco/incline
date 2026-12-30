@@ -31,13 +31,25 @@ import {
 import { enqueueSync } from '@/sync/outbox';
 import { runBackgroundWrite } from '@/sync/background';
 
+export type PendingAbandonedNudge = { logId: number; at: number };
+
+function readPendingNudge(value: unknown): PendingAbandonedNudge | null {
+  const v = (value ?? {}) as Partial<PendingAbandonedNudge>;
+  return typeof v.logId === 'number' && typeof v.at === 'number' ? { logId: v.logId, at: v.at } : null;
+}
+
 interface SettingsState extends Settings {
   /** Last Classic accent — restored when leaving an aurora preset. Device-local. */
   lastClassicAccent: AccentTheme;
   /** Nudge caps (device-local, never synced): one ping per session / week. */
   lastAbandonedNudgeLogId: number | null;
   lastStreakNudgeWeekKey: string | null;
+  /** The "Still training?" ping set on leaving the app: which session, and when it fires. */
+  pendingAbandonedNudge: PendingAbandonedNudge | null;
+  setPendingAbandonedNudge: (pending: PendingAbandonedNudge | null) => void;
   seenAchievementIds: string[];
+  /** Milestones already unlocked were noted without a ping; from here on, new ones ping. */
+  milestonesPrimed: boolean;
   setUnit: (unit: Unit) => void;
   /** Override one exercise's display unit; null returns it to the global unit. */
   setExerciseWeightUnit: (refKey: string, unit: Unit | null) => void;
@@ -210,7 +222,9 @@ export const useSettings = create<SettingsState>()(
       // Nudge caps live next to the toggles: device-local helpers, not prefs.
       lastAbandonedNudgeLogId: null,
       lastStreakNudgeWeekKey: null,
+      pendingAbandonedNudge: null,
       seenAchievementIds: [],
+      milestonesPrimed: false,
       enabledBodyMetrics: [...DEFAULT_ENABLED_BODY_METRICS],
       weeklyWorkoutGoal: 4,
       dismissedAnnouncementIds: [],
@@ -301,11 +315,13 @@ export const useSettings = create<SettingsState>()(
       setStreakNudgeEnabled: (streakNudgeEnabled) => set({ streakNudgeEnabled }),
       setPlanRemindersEnabled: (planRemindersEnabled) => set({ planRemindersEnabled }),
       setUsageEventsEnabled: (usageEventsEnabled) => set({ usageEventsEnabled }),
-      setMilestoneNudgeEnabled: (milestoneNudgeEnabled) => set({ milestoneNudgeEnabled }),
+      setMilestoneNudgeEnabled: (milestoneNudgeEnabled) => set({ milestoneNudgeEnabled, milestonesPrimed: false }),
       markAbandonedNudged: (logId: number) => set({ lastAbandonedNudgeLogId: logId }),
+      setPendingAbandonedNudge: (pendingAbandonedNudge) => set({ pendingAbandonedNudge }),
       markStreakNudged: (weekKey: string) => set({ lastStreakNudgeWeekKey: weekKey }),
       markAchievementsSeen: (ids: string[]) =>
         set((s) => ({
+          milestonesPrimed: true,
           seenAchievementIds: [...new Set([...s.seenAchievementIds, ...ids.filter((id) => id.length > 0)])],
         })),
       setEnabledBodyMetrics: (metrics) =>
@@ -385,7 +401,9 @@ export const useSettings = create<SettingsState>()(
         milestoneNudgeEnabled: s.milestoneNudgeEnabled,
         lastAbandonedNudgeLogId: s.lastAbandonedNudgeLogId,
         lastStreakNudgeWeekKey: s.lastStreakNudgeWeekKey,
+        pendingAbandonedNudge: s.pendingAbandonedNudge,
         seenAchievementIds: s.seenAchievementIds,
+        milestonesPrimed: s.milestonesPrimed,
         enabledBodyMetrics: s.enabledBodyMetrics,
         weeklyWorkoutGoal: s.weeklyWorkoutGoal,
         dismissedAnnouncementIds: s.dismissedAnnouncementIds,
@@ -408,7 +426,9 @@ export const useSettings = create<SettingsState>()(
           lastClassicAccent?: unknown;
           lastAbandonedNudgeLogId?: unknown;
           lastStreakNudgeWeekKey?: unknown;
+          pendingAbandonedNudge?: unknown;
           seenAchievementIds?: unknown;
+          milestonesPrimed?: unknown;
         };
         return {
           ...current,
@@ -460,7 +480,11 @@ export const useSettings = create<SettingsState>()(
             typeof p.lastAbandonedNudgeLogId === 'number' ? p.lastAbandonedNudgeLogId : null,
           lastStreakNudgeWeekKey:
             typeof p.lastStreakNudgeWeekKey === 'string' ? p.lastStreakNudgeWeekKey : null,
+          pendingAbandonedNudge: readPendingNudge(p.pendingAbandonedNudge),
           seenAchievementIds: sanitizeDismissedIds(p.seenAchievementIds),
+          // Saved before this flag existed: a seen list means the first pass was done.
+          milestonesPrimed:
+            typeof p.milestonesPrimed === 'boolean' ? p.milestonesPrimed : sanitizeDismissedIds(p.seenAchievementIds).length > 0,
           enabledBodyMetrics: sanitizeEnabledBodyMetrics(p.enabledBodyMetrics),
           weeklyWorkoutGoal: sanitizeWeeklyGoal(p.weeklyWorkoutGoal),
           dismissedAnnouncementIds: sanitizeDismissedIds(p.dismissedAnnouncementIds),
@@ -589,7 +613,9 @@ export function resetAccountPreferences(options: { keepDeviceSettings?: boolean 
       unit: 'metric',
       lastAbandonedNudgeLogId: null,
       lastStreakNudgeWeekKey: null,
+      pendingAbandonedNudge: null,
       seenAchievementIds: [],
+      milestonesPrimed: false,
     });
   } finally {
     suppressPrefSync = false;

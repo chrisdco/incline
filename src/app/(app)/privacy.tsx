@@ -10,11 +10,15 @@ import { ScreenHeader } from '@/components/layout/screen-header';
 import { Sheet } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
+import { useCloudSync } from '@/hooks/use-cloud-sync';
 import { useProfile } from '@/hooks/use-data';
 import { FriendsPrivacy } from '@/components/social/friends-privacy';
 import { goPublicQuestion } from '@/contracts/social/people';
-import { useSocialMe } from '@/lib/social';
-import { useFeature } from '@/lib/access';
+import { SOCIAL_KEY, useSocialMe } from '@/lib/social';
+import { useAnyAi, useFeature } from '@/lib/access';
+import { sendChangeNow } from '@/lib/connection';
+import { queryClient } from '@/lib/query-client';
+import { listOutbox } from '@/sync';
 import { useSettings } from '@/store/settings-store';
 import { saveProfile } from '@/db/queries';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -31,6 +35,10 @@ import {
 
 const AUDIENCE_ICON: Record<Audience, LucideIcon> = { everyone: Globe, followers: Users, only_me: Lock };
 
+async function profileWaiting(): Promise<boolean> {
+  return (await listOutbox(5000)).some((row) => row.tableName === 'profiles');
+}
+
 /**
  * Settings → Privacy (PROFILE.md §3): account private/public and who sees
  * each section. Every change saves at once (no Save button to forget).
@@ -41,6 +49,8 @@ export default function PrivacyScreen() {
   const [editing, setEditing] = useState<SectionKey | null>(null);
   const usageEvents = useSettings((s) => s.usageEventsEnabled);
   const friends = useFeature('social.follow');
+  const ai = useAnyAi();
+  const { enabled: backupOn, syncNow } = useCloudSync({ auto: false });
   const social = useSocialMe(friends).data;
   const setUsageEvents = useSettings((s) => s.setUsageEventsEnabled);
 
@@ -52,6 +62,18 @@ export default function PrivacyScreen() {
       await saveProfile(patch);
     } catch {
       toast({ title: 'Could not save. Try again.', variant: 'destructive' });
+      return;
+    }
+    // Others go by the server's copy, so it goes out now, not with the next sync.
+    if (!backupOn) return;
+    const sent = await sendChangeNow(syncNow, profileWaiting).catch(() => false);
+    if (sent) void queryClient.invalidateQueries({ queryKey: SOCIAL_KEY });
+    else {
+      toast({
+        title: 'Not changed for others yet',
+        description: 'Saved on this phone. It goes out the next time Incline syncs.',
+        variant: 'warning',
+      });
     }
   };
 
@@ -125,8 +147,9 @@ export default function PrivacyScreen() {
         </Section>
 
         <Caption className="mt-3">
-          A private account shows Everyone settings to followers only. Coaches see only what you grant them. You, Ask and
-          your connected AI always see all of your own data. Others see a change once this phone has been online.
+          A private account shows Everyone settings to followers only. Coaches see only what you grant them.{' '}
+          {ai ? 'You, Ask and your connected AI always see all of your own data.' : 'You always see all of your own data.'} Others see a
+          change once this phone has been online.
           {friends ? ' Friends shows your header, goal and workouts for now; the rest follows later.' : ''}
         </Caption>
       </ScrollView>
