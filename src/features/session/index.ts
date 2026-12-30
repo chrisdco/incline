@@ -1,3 +1,4 @@
+import { stepPrefs } from '@/contracts/coaching/load-step';
 import { useStore } from 'zustand';
 
 import { kvStorage } from '@/db/kv';
@@ -72,6 +73,7 @@ export const sessionEngine = createSessionEngine({
     return {
       unit: s.unit,
       exerciseWeightUnits: s.exerciseWeightUnits,
+      steps: stepPrefs(s),
       showSessionGhost: s.showSessionGhost,
       autoStartRest: s.autoStartRest,
       defaultRestSeconds: s.defaultRestSeconds,

@@ -8,6 +8,7 @@ import { openDatabase } from '../client';
 import { PAGINATION } from '@/constants/config';
 import { newUuid } from '@/lib/uuid';
 import { dropSetLoad } from '@/coaching/plates';
+import type { StepRule } from '@/contracts/coaching/load-step';
 import { enqueueSync } from '@/sync/outbox';
 import { exerciseRefFromRow } from '@/sync/exercise-ref';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -349,7 +350,7 @@ export async function addSet(logId: number, exerciseId: number): Promise<number>
  * exercise, ~20% lighter, same reps, set_type 'drop'. Later sets shift down
  * one index so the drop sits under its parent; all moved rows sync.
  */
-export async function addDropSet(afterSetId: number, unit: Unit): Promise<number> {
+export async function addDropSet(afterSetId: number, unit: Unit, steps?: StepRule): Promise<number> {
   return mutate(['set_entries'], async (tx) => {
     const now = Date.now();
     const parent = await tx.getFirstAsync<SetRow>('SELECT * FROM set_entries WHERE id = ? AND deleted_at IS NULL', afterSetId);
@@ -367,7 +368,7 @@ export async function addDropSet(afterSetId: number, unit: Unit): Promise<number
     }
     const res = await tx.runAsync(
       `INSERT INTO set_entries (workout_log_id, exercise_id, set_index, weight, reps, completed, rest_seconds, set_type, sort_order, superset_group, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, NULL, 'drop', ?, ?, ?, ?, ?)`,
-      parent.workout_log_id, parent.exercise_id, parent.set_index + 1, dropSetLoad(parent.weight, unit), parent.reps,
+      parent.workout_log_id, parent.exercise_id, parent.set_index + 1, dropSetLoad(parent.weight, unit, steps), parent.reps,
       parent.sort_order ?? null, parent.superset_group ?? null, newUuid(), now, now,
     );
     await enqueueSetUpserts(tx, [res.lastInsertRowId, ...laterIds]);

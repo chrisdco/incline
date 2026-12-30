@@ -112,6 +112,18 @@ export const TRAINING_RULES: readonly TrainingRule[] = [
     since: '2026-12-22',
   },
   {
+    id: 'step-size',
+    group: 'Next time',
+    title: 'Light dumbbells go up in smaller steps',
+    says: 'Dumbbells up to 10 kg go up by 1 kg (2.5 lb up to 20 lb), everything else by 2.5 kg or 5 lb, or what the gym’s plates allow. If the light weights logged only fit a rack that goes by 2.5 kg, that is used. A step picked for an exercise always wins.',
+    why: '2.5 kg is about 4% on a 60 kg squat and 50% on a 5 kg lateral raise, a jump few people can make while keeping their reps.',
+    grade: 'C',
+    sources: [{ label: 'Common dumbbell racks: 1 to 10 kg by 1 kg, then by 2 or 2.5 kg', basis: 'convention' }],
+    code: 'coaching/load-step.ts loadSteps',
+    since: '2026-12-30',
+    revisit: 'Suggested vs used weight (suggestion_override) on light dumbbell lifts.',
+  },
+  {
     id: 'reps-after-jump',
     group: 'Next time',
     title: 'After adding weight, aim for the reps you can expect',

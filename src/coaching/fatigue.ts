@@ -1,5 +1,6 @@
 import { expectedReps, type RepRange } from '@/contracts/coaching/set-targets';
 import { TRAINING } from '@/contracts/coaching/training-rules';
+import type { StepRule } from '@/contracts/coaching/load-step';
 import type { Unit } from '@/db/types';
 import { formatWeight } from '@/db/calc';
 import { COACHING_RULE_VERSION, type CoachingInsight } from './types';
@@ -29,7 +30,7 @@ export interface FatigueCue {
  * against an earlier set at the same or a heavier weight are. A set still in
  * the rep range is fine too. Suggestions only, never blocks logging.
  */
-export function detectSetFatigue(sets: readonly FatigueSet[], unit: Unit, range?: RepRange | null): FatigueCue | null {
+export function detectSetFatigue(sets: readonly FatigueSet[], unit: Unit, range?: RepRange | null, steps?: StepRule): FatigueCue | null {
   const working = sets.filter((s) => s.completed && (s.setType ?? 'working') === 'working' && s.weight > 0 && s.reps > 0);
   const last = working.at(-1);
   if (!last || working.length < 2) return null;
@@ -39,7 +40,7 @@ export function detectSetFatigue(sets: readonly FatigueSet[], unit: Unit, range?
   const lost = before.reps - last.reps;
   if (lost < TRAINING.repsLost || lost < before.reps * TRAINING.repsLostShare) return null;
 
-  const lighter = decreaseLoad(last.weight, unit);
+  const lighter = decreaseLoad(last.weight, unit, steps);
   const weight = lighter > 0 ? lighter : last.weight;
   return {
     kind: 'reps_drop',

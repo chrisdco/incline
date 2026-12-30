@@ -63,6 +63,7 @@ import { MuscleBodyMap } from '@/components/progress/muscle-body-map';
 
 import type { MuscleGroup, SetEntry, Unit } from '@/db/types';
 import { resolveDumbbellLoad, type DumbbellLoad } from '@/contracts/coaching/dumbbell-load';
+import { LOADED_EQUIPMENT as LOADED } from '@/contracts/coaching/load-step';
 import { resolveWeightUnit } from '@/lib/units';
 import { pickRestTarget } from '@/lib/rest-ongoing/build';
 
@@ -116,8 +117,6 @@ const NO_IDS: number[] = [];
 /** Change lines shown in the finish dialog before "and N more". */
 const MAX_CHANGE_LINES = 4;
 
-/** Equipment where 0 kg means nobody typed a weight (a bare bar is still 20). */
-const LOADED = new Set<string>(['barbell', 'dumbbell', 'machine', 'cable', 'kettlebell']);
 
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -130,6 +129,7 @@ export default function SessionScreen() {
   const clear = useActiveWorkout((s) => s.clear);
   const { unit, restSoundEnabled, keepScreenAwake, showWarmUpSets, showRpe, showSessionGhost, exerciseWeightUnits, setExerciseWeightUnit } = useSettings(useShallow((s) => ({ unit: s.unit, restSoundEnabled: s.restSoundEnabled, keepScreenAwake: s.keepScreenAwake, showWarmUpSets: s.showWarmUpSets, showRpe: s.showRpe, showSessionGhost: s.showSessionGhost, exerciseWeightUnits: s.exerciseWeightUnits, setExerciseWeightUnit: s.setExerciseWeightUnit })));
   const { dumbbellLoadDefault, exerciseDumbbellLoads, setExerciseDumbbellLoad } = useSettings(useShallow((s) => ({ dumbbellLoadDefault: s.dumbbellLoadDefault, exerciseDumbbellLoads: s.exerciseDumbbellLoads, setExerciseDumbbellLoad: s.setExerciseDumbbellLoad })));
+  const { exerciseWeightSteps, setExerciseWeightStep } = useSettings(useShallow((s) => ({ exerciseWeightSteps: s.exerciseWeightSteps, setExerciseWeightStep: s.setExerciseWeightStep })));
 
   // Until open() claims this id (first effect), paint the reopen cache (§7)
   // and none of a previous session's assist state.
@@ -234,6 +234,7 @@ export default function SessionScreen() {
         },
         stopRest,
         celebrate: notify,
+        // 0 kg on these means nobody typed a weight (a bare bar is still 20).
         isLoaded: (id) => LOADED.has(equipmentById.get(id) ?? ''),
       }),
     [toast, startRest, stopRest, notify, equipmentById],
@@ -305,6 +306,8 @@ export default function SessionScreen() {
       return;
     }
     setExerciseWeightUnit(refKey, next === unit ? null : next);
+    // A step picked in kg says nothing about pounds.
+    setExerciseWeightStep(refKey, null);
   };
 
   // Per-exercise dumbbell meaning ("each" / "total"). Picking the account
@@ -317,6 +320,17 @@ export default function SessionScreen() {
       return;
     }
     setExerciseDumbbellLoad(refKey, next === dumbbellLoadDefault ? null : next);
+  };
+
+  // Per-exercise weight step; null = automatic. The targets below follow at once.
+  const changeWeightStep = (exerciseId: number, step: number | null) => {
+    const refKey = groups.find((x) => x.exerciseId === exerciseId)?.refKey;
+    if (!refKey) {
+      toast({ title: 'This exercise can’t have its own setting yet', variant: 'warning' });
+      return;
+    }
+    setExerciseWeightStep(refKey, step);
+    void engine.refreshAssist();
   };
 
   // The exercise the user should be working on: first group that still has an
@@ -657,6 +671,8 @@ export default function SessionScreen() {
           <Button variant="outline" className="mt-5" leftIcon={<Icon icon={Plus} size={16} color="primary" />} onPress={openAddExercise}>
             Add exercise
           </Button>
+                  weightStep={g.refKey ? exerciseWeightSteps[g.refKey] ?? null : null}
+                  onChangeWeightStep={changeWeightStep}
         ) : null}
 
         {session.sets.length > 0 ? (

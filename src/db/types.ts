@@ -332,6 +332,8 @@ export interface Settings {
   dumbbellLoadDefault: DumbbellLoad;
   /** Per-exercise dumbbell overrides, keyed by `exerciseRefKey`. */
   exerciseDumbbellLoads: Record<string, DumbbellLoad>;
+  /** Per-exercise weight step in its display unit, keyed by `exerciseRefKey` (contracts/coaching/load-step). */
+  exerciseWeightSteps: Record<string, number>;
   /** Built-in routines the user deleted; synced as their tombstone (#195). */
   hiddenSeedTemplates: number[];
   /** screenKey → section order/visibility (contracts/layout/sections). Synced. */

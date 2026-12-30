@@ -10,6 +10,7 @@ import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
 
 import { openDatabase } from '../client';
 import type { Unit } from '../types';
+import type { StepPrefs } from '@/contracts/coaching/load-step';
 import { getTemplateSuggestions } from './coaching/suggestions';
 import { isLightPlanStart } from './programs';
 import { getTemplate } from './templates';
@@ -29,10 +30,11 @@ export async function getWidgetRoutine(
   unit: Unit,
   overrides: UnitOverrides,
   now = Date.now(),
+  steps?: StepPrefs,
 ): Promise<WidgetRoutine | null> {
   const [template, suggestions, light] = await Promise.all([
     getTemplate(templateId),
-    getTemplateSuggestions(templateId, unit, overrides),
+    getTemplateSuggestions(templateId, unit, overrides, { steps }),
     isLightPlanStart(templateId, now).catch(() => false),
   ]);
   if (!template) return null;
