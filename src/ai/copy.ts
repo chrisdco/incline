@@ -1,5 +1,8 @@
 import type { AiFailure } from './types';
 
+/** Switched off for the account or everyone (ACCESS.md), not by the person: nothing in settings turns it on. */
+export const AI_SWITCHED_OFF_COPY = { title: 'Not available right now', body: 'This part is switched off for your account. Everything else works as usual.' };
+
 /**
  * User-facing AI copy in one place (AI-ARCHITECTURE "Consistency": one tone,
  * one set of failure messages). Friendly, short, no blame, always a way on.

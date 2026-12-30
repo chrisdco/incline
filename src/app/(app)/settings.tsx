@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
+import { useFeature } from '@/lib/access';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, EyeOff, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
@@ -179,6 +180,8 @@ export default function SettingsScreen() {
   // Search filters the same registry the rows render from (settings-search).
   const [query, setQuery] = useState('');
   const found = searchSettings(useDeferredValue(query));
+  const mcp = useFeature('mcp');
+  const elsewhere = found.elsewhere.filter((e) => e.feature !== 'mcp' || mcp);
   const show = (id: string) => found.visible.has(id);
   const showAny = (ids: readonly string[]) => ids.some(show);
   const aiByok = useAiSettings((s) => s.byok);
@@ -260,7 +263,7 @@ export default function SettingsScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
-        {query.trim() && found.empty ? (
+        {query.trim() && elsewhere.length === 0 && found.visible.size === 0 ? (
           <View className="mt-6 items-center gap-3">
             <Caption className="text-center">No settings match “{query.trim()}”.</Caption>
             {/* Search found nothing: Ask answers from the app help (get_help), or says it doesn't know. */}
@@ -271,10 +274,10 @@ export default function SettingsScreen() {
             />
           </View>
         ) : null}
-        {found.elsewhere.length > 0 ? (
+        {elsewhere.length > 0 ? (
           <Section title="On other screens" className="mt-4">
             <ListGroup>
-              {found.elsewhere.slice(0, 6).map((e) => (
+              {elsewhere.slice(0, 6).map((e) => (
                 <ListRow
                   key={e.id}
                   icon={<Icon icon={Search} size={18} color="muted-foreground" />}
