@@ -40,20 +40,23 @@ Found on the way and fixed:
 
 ## Next: features
 
-1. **Friends.** How it all connects: [FRIENDS](decisions/FRIENDS.md). Screens: [friends.html](design/friends.html). Following, requests, block, report and someone's profile are built.
-   - Try it with two real accounts on two phones.
-   - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
-   - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
-2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
-3. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
-4. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
+The plan, with every flow and what can go wrong: [NEXT-FEATURES](decisions/NEXT-FEATURES.md). Built on the branch `next`, so Build 4 stays as it is.
+
+0. **Front page** without Ask and Claude, and the remaining database tests on every push.
+1. **Feed** on Home, a friend's workout, Cheer, who sees one workout (`feed-mine`, `social-feed`, `profile-item-visibility`).
+2. **Photo and banner online** (`profile-media`).
+3. **Save** someone's workout or routine (`share-copy`).
+4. **Coaching:** walk what exists with two accounts, then suggest changes, messages, whole plans (`coach-plans`).
+5. **Test lifters** (`replay-check`), then **easing off** for days or weeks.
+6. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
+7. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
 
 Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md).
 
-- **Ease off** for a week or more: pain, ill, pregnant. "Tired" covers one day only.
-- Every tip and warning: true, useful, worth its space? Made-up lifters as a test, so a rule change shows what moved (`replay-check`).
+- **Ease off**: how much lighter, and how to come back. The flow is in [NEXT-FEATURES §5](decisions/NEXT-FEATURES.md).
+- Every tip and warning: true, useful, worth its space?
 - Smaller weight steps stay a choice per exercise, 2.5 kg is the standard. Later: ask during setup, or offer it when someone keeps going lower than suggested.
 - Order and tiredness: a lift done later than usual, or after the same muscles, gets a fairer target.
 - Read the papers marked "summary only"; compare suggested with used weight per rule.
@@ -76,7 +79,6 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 - One of the two measuring scripts (visits or speed) is missing on the live site: switch it on at Vercel or remove it.
 - Profile still follows the server's clock. The browser's Back button does not ask about unsaved edits.
 - The privacy page and [PEOPLE](decisions/PEOPLE.md) still mention Ask: decide what someone without AI should read.
-- The landing page still advertises Ask and Claude, and needs terms, an FAQ and real screenshots.
 
 **Native, with the next build**
 - Expo SDK 59, after the test week: stable is planned for early January, and Clerk must allow it first ([clerk/javascript#11422](https://github.com/clerk/javascript/pull/11422)). It needs a new build, and phones on the old one get no more updates from main. Our `expo-widgets` patch and the three uses of `expo-file-system/legacy` move with it.
