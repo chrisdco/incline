@@ -10,7 +10,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 - `main` takes fixes only during the test week: the website and phone updates come from it. New features go on the branch `next`, one pull request per part.
 - **There is one live database.** On `next` we only add: new tables, new functions, new optional columns. Build 4 must keep working against it, and that is tested before each change goes live.
-- Each part is behind its switch, off until walked with two accounts. `social.feed` and `share.copy` are on for everyone today, with nothing behind them: switch them off before the first part lands. Coaching gets its own.
+- Each part is behind its switch, off until walked with two accounts. `social.feed` and `share.copy` are the owner's alone on `next`; add them to `SOCIAL` in `features.ts` once walked. Coaching gets its own.
 - Per part: flow agreed → mockup, light and dark, with the empty, loading, offline and error states → build with tests → walk with two accounts → a second look with fresh eyes.
 
 ## Order
@@ -28,6 +28,8 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 ---
 
 ## 1. Feed
+
+**Built on `next`, 31 December 2026:** the three lists, a friend's workout, who sees one workout. Its cases are in [6-people](../flows/6-people.md). Not yet: likes, comments, and the website.
 
 **Flow.** Home, below today's workout: *Recent workouts* gets **All · Following · Mine** once you follow someone. Before that it is your own list plus one line, "Find people". It opens on All, then remembers. A card opens the workout, read only, in your unit. One tap likes it, one opens the comments.
 
@@ -86,7 +88,7 @@ Not at first: editing (delete and write again), mentions, comments on routines. 
 
 ### Who sees one workout
 
-On the summary, one line: "Followers can see this · Change". Also in the workout's menu: **What I set in Privacy · Followers · Only me**, and separately **Hide from my coach** if there is one.
+On the summary, one line: "Followers can see this · Change". It opens **As in Privacy · Followers · Only me**, and separately **Hide from my coach** if there is one.
 
 | Case | What happens |
 |---|---|

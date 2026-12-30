@@ -15,7 +15,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /message
 - [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
 
 ## Friends
-Screens: /people, /people/[handle], /people/list/[kind]
+Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id]
 Must hold: nobody sees more than was shared, and nobody is told about a no, a removal or a block.
 
 - [test] App and server give the same answer to who sees what · test: the server is tested against every answer canSee gives
@@ -24,6 +24,13 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [test] A shared username opens that person; going public says who is let in · test: shares a username with a link that opens that person · test: says who is let in before an account goes public
 - [test] The button always says where I stand, and asks before something is lost · test: names where I stand with someone · test: asks before something is lost
 - [test] An inbox note opens the person or the requests · test: notes open the person or the requests, and never a made-up route
+- [walk] Friends' workouts on Home beside mine: all, only theirs, only mine; open one and read every set · walk: friends-feed
+- [walk] Offline the last cards stay, with how old they are; a workout shows its best sets · walk: friends-feed
+- [walk] After a workout: who can see it, and hiding just that one · walk: friends-feed
+- [test] Scrolling never puts a workout above where you were · test: stops where the list with more to load stops, so nothing appears above where you scrolled
+- [test] Hiding a workout before it was sent never leaves it visible in between · test: hiding one workout goes out with the workout itself, and survives an edit
+- [test] Unfollowed is gone at once, and another account never gets the last one's cards · test: an unfollowed person’s cards go at once · test: another account never gets the cards of the last one, not even from a late answer
+- [gap] The website doesn't show friends' workouts together yet, or let you hide one
 - [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never
 - [gap] The server test with four people (`supabase/tests/social-access.sql`) is run by hand, not on every push
 
