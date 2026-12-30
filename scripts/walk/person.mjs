@@ -93,7 +93,8 @@ export class Person {
     let el = await this.#find(what, options);
     if (first) el = await this.#firstInFront(what);
     // The browser's tab bar lies over the top of a screen; a phone's does not.
-    await el.click({ timeout: 1500 }).catch(() => el.evaluate((x) => x.click()));
+    // Gone by the second try means the first one landed; what comes next is checked anyway.
+    await el.click({ timeout: 1500 }).catch(() => el.evaluate((x) => x.click(), null, { timeout: 1500 }).catch(() => {}));
     await this.page.waitForTimeout(500);
   }
 

@@ -68,6 +68,9 @@ export interface SharedWorkout {
   minutes: number;
   volumeKg: number;
   sets: number;
+  likes: number;
+  /** By me. */
+  liked: boolean;
   exercises: SharedExercise[];
 }
 
@@ -232,6 +235,8 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       minutes: count(v.minutes) ?? 0,
       volumeKg: count(v.volume) ?? 0,
       sets: exercises.reduce((n, e) => n + e.sets, 0),
+      likes: count(v.likes) ?? 0,
+      liked: v.liked === true,
       exercises,
     }];
   });

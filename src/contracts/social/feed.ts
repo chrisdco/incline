@@ -81,3 +81,23 @@ export function audienceChoice(choice: Audience | null, account: AccountVisibili
   if (choice === 'only_me') return { title: 'Only me', hint: 'Nobody in Friends sees it. A coach you share your training with still does.' };
   return choice === 'everyone' ? { title: 'Everyone', hint: say[effectiveAudience(account, 'everyone')] + '.' } : { title: 'Followers', hint: `${say.followers}.` };
 }
+
+export interface Likes {
+  likes: number;
+  /** By me. */
+  liked: boolean;
+}
+
+/** The server's likes with my own latest tap on top, sent or not. */
+export function withMyLike<T extends Likes>(server: T, mine: boolean | undefined): T {
+  if (mine === undefined || mine === server.liked) return server;
+  return { ...server, liked: mine, likes: Math.max(0, server.likes + (mine ? 1 : -1)) };
+}
+
+export const likesLabel = (n: number) => `${n} like${n === 1 ? '' : 's'}`;
+
+/** `social_my_likes`: likes per workout id, only those that have any. */
+export function parseMyLikes(value: unknown): Record<string, number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0));
+}

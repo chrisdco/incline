@@ -7,6 +7,7 @@ import { Tappable } from '@/components/ui/tappable';
 
 import { Caption, Body, Text } from '@/components/common/text';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
+import { MyLikes } from '@/components/social/likes';
 import { ExerciseThumb } from '@/components/exercise/exercise-media';
 import { Num, splitUnit, StatBlock } from '@/components/layout';
 import { formatWorkoutTime, formatVolume, formatWeight, relativeTime } from '@/db/calc';
@@ -37,6 +38,7 @@ export function WorkoutFeedCard({
   profileName,
   avatarUrl,
   you = false,
+  likes = 0,
   onMenuPress,
   className,
 }: {
@@ -46,6 +48,8 @@ export function WorkoutFeedCard({
   avatarUrl?: string | null;
   /** Beside other people's workouts: says You. */
   you?: boolean;
+  /** From friends; nothing shows while there are none. */
+  likes?: number;
   /** Opens overflow sheet (edit / save routine / delete). Share has its own icon. */
   onMenuPress?: () => void;
   className?: string;
@@ -169,6 +173,11 @@ export function WorkoutFeedCard({
           className="mt-1 py-1">
           <Caption className="font-medium text-primary-text">+{hiddenCount} more exercise{hiddenCount !== 1 ? 's' : ''}</Caption>
         </Tappable>
+      ) : null}
+      {likes && log.uuid ? (
+        <View className="-mb-2 mt-1">
+          <MyLikes id={log.uuid} likes={likes} />
+        </View>
       ) : null}
     </Tappable>
   );

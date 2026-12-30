@@ -37,7 +37,7 @@ export const WALKS = {
     await me.tap('Follow, Leo Brandt');
     await me.see('100 kg × 5');
     await me.shot('following');
-    await me.tap('Leg day by Leo Brandt');
+    await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
     await me.see('Standing Calf Raise');
     await me.tap('Go back');
     await me.see('100 kg × 5');
@@ -61,7 +61,7 @@ export const WALKS = {
     await me.page.addInitScript(`{
       const server = (${fakeFriends})(true);
       server('social_follow', { p_handle: 'leo.lifts' });
-      globalThis.walkServer = (fn, args) => { if (localStorage.getItem('walk-offline')) throw new Error('offline'); return server(fn, args); };
+      globalThis.walkServer = (fn, args) => { if (localStorage.getItem('walk-offline')) throw new Error('offline'); if (fn === 'social_my_likes' && localStorage.getItem('walk-liked')) return Object.fromEntries(args.p_ids.map((id) => [id, 2])); return server(fn, args); };
     }`);
     await me.open();
     await me.see('Leo Brandt');
@@ -80,9 +80,17 @@ export const WALKS = {
     await me.see('Leo Brandt');
     await me.see('You');
     await me.shot('all');
-    await me.tap('Leg day by Leo Brandt');
+    // A like: on the card, on the workout's page, and taken back and given again.
+    await me.tap('Like Leg day by Leo Brandt, 3 likes', { exact: true });
+    await me.see('Liked Leg day by Leo Brandt, 4 likes');
+    await me.shot('liked');
+    await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
     await me.see('Standing Calf Raise');
+    await me.see('Liked Leg day by Leo Brandt, 4 likes');
     await me.shot('workout');
+    await me.tap('Liked Leg day by Leo Brandt, 4 likes', { exact: true });
+    await me.see('Like Leg day by Leo Brandt, 3 likes');
+    await me.tap('Like Leg day by Leo Brandt, 3 likes', { exact: true });
     await me.tap('Go back');
     await me.tap('Mine', { exact: true });
     await me.dontSee('Leo Brandt');
@@ -93,10 +101,21 @@ export const WALKS = {
     await me.open();
     await me.see('refresh your friends');
     await me.see('Leo Brandt');
+    // Offline: the tap stays, also after closing the app.
+    await me.tap('Liked Leg day by Leo Brandt, 4 likes', { exact: true });
+    await me.see('Like Leg day by Leo Brandt, 3 likes');
+    await me.open();
+    await me.see('Like Leg day by Leo Brandt, 3 likes');
     await me.shot('offline');
-    await me.tap('Leg day by Leo Brandt');
+    await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
     await me.see('load every set');
     await me.shot('workout-offline');
+    await me.page.evaluate(() => (localStorage.removeItem('walk-offline'), localStorage.setItem('walk-liked', '1')));
+    await me.open();
+    await me.tap('All', { exact: true });
+    await me.tap('2 likes. See who');
+    await me.see('Mia Holt');
+    await me.shot('who-liked');
   },
 
   async 'first-workout'(me) {

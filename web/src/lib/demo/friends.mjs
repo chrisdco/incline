@@ -17,9 +17,18 @@ export function fakeFriends(on) {
   const count = (f) => all.filter(f).length;
   const state = () => ({ ...me, requests: count((p) => p.theirs === 'requested'), followers: count((p) => p.theirs === 'following'), following: count((p) => p.mine === 'following') });
   const lifts = [['Barbell Back Squat', 4, 100, 5], ['Romanian Deadlift', 3, 80, 8], ['Leg Press', 3, 160, 10], ['Leg Curl', 3, 45, 12], ['Standing Calf Raise', 4, 60, 12], ['Plank', 2, null, null]];
-  const workouts = [['Leg day', 1], ['Leg day', 4]].map(([name, ago], i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, handle: leo.handle, person: leo.name, name, started_at: day(ago), minutes: 62, volume: 9840, exercises: lifts.map(([n, sets, weight, reps]) => ({ name: n, sets, weight, reps })) }));
+  const workouts = [['Leg day', 1], ['Leg day', 4]].map(([name, ago], i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, handle: leo.handle, person: leo.name, name, started_at: day(ago), minutes: 62, volume: 9840, likes: i ? 0 : 3, liked: false, exercises: lifts.map(([n, sets, weight, reps]) => ({ name: n, sets, weight, reps })) }));
   const full = (w) => ({ ...w, exercises: w.exercises.map((e) => ({ ...e, list: Array.from({ length: e.sets }, () => ({ kind: 'working', weight: e.weight ?? 0, reps: e.reps ?? 1 })) })) });
   return (fn, args) => {
+    if (fn === 'social_like') {
+      const w = workouts.find((x) => x.id === args.p_id);
+      if (!w || leo.mine !== 'following') return 'gone';
+      if (w.liked !== args.p_on) w.likes += args.p_on ? 1 : -1;
+      w.liked = args.p_on;
+      return 'ok';
+    }
+    if (fn === 'social_my_likes') return {};
+    if (fn === 'social_likers') return all;
     if (fn === 'social_feed' && !args.p_handle) return leo.mine === 'following' ? workouts : [];
     if (fn === 'social_workout') return leo.mine === 'following' ? workouts.filter((w) => w.id === args.p_id).map(full)[0] ?? null : null;
     const p = all.find((x) => x.handle === args.p_handle);

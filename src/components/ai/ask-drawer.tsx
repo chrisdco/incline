@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart3, Bell, CalendarRange, Gauge, Plus, Scale, Search, SlidersHorizontal, type LucideIcon } from 'lucide-react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
-import { Icon } from '@/components/common/icon';
+import { Icon, type IconTint } from '@/components/common/icon';
 import { Body, Caption, Text } from '@/components/common/text';
 import { Tappable } from '@/components/ui/tappable';
 import { deleteChatThread } from '@/db/queries/chat';
@@ -280,7 +280,7 @@ export function AskDrawer({
               accessibilityRole="button"
               accessibilityLabel="New chat"
               className="h-11 flex-row items-center gap-1.5 rounded-full bg-foreground px-4">
-              <Icon icon={Plus} size={16} color={bg} />
+              <Icon icon={Plus} size={16} color={bg as IconTint} />
               <Text className="text-sm font-semibold text-background">New chat</Text>
             </Tappable>
           </View>

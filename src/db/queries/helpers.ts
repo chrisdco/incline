@@ -341,6 +341,7 @@ export function mapSet(r: SetRow): SetEntry {
 export function mapLog(r: LogRow): WorkoutLog {
   return {
     id: r.id,
+    uuid: r.uuid,
     templateId: r.template_id,
     name: r.name,
     startedAt: r.started_at,

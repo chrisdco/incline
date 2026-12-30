@@ -34,6 +34,7 @@ import {
   deleteWorkout,
   getPreviousTemplateVolume,
   getTemplateSuggestions,
+  findWorkoutByUuid,
   getWorkoutLog,
   getWorkoutMuscleSplit,
   getWorkoutPrs,
@@ -57,7 +58,9 @@ import { formatWorkoutTime, formatVolume, formatWeight, formatFullDateTime } fro
 import { formatCelebrationKinds } from '@/coaching/pr';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { workingSetVolume } from '@/lib/session-ghost';
+import { WorkoutLikes } from '@/components/social/likes';
 import { WorkoutAudience } from '@/components/social/workout-audience';
+import { routeWorkoutId } from '@/contracts/social/people';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import type { MuscleDistribution, WorkoutPhoto } from '@/db/types';
 import { resolveWeightUnit } from '@/lib/units';
@@ -69,9 +72,17 @@ const NO_PRS: WorkoutPr[] = [];
 const NO_PHOTOS: WorkoutPhoto[] = [];
 const NO_SUGGESTIONS: TrainingSuggestion[] = [];
 
+/** By the phone's own id, or by the server's from an inbox note. */
 export default function SummaryScreen() {
-  const { id, celebrate } = useLocalSearchParams<{ id: string; celebrate?: string }>();
-  const logId = Number(id);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const uuid = routeWorkoutId(id);
+  const found = useDbQuery(['workout_logs'], ['workoutByUuid', uuid], async () => (uuid ? ((await findWorkoutByUuid(uuid)) ?? 0) : 0));
+  if (uuid && found.loading) return <View className="flex-1 bg-background" />;
+  return <WorkoutSummary logId={uuid ? (found.data ?? 0) : Number(id)} />;
+}
+
+function WorkoutSummary({ logId }: { logId: number }) {
+  const { celebrate } = useLocalSearchParams<{ celebrate?: string }>();
   const showCelebration = celebrate === '1' || celebrate === 'true';
   const router = useRouter();
   const { toast } = useToast();
@@ -358,6 +369,7 @@ export default function SummaryScreen() {
           {prs.length > 0 ? <StatBlock align="start" label="Records" value={prs.length} tone="primary" /> : null}
         </View>
 
+        <WorkoutLikes log={log} />
         <WorkoutAudience log={log} />
 
         {recapLines.length > 0 ? (

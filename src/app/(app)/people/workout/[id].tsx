@@ -9,6 +9,8 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { Body, Caption, Text } from '@/components/common/text';
 import { BLEED_MARGIN } from '@/components/layout';
 import { ScreenHeader } from '@/components/layout/screen-header';
+import { LikeButton } from '@/components/social/likes';
+import { useFeature } from '@/lib/access';
 import { bestSetText, SharedWorkoutStats, WorkoutPerson } from '@/components/social/shared-workout-card';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { routeWorkoutId, type SharedExercise, type SharedSet } from '@/contracts/social/people';
@@ -31,6 +33,7 @@ export default function SharedWorkoutScreen() {
 function SharedWorkoutPage() {
   const router = useRouter();
   const unit = useSettings((s) => s.unit);
+  const likeable = useFeature('social.feed');
   const id = routeWorkoutId(useLocalSearchParams<{ id: string }>().id);
   const { query, card } = useSharedWorkout(id);
   const retry = () => void query.refetch();
@@ -60,6 +63,7 @@ function SharedWorkoutPage() {
               <View className="mt-2">
                 <SharedWorkoutStats workout={workout} unit={unit} />
               </View>
+              {likeable ? <LikeButton workout={workout} /> : null}
             </View>
           }
           ListEmptyComponent={<Caption>No finished sets.</Caption>}

@@ -5,10 +5,9 @@
  */
 import { type LucideIcon } from 'lucide-react-native';
 
-import { Icon } from '@/components/common/icon';
+import { Icon, type IconTint } from '@/components/common/icon';
 import { Tappable, type TappableProps } from '@/components/ui/tappable';
 import { cn } from '@/lib/cn';
-import type { IconColor } from '@/lib/icon-color';
 import { motionControl } from '@/styles/motion';
 
 const TARGET = { minWidth: motionControl.minHeight, minHeight: motionControl.minHeight } as const;
@@ -18,7 +17,7 @@ export type IconButtonProps = Omit<TappableProps, 'children' | 'accessibilityLab
   /** Spoken name of the action ("Go back", "More options"). Required. */
   accessibilityLabel: string;
   size?: number;
-  color?: IconColor | string;
+  color?: IconTint;
 };
 
 export function IconButton({

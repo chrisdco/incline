@@ -29,7 +29,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 ## 1. Feed
 
-**Built on `next`, 31 December 2026:** the three lists, a friend's workout, who sees one workout. Its cases are in [6-people](../flows/6-people.md). Not yet: likes, comments, and the website.
+**Built on `next`, 31 December 2026:** the three lists, a friend's workout, who sees one workout, likes. Its cases are in [6-people](../flows/6-people.md). Not yet: comments, and the website.
 
 **Flow.** Home, below today's workout: *Recent workouts* gets **All · Following · Mine** once you follow someone. Before that it is your own list plus one line, "Find people". It opens on All, then remembers. A card opens the workout, read only, in your unit. One tap likes it, one opens the comments.
 
@@ -50,7 +50,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 ### Likes
 
-A heart under every workout, one per person; tap again to take it back. Nobody likes their own.
+A heart under every workout, one per person; tap again to take it back. Nobody likes their own. On your own workout the heart appears with the first like, and a tap shows who.
 
 | Case | What happens |
 |---|---|

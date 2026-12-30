@@ -110,7 +110,7 @@ export function ExerciseMedia({
             accessibilityRole="button"
             accessibilityLabel={paused ? 'Play demonstration' : 'Pause demonstration'}
             className="absolute right-2 top-2 h-11 w-11 items-center justify-center rounded-full bg-black/50">
-            <Icon icon={paused ? Play : Pause} size={16} color="white" />
+            <Icon icon={paused ? Play : Pause} size={16} color="#FFFFFF" />
           </Pressable>
         ) : null}
       </View>

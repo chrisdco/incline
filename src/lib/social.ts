@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 
 import { useAppAuth } from '@/auth/use-app-auth';
@@ -29,12 +29,12 @@ import { getAuthedSupabase, type GetToken } from '@/sync/supabase-auth';
  */
 export const SOCIAL_KEY = ['social'] as const;
 
-type Rpc = (fn: string, args: Record<string, unknown>) => unknown;
+export type Rpc = (fn: string, args: Record<string, unknown>) => unknown;
 /** The dev sign-in has no server: a walk brings its own (web/src/lib/demo/friends.mjs). */
 const devServer = (): Rpc | undefined =>
   isDevAuthBypassEnabled() ? (globalThis as { walkServer?: Rpc }).walkServer : undefined;
 
-async function rpc(getToken: GetToken, fn: string, args: Record<string, unknown> = {}): Promise<unknown> {
+export async function rpc(getToken: GetToken, fn: string, args: Record<string, unknown> = {}): Promise<unknown> {
   const dev = devServer();
   if (dev) return dev(fn, args);
   const db = await getAuthedSupabase(getToken);
@@ -44,13 +44,14 @@ async function rpc(getToken: GetToken, fn: string, args: Record<string, unknown>
   return data;
 }
 
-function useSocialQuery<T>(key: readonly unknown[], read: (call: (fn: string, args?: Record<string, unknown>) => Promise<unknown>) => Promise<T>, enabled = true, subscribed = true) {
+export function useSocialQuery<T>(key: readonly unknown[], read: (call: (fn: string, args?: Record<string, unknown>) => Promise<unknown>) => Promise<T>, enabled = true, subscribed = true, placeholderData?: typeof keepPreviousData) {
   const { isSignedIn, userId, getToken } = useAppAuth();
   return useQuery({
     queryKey: [...SOCIAL_KEY, userId, ...key],
     queryFn: () => read((fn, args) => rpc(getToken, fn, args)),
     enabled: isSignedIn && enabled,
     subscribed,
+    placeholderData,
     staleTime: 30_000,
     retry: 1,
   });
@@ -80,14 +81,14 @@ export function useKnownMe(enabled = true, ifOn = false): SocialMe | null {
 
 type Cursor = { at: string; id: string } | null;
 /** `next` is fixed when the page arrives: cards taken out later must not look like the end of the list. */
-type Page = { items: SharedWorkout[]; next?: Cursor };
-type Pages = InfiniteData<Page>;
+export type Page = { items: SharedWorkout[]; next?: Cursor };
+export type Pages = InfiniteData<Page>;
 async function readPage(getToken: GetToken, handle: string | null, from: Cursor): Promise<Page> {
   const items = parseSharedWorkouts(await rpc(getToken, 'social_feed', { p_handle: handle, p_before: from?.at ?? null, p_before_id: from?.id ?? null, p_limit: SOCIAL_LIMITS.page }));
   const last = items[items.length - 1];
   return { items, next: last && items.length >= SOCIAL_LIMITS.page ? { at: last.startedAt, id: last.id } : undefined };
 }
-const feedKey = (userId: string | null) => [...SOCIAL_KEY, userId, 'feed'];
+export const feedKey = (userId: string | null) => [...SOCIAL_KEY, userId, 'feed'];
 const NONE: SharedWorkout[] = [];
 
 /**

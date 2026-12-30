@@ -16,6 +16,7 @@ import type { FeedWorkoutLog } from '@/db/types';
 import type { useWorkoutFeedLogs } from '@/hooks/use-data';
 import { useFeature } from '@/lib/access';
 import { useAppAuth } from '@/auth/use-app-auth';
+import { useMyLikes } from '@/lib/likes';
 import { useFriendsFeed, useSocialMe } from '@/lib/social';
 import { useFriends } from '@/store/friends-store';
 
@@ -45,7 +46,8 @@ export function useHomeFeed(mine: ReturnType<typeof useWorkoutFeedLogs>) {
   const { userId } = useAppAuth();
   const kept = useFriends((s) => (s.userId === userId ? s.me : null));
   // Read again on coming back: a request may have been accepted in the meantime.
-  const asked = useSocialMe(allowed, useIsFocused());
+  const focused = useIsFocused();
+  const asked = useSocialMe(allowed, focused);
   const me = asked.data ?? kept;
   const mixed = allowed && me?.on === true && me.following > 0;
   const chosen = useFriends((s) => s.view);
@@ -56,7 +58,12 @@ export function useHomeFeed(mine: ReturnType<typeof useWorkoutFeedLogs>) {
     const merged = mergeFeed({ items: view === 'following' ? NO_MINE : mine.items, more: view !== 'following' && mine.hasMore }, { items: theirs.items, more: theirs.more && !theirs.stuck }, mineAt, theirsAt);
     return { items: merged.items.map((r) => rowOf(r)), load: merged.load };
   }, [view, mine.items, mine.hasMore, theirs.items, theirs.more, theirs.stuck]);
+  // The newest ones: that is where likes come in. Older ones show theirs on their own page.
+  const ids = mine.items.slice(0, 40).flatMap((w) => w.uuid ?? []);
+  const likes = useMyLikes(ids, allowed && me?.on === true && view !== 'following', focused);
+
   return {
+    likes,
     rows: items,
     view,
     mixed,
