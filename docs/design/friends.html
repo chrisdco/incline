@@ -1,0 +1,143 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Friends in Incline: clickable draft</title>
+<!-- Draft for docs/decisions/PEOPLE.md and PROFILE.md. Sample people and numbers. Two phones share one state, so a tap on one shows on the other. -->
+<style>
+:root{--bg:#111113;--s1:#1a1a1d;--s2:#26262b;--line:#2c2c32;--ink:#fafafa;--mut:#a1a1aa;--pri:#2dd4bf;--onpri:#08201d;--bad:#f87171;--page:#09090b}
+.light{--bg:#f5f5f7;--s1:#fff;--s2:#ececef;--line:#dedee3;--ink:#09090b;--mut:#5f5f69;--pri:#0f766e;--onpri:#fff;--bad:#b91c1c;--page:#fff}
+*{box-sizing:border-box;margin:0}body{background:var(--page);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:24px 16px 64px}
+main{max-width:1160px;margin:auto}button{font:inherit;color:inherit;background:none;border:0;text-align:left;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+h1{font-size:26px;line-height:1.2}h2{font-size:20px;margin:44px 0 6px}.mut{color:var(--mut)}.sm{font-size:13px}.lead{max-width:68ch;margin-top:6px;color:var(--mut)}
+.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.stage{display:grid;grid-template-columns:290px 1fr 1fr;gap:24px;margin-top:22px;align-items:start}
+.steps{display:grid;gap:2px}.steps button{padding:9px 12px;border-radius:10px}.steps button[aria-current=step]{background:var(--s2);font-weight:600}
+.say{margin-top:14px;padding:12px;border-top:1px solid var(--line)}.say b{display:block;margin-bottom:4px}
+.own{font-weight:600;margin-bottom:8px;text-align:center}
+.ph{height:690px;border-radius:34px;background:var(--bg);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;max-width:370px;margin:auto;width:100%}
+.scr{flex:1;overflow:auto;padding:20px 16px 16px;scrollbar-width:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:8px 0 12px}.tabs button{text-align:center;font-size:12px;color:var(--mut);padding:6px 0}.tabs button[aria-current]{color:var(--pri);font-weight:600}
+.bar{display:flex;align-items:center;gap:6px;min-height:36px;margin-bottom:12px}.bar b{font-size:17px;flex:1}.ic{min-width:36px;height:36px;border-radius:18px;display:inline-grid;place-items:center;position:relative}.ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dot{position:absolute;top:1px;right:0;background:var(--pri);color:var(--onpri);border-radius:9px;font-size:11px;font-weight:700;min-width:17px;text-align:center;line-height:17px}
+.big{font-size:22px;font-weight:700;line-height:1.2}.sec{font-weight:600;font-size:16px;margin:22px 0 6px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px;width:100%}
+.li{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);width:100%}.li:last-child{border:0}.li>.g{flex:1;min-width:0}
+.av{width:38px;height:38px;border-radius:50%;background:var(--s2);display:grid;place-items:center;font-weight:600;flex:none}.av.l{width:68px;height:68px;font-size:26px}
+.btn{border-radius:12px;padding:11px 14px;text-align:center;font-weight:600;display:block;width:100%}.pri{background:var(--pri);color:var(--onpri)}.out{border:1px solid var(--line)}.s{width:auto;padding:7px 13px;font-size:13.5px;border-radius:10px;flex:none}.bad{color:var(--bad)}
+.chips{display:flex;gap:8px;margin:4px 0 2px}.chip{border:1px solid var(--line);border-radius:18px;padding:6px 13px;font-size:13.5px}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:flex;gap:26px;margin-top:14px}.stats b{display:block;font-size:18px}.set{display:grid;grid-template-columns:1fr auto;gap:8px;padding:4px 0}
+.foot{display:flex;gap:16px;margin-top:12px;align-items:center;font-size:13.5px}.foot svg{width:18px;height:18px;vertical-align:-4px;margin-right:5px;fill:none;stroke:currentColor;stroke-width:2}.on{color:var(--pri);font-weight:600}.on svg{fill:currentColor}
+input{width:100%;font:inherit;color:inherit;background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.sw{width:44px;height:26px;border-radius:13px;background:#85858f;position:relative;flex:none}.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;left:3px;top:3px}.sw[aria-checked=true]{background:var(--pri)}.sw[aria-checked=true]:after{left:21px}
+.empty{text-align:center;padding:26px 10px;color:var(--mut)}.empty b{color:var(--ink);display:block;margin-bottom:4px}
+.toast{position:sticky;bottom:0;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 13px;font-size:13.5px;margin-top:14px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:6px 14px 8px 0}td{padding:11px 14px 11px 0;border-top:1px solid var(--line);vertical-align:top}td:first-child{font-weight:600;width:30%}
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:12px}.pick p{margin-top:4px}
+@media(max-width:1000px){.stage{grid-template-columns:1fr 1fr}.stage>nav{grid-column:1/-1}.steps{display:flex;overflow:auto;gap:6px}.steps button{flex:none}}
+@media(max-width:640px){.stage>*{min-width:0}.stage,.pick{grid-template-columns:1fr}td:first-child{width:38%}}
+</style></head><body><main>
+<div class="head"><div><h1>Friends in Incline</h1><p class="lead">Two phones, one shared world: tap on either and watch the other. Pick a moment on the left, or just use the phones. Maya, Jonas, Priya and all numbers are made up.</p></div><button class="btn out s" id="theme">Light</button></div>
+<div class="stage"><nav aria-label="Moments"><div class="steps" id="steps"></div><div class="say" id="say" aria-live="polite"></div></nav><section><p class="own">Your phone</p><div class="ph" id="A"></div></section><section><p class="own">Maya's phone</p><div class="ph" id="M"></div></section></div>
+
+<h2>Where it touches the app</h2><p class="lead">Nothing social is ever on the workout screen while you train.</p>
+<table><thead><tr><th>Place</th><th>What is added</th></tr></thead><tbody>
+<tr><td>Home, at the bottom</td><td>Recent workouts gets All, Following and Mine once you follow someone. Before that it stays your own list with one line, "Find people".</td></tr>
+<tr><td>Find people</td><td>Opened from Home and from Profile. Search by name or @handle, or share your own link.</td></tr>
+<tr><td>Someone's profile</td><td>The same page as yours, showing only what they allow. One button says where you stand: Follow, Ask to follow, Requested, Following.</td></tr>
+<tr><td>Someone's workout</td><td>The normal workout page, read only, weights in your unit. Cheer, or save it as a routine of yours.</td></tr>
+<tr><td>After you finish</td><td>One line on the summary: who can see this workout. Photos are never included unless you add them.</td></tr>
+<tr><td>Workouts tab</td><td>Saved routines sit with yours, marked "from Maya". Later changes on either side don't touch the other.</td></tr>
+<tr><td>Inbox</td><td>Requests and cheers in their own group. No phone alerts for these unless you turn them on.</td></tr>
+<tr><td>Settings, Privacy</td><td>Private or public, who sees what, findable by name, blocked people, and Focus mode, which hides all of this.</td></tr>
+<tr><td>Coaching</td><td>Separate. Following someone never makes them your coach, and a coach link never makes them a follower.</td></tr>
+<tr><td>Website</td><td>The same feed, profiles, requests and privacy settings.</td></tr>
+</tbody></table>
+
+<h2>What happens when</h2>
+<table><thead><tr><th>Case</th><th>Rule</th></tr></thead><tbody>
+<tr><td>First time</td><td>You choose an @handle and see who will see what. Until then nobody can find you.</td></tr>
+<tr><td>Private account (the start)</td><td>People ask, you decide. Others see your name, picture and short text only.</td></tr>
+<tr><td>Public account</td><td>Anyone signed in follows at once, but sees only what you set to Everyone until they do.</td></tr>
+<tr><td>They follow you, you don't follow back</td><td>They see you; you don't see them. Each direction is its own yes.</td></tr>
+<tr><td>You decline a request</td><td>They aren't told. They can ask again after 7 days.</td></tr>
+<tr><td>You remove a follower</td><td>They lose access at once and aren't told.</td></tr>
+<tr><td>You block someone</td><td>Following ends both ways, coaching too. You vanish for each other everywhere, search included. Unblocking brings nothing back.</td></tr>
+<tr><td>You go from public to private</td><td>Followers stay. New ones have to ask.</td></tr>
+<tr><td>You edit, hide or delete a workout</td><td>It changes or disappears for everyone. A routine someone already saved stays theirs.</td></tr>
+<tr><td>No connection</td><td>The last feed still shows. Cheers are sent later; follow and search say they need a connection.</td></tr>
+<tr><td>Body weight, measurements, photos</td><td>Only you, unless you change it yourself.</td></tr>
+<tr><td>Someone deletes their account</td><td>Their workouts, cheers and requests go. Your saved routine stays, without their name.</td></tr>
+</tbody></table>
+
+<h2>Three things for you to pick</h2><div class="pick">
+<div><b>Older workouts</b><p class="mut">When someone starts following you, do they see everything you ever logged? My pick: only from the day you switch this on, with a choice to open up the rest.</p></div>
+<div><b>One reaction</b><p class="mut">My pick: a single Cheer and no comments at first. Comments need reporting and moderation before they are safe.</p></div>
+<div><b>What Home opens with</b><p class="mut">My pick: All, so your workouts and theirs are mixed by time. It then remembers your last choice.</p></div></div>
+<p class="lead" style="margin-top:28px">Building order: following and requests with block, then profiles, then the feed on Home, then saving routines. Each is tested with two accounts before the next.</p>
+</main><script>
+const I={bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/>',find:'<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',back:'<path d="M15 5l-7 7 7 7"/>',more:'<path d="M12 5v.01M12 12v.01M12 19v.01"/>',heart:'<path d="M12 20s-8-5-8-11a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/>'};
+const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const P={A:{n:'Alex',h:'alex.lifts',b:'Back at it since spring.'},M:{n:'Maya',h:'maya_k',b:'Legs first, coffee second.'},J:{n:'Jonas',h:'jonas.b',b:'Powerlifting, slowly.'},R:{n:'Priya',h:'priya',b:'Three days a week.'}};
+const VIS={followers:'Followers',everyone:'Everyone',only_me:'Only me'};
+let S;
+const fresh=()=>({pub:{A:false,M:false,J:true,R:false},findable:{A:true,M:true,J:true,R:true},focus:{A:false,M:false},rel:{},block:[],saved:{A:[],M:[]},filter:{A:'All',M:'All'},q:{A:'',M:''},seen:[],toast:{},news:[],
+ posts:[{id:1,by:'M',t:'Leg day',w:'Today, 07:40',m:'52 min',v:'followers',c:[],e:[['Barbell squat','70 kg × 6',4],['Romanian deadlift','60 kg × 8',3],['Leg press','120 kg × 10',3]]},{id:2,by:'A',t:'Pull day',w:'Yesterday',m:'49 min',v:'followers',c:[],e:[['Barbell row','60 kg × 8',4],['Lat pulldown','55 kg × 10',3]]},{id:3,by:'J',t:'Heavy singles',w:'Yesterday',m:'1 h 20',v:'everyone',c:[],e:[['Deadlift','190 kg × 1',5]]},{id:4,by:'M',t:'Upper body',w:'Monday',m:'44 min',v:'followers',c:[],e:[['Bench press','42.5 kg × 6',4],['Pull-up','6 reps',3]]}],
+ nav:{A:[['home']],M:[['home']]}});
+const r=(a,b)=>S.rel[a+b]||'none',follows=(a,b)=>r(a,b)==='yes',blocked=(a,b)=>S.block.includes(a+b)||S.block.includes(b+a);
+/* the same rule as src/contracts/social/visibility.ts */
+const can=(v,p)=>v===p.by||(!blocked(v,p.by)&&p.v!=='only_me'&&(follows(v,p.by)||(S.pub[p.by]&&p.v==='everyone')));
+const esc=x=>String(x).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const b=(act,label,cls='')=>`<button class="${cls}" data-a="${act}">${label}</button>`;
+const ic=(act,n,label,dot='')=>`<button class="ic" data-a="${act}" aria-label="${label}">${svg(n)}${dot?`<span class="dot">${dot}</span>`:''}</button>`;
+const top_=(t,right='')=>`<div class="bar">${ic('back','back','Back')}<b>${t}</b>${right}</div>`;
+const av=(p,l='')=>`<span class="av ${l}" aria-hidden="true">${P[p].n[0]}</span>`;
+function rel(me,o,s='s'){const x=r(me,o);if(x==='yes')return b('unf:'+o,'Following','btn out '+s);if(x==='ask')return b('unf:'+o,'Requested','btn out '+s);return b('fol:'+o,S.pub[o]?'Follow':'Ask to follow','btn pri '+s)}
+function post(me,p){const on=p.c.includes(me);return `<div class="card"><button style="width:100%" data-a="go:post:${p.id}"><span style="display:flex;gap:10px;align-items:center">${av(p.by)}<span><b>${p.by===me?'You':P[p.by].n}</b><span class="mut sm" style="display:block">${p.w} · ${p.m}${p.by===me?' · '+VIS[p.v]:''}</span></span></span><span class="big" style="display:block;font-size:18px;margin:10px 0 4px">${p.t}</span>${p.e.slice(0,2).map(e=>`<span class="set sm"><span>${e[0]}</span><span>${e[1]}</span></span>`).join('')}</button><div class="foot">${p.by===me?`<span class="mut">${p.c.length?p.c.map(x=>P[x].n).join(', ')+' cheered':'No cheers yet'}</span>`:b('cheer:'+p.id,svg('heart')+(on?'Cheered':'Cheer'),on?'on':'')}</div></div>`}
+const reqs=me=>Object.keys(P).filter(o=>r(o,me)==='ask'&&!blocked(me,o));
+const news=me=>S.news.filter(n=>n.to===me&&!blocked(me,n.by));
+const V={
+home(me){const f=S.filter[me],anyone=Object.keys(P).some(o=>follows(me,o)),hide=S.focus[me];let list=S.posts.filter(p=>can(me,p)&&(p.by===me||follows(me,p.by)));const mine=hide||!anyone||f==='Mine';if(mine)list=list.filter(p=>p.by===me);else if(f==='Following')list=list.filter(p=>p.by!==me);const n=hide?0:reqs(me).length+news(me).filter(x=>!x.read).length;
+return `<div class="bar"><b class="big">Let's train, ${P[me].n}</b>${ic('go:inbox','bell','Inbox',n||'')}</div><div class="card"><span class="mut sm">Today's workout</span><div class="big" style="font-size:18px">${me==='A'?'Push day':'Rest day'}</div><p class="mut sm">${me==='A'?'Chest, shoulders and triceps, about 50 min':'Upper body is next, tomorrow'}</p>${me==='A'?b('go:finish','Start workout','btn pri" style="margin-top:12px'):''}</div>
+<div class="bar" style="margin:20px 0 4px"><b>Recent workouts</b>${hide?'':ic('go:find','find','Find people')}</div>${anyone&&!hide?`<div class="chips">${['All','Following','Mine'].map(x=>`<button class="chip" aria-pressed="${x===f}" data-a="filter:${x}">${x}</button>`).join('')}</div>`:''}${list.map(p=>post(me,p)).join('')||`<div class="empty"><b>${f==='Following'&&!mine?'Quiet here so far':'No workouts yet'}</b>${f==='Following'&&!mine?'New workouts from people you follow show up here.':'Your first one shows up here.'}</div>`}${!anyone&&!hide?b('go:find','Find people to follow','btn out" style="margin-top:12px'):''}`},
+find(me){const q=S.q[me].toLowerCase().replace('@','');const all=Object.keys(P).filter(o=>o!==me&&!blocked(me,o)&&(S.findable[o]?(P[o].n.toLowerCase().includes(q)||P[o].h.includes(q)):P[o].h===q));return top_('Find people')+`<input data-q aria-label="Name or handle" placeholder="Name or @handle" value="${esc(S.q[me])}">${q?all.map(o=>`<div class="li"><button data-a="go:person:${o}" class="g" style="display:flex;gap:12px;align-items:center">${av(o)}<span><b>${P[o].n}</b><span class="mut sm" style="display:block">@${P[o].h}${follows(o,me)?' · follows you':''}</span></span></button>${rel(me,o)}</div>`).join('')||'<div class="empty"><b>Nobody by that name</b>Some people can only be found by their exact @handle.</div>':`<div class="sec">Or let them find you</div><div class="card"><b>@${P[me].h}</b><p class="mut sm" style="margin:3px 0 12px">Your link opens your profile in the app.</p>${b('toast:Link copied','Share my link','btn out')}</div>`}`},
+person(me,o){const x=follows(me,o),pub=S.pub[o],list=S.posts.filter(p=>p.by===o&&can(me,p));if(blocked(me,o)){const mine=S.block.includes(me+o);return top_('Profile')+`<div class="empty"><b>${mine?'You blocked '+P[o].n:'This profile isn’t available'}</b>${mine?'You can’t see or find each other.':''}</div>${mine?b('unblock:'+o,'Unblock','btn out'):''}`}
+return top_('',ic('go:menu:'+o,'more','More'))+`${av(o,'l')}<div class="big" style="margin-top:10px">${P[o].n}</div><p class="mut">@${P[o].h}${follows(o,me)?' · follows you':''}</p><p style="margin:8px 0 14px">${P[o].b}</p>${rel(me,o,'')}${r(me,o)==='ask'?`<p class="mut sm" style="margin-top:8px">${P[o].n} decides. You'll see it in your inbox.</p>`:''}${x||pub?`<div class="stats"><span><b>${o==='J'?212:86}</b><span class="mut sm">Workouts</span></span><span><b>${o==='J'?41:9}</b><span class="mut sm">Followers</span></span></div>${x?`<div class="sec">Pinned lifts</div><div class="li"><span class="g">${o==='J'?'Deadlift':'Barbell squat'}</span><b>${o==='J'?'190 kg':'82.5 kg'}</b></div>`:''}<div class="sec">Workouts</div>${list.map(p=>post(me,p)).join('')||'<p class="mut">Nothing shared.</p>'}`:`<div class="empty" style="margin-top:18px"><b>Private account</b>Workouts and records show once ${P[o].n} accepts.</div>`}`},
+menu(me,o){return top_(P[o].n)+`${follows(o,me)?`<div class="li"><span class="g">Remove ${P[o].n} as a follower<span class="mut sm" style="display:block">Not told about it</span></span>${b('remove:'+o,'Remove','btn out s')}</div>`:''}<div class="li"><span class="g">Report<span class="mut sm" style="display:block">Goes to Incline, not to ${P[o].n}</span></span>${b('toast:Report sent','Report','btn out s')}</div><div class="li"><span class="g">Block<span class="mut sm" style="display:block">You can't see or find each other, and coaching ends</span></span>${b('block:'+o,'Block','btn out s bad')}</div>`},
+post(me,id){const p=S.posts.find(x=>x.id==id);if(!p||!can(me,p))return top_('Workout')+'<div class="empty"><b>Not shared any more</b>The person hid or deleted this workout.</div>';const own=p.by===me,on=p.c.includes(me);return top_(p.t)+`<button data-a="${own?'':'go:person:'+p.by}" style="display:flex;gap:10px;align-items:center">${av(p.by)}<span><b>${own?'You':P[p.by].n}</b><span class="mut sm" style="display:block">${p.w} · ${p.m}</span></span></button>${p.e.map(e=>`<div class="sec">${e[0]}</div>${Array.from({length:Math.min(e[2],3)},(_,i)=>`<div class="set"><span class="mut">${i+1}</span><span>${e[1]}</span></div>`).join('')}`).join('')}<div style="display:grid;gap:8px;margin-top:20px">${own?`<div class="li"><span class="g"><b>Who can see this</b><span class="mut sm" style="display:block">${VIS[p.v]}</span></span>${b('vis:'+p.id,'Change','btn out s')}</div>`:b('cheer:'+p.id,on?'Cheered':'Cheer','btn '+(on?'out':'pri'))+(S.saved[me].includes(p.id)?b('tab:workouts','Saved, see it in Workouts','btn out'):b('save:'+p.id,'Save as my routine','btn out'))}</div>`},
+finish(me){const v=S.draft||'followers';return top_('Workout done')+`<div class="card"><span class="on sm">New record</span><div class="big">62.5 kg × 6</div><p class="mut sm">Barbell bench press</p></div><div class="stats"><span><span class="mut sm">Duration</span><b>51 min</b></span><span><span class="mut sm">Sets</span><b>13</b></span></div>${S.focus[me]?'':`<div class="sec">Who can see this</div><div class="chips">${Object.keys(VIS).filter(k=>k!=='everyone'||S.pub[me]).map(k=>`<button class="chip" aria-pressed="${k===v}" data-a="draft:${k}">${VIS[k]}</button>`).join('')}</div><p class="mut sm" style="margin-top:8px">${v==='only_me'?'Stays with you.':'Sets, weights and records. No photos.'}</p>`}${b('done','Done','btn pri" style="margin-top:24px')}`},
+inbox(me){const q=reqs(me),n=news(me);n.forEach(x=>x.read=true);return top_('Inbox')+`<div class="sec" style="margin-top:0">Friends</div>${q.map(o=>`<div class="li"><button class="g" style="display:flex;gap:12px;align-items:center" data-a="go:person:${o}">${av(o)}<span><b>${P[o].n}</b><span class="mut sm" style="display:block">wants to follow you</span></span></button>${b('no:'+o,'No','btn out s')}${b('yes:'+o,'Accept','btn pri s')}</div>`).join('')}${n.slice().reverse().map(x=>`<button class="li" data-a="${x.go}">${av(x.by)}<span class="g"><b>${P[x.by].n}</b> ${x.t}</span></button>`).join('')}${q.length+n.length?'':'<div class="empty"><b>Nothing new</b>Requests and cheers show up here.</div>'}`},
+workouts(me){return `<div class="bar"><b class="big">Workouts</b></div><div class="sec">My routines</div>${S.saved[me].map(id=>{const p=S.posts.find(x=>x.id===id);return `<div class="li"><span class="g"><b>${p.t}</b><span class="mut sm" style="display:block">${p.e.length} exercises · from ${P[p.by].n}</span></span><span class="btn out s">Start</span></div>`}).join('')}${['Push day','Pull day','Legs'].map(t=>`<div class="li"><span class="g"><b>${t}</b><span class="mut sm" style="display:block">about 50 min</span></span><span class="btn out s">Start</span></div>`).join('')}`},
+progress(){return '<div class="bar"><b class="big">Progress</b></div><div class="empty"><b>Unchanged</b>Progress is about you alone. No rankings.</div>'},
+profile(me){const f=Object.keys(P).filter(o=>follows(o,me)),g=Object.keys(P).filter(o=>follows(me,o));return `<div class="bar"><b></b>${S.focus[me]?'':ic('go:find','find','Find people')}${ic('go:privacy','gear','Privacy settings')}</div>${av(me,'l')}<div class="big" style="margin-top:10px">${P[me].n}</div><p class="mut">@${P[me].h} · ${S.pub[me]?'Public':'Private'}</p><p style="margin-top:8px">${P[me].b}</p>${S.focus[me]?'':`<div class="stats"><span><b>74</b><span class="mut sm">Workouts</span></span>${b('go:people:in',`<b>${f.length}</b><span class="mut sm">Followers</span>`)}${b('go:people:out',`<b>${g.length}</b><span class="mut sm">Following</span>`)}</div>`}<div class="sec">Workouts</div>${S.posts.filter(p=>p.by===me).map(p=>post(me,p)).join('')}`},
+people(me,k){const l=Object.keys(P).filter(o=>k==='in'?follows(o,me):follows(me,o));return top_(k==='in'?'Followers':'Following')+(l.map(o=>`<div class="li"><button class="g" style="display:flex;gap:12px;align-items:center" data-a="go:person:${o}">${av(o)}<span><b>${P[o].n}</b><span class="mut sm" style="display:block">@${P[o].h}</span></span></button>${k==='in'?b('remove:'+o,'Remove','btn out s'):rel(me,o)}</div>`).join('')||'<div class="empty"><b>Nobody yet</b></div>')},
+privacy(me){const sw=(k,t,h,on)=>`<div class="li"><span class="g"><b>${t}</b><span class="mut sm" style="display:block">${h}</span></span><button class="sw" role="switch" aria-checked="${on}" aria-label="${t}" data-a="${k}"></button></div>`;const bl=S.block.filter(x=>x[0]===me);return top_('Privacy')+sw('pub','Public account',S.pub[me]?'Anyone signed in can follow you':'People ask, you decide',S.pub[me])+sw('findable','Found by name',S.findable[me]?'Shows up in search':'Only with your exact @handle or link',S.findable[me])+sw('focus','Focus mode','Hides the feed, people and cheers',S.focus[me])+`<div class="sec">Who sees what</div>${[['Workouts','Followers'],['Records and pinned lifts','Followers'],['Routines','Followers'],['Photos','Only me'],['Body weight','Only me'],['Measurements','Only me']].map(x=>`<div class="li"><span class="g">${x[0]}</span><span class="mut">${x[1]}</span></div>`).join('')}<div class="sec">Blocked</div>${bl.map(x=>`<div class="li"><span class="g">${P[x[1]].n}</span>${b('unblock:'+x[1],'Unblock','btn out s')}</div>`).join('')||'<p class="mut">Nobody</p>'}`}};
+const cut=(a,o)=>{S.rel[a+o]='none'};
+const tell=(to,by,t,go)=>S.news.push({to,by,t,go});
+function act(me,a){const [k,x,y]=a.split(':'),nav=S.nav[me];S.toast[me]='';
+({go(){nav.push(y?[x,y]:[x])},back(){if(nav.length>1)nav.pop()},tab(){S.nav[me]=[[x]]},filter(){S.filter[me]=x},
+fol(){if(S.pub[x]){S.rel[me+x]='yes';tell(x,me,'follows you now','go:person:'+me)}else S.rel[me+x]='ask'},
+unf(){cut(me,x)},yes(){S.rel[x+me]='yes';tell(x,me,'accepted. You see their workouts now','go:person:'+me)},no(){cut(x,me);S.toast[me]=P[x].n+' isn’t told.'},
+remove(){cut(x,me);S.toast[me]=P[x].n+' no longer sees your workouts.';if(nav.at(-1)[0]==='menu')nav.pop()},
+block(){S.block.push(me+x);cut(me,x);cut(x,me);nav.pop()},unblock(){S.block=S.block.filter(z=>z!==me+x)},
+cheer(){const p=S.posts.find(z=>z.id==x);if(p.c.includes(me))p.c=p.c.filter(z=>z!==me);else{p.c.push(me);if(!S.news.some(z=>z.by===me&&z.go==='go:post:'+p.id))tell(p.by,me,'cheered your '+p.t.toLowerCase(),'go:post:'+p.id)}},
+save(){S.saved[me].push(+x);S.toast[me]='Saved to your routines.'},vis(){const p=S.posts.find(z=>z.id==x),o=Object.keys(VIS).filter(z=>z!=='everyone'||S.pub[me]);p.v=o[(o.indexOf(p.v)+1)%o.length]},
+draft(){S.draft=x},done(){S.posts.unshift({id:Date.now(),by:me,t:'Push day',w:'Just now',m:'51 min',v:S.draft||'followers',c:[],e:[['Barbell bench press','62.5 kg × 6',4],['Overhead press','40 kg × 8',3]]});S.draft=null;S.nav[me]=[['home']]},
+pub(){S.pub[me]=!S.pub[me]},findable(){S.findable[me]=!S.findable[me]},focus(){S.focus[me]=!S.focus[me]},toast(){S.toast[me]=x}}[k]||(()=>{}))()}
+function draw(){for(const me of ['A','M']){const nav=S.nav[me],[v,arg]=nav.at(-1),el=document.getElementById(me),tab=nav[0][0];const keep=el.dataset.v===v+arg?el.querySelector('.scr')?.scrollTop||0:0;el.dataset.v=v+arg;el.innerHTML=`<div class="scr">${V[v](me,arg)}${S.toast[me]?`<div class="toast" role="status">${S.toast[me]}</div>`:''}</div><div class="tabs">${['home','workouts','progress','profile'].map(t=>`<button data-a="tab:${t}" ${t===tab?'aria-current="page"':''}>${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>`;el.querySelector('.scr').scrollTop=keep}}
+const both=()=>{S.rel.AM='yes';S.rel.MA='yes'};
+const M=[
+['Before anyone','Home looks as it does today: your own workouts, and one quiet way in.',()=>{}],
+['Find someone','Search by name or @handle. The button already says what will happen: Maya is private, so you ask; Jonas is public, so you follow at once.',()=>{S.nav.A.push(['find']);S.q.A='a'}],
+['Look before asking','A private profile shows a name, a picture and a short text. Nothing else.',()=>{S.nav.A.push(['person','M'])}],
+['They decide','Your request waits in Maya’s inbox. Tap Accept there and watch your phone. If she says no, you aren’t told.',()=>{S.rel.AM='ask';S.nav.A.push(['person','M']);S.nav.M.push(['inbox'])}],
+['Your Home feed','Workouts from both of you, newest first. Filter with All, Following and Mine.',()=>{both()}],
+['Cheer and save','Open a workout, cheer it, or save it as your own routine. Maya sees the cheer in her inbox.',()=>{both();S.nav.A.push(['post','1']);S.nav.M.push(['inbox'])}],
+['Choose who sees yours','After a workout, one line decides. Pick Only me, tap Done, and it never reaches Maya’s Home.',()=>{both();S.nav.A.push(['finish'])}],
+['One way only','Maya follows you, but you don’t follow her. She sees your workouts; you don’t see hers.',()=>{S.rel.MA='yes';S.nav.A.push(['person','M'])}],
+['Someone public','You see what Jonas shares with everyone, even before following.',()=>{S.nav.A.push(['person','J'])}],
+['Block','Tap Block. You disappear for each other at once, search included.',()=>{both();S.nav.A.push(['person','M'],['menu','M']);S.nav.M.push(['person','A'])}],
+['Leave me alone','Focus mode is on for you: no feed, no people, no cheers. Maya notices nothing.',()=>{both();S.focus.A=true;S.nav.A=[['home'],['privacy']]}]];
+function step(i){S=fresh();M[i][2]();document.getElementById('steps').innerHTML=M.map((m,j)=>`<button data-s="${j}" ${i===j?'aria-current="step"':''}>${m[0]}</button>`).join('');document.getElementById('say').innerHTML=`<b>${M[i][0]}</b><span class="mut">${M[i][1]}</span>`;for(const x of ['A','M'])document.getElementById(x).dataset.v='';draw()}
+document.addEventListener('click',e=>{const s=e.target.closest('[data-s]');if(s){step(+s.dataset.s);return}const a=e.target.closest('[data-a]');if(!a)return;act(a.closest('.ph').id,a.dataset.a);draw()});
+document.addEventListener('input',e=>{if(!('q' in e.target.dataset))return;const id=e.target.closest('.ph').id;S.q[id]=e.target.value;draw();const n=document.querySelector('#'+id+' [data-q]');n.focus();n.setSelectionRange(99,99)});
+const th=document.getElementById('theme');const light=on=>{document.documentElement.classList.toggle('light',on);th.textContent=on?'Dark':'Light'};th.onclick=()=>light(!document.documentElement.classList.contains('light'));
+if(location.search==='?light')light(true);step(4);
+</script></body></html>
