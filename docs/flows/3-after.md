@@ -6,6 +6,7 @@ Must hold: every number that came from it moves with it.
 
 - [walk] A wrong weight fixed: volume follows · walk: fix-afterwards · test: a set added, one fixed and one deleted after Finish
 - [walk] Deleted: asked first, gone from Home · walk: fix-afterwards
+- [test] A number typed over in an old workout keeps its tick · test: never touch the tick of a set already done
 - [test] Undo after a delete brings back corrections too · test: a set corrected, then removed, then put back after a sync
 - [test] Moved to its real date: today starts lighter · test: a workout moved to its real date
 - [test] A typo never noticed does not steer the coach · test: 800 typed for 80 and never noticed
@@ -16,6 +17,7 @@ Screens: /(tabs)/progress, /records, /milestones, /muscle-distribution, /exercis
 - [test] A half-done week is compared with the same days · test: compares a half-done week with the same days
 - [test] The same volume on every screen, warm-ups included · test: with warm-ups in it, the volume is the same number on every screen
 - [test] Years of body weight: All time is all of it · test: lists every entry
+- [test] A long history on the web: every workout counts, and a failed load says so · test: every workout counts, in the week and for all time · test: a failed load is an error, not an empty account
 - [test] Many sessions: the trend chart ends on the newest one · test: puts the newest point at the right edge
 - [gap] Number of sets still differs between some screens: ticked, working and helper sets are counted differently
 - [gap] Hundreds of workouts: long lists have not been measured on a phone
