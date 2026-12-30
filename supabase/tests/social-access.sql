@@ -138,7 +138,7 @@ begin
   -- The tables and the inner functions are closed.
   perform pg_temp.act_as('user_soc_ann');
   foreach stmt in array array[
-    'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
+    'select * from workout_likes', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
     'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')', 'select social_viewer_of(''a'', ''b'')',
     'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
@@ -274,6 +274,56 @@ begin
   select count(*) into n from inbox_items where kind = 'follow_accepted';
   perform pg_temp.want('ann told of the yes', n::text, '1');
 
+  -- Likes: the state wanted, once per person, never my own or one I can't see.
+  perform pg_temp.want('like', social_like(w_new, true), 'ok');
+  perform pg_temp.want('like twice', social_like(w_new, true), 'ok');
+  perform pg_temp.want('counted once', social_feed() -> 0 ->> 'likes', '1');
+  perform pg_temp.want('and mine', social_workout(w_new) ->> 'liked', 'true');
+  perform pg_temp.want('like a hidden one', social_like(w_old, true), 'gone');
+  perform pg_temp.want('like nothing', social_like(gen_random_uuid(), true), 'gone');
+  perform pg_temp.want('names are not for the one who liked', social_likers(w_new)::text, '[]');
+  perform pg_temp.want('nor the count by id', social_my_likes(array[w_new])::text, '{}');
+  perform pg_temp.act_as('user_soc_cleo');
+  perform pg_temp.want('like without following', social_like(w_new, true), 'gone');
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('like my own', social_like(w_new, true), 'gone');
+  perform pg_temp.want('my likes', social_my_likes(array[w_new, w_old]) ->> w_new::text, '1');
+  perform pg_temp.want('who', social_likers(w_new) -> 0 ->> 'handle', 'zz_soc_ann');
+  perform pg_temp.want('note', (select title from inbox_items where kind = 'workout_like' and deleted_at is null), 'Ann Soctest liked New');
+  update inbox_items set read_at = now() where kind = 'workout_like';
+  reset role;
+  insert into workout_likes (workout_id, user_id, created_at) values (w_new, 'user_soc_cleo', now() + interval '1 second'), (w_new, 'user_soc_zed', now() - interval '1 day');
+  set local role authenticated;
+  perform pg_temp.want('one note for all', (select string_agg(title, '|') from inbox_items where kind = 'workout_like'), 'Cleo Soctest and 2 others liked New');
+  perform pg_temp.want('not unread again within the hour', (select (read_at is not null)::text from inbox_items where kind = 'workout_like'), 'true');
+  -- Hidden: nobody can add one, but taking back always works, and the note follows.
+  reset role;
+  update workout_logs set audience = 'only_me' where id = w_new;
+  delete from workout_likes where user_id in ('user_soc_cleo', 'user_soc_zed');
+  set local role authenticated;
+  perform pg_temp.want('note corrected', (select title from inbox_items where kind = 'workout_like'), 'Ann Soctest liked New');
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('take back', social_like(w_new, false), 'ok');
+  perform pg_temp.want('not on a hidden one', social_like(w_new, true), 'gone');
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('note gone', (select count(*)::text from inbox_items where kind = 'workout_like' and deleted_at is null), '0');
+  reset role;
+  update workout_logs set audience = null where id = w_new;
+  update inbox_items set created_at = now() - interval '2 hours' where kind = 'workout_like';
+  set local role authenticated;
+  perform pg_temp.act_as('user_soc_ann');
+  perform social_like(w_new, true);
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('an hour on it is new', (select count(*)::text from inbox_items where kind = 'workout_like' and deleted_at is null and read_at is null), '1');
+  -- A block takes the like with it.
+  begin
+    perform social_block('zz_soc_ann');
+    perform pg_temp.want('blocked: like gone', social_my_likes(array[w_new])::text, '{}');
+    raise exception 'undo the block';
+  exception when raise_exception then
+    if sqlerrm <> 'undo the block' then raise; end if;
+  end;
+
   -- Ben shares older ones too, then hides workouts altogether.
   perform pg_temp.act_as('user_soc_ben');
   perform social_set(null, null, true);
@@ -373,7 +423,9 @@ begin
   perform pg_temp.want('51st in a day', social_follow('zz_soc_cleo'), 'limit');
 
   -- Deleting an account takes everything of theirs with it.
+  insert into workout_likes (workout_id, user_id) values (w_new, 'user_soc_cleo') on conflict do nothing;
   perform purge_user_rows('user_soc_ben');
+  if exists (select 1 from workout_likes where workout_id = w_new) then raise exception 'likes outlived the workout'; end if;
   if exists (select 1 from follows where 'user_soc_ben' in (from_user, to_user)) or exists (select 1 from social_settings where user_id = 'user_soc_ben') then
     raise exception 'something survived the deletion';
   end if;

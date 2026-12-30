@@ -41,6 +41,14 @@ create index if not exists blocks_blocked_idx on public.blocks (blocked);
 -- Newest workouts of one person, for social_logs.
 create index if not exists workout_logs_user_started_idx on public.workout_logs (user_id, started_at desc, id desc)
   where ended_at is not null and deleted_at is null;
+-- One row per person and workout. Goes with the workout (cascade) and with the person (account-purge.sql).
+create table if not exists public.workout_likes (
+  workout_id uuid not null references public.workout_logs (id) on delete cascade,
+  user_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (workout_id, user_id)
+);
+create index if not exists workout_likes_user_idx on public.workout_likes (user_id, created_at desc);
 create table if not exists public.person_reports (
   id uuid primary key default gen_random_uuid(),
   reporter text not null,
@@ -59,7 +67,8 @@ alter table public.social_settings enable row level security;
 alter table public.follows enable row level security;
 alter table public.blocks enable row level security;
 alter table public.person_reports enable row level security;
-revoke all on public.social_settings, public.follows, public.blocks, public.person_reports from anon, authenticated;
+alter table public.workout_likes enable row level security;
+revoke all on public.social_settings, public.follows, public.blocks, public.person_reports, public.workout_likes from anon, authenticated;
 
 -- ---------- rules ----------
 
@@ -385,6 +394,8 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.at,
       'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.volume, 0),
+      'likes', (select count(*) from workout_likes k where k.workout_id = l.id),
+      'liked', exists (select 1 from workout_likes k where k.workout_id = l.id and k.user_id = p_me),
       'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps)
           || case when p_sets then jsonb_build_object('list', x.list) else '{}' end order by x.at, x.first, x.name)
         from lifts x where x.workout_log_id = l.id), '[]')) order by l.at desc, l.id desc), '[]')
@@ -604,6 +615,8 @@ begin
   perform social_lock(v_me, v_id);
   insert into blocks (blocker, blocked) values (v_me, v_id) on conflict do nothing;
   delete from follows where (from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me);
+  delete from workout_likes k using workout_logs w where w.id = k.workout_id
+    and ((k.user_id = v_me and w.user_id = v_id) or (k.user_id = v_id and w.user_id = v_me));
   update relationships set status = 'ended', scopes = '{}', ended_at = now(), ended_by = v_me
     where status <> 'ended' and ((from_user = v_me and to_user = v_id) or (from_user = v_id and to_user = v_me));
   update inbox_items set deleted_at = now() where deleted_at is null
@@ -645,6 +658,108 @@ begin
     'admin_person', jsonb_build_object('person', v_id), v_me);
   return true;
 end;
+$$;
+
+-- ---------- likes ----------
+
+-- One inbox note per workout, always telling how it is now: "Maya and 2 others liked Push day".
+-- Unread again at most once an hour, so liking and taking back is no way to nag.
+create or replace function public.social_like_note()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid := case when tg_op = 'DELETE' then old.workout_id else new.workout_id end;
+  v_key text := 'like:' || v_id;
+  v_owner text;
+  v_name text;
+  v_count integer;
+  v_who text;
+  v_title text;
+begin
+  -- Two people liking at once must not each count without the other.
+  perform pg_advisory_xact_lock(hashtext(v_key));
+  select user_id, name into v_owner, v_name from workout_logs where id = v_id;
+  -- The workout itself is going, and only an account being wiped does that: its inbox goes too.
+  if v_owner is null then return null; end if;
+  select count(*) into v_count from workout_likes where workout_id = v_id;
+  if v_count = 0 then
+    update inbox_items set deleted_at = coalesce(deleted_at, now()), data = data || '{"none": true}' where user_id = v_owner and dedupe_key = v_key;
+    return null;
+  end if;
+  select left(coalesce(nullif(btrim(p.name), ''), '@' || p.handle, 'Someone'), 40) into v_who
+    from workout_likes k left join profiles p on p.user_id = k.user_id where k.workout_id = v_id order by k.created_at desc, k.user_id limit 1;
+  v_title := v_who || case when v_count = 1 then '' when v_count = 2 then ' and 1 other' else ' and ' || (v_count - 1) || ' others' end
+    || ' liked ' || left(coalesce(nullif(btrim(v_name), ''), 'your workout'), 50);
+  insert into inbox_items as i (user_id, kind, title, body, link, data, dedupe_key)
+    values (v_owner, 'workout_like', v_title, '', 'workout', jsonb_build_object('workout', v_id), v_key)
+  on conflict (user_id, dedupe_key) where dedupe_key is not null do update set
+    title = excluded.title, data = excluded.data,
+    read_at = case when tg_op = 'INSERT' and i.created_at < now() - interval '1 hour' then null else i.read_at end,
+    -- Put away by its owner: back only for a new like, an hour on. Gone because nobody liked it any more: back at once.
+    deleted_at = case when i.data ? 'none' or (tg_op = 'INSERT' and i.created_at < now() - interval '1 hour') then null else i.deleted_at end,
+    created_at = case when tg_op = 'INSERT' and i.created_at < now() - interval '1 hour' then now() else i.created_at end;
+  return null;
+end;
+$$;
+drop trigger if exists social_like_note on public.workout_likes;
+create trigger social_like_note after insert or delete on public.workout_likes
+  for each row execute function public.social_like_note();
+
+-- The state wanted, not a toggle: sent twice, or late, it still ends right.
+-- ok, limit, or gone (deleted, hidden or blocked; the phone drops it quietly).
+create or replace function public.social_like(p_id uuid, p_on boolean)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+begin
+  if v_me is null or p_id is null or p_on is null then return 'gone'; end if;
+  if not p_on then
+    delete from workout_likes where workout_id = p_id and user_id = v_me;
+    return 'ok';
+  end if;
+  -- Nobody likes their own.
+  if not exists (select 1 from social_logs(v_me, null, p_id) l where l.user_id <> v_me) then return 'gone'; end if;
+  if (select count(*) from workout_likes where user_id = v_me and created_at > now() - interval '24 hours') >= 500 then return 'limit'; end if;
+  insert into workout_likes (workout_id, user_id) values (p_id, v_me) on conflict do nothing;
+  return 'ok';
+end;
+$$;
+
+-- Likes on my own workouts, for the cards the phone draws from its own data. Only those that have any.
+create or replace function public.social_my_likes(p_ids uuid[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_object_agg(x.id, x.n), '{}') from (
+    select k.workout_id as id, count(*) as n
+    from workout_likes k join workout_logs w on w.id = k.workout_id
+    where k.workout_id = any(p_ids[1:100]) and w.user_id = auth.jwt() ->> 'sub'
+    group by 1) x;
+$$;
+
+-- Who liked mine, newest first. Names are only for whoever trained; everyone else has the number.
+create or replace function public.social_likers(p_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(social_card(x.me, x.user_id) order by x.created_at desc), '[]') from (
+    select k.user_id, k.created_at, w.user_id as me
+    from workout_likes k join workout_logs w on w.id = k.workout_id
+    where k.workout_id = p_id and w.user_id = auth.jwt() ->> 'sub' and social_viewer(w.user_id, k.user_id) is not null
+    order by k.created_at desc limit 200) x;
 $$;
 
 -- ---------- where it meets the rest ----------
@@ -694,7 +809,8 @@ begin
   foreach f in array array['social_me()', 'social_set(boolean,boolean,boolean)', 'social_search(text)', 'social_person(text)',
     'social_workouts(text,timestamptz,integer)', 'social_feed(text,timestamptz,uuid,integer)', 'social_workout(uuid)',
     'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
-    'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)']::regprocedure[] loop
+    'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)',
+    'social_like(uuid,boolean)', 'social_my_likes(uuid[])', 'social_likers(uuid)']::regprocedure[] loop
     execute format('grant execute on function %s to authenticated', f);
   end loop;
 end $$;
