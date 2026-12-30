@@ -15,7 +15,7 @@
 | Doc | Purpose |
 |-----|---------|
 | [HANDOFF.md](./HANDOFF.md) | This file — current state (generated block above) + pointers |
-| [WORK-QUEUE.md](./WORK-QUEUE.md) | **The only pickup list** — batches, verify-to-close, slices, deferred |
+| [WORK-QUEUE.md](./WORK-QUEUE.md) | **What is open**, in order, one line each |
 | [ECOSYSTEM.md](./ECOSYSTEM.md) | Satellite directions + reference catalog (split only on 2nd deployable) |
 | [../ROADMAP.md](../ROADMAP.md) | Milestones P0–P4 index (thin; detail lives in milestone descriptions) |
 | [`decisions/`](./decisions/) | Standing decisions: storage/lists, account deletion, Amber port |
@@ -29,20 +29,7 @@ branch names, or schema versions into this file.
 
 ## What to do next
 
-1. Pick from [WORK-QUEUE.md](./WORK-QUEUE.md): verify-to-close rows
-   first (deploy + two-device matrix), then batches top-down, then one
-   Week-2 track.
-2. One slice per session; name it first (`Slice: rest-deeplink`); keep
-   the PR focused.
-3. Close milestone children when the matrix/smoke row passes, not on merge.
-
-## Ops still required (detail in WORK-QUEUE verify-to-close)
-
-Re-run `supabase/sync-schema.sql` (**blocking**: it creates the `sync_push`
-RPC that sync needs since #259); set the `ai-task` edge secrets
-(`CLERK_FRONTEND_API`, `GROQ_API_KEY`; it is deployed and serves a stub without a key); two-device matrix for workouts, programs,
-prefs, photos.`coach-narrate` was replaced by the generic `ai-task` function (any
-OpenAI-compatible upstream: `AI_API_KEY`, optional `AI_BASE_URL` + `AI_MODEL`).
+The top open line of [WORK-QUEUE.md](./WORK-QUEUE.md).
 
 ## Architecture constraints (do not break)
 
@@ -56,8 +43,8 @@ OpenAI-compatible upstream: `AI_API_KEY`, optional `AI_BASE_URL` + `AI_MODEL`).
 
 ## Adding docs without re-cluttering (the rule)
 
-- New *work* → a GitHub issue under its milestone, linked from
-  WORK-QUEUE. Never a new planning doc.
+- New *work* → one line in WORK-QUEUE; a GitHub issue when it needs more than three.
+  Finished lines are deleted. Never a new planning doc.
 - New *standing decision* → one dated section in
   `decisions/TECH-DECISIONS.md` (or a new file under `decisions/`).
   Revisit only on its trigger.
@@ -73,10 +60,3 @@ pnpm run test
 pnpm run compiler:check
 ```
 
-## Deferred (explicit)
-
-- #83 GC / field-level LWW / SyncClient
-- Chat coach / program generation / model keys in app
-- Public/friends (#78) and signed photo delivery (#125)
-- Native Google account sheet (#112)
-- Changing stored `total_volume` analytics (#126 — Track B owns this)
