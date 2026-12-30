@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 /**
  * Grace-period account purge (docs/decisions/ACCOUNT-DELETION.md). Called by
- * pg_cron on the 1st and 15th (supabase/account-purge.sql), never by users:
+ * pg_cron every night (supabase/account-purge.sql), never by users:
  * the bearer must match the Vault secret `account_purge_secret`.
  *
  * For each account past `purge_at`: photos (Storage), every row with its

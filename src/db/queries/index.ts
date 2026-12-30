@@ -209,8 +209,6 @@ export {
 } from './measurements';
 
 export {
-  shareWorkoutCsv,
-  shareWorkoutJson,
   shareSelectedExport,
 } from './export';
 

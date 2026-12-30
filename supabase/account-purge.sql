@@ -1,11 +1,10 @@
 -- Grace-period account purge, run inside Supabase (docs/decisions/ACCOUNT-DELETION.md).
--- pg_cron calls the `account-purge` edge function on the 1st and 15th of each
--- month; the function wipes photos (Storage API), rows (purge_user_rows), then
+-- pg_cron calls the `account-purge` edge function every night; the function wipes photos (Storage API), rows (purge_user_rows), then
 -- the Clerk user. Ships dark: the function refuses unless its
 -- ACCOUNT_DELETION_ENABLED secret is "true".
 
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 -- Deletes every row the user owns in any public table with a `user_id`
 -- column, so a new table can never be missed. account_deletions goes last
@@ -23,10 +22,12 @@ declare
   t text;
   total integer := 0;
   n integer;
+  their_handle text;
 begin
   if p_user is null or length(p_user) < 5 then
     raise exception 'purge_user_rows: bad user id';
   end if;
+  select h.handle into their_handle from public.handles h where h.user_id = p_user;
   select array_agg(c.table_name::text order by c.table_name)
     into pending
     from information_schema.columns c
@@ -70,6 +71,12 @@ begin
     get diagnostics n = row_count;
     total := total + n;
   end if;
+  -- What others got in their inbox about this person ("Sam wants to follow you").
+  if to_regclass('public.inbox_items') is not null then
+    delete from public.inbox_items where actor_id = p_user or data ->> 'handle' = their_handle;
+    get diagnostics n = row_count;
+    total := total + n;
+  end if;
   return total;
 end;
 $$;
@@ -99,12 +106,11 @@ $$;
 revoke all on function public.account_purge_secret_ok(text) from public, anon, authenticated;
 grant execute on function public.account_purge_secret_ok(text) to service_role;
 
--- Every two weeks is plenty at this scale (1st and 15th, 03:00 UTC). With the
--- 30-day grace, data is gone within 30-45 days of the request.
+-- Every night (03:00 UTC), so data is gone the night the grace period ends. Nothing due costs nothing.
 select cron.unschedule('account-purge') where exists (select 1 from cron.job where jobname = 'account-purge');
 select cron.schedule(
   'account-purge',
-  '0 3 1,15 * *',
+  '0 3 * * *',
   $job$
   select net.http_post(
     url := 'https://hgzihfjzfwdemjaeledc.supabase.co/functions/v1/account-purge',

@@ -14,7 +14,7 @@ Before it starts:
 - [ ] Build 4: freeze 1 January, build 1–2 January, check 3 January. If not ready: Build 3 plus a phone update.
 - [ ] After installing Build 4 over Build 3: app data stays small, music controls (allow, refuse, take back, music stops halfway, app reopened), rest on the lock screen, offline, an empty account.
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
-- [ ] Fix what the security and privacy report of 30 December found, once the owner picks. The report is with the owner, not here: this repository is public.
+- [ ] Pick the licence. Turn account deletion on, after one test account went through it start to end.
 - [ ] Go through [TEST-WEEK](TEST-WEEK.md) daily, with a second, brand-new account.
 - [ ] Redeploy `people`, `ai-chat`, `ai-task`, `incline-mcp`, `ai-usage` with the next phone update. Until then the live server still has the old AI rule.
 
@@ -29,6 +29,7 @@ Found on the way and fixed:
 - [x] The week's seven days moved to Progress; Home keeps one line.
 - [x] A workout left open for hours: the app asks "Still training?", and starting another one offers to save it.
 - [x] A 4 kg lift was asked to jump to 7.5; it goes to 5 now. Any exercise can have its own weight step.
+- [x] The web download stopped at 1,000 rows without saying so. Both downloads now hold routines, plans and Friends too.
 - [x] "What's new" opened over another screen when the app was started from a notification or a link.
 
 ## Next: features
@@ -38,7 +39,7 @@ Found on the way and fixed:
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
    - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
 2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
-3. **Notifications.** One plan for who sends what and when, then push. Built, but left out of Build 4 on purpose ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
+3. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
 4. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
@@ -79,6 +80,10 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 **Proof still owed**
 - Two phones, one account: sets, measures, plans, settings and photos arrive on the second, also what was logged offline ([#143](https://github.com/chrisdco/incline/issues/143)).
 - Nobody has seen these running: "Done for today" on Home, the flag on a finished plan, light mode in Ask.
+
+## After the test week
+
+A full audit of the code against good engineering practice: structure, tests, speed, security, dead code. Report first.
 
 ## After the holidays
 
