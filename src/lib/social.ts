@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAppAuth } from '@/auth/use-app-auth';
+import { NO_FRIENDS, readFriends, type ExportFriends } from '@/contracts/export/parts';
 import {
   parsePeople,
   parsePersonPage,
@@ -84,6 +85,15 @@ export function usePersonWorkouts(handle: string | null, enabled: boolean) {
     staleTime: 30_000,
     retry: 1,
   });
+}
+
+/** Every Friends list, read fresh for a download. null: couldn't reach the server. */
+export function useFriendsForExport(): () => Promise<ExportFriends | null> {
+  const { isSignedIn, getToken } = useAppAuth();
+  return () => {
+    if (!isSignedIn || (isDevAuthBypassEnabled() && !devServer())) return Promise.resolve(NO_FRIENDS);
+    return readFriends((kind) => rpc(getToken, 'social_list', { p_kind: kind })).catch(() => null);
+  };
 }
 
 export function useSocialActions() {
