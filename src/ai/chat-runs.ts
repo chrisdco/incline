@@ -85,6 +85,12 @@ export function stopChatRun(threadUuid: string): void {
   controllers.get(threadUuid)?.abort();
 }
 
+/** The phone's data is being wiped (sign-out, another account): stop every answer and forget what was waiting. */
+export function stopAllChatRuns(): void {
+  for (const ac of controllers.values()) ac.abort();
+  useChatRuns.setState({ runs: {}, ready: null });
+}
+
 /** A screen started showing a thread: count it, and its answer is no longer unseen. */
 export function viewThread(threadUuid: string): () => void {
   useChatRuns.setState((s) => ({
