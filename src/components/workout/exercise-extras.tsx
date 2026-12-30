@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Pressable, TextInput, View } from 'react-native';
+import { AppState, Pressable, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { MessageSquarePlus } from 'lucide-react-native';
 
@@ -19,7 +19,8 @@ import type { Unit } from '@/db/types';
 /**
  * Per-exercise session note (Hevy parity). Reads its note from the session's
  * shared notes query (one query for every block, never per row), saves on
- * blur, blank notes delete the row. Local-only (no outbox).
+ * blur, when the editor goes away (folded, skipped, screen left) and when the
+ * app goes to the background. Blank notes delete the row. Local-only (no outbox).
  */
 export function ExerciseNoteField({
   logId,
@@ -37,27 +38,46 @@ export function ExerciseNoteField({
   const { data: notes } = useQuery(sessionNotesQuery(logId));
   const saved = notes?.[exerciseId] ?? '';
   const [editing, setEditing] = useState(startEditing);
-  const [draft, setDraft] = useState(() => (startEditing ? saved : ''));
+  /** Null until something is typed: the editor then shows the stored note. */
+  const [draft, setDraft] = useState<string | null>(null);
+  /** Typed and not saved yet. */
+  const unsaved = useRef<string | null>(null);
   // Shown until the shared query settles, so the row never pops in (#204).
   const [optimistic, setOptimistic] = useState<string | null>(null);
   const note = optimistic ?? saved;
   const { toast } = useToast();
 
   const save = () => {
-    const next = draft.trim();
-    setOptimistic(next);
-    saveSessionExerciseNote(logId, exerciseId, draft).then(
+    const text = unsaved.current;
+    if (text == null) return;
+    unsaved.current = null;
+    setOptimistic(text.trim());
+    saveSessionExerciseNote(logId, exerciseId, text).then(
       () => setOptimistic(null),
       () => {
         setOptimistic(null);
-        toast({ title: 'Couldn’t save the note', description: 'Your text is still in the editor.', variant: 'destructive' });
+        // Still to save, unless something newer was typed meanwhile.
+        if (unsaved.current == null) unsaved.current = text;
+        toast({ title: 'Couldn’t save the note', description: text.trim().slice(0, 80) || undefined, variant: 'destructive' });
         setEditing(true);
       },
     );
   };
 
+  const saveOnLeave = useEffectEvent(save);
+  useEffect(() => {
+    if (!editing) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') saveOnLeave();
+    });
+    return () => {
+      sub.remove();
+      saveOnLeave();
+    };
+  }, [editing]);
+
   const open = () => {
-    setDraft(note);
+    setDraft(null);
     setEditing(true);
   };
 
@@ -87,8 +107,11 @@ export function ExerciseNoteField({
       exiting={FadeOut.duration(motionDuration.feedback)}
       className="gap-1 rounded-xl bg-muted/60 px-3 py-2">
       <TextInput
-        value={draft}
-        onChangeText={setDraft}
+        value={draft ?? note}
+        onChangeText={(text) => {
+          unsaved.current = text;
+          setDraft(text);
+        }}
         // No autoFocus: focusing on mount pops the keyboard and yanks scroll
         // the instant "Add note" is tapped. Editor opens in place (position
         // stays); keyboard + minimal OS scroll happen on tap into the field.
