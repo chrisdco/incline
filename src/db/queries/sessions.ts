@@ -1,4 +1,5 @@
 import { asRepQuality, type RepQuality } from '@/contracts/coaching/rep-quality';
+import type { Audience } from '@/contracts/social/visibility';
 import { addDays } from '@/contracts/plans/plan-progress';
 import { comebackLoad } from '@/contracts/plans/crowds';
 import { lightSets } from '@/contracts/plans/plan-adapt';
@@ -602,6 +603,14 @@ export async function setWorkoutGym(logId: number, gymUuid: string | null): Prom
     await tx.runAsync('UPDATE workout_logs SET gym_uuid = ?, updated_at = ? WHERE id = ?', gymUuid, Date.now(), logId);
     await enqueueLogUpsert(tx, logId);
     await writeCurrentGymTx(tx, gymUuid);
+  });
+}
+
+/** Who sees this one workout; null follows Privacy. */
+export async function setWorkoutAudience(logId: number, audience: Audience | null): Promise<void> {
+  await mutate(['workout_logs'], async (tx) => {
+    await tx.runAsync('UPDATE workout_logs SET audience = ?, updated_at = ? WHERE id = ?', audience, Date.now(), logId);
+    await enqueueLogUpsert(tx, logId);
   });
 }
 

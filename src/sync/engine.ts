@@ -424,12 +424,16 @@ async function writeRemoteRow(
     // A cloud without the 022 column sends no key: keep the local tag.
     const hasGym = 'gym_uuid' in remote;
     const gymUuid = remote.gym_uuid ? asStr(remote.gym_uuid) : null;
+    const hasAudience = 'audience' in remote;
+    const audience = remote.audience ? asStr(remote.audience) : null;
     if (local) {
       await db.runAsync(
-        `UPDATE workout_logs SET template_id = ?, gym_uuid = CASE WHEN ? THEN ? ELSE gym_uuid END, name = ?, started_at = ?, ended_at = ?, duration_seconds = ?, total_volume = ?, unit = ?, notes = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+        `UPDATE workout_logs SET template_id = ?, gym_uuid = CASE WHEN ? THEN ? ELSE gym_uuid END, audience = CASE WHEN ? THEN ? ELSE audience END, name = ?, started_at = ?, ended_at = ?, duration_seconds = ?, total_volume = ?, unit = ?, notes = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
         templateId,
         hasGym ? 1 : 0,
         gymUuid,
+        hasAudience ? 1 : 0,
+        audience,
         asStr(remote.name),
         startedAt,
         endedAt,
@@ -444,10 +448,11 @@ async function writeRemoteRow(
     } else if (!deletedAt) {
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
-        `INSERT INTO workout_logs (template_id, gym_uuid, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, uuid, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO workout_logs (template_id, gym_uuid, audience, name, started_at, ended_at, duration_seconds, total_volume, unit, notes, uuid, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         templateId,
         gymUuid,
+        audience,
         asStr(remote.name),
         startedAt,
         endedAt,

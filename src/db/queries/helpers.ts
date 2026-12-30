@@ -1,6 +1,6 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { twinOf } from '@/contracts/catalog/same-lift';
-import { DEFAULT_ACCOUNT_VISIBILITY, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
+import { DEFAULT_ACCOUNT_VISIBILITY, isAccountVisibility, isAudience, resolveVisibility } from '@/contracts/social/visibility';
 import { PINNED_LIFTS_MAX } from '@/contracts/social/profile';
 import { openDatabase } from '../client';
 import type { Tx } from '../write';
@@ -118,6 +118,8 @@ export interface LogRow {
   notes: string;
   /** 022: gyms.uuid; absent on rows read before the migration. */
   gym_uuid?: string | null;
+  /** 035: who sees this one; null = Privacy. */
+  audience?: string | null;
   uuid: string | null;
   deleted_at: number | null;
   created_at: number;
@@ -351,6 +353,7 @@ export function mapLog(r: LogRow): WorkoutLog {
     updatedAt: r.updated_at,
     isComplete: r.ended_at != null,
     gymUuid: r.gym_uuid ?? null,
+    audience: isAudience(r.audience) ? r.audience : r.audience ? 'only_me' : null,
   };
 }
 

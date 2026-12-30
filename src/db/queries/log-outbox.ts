@@ -24,6 +24,7 @@ export async function enqueueLogUpserts(tx: Tx, logIds: number[]): Promise<void>
       {
         template_uuid: log.template_uuid,
         gym_uuid: log.gym_uuid ?? null,
+        audience: log.audience ?? null,
         name: log.name,
         started_at: log.started_at,
         ended_at: log.ended_at,

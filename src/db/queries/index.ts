@@ -95,6 +95,7 @@ export {
   replaceExerciseInWorkout,
   reorderWorkoutExercises,
   updateWorkoutNotes,
+  setWorkoutAudience,
   setWorkoutGym,
   retimeWorkoutLog,
   finishWorkout,

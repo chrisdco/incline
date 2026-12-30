@@ -25,7 +25,8 @@ export type FeatureKey = (typeof FEATURES)[number];
 export type AccessStatus = 'active' | 'suspended';
 
 const ALL: readonly FeatureKey[] = FEATURES;
-const SOCIAL: readonly FeatureKey[] = ['social.feed', 'social.follow', 'share.copy'];
+/** The feed and copying are the owner's until walked with two accounts (NEXT-FEATURES.md); then add them here. */
+const SOCIAL: readonly FeatureKey[] = ['social.follow'];
 
 /** Everything that sends training to an AI. */
 export const AI_FEATURES: readonly FeatureKey[] = ['ai.ask', 'ai.narrate', 'ai.plans', 'ai.memory', 'mcp'];
