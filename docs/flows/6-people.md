@@ -20,6 +20,8 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 
 - [test] App and server give the same answer to who sees what · test: the server is tested against every answer canSee gives
 - [walk] Turn it on, answer a request, find someone, follow and read a workout · walk: friends
+- [walk] Opening someone while my own Friends is off says so, and leads to turning it on · walk: friends
+- [test] A shared username opens that person; going public says who is let in · test: shares a username with a link that opens that person · test: says who is let in before an account goes public
 - [test] The button always says where I stand, and asks before something is lost · test: names where I stand with someone · test: asks before something is lost
 - [test] An inbox note opens the person or the requests · test: notes open the person or the requests, and never a made-up route
 - [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never

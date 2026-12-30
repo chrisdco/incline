@@ -16,7 +16,11 @@ export const WALKS = {
     await me.shot('off');
     await me.tap('Turn on Friends');
     await me.see('Requests');
+    await me.see('Share your username');
     await me.shot('on');
+    await me.tap('Following');
+    await me.tap('Find people');
+    await me.see('Share your username');
     await me.tap('Requests');
     await me.see('wants to follow you');
     await me.shot('requests');
@@ -43,7 +47,10 @@ export const WALKS = {
     await me.open('/privacy');
     await me.see('Friends is off');
     await me.open('/people/nobody_here');
-    await me.see('This profile isn’t available');
+    await me.see('Turn it on to see profiles');
+    await me.shot('while-off');
+    await me.tap('Open Friends');
+    await me.see('Train with friends');
   },
 
   async 'first-workout'(me) {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { FeatureOff } from "@/components/feature-off";
 import { IntentLink } from "@/components/intent-link";
-import { FollowButton, FriendsSwitches, TurnOnFriends } from "@/components/people";
+import { FollowButton, FriendsSwitches, ShareUsername, TurnOnFriends } from "@/components/people";
 import { PersonRow } from "@/components/person-row";
 import { Beta, EmptyState, PageHeader, ROW_LINK, ROWS, SectionTitle } from "@/components/ui";
 import { getMyAccess } from "@/lib/access";
@@ -54,6 +54,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <li key={k}><IntentLink href={`/people/list/${k}`} className={ROW_LINK}><span className="text-sm font-medium">{PEOPLE_LIST_COPY[k].title}</span><span className="text-sm tabular-nums text-zinc-500">{counts[k] ?? "›"}</span></IntentLink></li>
         ))}
       </ul>
+      {me.handle ? <ShareUsername handle={me.handle} /> : null}
       <section><SectionTitle>Who can find you</SectionTitle><FriendsSwitches me={me} /></section>
     </div>
   );
