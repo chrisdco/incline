@@ -12,7 +12,7 @@ What is open, in order. One line each: what a person gets, and the link that has
 Before it starts:
 
 - [ ] Build 4: freeze 1 January, build 1–2 January, check 3 January. If not ready: Build 3 plus a phone update.
-- [ ] Bring what was merged since into `release/build-4`.
+- [ ] After installing Build 4 over Build 3: app data stays small, music controls (allow, refuse, take back, music stops halfway, app reopened), rest on the lock screen, offline, an empty account.
 - [ ] Speed on the Samsung A33, measured before anything is changed: cold start, opening a workout, ticking a set, long history.
 - [ ] Security and privacy report, ranked by risk. Report first, fix after.
 - [ ] A short daily checklist, with a second, brand-new account.
@@ -38,7 +38,7 @@ Found on the way and fixed:
    - Your own workouts as a feed, then friends' (`feed-mine`, `social-feed`), then copy a workout or routine with credit (`share-copy`).
    - Photo and banner online instead of only on the phone (`profile-media`); who sees one workout (`profile-item-visibility`).
 2. **Coaching a friend.** The link is built, never walked with two accounts. Then plan proposals (`coach-plans`) and messages with block and report.
-3. **Notifications.** One plan for who sends what and when, then push (needs a native build).
+3. **Notifications.** One plan for who sends what and when, then push. Built and hidden in Build 4 ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
 4. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
