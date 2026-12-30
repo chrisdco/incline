@@ -39,14 +39,20 @@ features until it is over, unless the owner asks.
 - [x] The keyboard covered the row being typed in on Android.
 - [x] A finished exercise you opened could not be closed again.
 - [x] Home's recent workouts are full cards again; routine rows say less.
+- [x] Feature switches: with AI plans off (every new account) the AI box on
+  routines and plans still showed and led to a "Turn on AI" button that could
+  not help. Hidden now, and old links into a switched-off part say so.
 
 **Open**
-- [ ] Days at the top of Home: keep, move or replace. Waits for the owner's reference.
+- [ ] The week: seven days moved from Home to the top of Progress, Home keeps one
+  line. Waits for the owner's look.
 - [ ] A number pad of our own (next set, plates): decide after the week.
 - [ ] Exercise filters: look at how other apps do it, after the week.
 - [ ] Notifications: one plan for who sends what, and when, before push is switched on.
 - [ ] Redeploy `ai-chat`, `incline-mcp`, `ai-task` together with the next phone update.
-- [ ] Before the week: feature switches, speed on the A33, security report, daily checklist.
+- [ ] No switch yet: coach links, messages, photos in Ask, Health, widgets. Decide which get one
+  (`src/contracts/access/features.ts`).
+- [ ] Before the week: speed on the A33, security report, daily checklist.
 
 ## Now: finish, then one pass at a time (owner, 2026-12-22)
 
