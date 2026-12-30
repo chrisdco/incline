@@ -97,6 +97,8 @@ declare
   w_old uuid := gen_random_uuid();
   w_new uuid := gen_random_uuid();
   w_open uuid := gen_random_uuid();
+  w_twin uuid := gen_random_uuid();
+  w_ahead uuid := gen_random_uuid();
 begin
   select count(*) into n from can_see where social_can_see(viewer, account, section, item) is distinct from ok;
   perform pg_temp.want('truth table rows that differ', n::text, '0');
@@ -139,7 +141,8 @@ begin
     'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
     'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')',
-    'select social_state(''a'', ''b'')', 'select social_blocked(''a'', ''b'')', 'select social_on(''user_soc_ben'')'
+    'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
+    'select social_workout_rows(''user_soc_ben'', ''user_soc_ben'', null, null, null, 1, true)', 'select social_blocked(''a'', ''b'')', 'select social_on(''user_soc_ben'')'
   ] loop
     refused := false;
     begin execute stmt; exception when insufficient_privilege then refused := true; end;
@@ -160,6 +163,8 @@ begin
   perform pg_temp.want('ben goal', social_person('zz_soc_ben') ->> 'goal', null);
   perform pg_temp.want('ben count', social_person('zz_soc_ben') ->> 'workouts', null);
   perform pg_temp.want('ben workouts', social_workouts('zz_soc_ben')::text, '[]');
+  perform pg_temp.want('ben''s one workout', social_workout(w_new)::text, null);
+  perform pg_temp.want('feed before following', social_feed()::text, '[]');
 
   -- Asking. Twice is once.
   perform pg_temp.want('ask', social_follow('@ZZ_soc_ben'), 'requested');
@@ -205,6 +210,67 @@ begin
   perform pg_temp.want('best reps', social_workouts() -> 0 -> 'exercises' -> 0 ->> 'reps', '8');
   if social_workouts()::text ~ 'secret|user_soc' then raise exception 'a workout shows too much'; end if;
   perform pg_temp.want('older page', social_workouts(null, now() - interval '3 days')::text, '[]');
+
+  -- The feed and one workout: same rules, every set but warm-ups and open ones.
+  perform pg_temp.want('feed', social_feed() -> 0 ->> 'name', 'New');
+  perform pg_temp.want('feed has no sets', (social_feed() -> 0 -> 'exercises' -> 0 ? 'list')::text, 'false');
+  perform pg_temp.want('every set', social_workout(w_new) -> 'exercises' -> 0 ->> 'list', '[{"kind": "working", "reps": 5, "weight": 60}, {"kind": "working", "reps": 8, "weight": 60}]');
+  if social_workout(w_new)::text ~ 'secret|user_soc' then raise exception 'one workout shows too much'; end if;
+  perform pg_temp.want('from before he shared', social_workout(w_old)::text, null);
+  perform pg_temp.want('still running', social_workout(w_open)::text, null);
+  perform pg_temp.want('no such workout', social_workout(gen_random_uuid())::text, null);
+
+  -- One workout hidden, or shared while the rest is not. An unknown word is nobody.
+  reset role;
+  foreach u in array array['only_me', 'someone_new'] loop
+    update workout_logs set audience = u where id = w_new;
+    set local role authenticated;
+    perform pg_temp.want('hidden from the list: ' || u, social_workouts('zz_soc_ben')::text, '[]');
+    perform pg_temp.want('hidden from the feed: ' || u, social_feed()::text, '[]');
+    perform pg_temp.want('hidden page: ' || u, social_workout(w_new)::text, null);
+    perform pg_temp.want('not counted: ' || u, social_person('zz_soc_ben') ->> 'workouts', '0');
+    reset role;
+  end loop;
+  update workout_logs set audience = 'followers' where id = w_new;
+  update profiles set visibility = '{"workouts":"only_me"}' where user_id = 'user_soc_ben';
+  set local role authenticated;
+  perform pg_temp.want('one shared, the rest not', social_feed() -> 0 ->> 'name', 'New');
+  perform pg_temp.want('and counted', social_person('zz_soc_ben') ->> 'workouts', '1');
+  perform pg_temp.act_as('user_soc_cleo');
+  perform pg_temp.want('not for someone who doesn''t follow', social_workout(w_new)::text, null);
+  reset role;
+  -- Private account, one workout for everyone: the stricter wins.
+  update workout_logs set audience = 'everyone' where id = w_new;
+  set local role authenticated;
+  perform pg_temp.want('private account caps it', social_workout(w_new)::text, null);
+  reset role;
+  update workout_logs set audience = null where id = w_new;
+  update profiles set visibility = '{}' where user_id = 'user_soc_ben';
+
+  -- Two at the same moment, and one from a phone whose clock is ahead.
+  insert into workout_logs (id, user_id, name, started_at, ended_at, duration_seconds, total_volume, created_at, updated_at)
+    select x.id, 'user_soc_ben', x.name, x.at, x.at + interval '1 hour', 3600, 1, now(), now()
+    from (values (w_twin, 'Twin', (select started_at from workout_logs where id = w_new)), (w_ahead, 'Ahead', now() + interval '3 days')) x(id, name, at);
+  set local role authenticated;
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('ahead counts as now', ((social_feed() -> 0 ->> 'started_at')::timestamptz <= now())::text, 'true');
+  declare
+    page jsonb;
+    seen text[] := '{}';
+    last jsonb;
+  begin
+    loop
+      page := social_feed(null, (last ->> 'started_at')::timestamptz, (last ->> 'id')::uuid, 1);
+      exit when page = '[]' or array_length(seen, 1) > 5;
+      last := page -> 0;
+      seen := seen || (last ->> 'name');
+    end loop;
+    perform pg_temp.want('one by one, none skipped or twice', (select string_agg(x, ',' order by x) from unnest(seen) x), 'Ahead,New,Twin');
+  end;
+  reset role;
+  delete from workout_logs where id in (w_twin, w_ahead);
+  set local role authenticated;
+
   select count(*) into n from inbox_items where kind = 'follow_accepted';
   perform pg_temp.want('ann told of the yes', n::text, '1');
 
@@ -218,6 +284,7 @@ begin
   set local role authenticated;
   perform pg_temp.want('hidden workouts', social_workouts('zz_soc_ben')::text, '[]');
   perform pg_temp.want('hidden count', social_person('zz_soc_ben') ->> 'workouts', null);
+  perform pg_temp.want('hidden feed', social_feed()::text, '[]');
 
   -- Not found by name: only by the exact username. Someone I already follow is in my list anyway.
   perform pg_temp.act_as('user_soc_cleo'); perform social_set(null, false);
@@ -295,6 +362,8 @@ begin
   perform pg_temp.act_as(null);
   perform pg_temp.want('me signed out', social_me()::text, null);
   perform pg_temp.want('follow signed out', social_follow('zz_soc_ben'), 'off');
+  perform pg_temp.want('feed signed out', social_feed()::text, '[]');
+  perform pg_temp.want('workout signed out', social_workout(w_new)::text, null);
   perform pg_temp.want('person signed out', social_person('zz_soc_ben')::text, null);
 
   reset role;

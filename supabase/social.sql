@@ -49,6 +49,9 @@ create table if not exists public.person_reports (
 );
 create index if not exists person_reports_open_idx on public.person_reports (created_at desc) where closed_at is null;
 
+-- Also in sync-schema.sql: who sees one workout. Null = what Privacy says.
+alter table public.workout_logs add column if not exists audience text;
+
 alter table public.social_settings enable row level security;
 alter table public.follows enable row level security;
 alter table public.blocks enable row level security;
@@ -205,6 +208,7 @@ as $$
     'handle', (select handle from profiles where user_id = me.id),
     'findable', coalesce((select findable from social_settings where user_id = me.id), true),
     'share_older', coalesce((select share_older from social_settings where user_id = me.id), false),
+    'since', (select started_at from social_settings where user_id = me.id),
     'requests', (select count(*) from follows f where f.to_user = me.id and f.status = 'pending' and social_on(f.from_user)),
     'followers', (select count(*) from follows f where f.to_user = me.id and f.status = 'active' and social_on(f.from_user)),
     'following', (select count(*) from follows f where f.from_user = me.id and f.status = 'active' and social_on(f.to_user)))
@@ -290,15 +294,74 @@ begin
   return social_card(v_me, v_id) || jsonb_build_object(
     'bio', v_p.bio,
     'goal', case when social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'goal')) then v_p.goal end,
-    'workouts', case when social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'workouts')) then
-      (select count(*) from workout_logs w join social_settings s on s.user_id = w.user_id
-        where w.user_id = v_id and w.ended_at is not null and w.deleted_at is null and (s.share_older or w.started_at >= s.started_at)) end,
+    -- A number when workouts are shared, or when single ones are.
+    'workouts', (select case when count(*) > 0 or social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'workouts')) then count(*) end
+      from social_logs(v_me, v_id)),
     'followers', case when v_counts then (select count(*) from follows where to_user = v_id and status = 'active' and social_on(from_user)) end,
     'following', case when v_counts then (select count(*) from follows where from_user = v_id and status = 'active' and social_on(to_user)) end);
 end;
 $$;
 
--- One person's workouts, or everyone I follow (p_handle null). Field by field: never notes, photos, gym or effort.
+-- Every workout p_me may read, newest first: one person's (p_one), a single one (p_id), or everyone I follow.
+-- The one place that decides it; the functions below only choose what to show of them.
+-- A phone with its clock ahead counts as now, or it would sit on top for days.
+create or replace function public.social_logs(p_me text, p_one text default null, p_id uuid default null,
+  p_before timestamptz default null, p_before_id uuid default null, p_limit integer default null)
+returns table (id uuid, user_id text, handle text, person text, name text, at timestamptz, duration_seconds integer, volume double precision)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with people as materialized (
+    select p.user_id, p.handle, p.name, p.account_visibility, s.started_at, s.share_older,
+      social_viewer(p_me, p.user_id) as viewer, social_audience(p.visibility, 'workouts') as section
+    from profiles p join social_settings s on s.user_id = p.user_id
+    where case
+      when p_id is not null then p.user_id = (select w.user_id from workout_logs w where w.id = p_id)
+      when p_one is not null then p.user_id = p_one
+      else p.user_id in (select f.to_user from follows f where f.from_user = p_me and f.status = 'active') end
+  )
+  select w.id, w.user_id, o.handle, o.name, w.name, least(w.started_at, now()), w.duration_seconds, w.total_volume
+  from people o join workout_logs w on w.user_id = o.user_id
+  where social_can_see(o.viewer, o.account_visibility, o.section, w.audience)
+    and w.ended_at is not null and w.deleted_at is null and (o.share_older or w.started_at >= o.started_at)
+    and (p_id is null or w.id = p_id)
+    and (p_before is null or least(w.started_at, now()) < p_before or (least(w.started_at, now()) = p_before and w.id < p_before_id))
+  order by 6 desc, 1 desc limit p_limit;
+$$;
+
+-- Field by field: never notes, photos, gym or effort. p_sets adds every set, for the page of one workout.
+create or replace function public.social_workout_rows(p_me text, p_one text, p_id uuid, p_before timestamptz, p_before_id uuid, p_limit integer, p_sets boolean)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with logs as materialized (
+    select * from social_logs(p_me, p_one, p_id, p_before, p_before_id, least(greatest(coalesce(p_limit, 20), 1), 50))
+  ), lifts as (
+    select e.workout_log_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
+      count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
+      (array_agg(e.reps order by e.weight desc nulls last, e.reps desc))[1] as reps,
+      case when p_sets then jsonb_agg(jsonb_build_object('kind', coalesce(e.set_type, 'working'), 'weight', e.weight, 'reps', e.reps) order by e.set_index, e.created_at) end as list
+    from set_entries e
+      join logs l on l.id = e.workout_log_id and l.user_id = e.user_id
+      left join exercises c on e.ref_type = 'catalog' and c.external_id = e.catalog_external_id
+      left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id and u.user_id = e.user_id
+    where e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
+    group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.at,
+      'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.volume, 0),
+      'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps)
+          || case when p_sets then jsonb_build_object('list', x.list) else '{}' end order by x.at, x.first, x.name)
+        from lifts x where x.workout_log_id = l.id), '[]')) order by l.at desc, l.id desc), '[]')
+  from logs l;
+$$;
+
+-- One person's workouts, or everyone I follow (p_handle null). Build 4 calls this one: keep its arguments.
 create or replace function public.social_workouts(p_handle text default null, p_before timestamptz default null, p_limit integer default 20)
 returns jsonb
 language plpgsql
@@ -311,34 +374,40 @@ declare
   v_one text := social_user(p_handle);
 begin
   if v_me is null or (p_handle is not null and v_one is null) then return '[]'; end if;
-  return coalesce((
-    with people as (
-      select p.user_id, p.handle, p.name, s.started_at, s.share_older
-      from profiles p join social_settings s on s.user_id = p.user_id
-      where (p.user_id = v_one or (p_handle is null and p.user_id in (select to_user from follows where from_user = v_me and status = 'active')))
-        and social_can_see(social_viewer(v_me, p.user_id), p.account_visibility, social_audience(p.visibility, 'workouts'))
-    ), logs as (
-      select w.id, w.user_id, w.name, w.started_at, w.duration_seconds, w.total_volume, o.handle, o.name as person
-      from workout_logs w join people o on o.user_id = w.user_id
-      where w.ended_at is not null and w.deleted_at is null and (o.share_older or w.started_at >= o.started_at)
-        and w.started_at < coalesce(p_before, 'infinity')
-      order by w.started_at desc limit least(greatest(coalesce(p_limit, 20), 1), 50)
-    ), lifts as (
-      select e.workout_log_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
-        count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
-        (array_agg(e.reps order by e.weight desc nulls last, e.reps desc))[1] as reps
-      from set_entries e
-        join logs l on l.id = e.workout_log_id and l.user_id = e.user_id
-        left join exercises c on e.ref_type = 'catalog' and c.external_id = e.catalog_external_id
-        left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id and u.user_id = e.user_id
-      where e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
-      group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
-    )
-    select jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.started_at,
-        'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.total_volume, 0),
-        'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps) order by x.at, x.first, x.name)
-          from lifts x where x.workout_log_id = l.id), '[]')) order by l.started_at desc)
-    from logs l), '[]');
+  return social_workout_rows(v_me, v_one, null, p_before, null, p_limit, false);
+end;
+$$;
+
+-- The same, paged by time and id: two workouts that started at the same moment are both shown.
+create or replace function public.social_feed(p_handle text default null, p_before timestamptz default null, p_before_id uuid default null, p_limit integer default 20)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+  v_one text := social_user(p_handle);
+begin
+  if v_me is null or (p_handle is not null and v_one is null) then return '[]'; end if;
+  return social_workout_rows(v_me, v_one, null, p_before, p_before_id, p_limit, false);
+end;
+$$;
+
+-- One workout with every set. Null: gone, or not for me; the two are never told apart.
+create or replace function public.social_workout(p_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+begin
+  if v_me is null or p_id is null then return null; end if;
+  return social_workout_rows(v_me, null, p_id, null, null, 1, true) -> 0;
 end;
 $$;
 
@@ -593,7 +662,8 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['social_me()', 'social_set(boolean,boolean,boolean)', 'social_search(text)', 'social_person(text)',
-    'social_workouts(text,timestamptz,integer)', 'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
+    'social_workouts(text,timestamptz,integer)', 'social_feed(text,timestamptz,uuid,integer)', 'social_workout(uuid)',
+    'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
     'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)']::regprocedure[] loop
     execute format('grant execute on function %s to authenticated', f);
   end loop;

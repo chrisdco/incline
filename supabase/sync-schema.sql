@@ -164,6 +164,9 @@ CREATE INDEX IF NOT EXISTS idx_gyms_user_updated
   ON gyms (user_id, updated_at);
 
 ALTER TABLE workout_logs ADD COLUMN IF NOT EXISTS gym_uuid TEXT;
+-- Who sees this one workout ('everyone', 'followers', 'only_me'). NULL = what Privacy says.
+-- No check: an unknown word from a newer app reads as nobody (social_can_see), and must not block syncing.
+ALTER TABLE workout_logs ADD COLUMN IF NOT EXISTS audience TEXT;
 
 -- Progression decisions (docs/decisions/PROGRESSION.md §4; supabase/progression.sql)
 CREATE TABLE IF NOT EXISTS progression_decisions (
