@@ -75,7 +75,7 @@ export const WALKS = {
     await me.tap('Followers can see this. Change');
     await me.shot('who-sees');
     await me.tap('Only me');
-    await me.see('Only you can see this');
+    await me.see('Not shared with friends');
     await me.tap('Done', { exact: true });
     await me.see('Leo Brandt');
     await me.see('You');

@@ -140,7 +140,7 @@ begin
   foreach stmt in array array[
     'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
-    'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')',
+    'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')', 'select social_viewer_of(''a'', ''b'')',
     'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
     'select social_workout_rows(''user_soc_ben'', ''user_soc_ben'', null, null, null, 1, true)', 'select social_blocked(''a'', ''b'')', 'select social_on(''user_soc_ben'')'
   ] loop

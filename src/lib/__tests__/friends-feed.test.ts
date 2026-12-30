@@ -20,6 +20,10 @@ describe('friends feed: two lists as one', () => {
     expect(merge([9, 5], true, [8, 2], false)).toEqual({ order: 'me9 8 me5', load: { mine: true, theirs: false } });
     expect(merge([9, 5], true, [8, 7], true)).toEqual({ order: 'me9 8 7', load: { mine: false, theirs: true } });
   });
+  it('shows all of mine when their older ones cannot be read', () => {
+    // friends-feed.tsx passes `more: false` for a list that is stuck.
+    expect(merge([9, 5, 1], false, [8, 7], false).order).toBe('me9 8 7 me5 me1');
+  });
   it('shows mine while the friends are still on their way', () => {
     expect(merge([9, 5], false, [], false).order).toBe('me9 me5');
     expect(merge([9, 5], false, [], true)).toEqual({ order: 'me9 me5', load: { mine: false, theirs: true } });
@@ -31,9 +35,9 @@ describe('friends feed: who sees one workout', () => {
   const says = (w: Partial<WorkoutAudience>) => whoSees({ ...base, ...w });
   it('follows Privacy until the workout has its own choice', () => {
     expect(says({})).toBe('Followers can see this');
-    expect(says({ section: 'only_me' })).toBe('Only you can see this');
+    expect(says({ section: 'only_me' })).toBe('Not shared with friends');
     expect(says({ section: 'only_me', item: 'followers' })).toBe('Followers can see this');
-    expect(says({ item: 'only_me' })).toBe('Only you can see this');
+    expect(says({ item: 'only_me' })).toBe('Not shared with friends');
   });
   it('a private account is never open to everyone, and says so', () => {
     expect(says({ section: 'everyone' })).toBe('Followers can see this');

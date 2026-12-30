@@ -38,6 +38,9 @@ create table if not exists public.blocks (
   check (blocker <> blocked)
 );
 create index if not exists blocks_blocked_idx on public.blocks (blocked);
+-- Newest workouts of one person, for social_logs.
+create index if not exists workout_logs_user_started_idx on public.workout_logs (user_id, started_at desc, id desc)
+  where ended_at is not null and deleted_at is null;
 create table if not exists public.person_reports (
   id uuid primary key default gen_random_uuid(),
   reporter text not null,
@@ -132,6 +135,22 @@ as $$
   select exists (select 1 from blocks where (blocker = p_a and blocked = p_b) or (blocker = p_b and blocked = p_a));
 $$;
 
+-- What a viewer who is on is to someone. A list checks the viewer once, not per person.
+create or replace function public.social_viewer_of(p_viewer text, p_owner text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when not social_on(p_owner) then null
+    when p_viewer = p_owner then 'self'
+    when social_blocked(p_viewer, p_owner) then null
+    when exists (select 1 from follows where from_user = p_viewer and to_user = p_owner and status = 'active') then 'follower'
+    else 'signed_in' end;
+$$;
+
 -- self, follower, signed_in, or null: they don't exist for each other.
 create or replace function public.social_viewer(p_viewer text, p_owner text)
 returns text
@@ -140,12 +159,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select case
-    when p_viewer is null or not social_on(p_viewer) or not social_on(p_owner) then null
-    when p_viewer = p_owner then 'self'
-    when social_blocked(p_viewer, p_owner) then null
-    when exists (select 1 from follows where from_user = p_viewer and to_user = p_owner and status = 'active') then 'follower'
-    else 'signed_in' end;
+  select case when p_viewer is not null and social_on(p_viewer) then social_viewer_of(p_viewer, p_owner) end;
 $$;
 
 -- An old handle still leads to its owner while it is held.
@@ -305,30 +319,46 @@ $$;
 -- Every workout p_me may read, newest first: one person's (p_one), a single one (p_id), or everyone I follow.
 -- The one place that decides it; the functions below only choose what to show of them.
 -- A phone with its clock ahead counts as now, or it would sit on top for days.
+-- Takes the newest p_limit of each person by index and merges those: a page never reads whole histories.
 create or replace function public.social_logs(p_me text, p_one text default null, p_id uuid default null,
   p_before timestamptz default null, p_before_id uuid default null, p_limit integer default null)
 returns table (id uuid, user_id text, handle text, person text, name text, at timestamptz, duration_seconds integer, volume double precision)
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
+declare
+  v_people text[];
+begin
+  if p_me is null or not social_on(p_me) then return; end if;
+  if p_id is not null then
+    v_people := array(select w.user_id from workout_logs w where w.id = p_id);
+  elsif p_one is not null then
+    v_people := array[p_one];
+  else
+    v_people := array(select f.to_user from follows f where f.from_user = p_me and f.status = 'active');
+  end if;
+  return query
   with people as materialized (
     select p.user_id, p.handle, p.name, p.account_visibility, s.started_at, s.share_older,
-      social_viewer(p_me, p.user_id) as viewer, social_audience(p.visibility, 'workouts') as section
+      social_viewer_of(p_me, p.user_id) as viewer, social_audience(p.visibility, 'workouts') as section
     from profiles p join social_settings s on s.user_id = p.user_id
-    where case
-      when p_id is not null then p.user_id = (select w.user_id from workout_logs w where w.id = p_id)
-      when p_one is not null then p.user_id = p_one
-      else p.user_id in (select f.to_user from follows f where f.from_user = p_me and f.status = 'active') end
+    where p.user_id = any(v_people)
   )
   select w.id, w.user_id, o.handle, o.name, w.name, least(w.started_at, now()), w.duration_seconds, w.total_volume
-  from people o join workout_logs w on w.user_id = o.user_id
-  where social_can_see(o.viewer, o.account_visibility, o.section, w.audience)
-    and w.ended_at is not null and w.deleted_at is null and (o.share_older or w.started_at >= o.started_at)
-    and (p_id is null or w.id = p_id)
-    and (p_before is null or least(w.started_at, now()) < p_before or (least(w.started_at, now()) = p_before and w.id < p_before_id))
+  from people o cross join lateral (
+    select l.* from workout_logs l
+    where l.user_id = o.user_id and l.ended_at is not null and l.deleted_at is null
+      and (p_id is null or l.id = p_id)
+      and (o.share_older or l.started_at >= o.started_at)
+      and (l.started_at, l.id) < (coalesce(p_before, 'infinity'), coalesce(p_before_id, '00000000-0000-0000-0000-000000000000'))
+      and social_can_see(o.viewer, o.account_visibility, o.section, l.audience)
+    order by l.started_at desc, l.id desc limit p_limit) w
+  where o.viewer is not null
   order by 6 desc, 1 desc limit p_limit;
+end;
 $$;
 
 -- Field by field: never notes, photos, gym or effort. p_sets adds every set, for the page of one workout.

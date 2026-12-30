@@ -8,7 +8,7 @@ import { ListRow } from '@/components/layout';
 import { Sheet } from '@/components/ui/sheet';
 import { Tappable } from '@/components/ui/tappable';
 import { useToast } from '@/components/ui/toast';
-import { audienceChoice, WORKOUT_AUDIENCES, whoSees } from '@/contracts/social/feed';
+import { audienceChoice, HIDDEN, WORKOUT_AUDIENCES, whoSees } from '@/contracts/social/feed';
 import type { Audience } from '@/contracts/social/visibility';
 import { setWorkoutAudience } from '@/db/queries';
 import type { WorkoutLog } from '@/db/types';
@@ -22,7 +22,7 @@ import { useKnownMe } from '@/lib/social';
  */
 export function WorkoutAudience({ log }: { log: WorkoutLog }) {
   const allowed = useFeature('social.follow');
-  const me = useKnownMe(allowed);
+  const me = useKnownMe(allowed, true);
   const profile = useProfile().data;
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -42,7 +42,7 @@ export function WorkoutAudience({ log }: { log: WorkoutLog }) {
         accessibilityRole="button"
         accessibilityLabel={`${line}. Change`}
         className="mt-3 min-h-11 flex-row items-center gap-2">
-        <Icon icon={line.startsWith('Only you') ? EyeOff : Eye} size={16} color="muted-foreground" />
+        <Icon icon={line.startsWith(HIDDEN) ? EyeOff : Eye} size={16} color="muted-foreground" />
         <Caption className="min-w-0 shrink">{line}</Caption>
         <Caption className="font-medium text-primary-text">Change</Caption>
       </Tappable>
