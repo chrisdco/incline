@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { useFeature } from '@/lib/access';
+import { useAnyAi, useFeature } from '@/lib/access';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Vibrate, Search, Ruler, Bell, BellOff, Timer, Zap, Palette, Smile, Cloud, RefreshCw, CalendarDays, EyeOff, MonitorSmartphone, Download, History, Film, FlaskConical, Info, Upload, Trash2, HeartPulse, Moon, Sun, Smartphone, Megaphone, ChevronRight, Shield, ExternalLink,
@@ -25,7 +25,7 @@ import { SearchBar } from '@/components/common/search-bar';
 import { AccountSection } from '@/components/account/account-section';
 import { sharedText } from '@/contracts/people/coach';
 import { useCoachLinks } from '@/lib/coach';
-import { searchSettings } from '@/features/settings-search';
+import { searchSettings, SETTINGS } from '@/features/settings-search';
 
 import { Caption } from '@/components/common/text';
 import { ListGroup, ListRow, Section } from '@/components/layout';
@@ -179,9 +179,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   // Search filters the same registry the rows render from (settings-search).
   const [query, setQuery] = useState('');
-  const found = searchSettings(useDeferredValue(query));
-  const mcp = useFeature('mcp');
-  const elsewhere = found.elsewhere.filter((e) => e.feature !== 'mcp' || mcp);
+  const on = { 'any-ai': useAnyAi(), 'ai.ask': useFeature('ai.ask'), mcp: useFeature('mcp') } as Partial<Record<string, boolean>>;
+  const found = searchSettings(useDeferredValue(query), SETTINGS, (f) => on[f] ?? true);
   const show = (id: string) => found.visible.has(id);
   const showAny = (ids: readonly string[]) => ids.some(show);
   const aiByok = useAiSettings((s) => s.byok);
@@ -263,7 +262,7 @@ export default function SettingsScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={[]}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={SCREEN_CONTENT}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search settings" className="mt-2" />
-        {query.trim() && elsewhere.length === 0 && found.visible.size === 0 ? (
+        {query.trim() && found.empty ? (
           <View className="mt-6 items-center gap-3">
             <Caption className="text-center">No settings match “{query.trim()}”.</Caption>
             {/* Search found nothing: Ask answers from the app help (get_help), or says it doesn't know. */}
@@ -274,10 +273,10 @@ export default function SettingsScreen() {
             />
           </View>
         ) : null}
-        {elsewhere.length > 0 ? (
+        {found.elsewhere.length > 0 ? (
           <Section title="On other screens" className="mt-4">
             <ListGroup>
-              {elsewhere.slice(0, 6).map((e) => (
+              {found.elsewhere.slice(0, 6).map((e) => (
                 <ListRow
                   key={e.id}
                   icon={<Icon icon={Search} size={18} color="muted-foreground" />}
@@ -510,7 +509,7 @@ export default function SettingsScreen() {
         ) : null}
 
         {showAny(['notifications', 'health', 'ai']) ? (
-          <Section title="Notifications, health and AI">
+          <Section title={on['any-ai'] ? 'Notifications, health and AI' : 'Notifications and health'}>
             <ListGroup>
               {show('notifications') ? (
                 <ListRow

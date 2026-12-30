@@ -8,6 +8,8 @@
  * change as its feature, so the app never announces something it lacks.
  */
 
+import type { FeatureKey } from '../access/features.ts';
+
 /** Icon keys each surface maps to its own icon set (lucide on app and web). */
 export type WhatsNewIcon = 'trending' | 'heart' | 'mic' | 'share' | 'widget' | 'sparkles' | 'sign_in' | 'shield' | 'settings' | 'wrench';
 
@@ -51,6 +53,8 @@ export interface WhatsNewItem {
    * that build (or newer) never see the nag. Unset: no nag in the app.
    */
   nativeModule?: string;
+  /** Told only to accounts that have this (ACCESS.md). Unset: everyone. */
+  feature?: FeatureKey;
   /** Default `announce`. */
   level?: WhatsNewLevel;
   /** Default `new`. */
@@ -82,7 +86,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     icon: 'shield',
     title: 'Train with a coach',
     body: 'Someone you trust can ask to coach you, and you decide what they see.',
-    bullets: ['The invite arrives in your inbox', 'Change it or stop any time in Settings', 'Body weight, photos, notes and Ask chats are never shared'],
+    bullets: ['The invite arrives in your inbox', 'Change it or stop any time in Settings', 'Body weight, photos, notes and chats are never shared'],
   },
   {
     id: 'messages',
@@ -138,7 +142,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     icon: 'heart',
     title: 'Workouts in Health Connect',
     body: 'Turn on Save workouts and each finished session lands in Health Connect as strength training, so Samsung Health and Fit see it too.',
-    bullets: ['Edits and deletes follow', 'Calories and protein you log elsewhere show on the Health screen', 'Ask can use them, if you allow'],
+    bullets: ['Edits and deletes follow', 'Calories and protein you log elsewhere show on the Health screen'],
     href: '/(app)/health',
     cta: 'Open Health',
     native: true,
@@ -197,7 +201,6 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     body: 'When a lift stops moving for 4 sessions, Incline says why and offers a fix: reset the load, add a set, change reps or swap.',
     bullets: [
       'Every fix shows its evidence and can be undone',
-      'Suggestions from Ask or Claude sit next to Incline’s',
       'Choose Ask first, Auto small fixes or Off in Settings',
     ],
     href: '/(app)/(tabs)/progress',
@@ -209,7 +212,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     icon: 'heart',
     title: 'Sleep and recovery',
     body: 'Connect Health Connect (and Samsung Health through it) to see sleep, resting heart rate and HRV next to your training.',
-    bullets: ['Each type is your choice, and you can stop sharing any time', 'Readiness on Home', 'Ask can use it in answers'],
+    bullets: ['Each type is your choice, and you can stop sharing any time', 'Readiness on Home'],
     href: '/(app)/health',
     cta: 'Connect',
     native: true,
@@ -218,6 +221,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     id: 'voice-v1',
     addedAt: '2026-11-16',
     icon: 'mic',
+    feature: 'ai.ask',
     title: 'Talk to Ask',
     body: 'Hold the mic in Ask and speak your question. Recognition runs on the phone where it can.',
     href: '/(app)/ai',
@@ -246,6 +250,7 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     id: 'ask-v1',
     addedAt: '2026-11-12',
     icon: 'sparkles',
+    feature: 'ai.ask',
     title: 'Ask about your training',
     body: 'Ask how a lift is trending, which muscles you undertrain, or what to do next. Every answer shows what it read.',
     bullets: ['Chats stay on this device', 'Ask reads your workouts; it never changes them'],
@@ -253,6 +258,11 @@ export const WHATS_NEW: readonly WhatsNewItem[] = [
     cta: 'Try Ask',
   },
 ];
+
+/** The pack without news about what this account doesn't have. */
+export function newsFor(shows: (key: FeatureKey) => boolean): WhatsNewItem[] {
+  return WHATS_NEW.filter((i) => !i.feature || shows(i.feature));
+}
 
 const newestFirst = (a: WhatsNewItem, b: WhatsNewItem) => b.addedAt.localeCompare(a.addedAt);
 

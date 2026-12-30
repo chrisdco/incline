@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Alert, Share, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AiGate } from '@/components/common/feature-gate';
 import { Download, Trash2 } from 'lucide-react-native';
 
 import {
@@ -56,6 +57,14 @@ function EntryRow({ entry }: { entry: AiDataUseEntry }) {
  * record never holds what was actually sent.
  */
 export default function AiDataUseScreen() {
+  return (
+    <AiGate>
+      <AiDataUse />
+    </AiGate>
+  );
+}
+
+function AiDataUse() {
   const entries = useAiDataUse((s) => s.entries);
   const clear = useAiDataUse((s) => s.clear);
   const summary = useMemo(() => summarizeDataUse(entries), [entries]);

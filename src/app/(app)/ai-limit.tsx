@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AiGate } from '@/components/common/feature-gate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Brain, KeyRound } from 'lucide-react-native';
 
@@ -43,6 +44,14 @@ function MeterRow({ q }: { q: MeterQuota }) {
 }
 
 export default function AiLimitScreen() {
+  return (
+    <AiGate>
+      <AiLimit />
+    </AiGate>
+  );
+}
+
+function AiLimit() {
   const router = useRouter();
   const { toast } = useToast();
   const queryClient = useQueryClient();

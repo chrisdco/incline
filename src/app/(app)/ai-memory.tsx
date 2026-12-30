@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AiGate } from '@/components/common/feature-gate';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Plus, X } from 'lucide-react-native';
 
@@ -34,6 +35,14 @@ type Draft = { id: string | null; kind: MemoryKind; text: string };
  * clear all. Synced, so Claude (MCP) reads the same list.
  */
 export default function AiMemoryScreen() {
+  return (
+    <AiGate>
+      <AiMemory />
+    </AiGate>
+  );
+}
+
+function AiMemory() {
   const { data: facts = [] } = useQuery(memoryFactsQuery);
   const { toast } = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);

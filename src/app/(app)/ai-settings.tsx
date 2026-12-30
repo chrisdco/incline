@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AiGate } from '@/components/common/feature-gate';
 import { Bot, Brain, CheckCircle2, Cloud, Gauge, History, KeyRound, ShieldCheck, XCircle } from 'lucide-react-native';
 import { AiMark } from '@/components/ai/ai-mark';
 
@@ -96,6 +97,14 @@ function TestResultLine({ result }: { result: ConnectionTestResult }) {
 }
 
 export default function AiSettingsScreen() {
+  return (
+    <AiGate>
+      <AiSettings />
+    </AiGate>
+  );
+}
+
+function AiSettings() {
   const router = useRouter();
   const mcp = useFeature('mcp');
   const { toast } = useToast();

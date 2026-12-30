@@ -1,6 +1,7 @@
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AiGate } from '@/components/common/feature-gate';
 import { ArrowLeft, Ban, Cloud, KeyRound, Send } from 'lucide-react-native';
 
 import { useAiSettings } from '@/ai/byok';
@@ -32,6 +33,14 @@ function Point({ icon, children }: { icon: typeof Send; children: string }) {
  * at least one provider is allowed.
  */
 export default function AiConsentScreen() {
+  return (
+    <AiGate>
+      <AiConsent />
+    </AiGate>
+  );
+}
+
+function AiConsent() {
   const router = useRouter();
   const { enable } = useLocalSearchParams<{ enable?: string }>();
   const consent = useAiConsent();

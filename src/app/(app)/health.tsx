@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFeature } from '@/lib/access';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Dumbbell, HeartPulse, Settings2 } from 'lucide-react-native';
 
@@ -55,7 +56,8 @@ export default function HealthScreen() {
   const { toast } = useToast();
   const on = useSettings((s) => s.healthConnectEnabled);
   const inAsk = useSettings((s) => s.healthInAskEnabled);
-  const aiOn = useSettings((s) => s.aiExplanationsEnabled);
+  const askOn = useFeature('ai.ask');
+  const aiOn = useSettings((s) => s.aiExplanationsEnabled) && askOn;
   const setOn = useSettings((s) => s.setHealthConnectEnabled);
   const setInAsk = useSettings((s) => s.setHealthInAskEnabled);
   const writeOn = useSettings((s) => s.healthWriteWorkouts);

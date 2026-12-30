@@ -7,6 +7,14 @@ import type { ClientAccess } from "../../../src/contracts/access/features";
 export function FeatureOff({ name, access }: { name: string; access: ClientAccess | null }) {
   // The paused strip above the page already says why and where to ask.
   if (access?.status === "suspended") return <h1 className="py-16 text-center text-lg font-semibold">{name} is off while your access is paused</h1>;
+  if (!access) {
+    return (
+      <div className="py-16 text-center">
+        <h1 className="text-lg font-semibold">Couldn&apos;t check your account</h1>
+        <p className="mt-1 text-sm text-zinc-500">Reload the page in a moment. Your training is safe.</p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center py-16 text-center">
       <Mascot mood="idle" size={28} />
