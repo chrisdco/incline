@@ -219,6 +219,7 @@ export function CommentMenu({ workout, comment, mineBelow, onClose, onReply }: {
         ) : null}
       </Sheet>
       <ReportDialog
+        about={reporting?.id ?? null}
         title="Report this comment"
         open={reporting != null}
         send={(reason, note) => (reporting ? report(reporting.id, reason, note) : Promise.resolve(false))}

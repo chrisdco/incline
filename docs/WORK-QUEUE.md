@@ -69,6 +69,8 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 - Summary photos open full screen (`photo-viewer`). The exercise History tab shows only the last 10 sets.
 - Photo and banner go blank after an iOS app update, because the full path is saved. Before the iOS launch.
 - An empty "previous" column still takes room when editing a workout. Workouts imported earlier keep their old dates.
+- Copying a routine, making an easier week and saving a workout as a routine write piece by piece; linking exercises in a saved routine is two writes. One `mutate()` each. A row whose removal failed stays hidden until reopened.
+- "This week" differs between screens when the week starts on Sunday: one rule in contracts, with a test.
 - Lookalike exercises keep separate histories: offer to merge (`duplicate-lifts`). Exercise filters: look at other apps after the week.
 - A skipped exercise leaves no trace once finished (`skip-in-history`). Earlier routine versions stay on one phone (`routine-versions-sync`).
 - Switches for coach links, messages, Health and widgets: decide which get one (`src/contracts/access/features.ts`).

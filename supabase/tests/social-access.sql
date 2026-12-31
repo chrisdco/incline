@@ -139,7 +139,7 @@ begin
   perform pg_temp.act_as('user_soc_ann');
   foreach stmt in array array[
     'select * from workout_likes', 'select * from workout_comments', 'insert into workout_comments (id, workout_id, user_id, body) values (gen_random_uuid(), gen_random_uuid(), ''user_soc_ann'', ''x'')',
-    'select * from comment_likes', 'select * from workout_comments_off', 'select * from comments_seen(''user_soc_ben'', gen_random_uuid())', 'select comments_note(''user_soc_ben'', ''user_soc_ann'', gen_random_uuid(), false, true)', 'select * from social_comment_counts(''user_soc_ben'', ''{}'')', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
+    'select * from comment_likes', 'select * from comment_ids', 'select * from workout_comments_off', 'select * from comments_seen(''user_soc_ben'', gen_random_uuid())', 'select comments_note(''user_soc_ben'', ''user_soc_ann'', gen_random_uuid(), false, true)', 'select * from social_comment_counts(''user_soc_ben'', ''{}'')', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
     'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')', 'select social_viewer_of(''a'', ''b'')',
     'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
@@ -331,12 +331,12 @@ begin
   insert into follows (from_user, to_user, status) values ('user_soc_cleo', 'user_soc_ben', 'active');
   set local role authenticated;
   declare
-    c1 uuid := gen_random_uuid(); r1 uuid := gen_random_uuid(); r2 uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); c3 uuid := gen_random_uuid();
+    c1 uuid := gen_random_uuid(); r1 uuid := gen_random_uuid(); r2 uuid := gen_random_uuid(); c2 uuid := gen_random_uuid(); c3 uuid := gen_random_uuid(); c4 uuid := gen_random_uuid();
     notes text;
   begin
     perform pg_temp.act_as('user_soc_ann');
     perform pg_temp.want('comment', comments_add(c1, w_new, E'  Nice\n\n\n\nsquat  '), 'ok');
-    perform pg_temp.want('sent twice is one', comments_add(c1, w_new, 'Nice squat'), 'ok');
+    perform pg_temp.want('sent twice is one', comments_add(c1, w_new, 'Nice squat'), 'had');
     perform pg_temp.want('trimmed', comments_list(w_new) -> 'items' -> 0 ->> 'text', E'Nice\n\nsquat');
     perform pg_temp.want('on the card', social_feed() -> 0 ->> 'comments', '1');
     perform pg_temp.want('empty', comments_add(gen_random_uuid(), w_new, E' \n '), 'invalid');
@@ -356,6 +356,7 @@ begin
     perform pg_temp.want('reply to a reply', comments_add(r2, w_new, 'Thanks', r1), 'ok');
     perform pg_temp.want('same thread', comments_list(w_new) -> 'items' -> 2 ->> 'thread', c1::text);
     perform pg_temp.want('liked once', comments_list(w_new) -> 'items' -> 0 ->> 'likes', '1');
+    perform pg_temp.want('my own older one is there for me', (comments_list(w_old) is not null)::text, 'true');
     perform pg_temp.want('my counts', social_my_counts(array[w_new]) -> w_new::text ->> 'comments', '3');
     select string_agg(title || ' ' || body, '|' order by title) into notes from inbox_items where kind in ('workout_comment', 'comment_reply');
     perform pg_temp.want('notes to ben', notes, E'Ann Soctest commented on New “Nice\n\nsquat”|Cleo Soctest commented on New “Agreed”');
@@ -369,6 +370,7 @@ begin
     begin
       update workout_logs set deleted_at = now() where id = w_new;
       perform pg_temp.want('no notes to a deleted workout', (select count(*)::text from inbox_items where deleted_at is null and data ->> 'workout' = w_new::text), '0');
+      perform pg_temp.want('nor comments', (select count(*)::text from workout_comments where workout_id = w_new), '0');
       raise exception 'undo the delete';
     exception when raise_exception then
       if sqlerrm <> 'undo the delete' then raise; end if;
@@ -391,6 +393,7 @@ begin
     perform pg_temp.want('not hers to delete', jsonb_array_length(comments_list(w_new) -> 'items')::text, '5');
     perform comments_delete(c3);
     perform comments_delete(c1);
+    perform pg_temp.want('a deleted one stays deleted', comments_add(c1, w_new, 'Nice'), 'had');
     perform pg_temp.want('answers stay', comments_list(w_new) -> 'items' -> 0 ->> 'text', 'Agreed');
     perform pg_temp.want('and know their thread', comments_list(w_new) -> 'items' -> 0 ->> 'thread', c1::text);
     perform pg_temp.act_as('user_soc_ben');
@@ -415,6 +418,7 @@ begin
     -- A report hides it for the one who reported, and nobody else.
     perform pg_temp.act_as('user_soc_ann');
     perform pg_temp.want('report', comments_report(r1, 'spam')::text, 'true');
+    perform pg_temp.want('and the person too', social_report('zz_soc_cleo', 'spam')::text, 'true');
     perform pg_temp.want('hidden for ann', jsonb_array_length(comments_list(w_new) -> 'items')::text, '1');
     perform pg_temp.want('and not counted', social_feed() -> 0 ->> 'comments', '1');
     perform pg_temp.want('report a hidden one', comments_report(gen_random_uuid(), 'spam')::text, 'false');
@@ -439,21 +443,22 @@ begin
       if sqlerrm <> 'undo the staff' then raise; end if;
     end;
     reset role;
-    delete from person_reports where comment_id = r1;
+    perform pg_temp.want('two reports', (select count(*)::text from person_reports where reported = 'user_soc_cleo'), '2');
+    delete from person_reports where reported = 'user_soc_cleo';
     set local role authenticated;
 
     -- Ann blocks Cleo: under Ben's workout neither sees the other, Ben sees both.
     perform pg_temp.act_as('user_soc_ann');
-    perform comments_add(c1, w_new, 'Hello');
+    perform comments_add(c4, w_new, 'Hello');
     begin
       perform social_block('zz_soc_cleo');
       perform pg_temp.want('blocker', (select string_agg(x ->> 'text', ',') from jsonb_array_elements(comments_list(w_new) -> 'items') x), 'Thanks,Hello');
       perform pg_temp.want('note about her put away', (select count(*)::text from inbox_items where kind = 'comment_reply' and deleted_at is null), '0');
       perform pg_temp.act_as('user_soc_cleo');
       perform pg_temp.want('blocked', (select string_agg(x ->> 'text', ',') from jsonb_array_elements(comments_list(w_new) -> 'items') x), 'Agreed,Thanks');
-      perform pg_temp.want('blocked: no reply', comments_add(gen_random_uuid(), w_new, 'x', c1), 'reply_gone');
-      perform pg_temp.want('blocked: no like', comments_like(c1, true), 'gone');
-      perform pg_temp.want('blocked: no report', comments_report(c1, 'spam')::text, 'false');
+      perform pg_temp.want('blocked: no reply', comments_add(gen_random_uuid(), w_new, 'x', c4), 'reply_gone');
+      perform pg_temp.want('blocked: no like', comments_like(c4, true), 'gone');
+      perform pg_temp.want('blocked: no report', comments_report(c4, 'spam')::text, 'false');
       perform pg_temp.act_as('user_soc_ben');
       perform pg_temp.want('ben sees all', jsonb_array_length(comments_list(w_new) -> 'items')::text, '3');
       -- Ben blocks Cleo: what she wrote under his workout goes for everyone.
@@ -466,7 +471,7 @@ begin
 
     -- Not faster than a person writes.
     perform pg_temp.act_as('user_soc_ann');
-    for n in 1..29 loop perform comments_add(gen_random_uuid(), w_new, 'x' || n); end loop;
+    for n in 1..26 loop perform comments_add(gen_random_uuid(), w_new, 'x' || n); end loop;
     perform pg_temp.want('31st in an hour', comments_add(gen_random_uuid(), w_new, 'x'), 'limit');
 
     -- A deleted account takes its words along; an answer to it stays without the id.

@@ -22,8 +22,8 @@ function server(tables: Record<string, Record<string, unknown>[]>, cap: number, 
     };
     return query;
   };
-  const rpc = async (_: string, args: { p_kind: string }) => ({
-    data: args.p_kind === 'blocked' ? [{ handle: 'someone', name: 'Someone', account: 'public', mine: 'none', theirs: 'none', blocked: true }] : [],
+  const rpc = async (fn: string, args?: { p_kind: string }) => ({
+    data: fn === 'comments_export' ? { written: [], received: [{ text: 'Nice', at: 'x', from: 'someone', workout: 'Push' }] } : args?.p_kind === 'blocked' ? [{ handle: 'someone', name: 'Someone', account: 'public', mine: 'none', theirs: 'none', blocked: true }] : [],
     error: null,
   });
   return { from, rpc } as never;
@@ -64,6 +64,7 @@ describe('a download of your own data', () => {
     expect(all.sets).toHaveLength(36);
     expect(all.routines.map((r) => r.name)).toEqual(['Push']);
     expect(all.friends.blocked).toEqual([{ username: 'someone', name: 'Someone' }]);
+    expect(all.friends.commentsReceived).toHaveLength(1);
     const csv = setsCsv(all).split('\n');
     expect(csv).toHaveLength(37);
     expect(csv[1]).toContain('"Push, A",2026-12-01,bench,60,8,true,working');

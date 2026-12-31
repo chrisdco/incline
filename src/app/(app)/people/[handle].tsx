@@ -146,7 +146,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
         }
       />
       <Menu person={person} open={menu} onClose={() => setMenu(false)} onReport={() => setReporting(true)} />
-      <ReportDialog title={`Report ${person.name}`} done="We look at every report. You can also block them." send={(reason, note) => report(person.handle, reason, note)} open={reporting} onClose={() => setReporting(false)} />
+      <ReportDialog about={person.handle} title={`Report ${person.name}`} done="We look at every report. You can also block them." send={(reason, note) => report(person.handle, reason, note)} open={reporting} onClose={() => setReporting(false)} />
     </SafeAreaView>
   );
 }

@@ -29,7 +29,7 @@ When a part is built, its cases move to [flows](../flows/README.md) with a test 
 
 ## 1. Feed
 
-**Built on `next`, 31 December 2026:** the three lists, a friend's workout, who sees one workout, likes. Its cases are in [6-people](../flows/6-people.md). Not yet: comments, and the website.
+**Built on `next`, 31 December 2026:** the three lists, a friend's workout, who sees one workout, likes and comments. Its cases are in [6-people](../flows/6-people.md). Not yet: the website.
 
 **Flow.** Home, below today's workout: *Recent workouts* gets **All · Following · Mine** once you follow someone. Before that it is your own list plus one line, "Find people". It opens on All, then remembers. A card opens the workout, read only, in your unit. One tap likes it, one opens the comments.
 
@@ -81,7 +81,7 @@ Under the workout, beside the heart. Text only, up to 500 characters. A comment 
 | Links and pictures | Links are plain text; no pictures |
 | Inbox | One note per comment on your workout or reply to you, none for your own. Several from one person on one workout are grouped. Never a phone alert |
 | Reported | Hidden for the person who reported it; the owner looks at it and can remove it |
-| Account deleted | Their comments go; replies by others stay under "Comment deleted" |
+| Account deleted | Their comments go; replies by others stay under "Comment not available" |
 | Account download | Holds the comments you wrote and the ones under your workouts |
 
 Not at first: editing (delete and write again), mentions, comments on routines. Tilt never comments.

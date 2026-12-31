@@ -71,6 +71,14 @@ create table if not exists public.comment_likes (
 );
 create index if not exists comment_likes_user_idx on public.comment_likes (user_id, created_at desc);
 -- Workouts whose owner turned comments off; a setting for all is in social_settings.
+-- Every id a phone ever got in. A comment deleted here never comes back from a phone that missed the answer, and
+-- deleting doesn't make room for more.
+create table if not exists public.comment_ids (
+  id uuid primary key,
+  user_id text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists comment_ids_user_idx on public.comment_ids (user_id, created_at desc);
 create table if not exists public.workout_comments_off (
   workout_id uuid primary key references public.workout_logs (id) on delete cascade,
   user_id text not null
@@ -102,8 +110,9 @@ alter table public.workout_likes enable row level security;
 alter table public.workout_comments enable row level security;
 alter table public.comment_likes enable row level security;
 alter table public.workout_comments_off enable row level security;
+alter table public.comment_ids enable row level security;
 revoke all on public.social_settings, public.follows, public.blocks, public.person_reports, public.workout_likes,
-  public.workout_comments, public.comment_likes, public.workout_comments_off from anon, authenticated;
+  public.workout_comments, public.comment_likes, public.workout_comments_off, public.comment_ids from anon, authenticated;
 
 -- ---------- rules ----------
 
@@ -397,7 +406,8 @@ begin
     select l.* from workout_logs l
     where l.user_id = o.user_id and l.ended_at is not null and l.deleted_at is null
       and (p_id is null or l.id = p_id)
-      and (o.share_older or l.started_at >= o.started_at)
+      -- One of my own, asked for by itself, is always there for me: its comments are mine to read and delete.
+      and (o.share_older or l.started_at >= o.started_at or (p_id is not null and o.user_id = p_me))
       and (l.started_at, l.id) < (coalesce(p_before, 'infinity'), coalesce(p_before_id, '00000000-0000-0000-0000-000000000000'))
       and social_can_see(o.viewer, o.account_visibility, o.section, l.audience)
     order by l.started_at desc, l.id desc limit p_limit) w
@@ -724,7 +734,7 @@ begin
   -- Only someone I can see, or just blocked.
   if social_viewer(v_me, v_id) is null and not exists (select 1 from blocks where blocker = v_me and blocked = v_id) then return false; end if;
   -- Telling us twice in a day is one report.
-  if exists (select 1 from person_reports where reporter = v_me and reported = v_id and created_at > now() - interval '24 hours') then return true; end if;
+  if exists (select 1 from person_reports where reporter = v_me and reported = v_id and comment_id is null and created_at > now() - interval '24 hours') then return true; end if;
   if (select count(*) from person_reports where reporter = v_me and created_at > now() - interval '24 hours') >= 20 then return false; end if;
   insert into person_reports (reporter, reported, reason, note) values (v_me, v_id, p_reason, left(btrim(coalesce(p_note, '')), 500));
   perform inbox_notify_admins('person_report', 'Someone reported @' || (select handle from profiles where user_id = v_id), 'Reason: ' || p_reason,
@@ -850,7 +860,7 @@ $$;
 
 -- ---------- where it meets the rest ----------
 
--- A deleted workout takes its notes along, for its owner and for whoever was answered under it.
+-- A deleted workout takes its comments along, and its notes, for its owner and for whoever was answered under it.
 create or replace function public.social_workout_gone()
 returns trigger
 language plpgsql
@@ -861,6 +871,7 @@ begin
   update inbox_items set deleted_at = now() where deleted_at is null and data ->> 'workout' = new.id::text
     and kind in ('workout_like', 'workout_comment', 'comment_reply')
     and user_id in (select new.user_id union select c.user_id from workout_comments c where c.workout_id = new.id);
+  delete from workout_comments where workout_id = new.id;
   return null;
 end;
 $$;

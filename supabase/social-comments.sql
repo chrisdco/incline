@@ -37,23 +37,24 @@ begin
   return jsonb_build_object('workout', v_log.name, 'handle', v_log.handle, 'person', left(v_log.person, 40), 'mine', v_log.user_id = v_me, 'open', v_open,
     'all_off', not coalesce((select comments from social_settings where user_id = v_log.user_id), true),
     'items', case when not v_open then '[]'::jsonb else (
-      with rows as materialized (
-        select c.* from workout_comments c where c.workout_id = p_workout
+      with who as materialized (
+        select x.user_id from (select distinct user_id from workout_comments where workout_id = p_workout) x
+        where x.user_id = v_me or social_viewer_of(v_me, x.user_id) is not null
+      ), rows as materialized (
+        select c.* from workout_comments c join who using (user_id) where c.workout_id = p_workout
           and not exists (select 1 from person_reports r where r.reporter = v_me and r.comment_id = c.id)
         order by c.created_at desc, c.id desc limit 300
-      ), who as materialized (
-        select x.user_id from (select distinct user_id from rows) x where x.user_id = v_me or social_viewer_of(v_me, x.user_id) is not null
       )
       select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'thread', c.thread_id, 'handle', p.handle, 'name', left(p.name, 40), 'mine', c.user_id = v_me,
           'text', c.body, 'at', c.created_at, 'thread_at', coalesce(c.thread_at, c.created_at),
           'likes', (select count(*) from comment_likes k where k.comment_id = c.id),
           'liked', exists (select 1 from comment_likes k where k.comment_id = c.id and k.user_id = v_me)) order by c.created_at, c.id), '[]')
-      from rows c join who using (user_id) join profiles p on p.user_id = c.user_id) end);
+      from rows c join profiles p on p.user_id = c.user_id) end);
 end;
 $$;
 
 -- p_id comes from the phone, so sending twice is one comment. p_to: the comment it answers; replies stay one step deep.
--- ok, or why not: gone (workout), off, reply_gone, limit, invalid. The phone keeps the text and says it.
+-- ok, had (taken before, perhaps deleted since), or why not: gone (workout), off, reply_gone, limit, invalid. The phone keeps the text and says it.
 create or replace function public.comments_add(p_id uuid, p_workout uuid, p_text text, p_to uuid default null)
 returns text
 language plpgsql
@@ -65,24 +66,30 @@ declare
   v_text text := btrim(regexp_replace(coalesce(p_text, ''), E'(\\s*\\n){3,}', E'\n\n', 'g'), E' \n\r\t');
   v_owner text;
   v_to record;
+  v_other text;
 begin
   if v_me is null or p_id is null or p_workout is null then return 'gone'; end if;
-  if exists (select 1 from workout_comments where id = p_id) then
-    return case when exists (select 1 from workout_comments where id = p_id and user_id = v_me) then 'ok' else 'invalid' end;
+  if exists (select 1 from comment_ids where id = p_id) then
+    return case when exists (select 1 from comment_ids where id = p_id and user_id = v_me) then 'had' else 'invalid' end;
   end if;
   if char_length(v_text) not between 1 and 500 then return 'invalid'; end if;
-  -- The same lock as a block, so nothing slips in behind one.
+  -- The same locks as a block by the owner or by who is answered, so nothing slips in behind one. Always in one order.
   select user_id into v_owner from workout_logs where id = p_workout;
   if v_owner is null then return 'gone'; end if;
-  perform social_lock(v_me, v_owner);
+  for v_other in select x.u from (select v_owner as u union select c.user_id from workout_comments c where c.id = p_to) x
+    order by least(v_me, x.u), greatest(v_me, x.u) loop
+    perform social_lock(v_me, v_other);
+  end loop;
   if not exists (select 1 from social_logs(v_me, null, p_workout)) then return 'gone'; end if;
   if not social_comments_open(p_workout, v_owner) then return 'off'; end if;
   if p_to is not null then
     select * into v_to from comments_seen(v_me, p_to) s where s.workout_id = p_workout;
     if not found then return 'reply_gone'; end if;
   end if;
-  if (select count(*) from workout_comments where user_id = v_me and created_at > now() - interval '1 hour') >= 30
-    or (select count(*) from workout_comments where user_id = v_me and created_at > now() - interval '24 hours') >= 200 then return 'limit'; end if;
+  if (select count(*) from comment_ids where user_id = v_me and created_at > now() - interval '1 hour') >= 30
+    or (select count(*) from comment_ids where user_id = v_me and created_at > now() - interval '24 hours') >= 200 then return 'limit'; end if;
+  insert into comment_ids (id, user_id) values (p_id, v_me) on conflict do nothing;
+  if not found then return 'had'; end if;
   if p_to is null then
     insert into workout_comments (id, workout_id, user_id, body) values (p_id, p_workout, v_me, v_text) on conflict do nothing;
   else

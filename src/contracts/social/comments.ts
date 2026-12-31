@@ -46,7 +46,7 @@ export const COMMENT_REFUSAL: Record<CommentRefusal, string> = {
   invalid: 'Not sent. Something was wrong with it.',
 };
 export function commentRefusal(answer: unknown): CommentRefusal | null {
-  return answer === 'ok' ? null : typeof answer === 'string' && Object.hasOwn(COMMENT_REFUSAL, answer) ? (answer as CommentRefusal) : 'invalid';
+  return answer === 'ok' || answer === 'had' ? null : typeof answer === 'string' && Object.hasOwn(COMMENT_REFUSAL, answer) ? (answer as CommentRefusal) : 'invalid';
 }
 
 /** Written on this phone, and not taken by the server yet. */

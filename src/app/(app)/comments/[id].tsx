@@ -26,6 +26,15 @@ import { useCommentActions, useComments } from '@/lib/comments';
 import { useDraft } from '@/lib/message-drafts';
 import { useFriends } from '@/store/friends-store';
 
+type Answering = Pick<Comment, 'id' | 'thread' | 'name'>;
+function parseAnswering(saved: string): Answering | null {
+  try {
+    return saved ? (JSON.parse(saved) as Answering) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Everything written under one workout. Opens over where you were, and from the inbox. */
 export default function CommentsScreen() {
   return (
@@ -43,7 +52,10 @@ function CommentsPage() {
   const { write, turn } = useCommentActions(id);
   const [text, setText] = useDraft(`comment:${id}`);
   const wrote = useFriends((s) => s.wrote);
-  const [answering, setAnswering] = useState<Comment | null>(null);
+  // Kept with the text: a reply finished later still answers the same comment.
+  const [to, setTo] = useDraft(`comment-to:${id}`);
+  const [tapped, setTapped] = useState(false);
+  const answering = text || tapped ? parseAnswering(to) : null;
   const [menu, setMenu] = useState<Comment | null>(null);
   const [settings, setSettings] = useState(false);
   const box = useRef<ComposerBox>(null);
@@ -54,8 +66,16 @@ function CommentsPage() {
   const writable = open || (id != null && page === undefined && query.isError);
 
   const reply = (c: Comment) => {
-    setAnswering(c);
+    setTo(JSON.stringify({ id: c.id, thread: c.thread, name: c.mine ? 'yourself' : c.name } satisfies Answering));
+    setTapped(true);
     box.current?.focus();
+    // Once the keyboard has taken its room, what I answer is still in sight.
+    const row = rows.find((r) => r.id === c.id);
+    if (row) setTimeout(() => void list.current?.scrollToItem({ item: row, animated: true, viewPosition: 0.5 }), 350);
+  };
+  const noReply = () => {
+    setTo('');
+    setTapped(false);
   };
   const onSend = () => {
     if (!text.trim()) return;
@@ -63,7 +83,7 @@ function CommentsPage() {
     setText('');
     // An answer appears where it belongs; a new one at the end.
     if (!answering) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 100);
-    setAnswering(null);
+    noReply();
   };
   const toggle = () => {
     setSettings(false);
@@ -80,7 +100,7 @@ function CommentsPage() {
         right={page?.mine && !page.allOff ? <IconButton icon={MoreHorizontal} accessibilityLabel="Comment settings" onPress={() => setSettings(true)} /> : null}
       />
       <KeyboardAvoidingView className="flex-1 overflow-hidden" behavior="padding" enabled={Platform.OS === 'ios'}>
-        <Animated.View className="flex-1" style={lift.style}>
+        <Animated.View className="flex-1" style={lift.room}>
           <View className="flex-1">
           <FlashList
             ref={list}
@@ -119,7 +139,7 @@ function CommentsPage() {
               ) : query.isError ? (
                 <ErrorState title="Couldn’t load the comments" description="Check your connection and try again." onRetry={() => void query.refetch()} />
               ) : (
-                <EmptyState mood="idle" title="No longer shared" description="The workout was deleted, or isn’t shared with you any more." actionLabel="Go back" onAction={() => router.back()} />
+                <EmptyState mood="idle" title="No comments here" description="The workout isn’t online yet, was deleted, or isn’t shared with you any more." actionLabel="Go back" onAction={() => router.back()} />
               )
             }
           />
@@ -136,9 +156,9 @@ function CommentsPage() {
                 answering ? (
                   <View className="flex-row items-center justify-between pb-1">
                     <Caption className="min-w-0 shrink" numberOfLines={1}>
-                      Replying to {answering.mine ? 'yourself' : answering.name}
+                      Replying to {answering.name}
                     </Caption>
-                    <Tappable onPress={() => setAnswering(null)} pressedOpacity={0.6} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel reply" className="h-9 justify-center pl-3">
+                    <Tappable onPress={noReply} pressedOpacity={0.6} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel reply" className="h-9 justify-center pl-3">
                       <Text className="text-xs font-medium text-foreground">Cancel</Text>
                     </Tappable>
                   </View>
@@ -150,7 +170,10 @@ function CommentsPage() {
           ) : null}
         </Animated.View>
       </KeyboardAvoidingView>
-      {id ? <CommentMenu workout={id} comment={menu} mineBelow={page?.mine === true} onClose={() => setMenu(null)} onReply={reply} /> : null}
+      {id ? <CommentMenu workout={id} comment={menu} mineBelow={page?.mine === true} onClose={() => setMenu(null)}
+          // The sheet is a window of its own: the keyboard only comes once it has gone.
+          onReply={(c) => setTimeout(() => reply(c), 300)}
+        /> : null}
       <Sheet open={settings} onOpenChange={setSettings} title="Comments">
         <View className="pb-4">
           <ListRow

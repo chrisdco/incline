@@ -87,9 +87,12 @@ export function FeedHeader({ feed }: { feed: HomeFeed }) {
   const setView = useFriends((s) => s.setView);
   if (feed.alone) {
     return (
-      <Tappable onPress={() => router.push('/(app)/people' as Href)} pressedOpacity={0.6} accessibilityRole="button" className="-mt-2 mb-1 min-h-11 justify-center">
-        <Caption className="font-medium text-primary-text">Find people to see their workouts here</Caption>
-      </Tappable>
+      <>
+        <NotSent />
+        <Tappable onPress={() => router.push('/(app)/people' as Href)} pressedOpacity={0.6} accessibilityRole="button" className="-mt-2 mb-1 min-h-11 justify-center">
+          <Caption className="font-medium text-primary-text">Find people to see their workouts here</Caption>
+        </Tappable>
+      </>
     );
   }
   if (!feed.mixed) return <NotSent />;
