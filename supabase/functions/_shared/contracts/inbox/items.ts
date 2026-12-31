@@ -163,7 +163,7 @@ export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   return null;
 }
 
-export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | null {
+export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'> & { kind?: string }): string | null {
   if (item.link === 'ai_limits') return `/ai-limits${meterParam(item.data)}`;
   if (item.link === 'admin_usage') return '/admin/usage';
   const thread = threadId(item.data);
@@ -176,7 +176,9 @@ export function inboxWebHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   const workout = item.link === 'workout' ? routeWorkoutId(item.data?.workout) : null;
   if (workout) return `/workouts/${workout}`;
   const person = item.data?.person;
-  if (item.link === 'admin_person' && typeof person === 'string' && /^user_[A-Za-z0-9]+$/.test(person)) return `/admin/people/${person}`;
+  if (item.link === 'admin_person' && typeof person === 'string' && /^user_[A-Za-z0-9]+$/.test(person)) {
+    return item.kind === 'coach_update' ? `/coaching/${person}` : `/admin/people/${person}`;
+  }
   return null;
 }
 

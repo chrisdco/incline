@@ -7,19 +7,25 @@ import { isUuid } from './threads';
  * app's owner gives nothing.
  */
 
-/** Only what works today. Plan changes and messages join when they are built, off until the friend says yes. */
+/** Only training starts on; each of the others is a yes of its own. `{name}` is the coach. */
 export const COACH_SCOPES = [
-  { id: 'view_training', label: 'See your training', hint: 'Workouts, stalled lifts and plan progress', short: 'training', start: true },
+  { id: 'view_training', label: 'See your training', hint: 'Workouts, stalled lifts and plan progress. Also workouts you hide from friends', short: 'training', start: true },
   { id: 'view_friction', label: 'See where you got stuck', hint: 'Discarded workouts and searches that found nothing', short: 'stuck points', start: false },
+  { id: 'edit_plans', label: 'Suggest changes', hint: '{name} sees your routines and plan. You decide on each change', does: 'suggest changes', start: false },
+  { id: 'message', label: 'Message you', hint: 'You can always write back or stop', does: 'write to you', start: false },
 ] as const;
 export type CoachScope = (typeof COACH_SCOPES)[number]['id'];
+
+export function scopeHint(scope: (typeof COACH_SCOPES)[number], name: string): string {
+  return scope.hint.replace('{name}', () => name);
+}
 
 export const NEVER_SHARED = 'Never shared: body weight, photos and notes.';
 
 export type CoachLinkStatus = 'pending' | 'active' | 'ended';
-export type CoachLink = { id: string; from_name: string; status: CoachLinkStatus; scopes: CoachScope[] };
+export type CoachLink = { id: string; from_name: string; status: CoachLinkStatus; scopes: CoachScope[]; since: string | null };
 /** Columns the friend's phone and web select (own links only, RLS). */
-export const COACH_LINK_COLUMNS = 'id, from_name, status, scopes';
+export const COACH_LINK_COLUMNS = 'id, from_name, status, scopes, answered_at';
 
 /** Known scopes once each, in the order shown; anything else is dropped. */
 export function coachScopes(value: unknown): CoachScope[] {
@@ -37,14 +43,29 @@ export function parseCoachLink(value: unknown): CoachLink | null {
   const v = (value ?? {}) as Record<string, unknown>;
   if (!isUuid(v.id) || typeof v.from_name !== 'string') return null;
   if (v.status !== 'pending' && v.status !== 'active' && v.status !== 'ended') return null;
-  return { id: v.id, from_name: v.from_name, status: v.status, scopes: coachScopes(v.scopes) };
+  return { id: v.id, from_name: v.from_name, status: v.status, scopes: coachScopes(v.scopes), since: typeof v.answered_at === 'string' ? v.answered_at : null };
 }
 
-/** "Sees your training and stuck points", for the settings row. */
+/** One coach at a time: who to stop with before this invite can be accepted. */
+export function coachInTheWay(links: readonly CoachLink[], invite: Pick<CoachLink, 'id'>): CoachLink | null {
+  return links.find((l) => l.status === 'active' && l.id !== invite.id) ?? null;
+}
+
+function andList(words: readonly string[]): string {
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : (words[0] ?? '');
+}
+
+/** "training and stuck points": what a coach may look at. */
+export function seenText(scopes: readonly CoachScope[]): string {
+  return andList(COACH_SCOPES.flatMap((s) => ('short' in s && scopes.includes(s.id) ? [s.short] : [])));
+}
+
+/** "Sees your training. Can suggest changes", for the settings row. */
 export function sharedText(link: Pick<CoachLink, 'status' | 'scopes'>): string {
   if (link.status === 'pending') return 'Waiting for your answer';
-  const shared = COACH_SCOPES.filter((s) => link.scopes.includes(s.id)).map((s) => s.short);
-  return shared.length ? `Sees your ${shared.join(' and ')}` : 'Sees nothing right now';
+  const sees = seenText(link.scopes);
+  const does = andList(COACH_SCOPES.flatMap((s) => ('does' in s && link.scopes.includes(s.id) ? [s.does] : [])));
+  return [sees && `Sees your ${sees}`, does && `Can ${does}`].filter(Boolean).join('. ') || 'Sees nothing right now';
 }
 
 // ---------- what the coach sees ----------
@@ -54,13 +75,15 @@ export type CoachTraining = {
   week: number;
   streakWeeks: number;
   lastTrained: string | null;
+  /** When training data last reached the server: silence may be a phone that hasn't synced. */
+  lastSynced: string | null;
   plan: { name: string; week: number; weeks: number; weekDone: number; weekScheduled: number; finished: boolean } | null;
   stalled: { exercise: string; sessions: number; best: string; why: string }[];
   workouts: { id: string; name: string; date: string; minutes: number; sets: number }[];
 };
 export type CoachFriction = { searches: { query: string; times: number }[]; discarded: number };
-/** null: not shared. The coach's page says so and shows nothing more. */
-export type CoachView = { training: CoachTraining | null; friction: CoachFriction | null };
+/** One person's page. null: not shared. The page says so and shows nothing more. */
+export type CoachView = CoachedPerson & { friction: CoachFriction | null };
 
 /** Days of events behind "where they got stuck". */
 export const FRICTION_DAYS = 30;
@@ -74,6 +97,7 @@ export function shapeCoachTraining(i: CoachTraining): CoachTraining {
     week: i.week,
     streakWeeks: i.streakWeeks,
     lastTrained: i.lastTrained,
+    lastSynced: i.lastSynced,
     plan: i.plan && {
       name: i.plan.name,
       week: i.plan.week,
@@ -107,4 +131,21 @@ export function shapeCoachFriction(events: readonly { name: string; props: unkno
 
 /** The coach's side of an open link, on the People page. */
 export type CoachingOf = { id: string; status: 'pending' | 'active'; scopes: CoachScope[] };
+/** Someone on the Coaching page. `training` is null when it isn't shared, or couldn't be read. */
+export type CoachedPerson = CoachingOf & { person: string; name: string; since: string; training: CoachTraining | null };
+
+/** What to look at first with someone; null when nothing stands out. */
+export function coachNeeds(t: CoachTraining | null): { title: string; detail: string } | null {
+  const [first, ...rest] = t?.stalled ?? [];
+  if (!first) return null;
+  return { title: `${first.exercise} has stalled`, detail: rest.length ? `and ${rest.length} more` : `${first.sessions} sessions` };
+}
+
+/** Who needs something first, then whoever trained last. */
+export function sortCoached(people: readonly CoachedPerson[]): CoachedPerson[] {
+  const need = (p: CoachedPerson) => (coachNeeds(p.training) ? 1 : 0);
+  const at = (p: CoachedPerson) => p.training?.lastTrained ?? '';
+  return [...people].sort((a, b) => need(b) - need(a) || at(b).localeCompare(at(a)) || a.name.localeCompare(b.name));
+}
+
 export type CoachInviteResult = 'sent' | 'open' | 'wait';

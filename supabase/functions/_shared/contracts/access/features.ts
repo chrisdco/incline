@@ -20,13 +20,14 @@ export const FEATURES = [
   'social.feed', // others' workouts in Recent workouts
   'social.follow', // follow and follow requests
   'share.copy', // copy someone's shared workout
+  'coach.others', // coach people who accept it; being coached needs no switch
 ] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 export type AccessStatus = 'active' | 'suspended';
 
 const ALL: readonly FeatureKey[] = FEATURES;
-/** The feed and copying are the owner's until walked with two accounts (NEXT-FEATURES.md); then add them here. */
+/** The feed, copying and coaching others are the owner's until walked with two accounts (NEXT-FEATURES.md); then add them here. */
 const SOCIAL: readonly FeatureKey[] = ['social.follow'];
 
 /** Everything that sends training to an AI. */
