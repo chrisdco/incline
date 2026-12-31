@@ -11,16 +11,17 @@ import { FEATURES, parseClientAccess, type ClientAccess } from "../../../src/con
  * checks. Kept for 5 minutes per account so pages don't wait on it, and null
  * when unknown, which shows what a new account gets.
  */
-export type WebAccess = { access: ClientAccess | null; admin: boolean };
+/** `coaches`: has someone to coach, or an invite out, so the menu shows Coaching. */
+export type WebAccess = { access: ClientAccess | null; admin: boolean; coaches: boolean };
 
-const UNKNOWN: WebAccess = { access: null, admin: false };
+const UNKNOWN: WebAccess = { access: null, admin: false, coaches: false };
 
 export const accessTag = (userId: string) => `access:${userId}`;
 /** Every account at once: a switch for everyone changed. */
 export const ACCESS_TAG = "access";
 
 export const getMyAccess = cache(async (): Promise<WebAccess> => {
-  if (DEMO) return { access: { status: "active", features: [...FEATURES] }, admin: true };
+  if (DEMO) return { access: { status: "active", features: [...FEATURES] }, admin: true, coaches: true };
   const { userId, getToken } = await auth();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -35,11 +36,11 @@ export const getMyAccess = cache(async (): Promise<WebAccess> => {
         cache: "no-store",
         signal: AbortSignal.timeout(2_500),
       });
-      const body = res.ok ? ((await res.json()) as { access?: unknown; admin?: unknown }) : null;
+      const body = res.ok ? ((await res.json()) as { access?: unknown; admin?: unknown; coaches?: unknown }) : null;
       const access = parseClientAccess(body?.access);
       // Thrown, so a failure is never cached.
       if (!access) throw new Error("access unavailable");
-      return { access, admin: body?.admin === true };
+      return { access, admin: body?.admin === true, coaches: body?.coaches === true };
     },
     ["people-me", userId],
     { revalidate: 300, tags: [ACCESS_TAG, accessTag(userId)] },

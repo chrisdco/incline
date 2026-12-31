@@ -23,6 +23,15 @@ export function ymdIn(tz: string, iso: string): string {
   }
 }
 
+/** "today", "yesterday", "3 days ago", then the date, counted in the viewer's own days. */
+export function daysAgo(tz: string, iso: string, now = Date.now()): string {
+  const day = (at: string | number) => Date.parse(ymdIn(tz, new Date(at).toISOString()));
+  const n = Math.round((day(now) - day(iso)) / 86_400_000);
+  if (n <= 0) return "today";
+  if (n === 1) return "yesterday";
+  return n < 14 ? `${n} days ago` : new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: tz }).format(new Date(iso));
+}
+
 /** Reads calendar dates (YYYY-MM-DD) in one zone; made once for many rows. */
 export function ymdReader(tz: string): (at: string | number) => string {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });

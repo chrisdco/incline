@@ -3,13 +3,15 @@ import Link from "next/link";
 
 import { CoachLinkForm } from "@/components/coach-link";
 import { getCoachLinks } from "@/lib/coach-actions";
+import { localToday } from "@/lib/viewer-day";
+import { coachInTheWay } from "../../../../../src/contracts/people/coach";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your coach" };
 
 /** Same as the app's coach screen: answer an invite, change what they see, or end it. */
 export default async function CoachPage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, links] = await Promise.all([params, getCoachLinks()]);
+  const [{ id }, links, { tz }] = await Promise.all([params, getCoachLinks(), localToday()]);
   const link = links?.find((l) => l.id === id);
   const pending = link?.status === "pending";
   return (
@@ -26,12 +28,14 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
             ? "Couldn't load this. Reload to try again."
             : link
               ? pending
-                ? `Choose what ${link.from_name} can see. You can change this or stop at any time.`
-                : "Your coach. Changes here take effect right away."
+                ? `Choose what ${link.from_name} can do. You can change this or stop at any time.`
+                : link.since
+                  ? `Your coach since ${new Intl.DateTimeFormat("en", { day: "numeric", month: "long", timeZone: tz }).format(new Date(link.since))}. Changes here take effect right away.`
+                  : "Your coach. Changes here take effect right away."
               : "This invite was taken back, or the coaching ended. Nothing is shared."}
         </p>
       </div>
-      {link ? <CoachLinkForm key={link.status} link={link} /> : null}
+      {link ? <CoachLinkForm key={link.status} link={link} current={coachInTheWay(links ?? [], link)} /> : null}
     </div>
   );
 }

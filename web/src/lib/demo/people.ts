@@ -1,7 +1,7 @@
 import type { Invite, ProfileOption } from "../../../../src/contracts/access/invites";
 import type { FeatureKey } from "../../../../src/contracts/access/features";
 import type { Person } from "../../../../src/contracts/access/people";
-import type { CoachView } from "../../../../src/contracts/people/coach";
+import type { CoachedPerson, CoachTraining, CoachView } from "../../../../src/contracts/people/coach";
 import type { AdminThreadPage } from "../../../../src/contracts/people/threads";
 
 /** Sample people for demo mode (flag.ts). Not real addresses. */
@@ -45,11 +45,11 @@ export const DEMO_PEOPLE: { invites: Invite[]; profiles: ProfileOption[]; people
 };
 
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
-export const DEMO_COACH_VIEW: CoachView = {
-  training: {
+const TRAINING: CoachTraining = {
     week: 2,
     streakWeeks: 5,
     lastTrained: ago(1),
+    lastSynced: ago(0),
     plan: { name: "Push pull legs", week: 3, weeks: 8, weekDone: 2, weekScheduled: 4, finished: false },
     stalled: [{ exercise: "Overhead press", sessions: 4, best: "40 kg x 6", why: "No progress for 4 sessions in a row." }],
     workouts: [
@@ -57,9 +57,17 @@ export const DEMO_COACH_VIEW: CoachView = {
       { id: "w2", name: "Pull day", date: ago(3), minutes: 52, sets: 15 },
       { id: "w3", name: "Leg day", date: ago(6), minutes: 61, sets: 16 },
     ],
-  },
-  friction: { searches: [{ query: "landmine press", times: 2 }], discarded: 1 },
 };
+const coached = (n: number, person: string, name: string, p: Partial<CoachView>): CoachView => ({
+  id: `c0000000-0000-4000-8000-00000000030${n}`, person, name, status: "active", scopes: ["view_training"], since: ago(19), training: TRAINING, friction: null, ...p,
+});
+/** Someone stuck, someone quiet whose phone hasn't synced, someone sharing nothing, and one still to answer. */
+export const demoCoached = (): (CoachedPerson & CoachView)[] => [
+  coached(1, "user_demo2", "Robin Okafor", { scopes: ["view_training", "view_friction", "edit_plans", "message"], friction: { searches: [{ query: "landmine press", times: 2 }], discarded: 1 } }),
+  coached(2, "user_demo5", "Ana Lopes", { since: ago(28), training: { ...TRAINING, stalled: [], week: 0, streakWeeks: 0, lastTrained: ago(16), lastSynced: ago(9), plan: null, workouts: [{ id: "w4", name: "Full body", date: ago(16), minutes: 45, sets: 12 }] } }),
+  coached(3, "user_demo6", "Leo Brandt", { since: ago(41), scopes: ["message"], training: null }),
+  coached(4, "user_demo7", "Kim Vos", { status: "pending", scopes: [], since: ago(3), training: null }),
+];
 
 const THREAD = { user_id: "user_demo2", name: "Robin Okafor", created_at: new Date(Date.now() - 3 * DAY).toISOString() };
 const said = (thread_id: string, seq: number, from_team: boolean, body: string, days: number) => ({

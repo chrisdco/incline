@@ -7,6 +7,7 @@ import { DetailSkeleton, ListSkeleton } from "@/components/skeleton";
 export function RouteSkeleton({ path }: { path: string }) {
   const [, root = "", id] = path.split("/");
   if (root === "coach") return <DetailSkeleton stats={0} sections={1} />;
+  if (root === "coaching") return id ? <DetailSkeleton stats={4} sections={2} /> : <ListSkeleton rows={4} plain />;
   if (root === "people") return id && id !== "list" ? <DetailSkeleton stats={3} sections={2} /> : <ListSkeleton rows={4} plain />;
   if (id) return <DetailSkeleton stats={root === "workouts" || root === "exercises" ? 3 : 0} sections={root === "exercises" ? 2 : 3} />;
   switch (root) {

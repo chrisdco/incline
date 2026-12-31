@@ -5,6 +5,7 @@ import {
   Download,
   Dumbbell,
   FileText,
+  HeartHandshake,
   Inbox,
   Layers,
   LayoutDashboard,
@@ -48,6 +49,8 @@ export type NavItem = {
   feature?: FeatureKey;
   /** Owner and staff only. */
   admin?: boolean;
+  /** Only for someone who coaches a person, or has asked to. */
+  coaches?: boolean;
 };
 
 export const NAV: NavItem[] = [
@@ -60,6 +63,7 @@ export const NAV: NavItem[] = [
   { href: "/progress", label: "Progress", key: "p", icon: TrendingUp, section: "insights", nest: "lifts", bar: true },
   { href: "/measurements", label: "Body", key: "m", icon: Ruler, section: "insights" },
   { href: "/reports", label: "Reports", key: "t", icon: FileText, section: "insights" },
+  { href: "/coaching", label: "Coaching", key: "h", icon: HeartHandshake, section: "footer", feature: "coach.others", coaches: true },
   { href: "/inbox", label: "Inbox", key: "n", icon: Inbox, section: "footer" },
   { href: "/settings", label: "Settings", key: "s", icon: Settings, section: "footer", also: ["/import", "/export", "/connected-ai", "/memory", "/ai-limits", "/privacy", "/messages", "/coach"] },
   { href: "/profile", label: "Profile", key: "u", icon: UserRound, section: null },
