@@ -25,6 +25,8 @@ async function readTable(db: SupabaseClient, userId: string, table: string, colu
     let query = db.from(table).select(columns).eq("user_id", userId).is("deleted_at", null).order("id").limit(1000);
     if (lastId) query = query.gt("id", lastId);
     const { data, error } = await query;
+    // Meals came later: a server without the table has none to give (sync-schema.sql not run yet).
+    if (error && table === "meal_logs" && (error.code === "PGRST205" || error.code === "42P01")) return [];
     if (error) throw new Error("Couldn't read everything, so nothing was saved. Try again.");
     return (data ?? []) as unknown as Row[];
   });

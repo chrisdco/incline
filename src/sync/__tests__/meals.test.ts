@@ -254,6 +254,50 @@ describe.skipIf(!pg)('a meal from Claude to the health store', () => {
     expect(health.records.size).toBe(0);
   });
 
+  it('a phone with a fast clock never makes the health store ignore a later edit', async () => {
+    const { meal_id } = await ok(server.logMeal, LUNCH);
+    await phoneSync();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600_000);
+    await setMealDeleted(String(meal_id), Date.now());
+    await setMealDeleted(String(meal_id), null);
+    await pass();
+    vi.restoreAllMocks();
+    // Claude's edit carries the server's, earlier, time.
+    await pg!.sql(`UPDATE meal_logs SET items = '[{"id":"z","name":"Dal","amount":"","kcal":50,"protein_g":1,"carbs_g":1,"fat_g":1}]', updated_at = now() WHERE id = '${String(meal_id)}'`);
+    await currentDb!.runAsync("DELETE FROM sync_outbox");
+    await phoneSync();
+    expect(health.names).toEqual(['Dal 50']);
+    await pg!.sql(`UPDATE meal_logs SET items = '[{"id":"z","name":"Dal","amount":"","kcal":60,"protein_g":1,"carbs_g":1,"fat_g":1}]', updated_at = now() - interval '1 hour' WHERE id = '${String(meal_id)}'`);
+    await phoneSync();
+    expect(health.names).toEqual(['Dal 60']);
+  });
+
+  it('saving switched off: a removed meal still goes, a new one stays out', async () => {
+    const { meal_id } = await ok(server.logMeal, LUNCH);
+    await phoneSync();
+    await ok(server.logMeal, { ...LUNCH, meal_type: 'snack' });
+    await setMealDeleted(String(meal_id), Date.now());
+    await pull();
+    expect(await syncMealsToHealth({ port: health, list: listMealsForHealth, mark: markMealsInHealth, floor: null })).toEqual({ written: 0, deleted: 1, ok: true });
+    expect(health.records.size).toBe(0);
+  });
+
+  it("undo never brings back what the user deleted, a routine as much as a meal", async () => {
+    const early = new Date(Date.now() - 3_600_000).toISOString();
+    const late = new Date().toISOString();
+    const routine = '00000000-0000-4000-8000-00000000000a';
+    const { meal_id } = await ok(server.logMeal, LUNCH);
+    await pg!.asOwner(`INSERT INTO user_templates (id, user_id, name, updated_at, deleted_at) VALUES ('${routine}', '${SIM_USER}', 'Push', '${late}', '${early}');
+      UPDATE meal_logs SET updated_at = '${late}', deleted_at = '${early}' WHERE id = '${String(meal_id)}';
+      INSERT INTO mcp_activity (user_id, client, tool, target_kind, target_id, target_name, snapshot, applied_at) VALUES
+        ('${SIM_USER}', 'c', 'edit_routine', 'routine', '${routine}', 'Push', '{"parent":{"name":"Old"},"rows":[]}', '${late}'),
+        ('${SIM_USER}', 'c', 'edit_meal', 'meal', '${String(meal_id)}', 'x', '{"parent":{"meal_type":"snack"},"rows":[]}', '${late}')`);
+    for (const a of (await activity.listActivity(db, SIM_USER)).filter((x) => x.tool !== 'log_meal')) {
+      expect(await activity.undoActivity(db, SIM_USER, a.id), a.tool).toEqual({ ok: false, error: 'gone' });
+    }
+    expect((await pg!.asOwner(`SELECT count(*) FROM user_templates WHERE deleted_at IS NOT NULL`)).trim()).toBe('1');
+  });
+
   it('leaves meals from before saving was switched on alone, and gets through many', async () => {
     for (let i = 0; i < 7; i += 1) {
       await ok(server.logMeal, { ...LUNCH, items: [food(`Food ${i}`, 100)], eaten_at: new Date(Date.now() - i * 86_400_000).toISOString() });

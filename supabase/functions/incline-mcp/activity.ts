@@ -109,8 +109,10 @@ export async function undoActivity(db: SupabaseClient, userId: string, id: strin
   const rows = (c.data ?? []) as { id: string; updated_at: string | null; deleted_at: string | null }[];
   const later = changedSince(act.applied_at, [p.data.updated_at, ...rows.map((r) => r.updated_at)]);
   const snap = act.snapshot as Snapshot | null;
-  // Deleted by someone since: gone. Deleted by this very write (edit_meal's remove): that is what undo brings back.
-  if (p.data.deleted_at && (later || !snap)) return { ok: false, error: 'gone' };
+  // Deleted by this very write (edit_meal's remove): that is what undo brings back. Any other delete is
+  // someone's own, even one made earlier on a phone that was offline, and stays.
+  const byThis = snap != null && !later && Date.parse(p.data.deleted_at ?? '') === Date.parse(act.applied_at);
+  if (p.data.deleted_at && !byThis) return { ok: false, error: 'gone' };
   if (later) return { ok: false, error: 'changed_since' };
 
   const now = new Date().toISOString();

@@ -24,18 +24,22 @@ async function writeWorkouts(): Promise<void> {
 }
 
 async function writeMeals(): Promise<void> {
+  const s = useSettings.getState();
   await syncMealsToHealth({
     port: getHealthPort(),
     list: listMealsForHealth,
     mark: markMealsInHealth,
-    floor: useSettings.getState().healthMealsFloor,
+    floor: s.healthWriteMeals ? s.healthMealsFloor : null,
   });
 }
 
-/** What Incline saves to the health store: the table that starts a pass, its own switch, and the pass. */
+/**
+ * What Incline saves to the health store: the table that starts a pass, its own switch, and the pass.
+ * Meals always run: one removed after saving was switched off still has to go.
+ */
 const WRITERS = [
   { table: 'workout_logs', on: () => useSettings.getState().healthWriteWorkouts, pass: writeWorkouts },
-  { table: 'meal_logs', on: () => useSettings.getState().healthWriteMeals, pass: writeMeals },
+  { table: 'meal_logs', on: () => true, pass: writeMeals },
 ] as const;
 type Writer = (typeof WRITERS)[number];
 

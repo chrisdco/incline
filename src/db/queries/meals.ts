@@ -18,6 +18,7 @@ interface MealRow {
   deleted_at: number | null;
   health_version: number;
   health_keys: string;
+  health_sent: number;
 }
 
 export interface PhoneMeal {
@@ -67,6 +68,11 @@ export interface MealForHealth {
   items: MealItem[];
   deleted: boolean;
   version: number;
+  /**
+   * The version to give its records. Not simply `version`: that is a time from
+   * whichever clock made the edit, and the store ignores a lower number.
+   */
+  send: number;
   /** Records this phone has put in the health store for it. */
   keys: string[];
 }
@@ -80,15 +86,19 @@ function readKeys(raw: string): string[] {
   }
 }
 
-/** Meals the health store doesn't have as they are now: new, changed, or deleted while still there. */
-export async function listMealsForHealth(floorEatenAt: number, limit: number): Promise<MealForHealth[]> {
+/**
+ * Meals the health store doesn't have as they are now: new, changed, or deleted
+ * while still there. No floor: saving is off, so only what was deleted.
+ */
+export async function listMealsForHealth(floorEatenAt: number | null, limit: number): Promise<MealForHealth[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<MealRow>(
     `SELECT * FROM meal_logs
-      WHERE health_version <> updated_at AND (health_keys <> '[]' OR (deleted_at IS NULL AND eaten_at >= ?))
+      WHERE health_version <> updated_at AND ${
+        floorEatenAt == null ? "health_keys <> '[]' AND deleted_at IS NOT NULL" : "(health_keys <> '[]' OR (deleted_at IS NULL AND eaten_at >= ?))"
+      }
       ORDER BY eaten_at, id LIMIT ?`,
-    floorEatenAt,
-    limit,
+    ...(floorEatenAt == null ? [limit] : [floorEatenAt, limit]),
   );
   return rows.map((r) => ({
     uuid: r.uuid,
@@ -97,16 +107,17 @@ export async function listMealsForHealth(floorEatenAt: number, limit: number): P
     items: readMealItems(r.items),
     deleted: r.deleted_at != null,
     version: r.updated_at,
+    send: Math.max(r.updated_at, r.health_sent + 1),
     keys: readKeys(r.health_keys),
   }));
 }
 
 /** Not synced: only this phone knows what its own health store holds. */
-export async function markMealsInHealth(done: readonly { uuid: string; version: number; keys: readonly string[] }[]): Promise<void> {
+export async function markMealsInHealth(done: readonly { uuid: string; version: number; keys: readonly string[]; send: number }[]): Promise<void> {
   if (done.length === 0) return;
   await mutate(['meal_logs'], async (tx) => {
     for (const m of done) {
-      await tx.runAsync('UPDATE meal_logs SET health_version = ?, health_keys = ? WHERE uuid = ?', m.version, JSON.stringify(m.keys), m.uuid);
+      await tx.runAsync('UPDATE meal_logs SET health_version = ?, health_keys = ?, health_sent = ? WHERE uuid = ?', m.version, JSON.stringify(m.keys), m.send, m.uuid);
     }
   });
 }

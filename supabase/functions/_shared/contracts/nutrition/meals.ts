@@ -129,6 +129,14 @@ function parseTime(raw: unknown, key: string): Parsed<number> {
   return { ok: true, value: at };
 }
 
+function offsetOf(iso: string): number {
+  const m = /([+-])(\d{2}):?(\d{2})$/.exec(iso);
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+}
+
+/** "2026-12-31 13:30" as a clock at that offset shows it. */
+const clockTime = (iso: string, offsetMin: number) => new Date(Date.parse(iso) + offsetMin * 60_000).toISOString().slice(0, 16).replace('T', ' ');
+
 function parseEatenAt(raw: unknown, now: number): Parsed<number> {
   const at = parseTime(raw, 'eaten_at');
   if (!at.ok) return at;
@@ -159,6 +167,8 @@ export interface EditMealInput {
   mealId: string;
   remove: boolean;
   apply: boolean;
+  /** Offset of the time they gave, for showing times as they know them. */
+  offsetMin: number;
   /** The meal as it should be; null when it is being removed. */
   next: Omit<Meal, 'id'> | null;
 }
@@ -175,7 +185,7 @@ export function parseEditMeal(raw: unknown, meal: Meal, now: number, newId: () =
   const touched = ['meal_type', 'eaten_at', 'items'].filter((k) => raw[k] !== undefined);
   if (raw.remove === true) {
     if (touched.length) return { ok: false, error: 'remove takes the whole meal away; pass it without other changes' };
-    return { ok: true, value: { mealId: meal.id, remove: true, apply, next: null } };
+    return { ok: true, value: { mealId: meal.id, remove: true, apply, offsetMin: 0, next: null } };
   }
   if (!touched.length) return { ok: false, error: 'nothing to change: pass meal_type, eaten_at, items or remove' };
   if (raw.meal_type !== undefined && !isMealType(raw.meal_type)) return { ok: false, error: MEAL_TYPE_ERROR };
@@ -189,6 +199,7 @@ export function parseEditMeal(raw: unknown, meal: Meal, now: number, newId: () =
       mealId: meal.id,
       remove: false,
       apply,
+      offsetMin: at ? offsetOf(String(raw.eaten_at)) : 0,
       next: {
         meal_type: isMealType(raw.meal_type) ? raw.meal_type : meal.meal_type,
         eaten_at: at ? new Date(at.value).toISOString() : meal.eaten_at,
@@ -209,7 +220,7 @@ export function mealChanges(before: Meal, edit: EditMealInput): string[] {
   const next = edit.next;
   const out: string[] = [];
   if (next.meal_type !== before.meal_type) out.push(`${MEAL_TYPE_LABEL[before.meal_type]} → ${MEAL_TYPE_LABEL[next.meal_type]}`);
-  if (Date.parse(next.eaten_at) !== Date.parse(before.eaten_at)) out.push(`Time: ${before.eaten_at} → ${next.eaten_at}`);
+  if (Date.parse(next.eaten_at) !== Date.parse(before.eaten_at)) out.push(`Time: ${clockTime(before.eaten_at, edit.offsetMin)} → ${clockTime(next.eaten_at, edit.offsetMin)}`);
   const old = new Map(before.items.map((i) => [i.id, i]));
   const kept = new Set(next.items.map((i) => i.id));
   for (const i of next.items) {

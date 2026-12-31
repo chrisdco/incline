@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/db/kv', () => ({ kvStorage: {} }));
 
-import { mealName, parseEditMeal, parseLogMeal, parseMealRange, readMealItems, shapeMealList, type Meal } from '@/contracts/nutrition/meals';
+import { mealChanges, mealName, parseEditMeal, parseLogMeal, parseMealRange, readMealItems, shapeMealList, type Meal } from '@/contracts/nutrition/meals';
 import { OUTPUT_SCHEMAS } from '@/contracts/mcp/output-schemas';
 import { check } from '../../../evals/lib/schema-check';
 import { createHealthConnectPort, nutritionRecord } from '../health-connect';
@@ -42,6 +42,10 @@ describe('edit_meal arguments', () => {
   it('keeps ids by name, each once', () => {
     const r = parseEditMeal({ items: [item(), item(), item()] }, meal, NOW, () => 'new');
     expect(r.ok && r.value.next!.items.map((i) => i.id)).toEqual(['a', 'b', 'new']);
+  });
+  it('shows a moved meal in the time it was given in', () => {
+    const r = parseEditMeal({ eaten_at: '2026-12-31T12:15:00+05:30' }, meal, NOW, id);
+    expect(r.ok && mealChanges(meal, r.value)).toEqual(['Time: 2026-12-31 13:30 → 2026-12-31 12:15']);
   });
   it('remove stands alone, and nothing is not an edit', () => {
     expect(parseEditMeal({ remove: true, meal_type: 'snack' }, meal, NOW, id).ok).toBe(false);

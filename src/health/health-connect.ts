@@ -135,6 +135,8 @@ const MANUAL_ENTRY = 3;
 /** Records per insert: Health Connect takes up to 1000 in one request. */
 const FOOD_CHUNK = 500;
 
+const MISSING_RECORD = /not.?found|does(n't| not) exist|invalid.{0,20}(id|uid)/i;
+
 /**
  * A food as a Nutrition record. The units are spelled out: the library reads a
  * missing energy unit as calories, a thousandth of what is meant. The record
@@ -291,10 +293,12 @@ export function createHealthConnectPort(): HealthPort {
         await hc.deleteRecordsByUuids('Nutrition', [], [...keys]);
         return true;
       } catch {
-        // One missing id can refuse the whole request: go one by one, so a record
-        // the user removed in Health Connect doesn't keep the others there.
-        if (!(await canWrite('Nutrition'))) return false;
-        for (const key of keys) await hc.deleteRecordsByUuids('Nutrition', [], [key]).catch(() => {});
+        // Below Android 14 one missing id refuses the whole request: go one by one, so a record the
+        // user removed in Health Connect doesn't keep the others there. Anything else is tried again.
+        for (const key of keys) {
+          const err = await hc.deleteRecordsByUuids('Nutrition', [], [key]).then(() => null, (e: unknown) => String(e));
+          if (err && !MISSING_RECORD.test(err)) return false;
+        }
         return true;
       }
     },

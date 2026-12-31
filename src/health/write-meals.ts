@@ -17,22 +17,23 @@ export function toHealthFoods(m: MealForHealth): HealthFood[] {
     proteinG: i.protein_g,
     carbsG: i.carbs_g,
     fatG: i.fat_g,
-    version: m.version,
+    version: m.send,
   }));
 }
 
 /**
  * One pass of "Save meals": write new and changed meals, take away foods and
  * meals that are gone, then remember what is there. Writes replace by key, so
- * a pass that stops half-way is simply repeated. The record ids are noted
- * before the write: if the app is killed in between, a later delete still
- * knows what may have to go.
+ * a pass that stops half-way is simply repeated. The record ids and the version
+ * are noted before the write: if the app is killed in between, a later delete
+ * still knows what may have to go, and a later write still has a higher number.
+ * With `floor` null (saving is off) only deletes go through.
  */
 export async function syncMealsToHealth(deps: {
   port: Pick<HealthPort, 'writeFoods' | 'deleteFoods'>;
-  list: (floorEatenAt: number, limit: number) => Promise<MealForHealth[]>;
-  mark: (done: { uuid: string; version: number; keys: string[] }[]) => Promise<void>;
-  floor: number;
+  list: (floorEatenAt: number | null, limit: number) => Promise<MealForHealth[]>;
+  mark: (done: { uuid: string; version: number; keys: string[]; send: number }[]) => Promise<void>;
+  floor: number | null;
   batch?: number;
 }): Promise<{ written: number; deleted: number; ok: boolean }> {
   const batch = deps.batch ?? 25;
@@ -47,14 +48,20 @@ export async function syncMealsToHealth(deps: {
       const keys = foods.map((f) => f.key);
       return { m, foods, keys, gone: m.keys.filter((k) => !keys.includes(k)) };
     });
-    // Version 0 = "not there yet": listed again until the write below is confirmed.
-    const fresh = plans.filter((p) => p.keys.some((k) => !p.m.keys.includes(k)));
-    await deps.mark(fresh.map((p) => ({ uuid: p.m.uuid, version: 0, keys: [...new Set([...p.m.keys, ...p.keys])] })));
-    const foods = plans.flatMap((p) => p.foods);
-    const gone = plans.flatMap((p) => p.gone);
-    if (foods.length > 0 && !(await deps.port.writeFoods(foods))) return { written, deleted, ok: false };
-    if (gone.length > 0 && !(await deps.port.deleteFoods(gone))) return { written, deleted, ok: false };
-    await deps.mark(plans.map((p) => ({ uuid: p.m.uuid, version: p.m.version, keys: p.keys })));
+    const done = (p: (typeof plans)[number]) => ({ uuid: p.m.uuid, version: p.m.version, keys: p.keys, send: p.m.send });
+    const writes = plans.filter((p) => p.foods.length > 0);
+    if (writes.length > 0) {
+      // Version 0 = "not there yet": listed again until the write below is confirmed.
+      await deps.mark(writes.map((p) => ({ ...done(p), version: 0, keys: [...new Set([...p.m.keys, ...p.keys])] })));
+      if (!(await deps.port.writeFoods(writes.flatMap((p) => p.foods)))) return { written, deleted, ok: false };
+    }
+    // Finished meals first, so a delete that is refused holds up nobody else.
+    await deps.mark(plans.filter((p) => p.gone.length === 0).map(done));
+    const cleanups = plans.filter((p) => p.gone.length > 0);
+    if (cleanups.length > 0) {
+      if (!(await deps.port.deleteFoods(cleanups.flatMap((p) => p.gone)))) return { written, deleted, ok: false };
+      await deps.mark(cleanups.map(done));
+    }
     written += plans.filter((p) => !p.m.deleted).length;
     deleted += plans.filter((p) => p.m.deleted).length;
     if (meals.length < batch) break;
