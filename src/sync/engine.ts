@@ -1,5 +1,6 @@
 import { sanitizeStepsGoal } from '@/contracts/plans/arcs';
 import { dayOf, localMidnight, sanitizeAdjustments } from '@/contracts/plans/plan-shift';
+import { isMealType, readMealItems } from '@/contracts/nutrition/meals';
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
 import { DEFAULT_ACCOUNT_VISIBILITY, compactVisibility, isAccountVisibility, resolveVisibility } from '@/contracts/social/visibility';
 import { missingSetVolumeSql, parsePinnedLifts } from '@/db/queries/helpers';
@@ -591,6 +592,27 @@ async function writeRemoteRow(
            expires_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id, asStr(remote.kind), asStr(remote.text), asStr(remote.source), sourceRef, confidence, asStr(remote.status),
         created, lastUsed, expires, updatedAt, deletedAt,
+      );
+    }
+    return 'ok';
+  }
+
+  if (table === 'meal_logs') {
+    const local = await db.getFirstAsync<{ id: number }>('SELECT id FROM meal_logs WHERE uuid = ?', id);
+    // Cloud `items` is jsonb; local keeps the JSON text. health_* are this phone's own and stay.
+    const items = JSON.stringify(readMealItems(remote.items));
+    const eatenAt = isoToMs(asStr(remote.eaten_at)) ?? updatedAt;
+    const mealType = isMealType(remote.meal_type) ? remote.meal_type : 'snack';
+    if (local) {
+      await db.runAsync(
+        'UPDATE meal_logs SET meal_type = ?, eaten_at = ?, items = ?, source = ?, updated_at = ?, deleted_at = ? WHERE id = ?',
+        mealType, eatenAt, items, asStr(remote.source), updatedAt, deletedAt, local.id,
+      );
+    } else if (!deletedAt) {
+      await db.runAsync(
+        `INSERT INTO meal_logs (uuid, meal_type, eaten_at, items, source, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, mealType, eatenAt, items, asStr(remote.source), isoToMs(asStr(remote.created_at)) ?? updatedAt, updatedAt, deletedAt,
       );
     }
     return 'ok';

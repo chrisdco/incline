@@ -4,6 +4,8 @@
  * HealthKit later). Swapping a library touches one file.
  */
 
+import type { MealType } from '@/contracts/nutrition/meals';
+
 export const HEALTH_KINDS = ['sleep', 'restingHeartRate', 'hrv', 'weight', 'steps', 'nutrition'] as const;
 export type HealthKind = (typeof HEALTH_KINDS)[number];
 
@@ -61,6 +63,22 @@ export interface HealthWorkout {
   version: number;
 }
 
+/** One food of a meal as the health store keeps it (a Nutrition record). */
+export interface HealthFood {
+  /** Stable across edits, like HealthWorkout.key. */
+  key: string;
+  name: string;
+  mealType: MealType;
+  /** When it was eaten. */
+  at: number;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  /** Goes up with every edit; the store ignores an older one. */
+  version: number;
+}
+
 export interface HealthPort {
   availability(): Promise<HealthAvailability>;
   /** Kinds the user has granted read access to. Never throws; [] when unknown. */
@@ -79,6 +97,14 @@ export interface HealthPort {
   writeWorkouts(workouts: readonly HealthWorkout[]): Promise<boolean>;
   /** Removes previously written workouts by key. */
   deleteWorkouts(keys: readonly string[]): Promise<boolean>;
+  /** Whether Incline may write food. */
+  canWriteFoods(): Promise<boolean>;
+  /** Asks for write access to food; resolves to whether it was granted. */
+  requestWriteFoods(): Promise<boolean>;
+  /** Insert or replace (by key). Resolves false when not allowed or unavailable. */
+  writeFoods(foods: readonly HealthFood[]): Promise<boolean>;
+  /** Removes previously written foods by key; ones already gone are fine. */
+  deleteFoods(keys: readonly string[]): Promise<boolean>;
   /** Opens the platform's own health permissions screen. */
   openSettings(): void;
 }
@@ -96,5 +122,9 @@ export const UNAVAILABLE_HEALTH: HealthPort = {
   requestWriteWorkouts: async () => false,
   writeWorkouts: async () => false,
   deleteWorkouts: async () => false,
+  canWriteFoods: async () => false,
+  requestWriteFoods: async () => false,
+  writeFoods: async () => false,
+  deleteFoods: async () => false,
   openSettings: () => {},
 };

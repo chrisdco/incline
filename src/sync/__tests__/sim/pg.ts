@@ -147,7 +147,7 @@ export class PgServer implements SimServer {
       `DELETE FROM user_active_program; DELETE FROM user_preferences; DELETE FROM workout_photos; DELETE FROM set_entries;
        DELETE FROM workout_logs; DELETE FROM user_program_workouts; DELETE FROM user_programs; DELETE FROM user_template_exercises;
        DELETE FROM user_templates; DELETE FROM user_exercises; DELETE FROM gyms; DELETE FROM bodyweight_entries;
-       DELETE FROM body_measurements; DELETE FROM progression_decisions; DELETE FROM coach_memory; DELETE FROM profiles`,
+       DELETE FROM body_measurements; DELETE FROM progression_decisions; DELETE FROM coach_memory; DELETE FROM meal_logs; DELETE FROM profiles`,
     );
   }
 

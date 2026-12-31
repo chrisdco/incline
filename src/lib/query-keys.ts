@@ -4,6 +4,7 @@ import { buildAskBrief } from '@/ai/ask-brief';
 import { readRecentSets } from '@/ai/capabilities/read-tools';
 import { getChatMessages, getChatThread, listChatThreads, searchChatThreadUuids } from '@/db/queries/chat';
 import { listExercises } from '@/db/queries/exercises';
+import { listRecentMeals } from '@/db/queries/meals';
 import { listMemoryFacts } from '@/db/queries/memory';
 import { getSessionExerciseNotes } from '@/db/queries/session-notes';
 import { getWorkoutGym } from '@/db/queries/gyms';
@@ -50,6 +51,8 @@ export const TABLES = {
   gyms: ['gyms', 'kv'],
   /** Ask memory facts (synced). */
   memory: ['coach_memory'],
+  /** Meals logged from Claude (synced). */
+  meals: ['meal_logs'],
   /** Ask chat threads (device-local). */
   chat: ['chat_threads', 'chat_messages'],
   /** Ask's idle brief: the read tools' recent sets + unit. */
@@ -141,6 +144,13 @@ export function templateVersionsQuery(templateId: number) {
     queryFn: () => listTemplateVersions(templateId),
   });
 }
+
+/* ---- meals ---- */
+
+export const recentMealsQuery = queryOptions({
+  queryKey: dbKey(TABLES.meals, 'recentMeals'),
+  queryFn: () => listRecentMeals(),
+});
 
 /* ---- Ask memory ---- */
 

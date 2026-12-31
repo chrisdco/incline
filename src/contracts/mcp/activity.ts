@@ -12,12 +12,12 @@
 import { TOOLS, type ToolDef } from './tools';
 
 /** Tools that change stored data and are recorded with a snapshot. */
-export const RECORDED_TOOLS = ['create_routine', 'edit_routine', 'edit_program'] as const;
+export const RECORDED_TOOLS = ['create_routine', 'edit_routine', 'edit_program', 'log_meal', 'edit_meal'] as const;
 export type RecordedTool = (typeof RECORDED_TOOLS)[number];
 
 export const isRecordedTool = (name: string): name is RecordedTool => (RECORDED_TOOLS as readonly string[]).includes(name);
 
-export type ActivityTarget = 'routine' | 'program';
+export type ActivityTarget = 'routine' | 'program' | 'meal';
 
 /** A row as the server lists it (GET /activity). */
 export interface ActivityItem {
@@ -36,6 +36,8 @@ const VERB: Record<RecordedTool, string> = {
   create_routine: 'created the routine',
   edit_routine: 'changed the routine',
   edit_program: 'changed the program',
+  log_meal: 'logged',
+  edit_meal: 'changed the meal',
 };
 
 /** "Claude Code changed the routine Leg + shoulder". */
@@ -51,7 +53,7 @@ export function canUndo(a: Pick<ActivityItem, 'tool' | 'undone_at'>): boolean {
 /** Why an undo was refused, in the user's words. */
 export const UNDO_ERRORS = {
   changed_since: 'It was changed again after that, so undoing would lose the newer edit. Change it by hand instead.',
-  gone: 'That routine or program was deleted since.',
+  gone: 'It was deleted since.',
   already: 'Already undone.',
   failed: "Couldn't undo. Try again.",
 } as const;
@@ -91,19 +93,19 @@ export function capabilityGroups(tools: readonly ToolDef[] = TOOLS): CapabilityG
     {
       key: 'read',
       title: 'Read',
-      note: 'Your workouts, records, routines, programs and weekly volume.',
+      note: 'Your workouts, records, routines, programs, weekly volume and the meals you logged from Claude.',
       tools: pick((t) => t.annotations.readOnlyHint),
     },
     {
       key: 'add',
       title: 'Add or suggest',
-      note: 'New routines, and fixes sent to your phone for you to apply.',
+      note: 'New routines, meals you ate, and fixes sent to your phone for you to apply.',
       tools: pick((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint),
     },
     {
       key: 'change',
       title: 'Change (after showing you a preview)',
-      note: 'Edit your routines and programs. Every change is listed below and can be undone.',
+      note: 'Edit your routines, programs and meals. Every change is listed below and can be undone.',
       tools: pick((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === true),
     },
   ];
@@ -117,7 +119,7 @@ export const TOKEN_SCOPES = {
 export type TokenAccess = keyof typeof TOKEN_SCOPES;
 
 export const TOKEN_ACCESS_COPY: Record<TokenAccess, { label: string; detail: string }> = {
-  write: { label: 'Read and change', detail: 'Reads your training, adds routines and edits them after you agree to a preview.' },
+  write: { label: 'Read and change', detail: 'Reads your training, adds routines and meals, and edits them after you agree to a preview.' },
   read: { label: 'Read only', detail: 'Reads your training. Can’t add or change anything.' },
 };
 

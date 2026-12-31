@@ -61,6 +61,31 @@ Write workouts to Health Connect: after read is proven (Build 3).
 - Settings → Health (Android only): connect, per-type status, manage
   permissions in Health Connect, "Use in Ask".
 
+## Meals (decided 2026-12-31, issue #549)
+
+The owner asked to log meals from Claude and see them in Samsung Health.
+
+- **Way through:** `log_meal` → `meal_logs` (Supabase, RLS) → the phone's normal
+  sync → "Save meals" writes one `NutritionRecord` per food. Per food, not per
+  meal, so a health app can list them by name.
+- **Privacy:** the first health-like data kept on our server. Only meals the user
+  logged that way: foods, amounts, time, estimated calories and macros. What
+  Incline *reads* from Health Connect still never leaves the phone. Ask can't read
+  meals until they are part of "Use in Ask". Owner only, like all of MCP.
+- **Values are Claude's estimates.** A food database is the next step (#549).
+- **What is where:** each phone remembers which version of a meal its health
+  store has (`health_version`, `health_keys`, never synced), so nothing depends on
+  a cursor or on clocks. Client ids are `incline-meal-<meal>-<food>`.
+- **Samsung Health:** Samsung documents a two-way sync and maps food to
+  `NutritionRecord` ([blog, Feb 2025](https://developer.samsung.com/health/blog/en/accessing-samsung-health-data-through-health-connect)),
+  but only describes its own food going out. People report meals from other apps
+  arriving, and sometimes twice. **Not proven on our phone yet:** "Send a test
+  meal" on the Health screen is that check. If Samsung copies our meals back into
+  Health Connect, `readNutrition` would count them twice; fix that before relying
+  on the totals.
+- **If it fails:** the Samsung Health Data SDK can write food, but needs partner
+  approval and an access code even in developer mode.
+
 ## Requirements and gotchas
 
 - Native: new build, not OTA. `minSdkVersion` 26 via `expo-build-properties`.

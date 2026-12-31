@@ -97,6 +97,7 @@ export default function PrivacyPage() {
             <li><strong>Steps and nutrition</strong> (daily calories and protein): to inform the same readiness suggestion. They stay on your phone.</li>
             <li><strong>Weight:</strong> your weigh-ins from the last 30 days are added to your body-weight log, which syncs like the rest of your log.</li>
             <li><strong>Exercise (write):</strong> we save your finished workouts to Health Connect, so other apps can see them.</li>
+            <li><strong>Nutrition (write):</strong> if you turn on &ldquo;Save meals&rdquo;, we save the meals you log from Claude there too.</li>
           </ul>
           <p>
             If you also turn on &ldquo;Use in Ask&rdquo;, Ask can read daily totals of these (never the individual
@@ -116,6 +117,11 @@ export default function PrivacyPage() {
             If you connect Incline to Claude, Claude can read your training and suggest changes to your routines. Nothing
             changes until you approve it, every change is listed in Settings, Connected AI, and you can disconnect at any
             time.
+          </p>
+          <p>
+            You can also tell Claude what you ate. Claude estimates the calories, protein, carbs and fat, and Incline keeps
+            the foods, amounts and time with your account so they reach your phone. Claude can read those meals back. Ask
+            can&apos;t read them, and food you logged in other apps never leaves your phone this way.
           </p>
         </section>
 

@@ -1,4 +1,5 @@
 import { asRepQuality } from '@/contracts/coaching/rep-quality';
+import { readMealItems } from '@/contracts/nutrition/meals';
 import { ACCOUNT_PREF_KEYS } from './account-prefs';
 import type { ExerciseRef, SyncOp, SyncTable, TemplateRef } from './types';
 import { isSetType, type SetType } from '@/db/types';
@@ -223,6 +224,17 @@ export function buildCloudUpsertRow(
       status: payload.status,
       last_used_at: msToIso(payload.last_used_at as number | null),
       expires_at: msToIso(payload.expires_at as number | null),
+      created_at: msToIso(payload.created_at as number) ?? msToIso(updatedAt),
+    };
+  }
+
+  if (cloudTable === 'meal_logs') {
+    return {
+      ...row,
+      meal_type: payload.meal_type,
+      eaten_at: msToIso(payload.eaten_at as number),
+      items: readMealItems(payload.items),
+      source: payload.source ?? '',
       created_at: msToIso(payload.created_at as number) ?? msToIso(updatedAt),
     };
   }

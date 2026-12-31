@@ -7,7 +7,7 @@ do $test$
 declare
   tables constant text[] := array['profiles','user_exercises','user_templates','user_template_exercises','user_programs',
     'user_program_workouts','user_active_program','user_preferences','workout_logs','set_entries','workout_photos',
-    'bodyweight_entries','body_measurements','gyms','progression_decisions','coach_memory'];
+    'bodyweight_entries','body_measurements','gyms','progression_decisions','coach_memory','meal_logs'];
   tpl uuid := gen_random_uuid();
   ex uuid := gen_random_uuid();
   prog uuid := gen_random_uuid();
@@ -22,7 +22,7 @@ declare
 
   t0 constant text := '2026-01-05T10:00:00Z';
 begin
-  ids := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  ids := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
   -- One valid row per table, parents first. user_id says B on purpose: the server must ignore it.
   rows_a := jsonb_build_array(
     jsonb_build_array('profiles', jsonb_build_object('name', 'Ann')),
@@ -40,7 +40,8 @@ begin
     jsonb_build_array('body_measurements', jsonb_build_object('id', ids[5], 'metric', 'waist', 'value', 80, 'recorded_at', t0)),
     jsonb_build_array('gyms', jsonb_build_object('id', ids[6], 'name', 'Home', 'bar_weight', 20)),
     jsonb_build_array('progression_decisions', jsonb_build_object('id', ids[7], 'exercise_ref', 'catalog:1', 'remedy', 'reset', 'status', 'applied', 'source', 'user')),
-    jsonb_build_array('coach_memory', jsonb_build_object('id', ids[8], 'kind', 'constraint', 'text', 'Bad knee', 'source', 'user', 'status', 'confirmed'))
+    jsonb_build_array('coach_memory', jsonb_build_object('id', ids[8], 'kind', 'constraint', 'text', 'Bad knee', 'source', 'user', 'status', 'confirmed')),
+    jsonb_build_array('meal_logs', jsonb_build_object('id', ids[9], 'meal_type', 'lunch', 'eaten_at', t0, 'items', '[{"id":"a","name":"Dal","kcal":180}]'::jsonb))
   );
   if jsonb_array_length(rows_a) <> cardinality(tables) then raise exception 'a table has no sample row'; end if;
 

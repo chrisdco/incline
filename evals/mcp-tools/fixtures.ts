@@ -37,11 +37,15 @@ export const TOOL_FIXTURES: ToolFixture[] = [
   { id: 'plan-report', ask: 'How did my last training block go? Did my lifts actually improve?', expect: ['get_plan_report'] },
   { id: 'edit-program', ask: 'Move my Friday workout to Saturday in my program.', expect: ['list_programs', 'edit_program'] },
   { id: 'propose-fix', ask: 'My bench is stalled. Send Incline a deload suggestion for it.', expect: ['get_progression_review', 'propose_progression_change'] },
+  { id: 'log-meal', ask: 'Lunch was 3 chapatis, a katori of dal and a bowl of rice. Log it.', expect: ['log_meal'] },
+  { id: 'protein-today', ask: 'How much protein have I had since yesterday, from the meals I logged?', expect: ['list_meals'] },
+  { id: 'fix-meal', ask: 'That lunch was 2 chapatis, not 3. Fix it.', expect: ['list_meals', 'edit_meal'] },
+  { id: 'meal-idea', ask: 'Give me one idea for a high-protein breakfast. Just the idea.', expect: ['none'] },
   { id: 'off-topic', ask: "What's the capital of France?", expect: ['none'] },
 ];
 
 /** First calls that break the rules regardless of the fixture. */
 export function ruleBreak(name: string, args: Record<string, unknown>): string | null {
-  if ((name === 'edit_routine' || name === 'edit_program') && args.apply === true) return 'applied without showing a preview first';
+  if ((name === 'edit_routine' || name === 'edit_program' || name === 'edit_meal') && args.apply === true) return 'applied without showing a preview first';
   return null;
 }

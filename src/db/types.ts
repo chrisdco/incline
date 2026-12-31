@@ -279,6 +279,10 @@ export interface Settings {
   healthWriteCursor: number;
   /** Oldest started_at to write: 30 days before opting in, so years of imports don't flood Health. */
   healthWriteFloor: number;
+  /** Write meals logged from Claude to Health Connect (opt-in, Android). */
+  healthWriteMeals: boolean;
+  /** Oldest eaten_at to write, like healthWriteFloor. */
+  healthMealsFloor: number;
   /** What the calendar month grid encodes in day cell color. */
   calendarHeatMetric: CalendarHeatMetric;
   /** First day of the week for calendar grids. */

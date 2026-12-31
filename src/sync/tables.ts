@@ -15,12 +15,14 @@ export const PUSH_ORDER: SyncTable[] = [
   'body_measurements',
   'progression_decisions',
   'coach_memory',
+  'meal_logs',
   'user_active_program',
   'user_preferences',
   'profiles',
 ];
 
-export const PULL_TABLES: { table: SyncTable; cloud: string; idCol: string }[] = [
+/** `optional`: a server that doesn't have the table yet (sync-schema.sql not re-run) reads as empty, so the rest still syncs. */
+export const PULL_TABLES: { table: SyncTable; cloud: string; idCol: string; optional?: boolean }[] = [
   { table: 'profiles', cloud: 'profiles', idCol: 'user_id' },
   { table: 'user_exercises', cloud: 'user_exercises', idCol: 'id' },
   { table: 'user_templates', cloud: 'user_templates', idCol: 'id' },
@@ -35,6 +37,7 @@ export const PULL_TABLES: { table: SyncTable; cloud: string; idCol: string }[] =
   { table: 'body_measurements', cloud: 'body_measurements', idCol: 'id' },
   { table: 'progression_decisions', cloud: 'progression_decisions', idCol: 'id' },
   { table: 'coach_memory', cloud: 'coach_memory', idCol: 'id' },
+  { table: 'meal_logs', cloud: 'meal_logs', idCol: 'id', optional: true },
   { table: 'user_active_program', cloud: 'user_active_program', idCol: 'user_id' },
   { table: 'user_preferences', cloud: 'user_preferences', idCol: 'user_id' },
 ];

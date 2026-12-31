@@ -25,6 +25,14 @@ const unit: Schema = { type: 'string', description: 'kg or lb; every load in thi
 const write = (idKey: string): Schema =>
   obj({ [idKey]: str, applied: bool, changes: arr(str), note: str }, [idKey, 'applied', 'changes']);
 
+const macros = { kcal: num, protein_g: num, carbs_g: num, fat_g: num };
+const meal: Record<string, Schema> = {
+  meal_type: str,
+  eaten_at: str,
+  items: arr(obj({ name: str, amount: str, ...macros }, ['name', 'kcal'])),
+  totals: obj(macros, ['kcal', 'protein_g']),
+};
+
 export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   get_profile: obj({
     name: nullable('string'),
@@ -140,4 +148,7 @@ export const OUTPUT_SCHEMAS: Record<string, Schema> = {
   }, ['programs']),
   edit_routine: write('routine_id'),
   edit_program: write('program_id'),
+  log_meal: obj({ meal_id: str, already_logged: bool, ...meal, note: str }, ['meal_id', 'items', 'totals']),
+  list_meals: obj({ meals: arr(obj({ id: str, ...meal }, ['id', 'eaten_at', 'items', 'totals'])), totals: obj(macros, ['kcal', 'protein_g']), more: bool, note: str }, ['meals', 'totals']),
+  edit_meal: write('meal_id'),
 };

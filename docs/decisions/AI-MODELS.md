@@ -171,7 +171,7 @@ function checks the key against the project (only a service key can read
 - **Today:** Incline reads nutrition from Health Connect (Apple Health later):
   daily calories and protein, yesterday and the 7-day average. Ask sees it
   through `get_readiness`. Meals are logged in another app.
-- **Not planned now:** logging meals inside Incline.
+- **Since 2026-12-31:** meals can be logged from Claude ([HEALTH.md](HEALTH.md) "Meals"). No food logging screens in Incline.
 - **Later:** if it comes, Incline should *write* meals to Health Connect, so
   the health app stays the source of truth and other apps see them.
 

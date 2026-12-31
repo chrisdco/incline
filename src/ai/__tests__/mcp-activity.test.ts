@@ -43,6 +43,6 @@ describe('capabilityGroups', () => {
     const names = groups.flatMap((g) => g.tools.map((t) => t.name));
     expect(names.sort()).toEqual(TOOLS.map((t) => t.name).sort());
     const change = groups.find((g) => g.key === 'change')!.tools.map((t) => t.name);
-    for (const t of RECORDED_TOOLS.filter((n) => n !== 'create_routine')) expect(change).toContain(t);
+    for (const t of RECORDED_TOOLS.filter((n) => n !== 'create_routine' && n !== 'log_meal')) expect(change).toContain(t);
   });
 });

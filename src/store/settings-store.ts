@@ -11,6 +11,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/constants/config';
 import { DEFAULT_PROGRESSION_AUTONOMY, isProgressionAutonomy, type ProgressionAutonomy } from '@/contracts/coaching/progression';
 import { sanitizeSectionLayout, sanitizeSectionLayouts, type SectionLayout } from '@/contracts/layout/sections';
+import { MEAL_BACKDATE_DAYS } from '@/contracts/nutrition/meals';
 import { WHATS_NEW } from '@/contracts/releases/whats-new';
 import { DEFAULT_MASCOT, isMascotPref, type MascotPref } from '@/contracts/visual/mascot';
 import { kvStorage } from '@/db/kv';
@@ -73,6 +74,7 @@ interface SettingsState extends Settings {
   setHealthInAskEnabled: (enabled: boolean) => void;
   setHealthWriteWorkouts: (enabled: boolean, now?: number) => void;
   setHealthWriteCursor: (updatedAt: number) => void;
+  setHealthWriteMeals: (enabled: boolean, now?: number) => void;
   setCalendarHeatMetric: (metric: CalendarHeatMetric) => void;
   setWeekStartsOn: (day: WeekStartsOn) => void;
   setKeepScreenAwake: (enabled: boolean) => void;
@@ -202,6 +204,8 @@ export const useSettings = create<SettingsState>()(
       healthWriteWorkouts: false,
       healthWriteCursor: 0,
       healthWriteFloor: 0,
+      healthWriteMeals: false,
+      healthMealsFloor: 0,
       calendarHeatMetric: 'volume',
       weekStartsOn: 'monday',
       keepScreenAwake: true,
@@ -293,6 +297,8 @@ export const useSettings = create<SettingsState>()(
       setHealthWriteWorkouts: (enabled, now = Date.now()) =>
         set(enabled ? { healthWriteWorkouts: true, healthWriteCursor: 0, healthWriteFloor: now - 30 * 86_400_000 } : { healthWriteWorkouts: false }),
       setHealthWriteCursor: (healthWriteCursor) => set({ healthWriteCursor }),
+      setHealthWriteMeals: (enabled, now = Date.now()) =>
+        set(enabled ? { healthWriteMeals: true, healthMealsFloor: now - MEAL_BACKDATE_DAYS * 86_400_000 } : { healthWriteMeals: false }),
       setCalendarHeatMetric: (calendarHeatMetric) => set({ calendarHeatMetric }),
       setWeekStartsOn: (weekStartsOn) => set({ weekStartsOn }),
       setKeepScreenAwake: (keepScreenAwake) => set({ keepScreenAwake }),
@@ -382,6 +388,8 @@ export const useSettings = create<SettingsState>()(
         healthWriteWorkouts: s.healthWriteWorkouts,
         healthWriteCursor: s.healthWriteCursor,
         healthWriteFloor: s.healthWriteFloor,
+        healthWriteMeals: s.healthWriteMeals,
+        healthMealsFloor: s.healthMealsFloor,
         calendarHeatMetric: s.calendarHeatMetric,
         weekStartsOn: s.weekStartsOn,
         keepScreenAwake: s.keepScreenAwake,
@@ -456,6 +464,8 @@ export const useSettings = create<SettingsState>()(
           healthWriteWorkouts: p.healthWriteWorkouts === true,
           healthWriteCursor: typeof p.healthWriteCursor === 'number' && Number.isFinite(p.healthWriteCursor) ? p.healthWriteCursor : 0,
           healthWriteFloor: typeof p.healthWriteFloor === 'number' && Number.isFinite(p.healthWriteFloor) ? p.healthWriteFloor : 0,
+          healthWriteMeals: p.healthWriteMeals === true,
+          healthMealsFloor: typeof p.healthMealsFloor === 'number' && Number.isFinite(p.healthMealsFloor) ? p.healthMealsFloor : 0,
           workoutRemindersEnabled:
             typeof p.workoutRemindersEnabled === 'boolean' ? p.workoutRemindersEnabled : false,
           workoutReminderDays: sanitizeReminderDays(p.workoutReminderDays),

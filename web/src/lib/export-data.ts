@@ -14,6 +14,7 @@ const TABLES = {
   customExercises: ["user_exercises", "id,name,primary_muscle,secondary_muscles,equipment,created_at"],
   bodyweight: ["bodyweight_entries", "id,weight,unit,recorded_at"],
   bodyMeasurements: ["body_measurements", "id,metric,value,unit,recorded_at"],
+  meals: ["meal_logs", "id,meal_type,eaten_at,items"],
   gyms: ["gyms", "id,name,unit,bar_weight,plates"],
 } as const;
 

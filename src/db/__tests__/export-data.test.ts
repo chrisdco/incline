@@ -77,6 +77,7 @@ describe('export-data', () => {
       customExercises: [],
       bodyweight: [],
       bodyMeasurements: [],
+      meals: [],
     });
     expect(json).toContain('"app": "incline"');
     expect(json.endsWith('\n')).toBe(true);
@@ -98,6 +99,7 @@ describe('export-data', () => {
       customExercises: [{ id: 9, uuid: null, name: 'My lift', primaryMuscle: 'chest', equipment: 'barbell', externalId: null }],
       bodyweight: [{ id: 1, weight: 80, unit: 'kg', recordedAt: 1 }],
       bodyMeasurements: [{ id: 1, metric: 'waist', value: 80, unit: 'cm', recordedAt: 1 }],
+      meals: [{ uuid: 'm', mealType: 'lunch', eatenAt: 1, items: [{ id: 'a', name: 'Dal, yellow', amount: '1 katori', kcal: 180, protein_g: 9, carbs_g: 24, fat_g: 5 }] }],
     };
     const filtered = applyExportSelection(payload, {
       workouts: false,
@@ -106,7 +108,10 @@ describe('export-data', () => {
       customExercises: false,
       bodyweight: false,
       bodyMeasurements: true,
+      meals: false,
     });
+    expect(filtered.meals).toEqual([]);
+    expect(csvForSingleSection('meals', payload, [])?.contents.split('\n')[1]).toBe('m,lunch,1970-01-01T00:00:00.001Z,"Dal, yellow",1 katori,180,9,24,5');
     expect(filtered.workouts).toEqual([]);
     expect(filtered.bodyMeasurements).toHaveLength(1);
     const csv = csvForSingleSection('bodyMeasurements', filtered, []);

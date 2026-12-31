@@ -25,7 +25,7 @@ files like any note. `pnpm flows` checks them.
 | [Doing a workout](2-workout.md) | Finish | 3 | 3 |  |  |
 | [Afterwards](3-after.md) | Fix or delete an old workout | 4 | 2 |  |  |
 | [Afterwards](3-after.md) | See progress | 5 | 1 |  | 2 |
-| [Afterwards](3-after.md) | Body | 2 | 1 | 1 | 1 |
+| [Afterwards](3-after.md) | Body | 4 | 1 | 2 | 1 |
 | [Routines and plans](4-plan.md) | Make a routine | 3 | 3 |  |  |
 | [Routines and plans](4-plan.md) | Follow a plan | 4 | 2 |  |  |
 | [Routines and plans](4-plan.md) | What the coach suggests | 4 | 1 |  | 1 |
@@ -37,7 +37,7 @@ files like any note. `pnpm flows` checks them.
 | [Other people, account and sync](6-people.md) | Friends | 4 | 2 | 1 | 1 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 3 |  | 1 | 1 |
-| | **Total: 131 cases** | **73** | **35** | **14** | **9** |
+| | **Total: 134 cases** | **75** | **35** | **15** | **9** |
 <!-- summary:end -->
 
 ## Using it

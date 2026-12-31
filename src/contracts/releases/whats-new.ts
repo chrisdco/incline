@@ -71,6 +71,17 @@ export function kindOf(item: WhatsNewItem): WhatsNewKind {
 /** Newest first. Keep titles short (they head a card). */
 export const WHATS_NEW: readonly WhatsNewItem[] = [
   {
+    id: 'meals-from-claude-v1',
+    addedAt: '2026-12-31',
+    icon: 'heart',
+    title: 'Tell Claude what you ate',
+    body: 'Claude logs the meal with estimated calories and macros, and your phone can copy it to Health Connect.',
+    bullets: ['Turn on Save meals on the Health screen', 'Ask Claude to fix or remove a meal, or tap it here', 'Every change can be undone in Connected AI'],
+    href: '/health',
+    native: true,
+    feature: 'mcp',
+  },
+  {
     id: 'friends-follow-v1',
     addedAt: '2026-12-30',
     icon: 'share',

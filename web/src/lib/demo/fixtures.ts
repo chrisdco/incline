@@ -87,6 +87,7 @@ export function demoTables(empty: boolean): Record<string, Row[]> {
     relationships: [],
     thread_messages: [],
     coach_memory: [],
+    meal_logs: [],
     progression_decisions: [],
     account_deletions: [],
   };

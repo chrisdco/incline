@@ -11,17 +11,19 @@ import { changedSince, planRestore, type ActivityItem, type ActivityTarget, type
 
 interface TargetTables {
   parent: string;
-  child: string;
-  fk: string;
+  /** Rows of their own under the parent; a meal keeps its foods inside. */
+  child?: { table: string; fk: string };
   fields: string[];
 }
 
 const TABLES: Record<ActivityTarget, TargetTables> = {
-  routine: { parent: 'user_templates', child: 'user_template_exercises', fk: 'template_id', fields: ['name', 'description', 'estimated_minutes'] },
-  program: { parent: 'user_programs', child: 'user_program_workouts', fk: 'program_id', fields: ['name', 'description', 'weeks'] },
+  routine: { parent: 'user_templates', child: { table: 'user_template_exercises', fk: 'template_id' }, fields: ['name', 'description', 'estimated_minutes'] },
+  program: { parent: 'user_programs', child: { table: 'user_program_workouts', fk: 'program_id' }, fields: ['name', 'description', 'weeks'] },
+  meal: { parent: 'meal_logs', fields: ['meal_type', 'eaten_at', 'items'] },
 };
 
 type Row = Record<string, unknown> & { id: string };
+const NO_ROWS = { data: [], error: null };
 
 export interface Snapshot {
   parent: Record<string, unknown>;
@@ -33,7 +35,7 @@ export async function takeSnapshot(db: SupabaseClient, userId: string, kind: Act
   const t = TABLES[kind];
   const [p, c] = await Promise.all([
     db.from(t.parent).select(t.fields.join(', ')).eq('user_id', userId).eq('id', id).is('deleted_at', null).maybeSingle(),
-    db.from(t.child).select('*').eq('user_id', userId).eq(t.fk, id).is('deleted_at', null),
+    t.child ? db.from(t.child.table).select('*').eq('user_id', userId).eq(t.child.fk, id).is('deleted_at', null) : NO_ROWS,
   ]);
   if (p.error || c.error || !p.data) return null;
   return { parent: p.data as unknown as Record<string, unknown>, rows: (c.data ?? []) as Row[] };
@@ -100,37 +102,41 @@ export async function undoActivity(db: SupabaseClient, userId: string, id: strin
   const [p, c] = await Promise.all([
     db.from(t.parent).select('id, updated_at, deleted_at').eq('user_id', userId).eq('id', act.target_id).maybeSingle(),
     // Deleted rows too: a row removed after the AI's write is a later change.
-    db.from(t.child).select('id, updated_at, deleted_at').eq('user_id', userId).eq(t.fk, act.target_id),
+    t.child ? db.from(t.child.table).select('id, updated_at, deleted_at').eq('user_id', userId).eq(t.child.fk, act.target_id) : NO_ROWS,
   ]);
   if (p.error || c.error) return { ok: false, error: 'failed' };
-  if (!p.data || p.data.deleted_at) return { ok: false, error: 'gone' };
+  if (!p.data) return { ok: false, error: 'gone' };
   const rows = (c.data ?? []) as { id: string; updated_at: string | null; deleted_at: string | null }[];
-  if (changedSince(act.applied_at, [p.data.updated_at, ...rows.map((r) => r.updated_at)])) return { ok: false, error: 'changed_since' };
+  const later = changedSince(act.applied_at, [p.data.updated_at, ...rows.map((r) => r.updated_at)]);
+  const snap = act.snapshot as Snapshot | null;
+  // Deleted by someone since: gone. Deleted by this very write (edit_meal's remove): that is what undo brings back.
+  if (p.data.deleted_at && (later || !snap)) return { ok: false, error: 'gone' };
+  if (later) return { ok: false, error: 'changed_since' };
 
   const now = new Date().toISOString();
   const live = rows.filter((r) => !r.deleted_at).map((r) => r.id);
-  const snap = act.snapshot as Snapshot | null;
 
   if (!snap) {
     // Undo a create: remove what the AI added.
-    if (live.length) {
-      const { error } = await db.from(t.child).update({ deleted_at: now, updated_at: now }).eq('user_id', userId).in('id', live);
+    if (t.child && live.length) {
+      const { error } = await db.from(t.child.table).update({ deleted_at: now, updated_at: now }).eq('user_id', userId).in('id', live);
       if (error) return { ok: false, error: 'failed' };
     }
     const { error } = await db.from(t.parent).update({ deleted_at: now, updated_at: now }).eq('user_id', userId).eq('id', act.target_id);
     if (error) return { ok: false, error: 'failed' };
   } else {
     const { restore, removeIds } = planRestore(snap.rows, live);
-    const parent: Record<string, unknown> = { updated_at: now };
+    const parent: Record<string, unknown> = { updated_at: now, deleted_at: null };
     for (const f of t.fields) if (f in snap.parent) parent[f] = snap.parent[f];
     const { error: pe } = await db.from(t.parent).update(parent).eq('user_id', userId).eq('id', act.target_id);
     if (pe) return { ok: false, error: 'failed' };
-    if (restore.length) {
-      const { error } = await db.from(t.child).upsert(restore.map((r) => ({ ...r, user_id: userId, [t.fk]: act.target_id, deleted_at: null, updated_at: now })));
+    if (t.child && restore.length) {
+      const { fk } = t.child;
+      const { error } = await db.from(t.child.table).upsert(restore.map((r) => ({ ...r, user_id: userId, [fk]: act.target_id, deleted_at: null, updated_at: now })));
       if (error) return { ok: false, error: 'failed' };
     }
-    if (removeIds.length) {
-      const { error } = await db.from(t.child).update({ deleted_at: now, updated_at: now }).eq('user_id', userId).in('id', removeIds);
+    if (t.child && removeIds.length) {
+      const { error } = await db.from(t.child.table).update({ deleted_at: now, updated_at: now }).eq('user_id', userId).in('id', removeIds);
       if (error) return { ok: false, error: 'failed' };
     }
   }
