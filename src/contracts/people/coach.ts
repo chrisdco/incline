@@ -1,3 +1,4 @@
+import type { CoachRoutineItem, SentSuggestion } from './suggestions';
 import { isUuid } from './threads';
 
 /**
@@ -83,7 +84,12 @@ export type CoachTraining = {
 };
 export type CoachFriction = { searches: { query: string; times: number }[]; discarded: number };
 /** One person's page. null: not shared. The page says so and shows nothing more. */
-export type CoachView = CoachedPerson & { friction: CoachFriction | null };
+export type CoachView = CoachedPerson & {
+  friction: CoachFriction | null;
+  /** null: they don't let this coach suggest changes. */
+  routines: CoachRoutineItem[] | null;
+  sent: SentSuggestion[];
+};
 
 /** Days of events behind "where they got stuck". */
 export const FRICTION_DAYS = 30;

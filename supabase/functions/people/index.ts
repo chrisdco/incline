@@ -12,12 +12,14 @@ import {
 } from '../_shared/contracts/access/invites.ts';
 import { canEditPerson, clerkPerson, isSwitchable, keepHiddenKeys, parsePersonEdit, SWITCHABLE, type Person } from '../_shared/contracts/access/people.ts';
 import { coachCan, coachScopes, FRICTION_DAYS, shapeCoachFriction, type CoachedPerson, type CoachingOf, type CoachInviteResult, type CoachView } from '../_shared/contracts/people/coach.ts';
+import { parseSuggestionDraft } from '../_shared/contracts/people/suggestions.ts';
 import { parseReply, isUuid, type AdminThread, type ThreadMessage } from '../_shared/contracts/people/threads.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { adminKeyUser, adminTier } from '../_shared/edge/admin.ts';
 import { verifyBearerSub } from '../_shared/edge/auth.ts';
 import { clerkApi } from '../_shared/edge/clerk.ts';
 import { coachTraining } from '../incline-mcp/data.ts';
+import { coachRoutine, coachRoutines, sentSuggestions, suggestChanges } from './coach-routines.ts';
 
 /**
  * People and access (docs/decisions/PEOPLE.md, ACCESS.md).
@@ -28,6 +30,8 @@ import { coachTraining } from '../incline-mcp/data.ts';
  *   POST /admin/people/:id/coach    → { ok, result }                ask to coach them
  *   GET  /coach                     → { ok, people }                everyone the caller coaches or asked
  *   GET  /coach/:id                 → { ok, person, name, … }       only what they share with the caller
+ *   GET  /coach/:id/routines/:rid   → { ok, routine }            for the editor, if they allow suggesting
+ *   POST /coach/:id/routines/:rid   SuggestionDraft → { ok, result }
  *   POST /admin/switches            { key, off } → { ok }             owner only
  *   GET  /admin/messages            → { ok, threads }                 waiting first
  *   GET  /admin/messages/:id        → { ok, thread, messages }
@@ -229,8 +233,8 @@ async function listCoached(db: SupabaseClient, coachId: string): Promise<Respons
   return json(200, { ok: true, people });
 }
 
-/** What this person shares with the caller. The link decides, read fresh each time; being the owner doesn't. */
-async function coachView(db: SupabaseClient, coachId: string, id: string): Promise<Response> {
+/** Their link to the caller, read fresh each time. null: none. */
+async function activeLink(db: SupabaseClient, coachId: string, id: string): Promise<CoachRow | null> {
   const { data, error } = await db
     .from('relationships')
     .select(COACH_ROW)
@@ -239,17 +243,45 @@ async function coachView(db: SupabaseClient, coachId: string, id: string): Promi
     .eq('kind', 'coach')
     .eq('status', 'active')
     .maybeSingle();
-  if (error) return json(500, { ok: false, error: 'unavailable' });
-  const link = data as CoachRow | null;
-  if (!link) return json(404, { ok: false, error: 'not_found' });
-  const since = new Date(Date.now() - FRICTION_DAYS * 86_400_000).toISOString();
+  if (error) throw new Error('link');
+  return data as CoachRow | null;
+}
+
+const couldNot = (where: string, err: unknown) => {
+  console.error(where, err instanceof Error ? err.message : 'failed');
+  return json(500, { ok: false, error: 'unavailable' });
+};
+
+/** One of their routines for the editor, or the coach's changes to it. Both need their yes to suggesting. */
+async function coachedRoutine(db: SupabaseClient, coachId: string, id: string, routine: string, send: { body: unknown } | null): Promise<Response> {
   try {
-    const [name, training, events] = await Promise.all([
+    const link = await activeLink(db, coachId, id);
+    if (!coachCan(link, 'edit_plans')) return json(404, { ok: false, error: 'not_found' });
+    if (send) {
+      const draft = parseSuggestionDraft(send.body);
+      return draft ? json(200, { ok: true, result: await suggestChanges(db, coachId, id, routine, draft) }) : json(400, { ok: false, error: 'invalid' });
+    }
+    const [name, found] = await Promise.all([names(db, [id]), coachRoutine(db, coachId, id, routine, coachCan(link, 'view_training'))]);
+    return found ? json(200, { ok: true, routine: { ...found, person: name.get(id) ?? 'No name yet' } }) : json(404, { ok: false, error: 'not_found' });
+  } catch (err) {
+    return couldNot('coached routine', err);
+  }
+}
+
+/** What this person shares with the caller. The link decides; being the owner doesn't. */
+async function coachView(db: SupabaseClient, coachId: string, id: string): Promise<Response> {
+  try {
+    const link = await activeLink(db, coachId, id);
+    if (!link) return json(404, { ok: false, error: 'not_found' });
+    const since = new Date(Date.now() - FRICTION_DAYS * 86_400_000).toISOString();
+    const [name, training, events, routines, sent] = await Promise.all([
       names(db, [id]),
       coachCan(link, 'view_training') ? coachTraining(db, id) : null,
       coachCan(link, 'view_friction')
         ? db.from('app_events').select('name, props').eq('user_id', id).in('name', ['search_no_pick', 'workout_discarded']).gte('at', since).limit(1000)
         : null,
+      coachCan(link, 'edit_plans') ? coachRoutines(db, id) : null,
+      sentSuggestions(db, link.id),
     ]);
     if (events?.error) throw new Error('events');
     const view: CoachView = {
@@ -261,11 +293,12 @@ async function coachView(db: SupabaseClient, coachId: string, id: string): Promi
       since: link.answered_at ?? link.created_at,
       training,
       friction: events ? shapeCoachFriction(events.data as { name: string; props: unknown }[]) : null,
+      routines,
+      sent,
     };
     return json(200, { ok: true, ...view });
   } catch (err) {
-    console.error('coach view', err instanceof Error ? err.message : 'failed');
-    return json(500, { ok: false, error: 'unavailable' });
+    return couldNot('coach view', err);
   }
 }
 
@@ -376,6 +409,12 @@ Deno.serve(async (req) => {
   if (req.method === 'GET' && (coached || path === '/coach')) {
     if (!(await mayCoach(db, userId))) return json(404, { ok: false, error: 'not_found' });
     return coached ? coachView(db, userId, coached[1]) : listCoached(db, userId);
+  }
+
+  const [, whose, routine] = path.match(/^\/coach\/(user_[A-Za-z0-9]+)\/routines\/([^/]+)$/) ?? [];
+  if (whose && isUuid(routine) && (req.method === 'GET' || req.method === 'POST')) {
+    if (!(await mayCoach(db, userId))) return json(404, { ok: false, error: 'not_found' });
+    return coachedRoutine(db, userId, whose, routine, req.method === 'POST' ? { body: await req.json().catch(() => null) } : null);
   }
 
   const tier = path.startsWith('/admin') ? await adminTier(db, userId) : null;
