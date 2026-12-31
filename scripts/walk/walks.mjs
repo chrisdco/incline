@@ -156,7 +156,7 @@ export const WALKS = {
     if ((await me.page.getByPlaceholder('e.g. Push day').inputValue()) !== 'Leg day (Leo 2)') throw new Error('the second one has no name of its own');
     await me.shot('again');
     await me.open('/workouts');
-    await me.see('from @leo.lifts');
+    await me.see('From @leo.lifts');
     await me.shot('list');
     // They stop sharing it: nothing to save, and mine stays.
     await me.page.evaluate(() => localStorage.setItem('walk-unshared', '1'));
@@ -165,7 +165,7 @@ export const WALKS = {
     await me.page.evaluate(() => localStorage.setItem('walk-blocked', '1'));
     await me.open('/workouts');
     await me.see('Leg day');
-    await me.dontSee('from @leo.lifts');
+    await me.dontSee('From @leo.lifts');
   },
 
   /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
