@@ -66,8 +66,8 @@ already ships inside `node_modules/next/dist/docs/` plus the generated
 `web/AGENTS.md` — read those before writing app code.
 - `pnpm run build` requires real env keys (pages read the session at build
   otherwise); CI should provide them or skip the web build.
-- Error monitoring: Sentry is wired (client + server configs, error boundary
-  capture) and stays disabled without `NEXT_PUBLIC_SENTRY_DSN`. Add the DSN
+- Error monitoring: Sentry is wired (server config, and `report-error.ts` for error pages
+  in the browser) and stays disabled without `NEXT_PUBLIC_SENTRY_DSN`. Add the DSN
   when preview builds go to testers; the mobile app gets its own setup later.
 - E2E: `pnpm run e2e` (Playwright, Chromium). Public specs need Clerk
   publishable + Supabase anon env; authed specs additionally need
