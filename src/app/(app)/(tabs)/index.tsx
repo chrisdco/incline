@@ -38,6 +38,7 @@ import { useToast } from '@/components/ui/toast';
 import { useSessionBarInset } from '@/hooks/use-tab-content-inset';
 import { useNowMs } from '@/hooks/use-day-clock';
 import { useHaptics } from '@/hooks/use-haptics';
+import { useOpenSuggestions, useSuggestionsFresh } from '@/lib/coach-suggestions';
 import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { writeOrSay } from '@/lib/write-or-say';
@@ -45,6 +46,7 @@ import { setCachedSession } from '@/lib/query-keys';
 import { formatFullDate } from '@/db/calc';
 import { FeedHeader, FeedStatus, homeRowKey, useHomeFeed, type HomeRow } from '@/components/home/friends-feed';
 import { SharedWorkoutCard } from '@/components/social/shared-workout-card';
+import { CoachRow, CoachRows } from '@/components/home/coach-rows';
 import { CardLink, LighterNudge, LighterToday } from '@/components/home/go-lighter';
 import { usePlanShiftActions } from '@/components/program/plan-shift-actions';
 import { track } from '@/lib/telemetry/track';
@@ -105,6 +107,8 @@ export default function HomeScreen() {
   const planActions = usePlanShiftActions();
   const refreshFeed = feed.refresh;
   const homeFeed = useHomeFeed(feed);
+  useSuggestionsFresh();
+  const { data: coachSuggestions } = useOpenSuggestions();
   const refreshFriends = homeFeed.refresh;
   const showStreaks = useSettings((s) => s.showStreaks);
   const healthOn = useSettings((s) => s.healthConnectEnabled);
@@ -253,6 +257,9 @@ export default function HomeScreen() {
   const badNight = hasData && !session && !lighter && health?.suggestion?.level === 'tired' ? (
     <LighterNudge signals={health.suggestion.signals.map((s) => s.text)} onPress={() => goLighter('health')} />
   ) : null;
+  // What a coach suggests for today's workout sits on its card; anything else under it.
+  const forToday = cardTemplateId === null ? undefined : coachSuggestions?.find((s) => s.templateId === cardTemplateId);
+  const coachRow = forToday ? <CoachRow suggestion={forToday} today className="mt-3 border-t border-divider pt-2" /> : null;
   const upNext = todaySlot?.upcoming[0];
   const restCopy = restDayCopy(
     !!todaySlot?.doneToday,
@@ -338,6 +345,7 @@ export default function HomeScreen() {
             }
             disabled={starting}
             below={badNight}>
+            {coachRow}
             {lighter}
           </TodayCard>
         ) : todaySlot?.isRestDay ? (
@@ -365,6 +373,7 @@ export default function HomeScreen() {
             disabled={starting}
             footnote={planFootnote(todaySlot) ?? 'Suggested from your recent training'}
             below={badNight}>
+            {coachRow}
             {lighter}
           </TodayCard>
         ) : null}
@@ -375,6 +384,7 @@ export default function HomeScreen() {
             {cardTemplateId !== null && !session && !lighter && !badNight ? <CardLink label="Tired? Go lighter" onPress={() => goLighter('link')} /> : null}
           </View>
         ) : null}
+        <CoachRows suggestions={coachSuggestions ?? []} onCard={forToday} />
       </View>
 
       {/* Announcements sit under today's plan: the screen leads with the task (SYSTEM.md §3.1). */}

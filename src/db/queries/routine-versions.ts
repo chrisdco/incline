@@ -25,14 +25,15 @@ import {
 /** Versions kept per routine; the oldest go first. */
 export const MAX_TEMPLATE_VERSIONS = 20;
 
-const VERSION_TABLES: readonly DbTable[] = [...TEMPLATE_TABLES, 'template_versions'];
+export const VERSION_TABLES: readonly DbTable[] = [...TEMPLATE_TABLES, 'template_versions'];
 
 /** Why a version was saved: the write that came right after it. */
-export type VersionReason = 'workout-update' | 'workout-rest' | 'restore';
+export type VersionReason = 'workout-update' | 'workout-rest' | 'coach' | 'restore';
 
 export const VERSION_REASON_LABELS: Record<VersionReason, string> = {
   'workout-update': 'Before a workout updated it',
   'workout-rest': 'Before a workout changed rest times',
+  coach: 'Before your coach’s changes',
   restore: 'Before restoring an older version',
 };
 
@@ -218,50 +219,53 @@ function parseRows(json: string): TemplateExerciseRow[] {
  * soft-deleted, so the version's rows come back with their ids and uuids;
  * one that no longer exists locally is inserted fresh.
  */
-export async function restoreTemplateVersion(versionId: number): Promise<boolean> {
-  return mutate(VERSION_TABLES, async (tx) => {
-    const v = await tx.getFirstAsync<{ template_id: number; name: string; rows_json: string }>(
-      'SELECT template_id, name, rows_json FROM template_versions WHERE id = ?',
-      versionId,
+export function restoreTemplateVersion(versionId: number): Promise<boolean> {
+  return mutate(VERSION_TABLES, (tx) => restoreVersionIn(tx, versionId));
+}
+
+/** The same inside a write that also changes something else. */
+export async function restoreVersionIn(tx: Tx, versionId: number): Promise<boolean> {
+  const v = await tx.getFirstAsync<{ template_id: number; name: string; rows_json: string }>(
+    'SELECT template_id, name, rows_json FROM template_versions WHERE id = ?',
+    versionId,
+  );
+  if (!v) return false;
+  const target = parseRows(v.rows_json);
+  // Unreadable, not empty: restoring it would take every exercise out of the routine.
+  if (target.length === 0 && v.rows_json.trim() !== '[]') return false;
+  const templateId = v.template_id;
+  const current = await snapshotTemplate(tx, templateId);
+  if (!current) return false;
+  await saveTemplateVersion(tx, templateId, 'restore');
+  const keep = new Set(target.map((r) => r.id));
+  const now = Date.now();
+  for (const row of current.rows) {
+    if (keep.has(row.id)) continue;
+    await tx.runAsync('UPDATE template_exercises SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, row.id);
+    await enqueueTemplateExerciseUpsert(tx, row.id);
+  }
+  for (const row of target) {
+    const res = await tx.runAsync(
+      `UPDATE template_exercises SET exercise_id = ?, sort_order = ?, target_sets = ?, target_reps_min = ?,
+       target_reps_max = ?, rest_seconds = ?, notes = ?, superset_group = ?, warmup_sets = ?, deleted_at = NULL, updated_at = ?
+       WHERE id = ? AND template_id = ?`,
+      row.exercise_id, row.sort_order, row.target_sets, row.target_reps_min, row.target_reps_max,
+      // Versions saved before 028 have no warm-up count: they had none.
+      row.rest_seconds, row.notes ?? '', row.superset_group ?? null, row.warmup_sets ?? 0, now, row.id, templateId,
     );
-    if (!v) return false;
-    const target = parseRows(v.rows_json);
-    // Unreadable, not empty: restoring it would take every exercise out of the routine.
-    if (target.length === 0 && v.rows_json.trim() !== '[]') return false;
-    const templateId = v.template_id;
-    const current = await snapshotTemplate(tx, templateId);
-    if (!current) return false;
-    await saveTemplateVersion(tx, templateId, 'restore');
-    const keep = new Set(target.map((r) => r.id));
-    const now = Date.now();
-    for (const row of current.rows) {
-      if (keep.has(row.id)) continue;
-      await tx.runAsync('UPDATE template_exercises SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, row.id);
-      await enqueueTemplateExerciseUpsert(tx, row.id);
-    }
-    for (const row of target) {
-      const res = await tx.runAsync(
-        `UPDATE template_exercises SET exercise_id = ?, sort_order = ?, target_sets = ?, target_reps_min = ?,
-         target_reps_max = ?, rest_seconds = ?, notes = ?, superset_group = ?, warmup_sets = ?, deleted_at = NULL, updated_at = ?
-         WHERE id = ? AND template_id = ?`,
-        row.exercise_id, row.sort_order, row.target_sets, row.target_reps_min, row.target_reps_max,
-        // Versions saved before 028 have no warm-up count: they had none.
-        row.rest_seconds, row.notes ?? '', row.superset_group ?? null, row.warmup_sets ?? 0, now, row.id, templateId,
+    let id = row.id;
+    if (res.changes === 0) {
+      const ins = await tx.runAsync(
+        `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, notes, superset_group, warmup_sets, uuid, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        templateId, row.exercise_id, row.sort_order, row.target_sets, row.target_reps_min, row.target_reps_max,
+        row.rest_seconds, row.notes ?? '', row.superset_group ?? null, row.warmup_sets ?? 0, newUuid(), now,
       );
-      let id = row.id;
-      if (res.changes === 0) {
-        const ins = await tx.runAsync(
-          `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, notes, superset_group, warmup_sets, uuid, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          templateId, row.exercise_id, row.sort_order, row.target_sets, row.target_reps_min, row.target_reps_max,
-          row.rest_seconds, row.notes ?? '', row.superset_group ?? null, row.warmup_sets ?? 0, newUuid(), now,
-        );
-        id = ins.lastInsertRowId;
-      }
-      await enqueueTemplateExerciseUpsert(tx, id);
+      id = ins.lastInsertRowId;
     }
-    await tx.runAsync('UPDATE workout_templates SET name = ?, updated_at = ? WHERE id = ?', v.name, now, templateId);
-    await enqueueTemplateUpsert(tx, templateId);
-    return true;
-  });
+    await enqueueTemplateExerciseUpsert(tx, id);
+  }
+  await tx.runAsync('UPDATE workout_templates SET name = ?, updated_at = ? WHERE id = ?', v.name, now, templateId);
+  await enqueueTemplateUpsert(tx, templateId);
+  return true;
 }

@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { EndCoaching } from "@/components/coach-buttons";
+import { EndCoaching, TakeBack } from "@/components/coach-buttons";
 import { IntentLink } from "@/components/intent-link";
 import { Initial } from "@/components/person-row";
 import { PageHeader, ROWS, SectionTitle, StatRow } from "@/components/ui";
 import { getCoachView } from "@/lib/coach-actions";
 import { daysAgo, localToday } from "@/lib/viewer-day";
+import { sentText, type CoachRoutineItem, type SentSuggestion } from "../../../../../src/contracts/people/suggestions";
 import { COACH_SCOPES, FRICTION_DAYS, seenText, type CoachFriction, type CoachTraining, type CoachView } from "../../../../../src/contracts/people/coach";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,8 @@ export default async function CoachedPage({ params }: { params: Promise<{ person
       </div>
     );
   }
-  const { name, training: t, friction } = view;
+  const { name, training: t, friction, routines, sent } = view;
+  const first = name.split(/\s+/)[0]!;
   return (
     <div className="flex flex-col gap-8">
       <div>
@@ -47,13 +49,16 @@ export default async function CoachedPage({ params }: { params: Promise<{ person
         </div>
       </div>
       {t ? <Numbers t={t} tz={tz} /> : null}
-      {t || friction ? (
+      {t || friction || routines ? (
         <div className="grid items-start gap-8 md:grid-cols-2">
           {/* What needs an answer keeps to one side; the log runs down the other. */}
           <div className="grid min-w-0 gap-8">
-            {t ? <Stalled t={t} /> : null}
-            {friction ? <Friction f={friction} name={name} /> : null}
+            {t ? <Stalled t={t} person={person} routines={routines} /> : null}
+            {sent.length ? <Sent sent={sent} first={first} tz={tz} /> : null}
+            {friction ? <Friction f={friction} name={first} /> : null}
           </div>
+          <div className="grid min-w-0 gap-8">
+          {routines ? <Routines routines={routines} person={person} first={first} /> : null}
           {t?.workouts.length ? (
             <List title="Recent workouts">
               {t.workouts.map((w) => (
@@ -61,6 +66,7 @@ export default async function CoachedPage({ params }: { params: Promise<{ person
               ))}
             </List>
           ) : null}
+          </div>
         </div>
       ) : null}
       <div>
@@ -100,11 +106,67 @@ function Numbers({ t, tz }: { t: CoachTraining; tz: string }) {
   );
 }
 
-function Stalled({ t }: { t: CoachTraining }) {
+const LINK = "shrink-0 rounded text-sm font-medium text-teal-700 hover:underline focus-visible:ring-2 focus-visible:ring-teal-600 dark:text-teal-300";
+
+function Routines({ routines, person, first }: { routines: CoachRoutineItem[]; person: string; first: string }) {
+  return (
+    <List title={`${first}'s routines`}>
+      {routines.map((r) => (
+        <Row
+          key={r.id}
+          title={r.name}
+          detail={r.exercises.join(", ") || "No exercises yet"}
+          end={
+            <IntentLink href={`/coaching/${person}/routines/${r.id}`} aria-label={`Suggest a change to ${r.name}`} className={LINK}>
+              Suggest a change
+            </IntentLink>
+          }
+        />
+      ))}
+      {routines.length ? null : <li className="py-3 text-sm text-zinc-500">{first} has no routines yet.</li>}
+    </List>
+  );
+}
+
+function Sent({ sent, first, tz }: { sent: SentSuggestion[]; first: string; tz: string }) {
+  return (
+    <List title={`Sent to ${first}`}>
+      {sent.map((s) => (
+        <Row
+          key={s.id}
+          title={`${s.title}, ${plural(s.total, "change")}`}
+          detail={`Sent ${daysAgo(tz, s.at)}`}
+          end={
+            <span className="flex items-center gap-3">
+              {sentText(s)}
+              {s.status === "open" ? <TakeBack id={s.id} what={s.title} /> : null}
+            </span>
+          }
+        />
+      ))}
+    </List>
+  );
+}
+
+function Stalled({ t, person, routines }: { t: CoachTraining; person: string; routines: CoachRoutineItem[] | null }) {
+  const where = (exercise: string) => routines?.find((r) => r.exercises.some((e) => e.toLowerCase() === exercise.toLowerCase()));
   return (
     <List title="Needs you">
       {t.stalled.map((s) => (
-        <Row key={s.exercise} title={`${s.exercise} has stalled`} detail={s.why} end={`${s.best}, ${plural(s.sessions, "session")}`} />
+        <Row
+          key={s.exercise}
+          title={`${s.exercise} has stalled`}
+          detail={`${s.best}, ${plural(s.sessions, "session")}. ${s.why}`}
+          end={
+            where(s.exercise) ? (
+              <IntentLink href={`/coaching/${person}/routines/${where(s.exercise)!.id}`} aria-label={`Suggest a change for ${s.exercise}`} className={LINK}>
+                Suggest a change
+              </IntentLink>
+            ) : (
+              ""
+            )
+          }
+        />
       ))}
       {t.stalled.length ? null : <li className="py-3 text-sm text-zinc-500">Nothing. No lift is stuck.</li>}
     </List>
@@ -132,12 +194,12 @@ function List({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Row({ title, detail, end }: { title: string; detail?: string; end: string }) {
+function Row({ title, detail, end }: { title: string; detail?: string; end: ReactNode }) {
   return (
     <li className="flex items-baseline justify-between gap-4 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium break-words">{title}</p>
-        {detail ? <p className="text-xs text-zinc-500">{detail}</p> : null}
+        {detail ? <p className="line-clamp-2 text-xs text-zinc-500">{detail}</p> : null}
       </div>
       <span className="shrink-0 text-xs text-zinc-500 tabular-nums">{end}</span>
     </li>

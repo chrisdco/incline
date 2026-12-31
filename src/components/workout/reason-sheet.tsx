@@ -1,10 +1,14 @@
 import { View } from 'react-native';
 
 import { Body, Caption, Text } from '@/components/common/text';
+import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ListRow, SectionLabel } from '@/components/layout';
+import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { describeSets, registeredRule, RULE_LABEL, type CoachingReason } from '@/coaching/reason';
 import { describeTargets } from '@/coaching/targets-text';
+import type { TrainingSuggestion } from '@/coaching/types';
+import { formatWeight } from '@/db/calc';
 import type { StepSource } from '@/contracts/coaching/load-step';
 import { gradeText } from '@/contracts/coaching/training-rules';
 
@@ -22,16 +26,45 @@ const STEP_FROM: Record<StepSource, string | undefined> = {
  */
 export function ReasonSheet({
   reason,
+  coach,
+  onUseOwn,
   open,
   onOpenChange,
 }: {
   reason: CoachingReason;
+  /** Set when the weight is their coach's and not a rule's. */
+  coach?: TrainingSuggestion['coach'];
+  onUseOwn?: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const i = reason.inputs;
   const out = reason.output;
   const rule = registeredRule(reason.rule);
+  if (coach && i && out.kind === 'load') {
+    const [theirs, own] = [out.weight, coach.instead.weight].map((kg) => formatWeight(kg, i.unit));
+    const close = () => onOpenChange(false);
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange} title={`Why ${theirs}?`}>
+        <View className="gap-4 pb-4">
+          <View className="flex-row items-center gap-3">
+            <InitialsAvatar name={coach.from} size={40} />
+            <View className="min-w-0 flex-1">
+              <Body className="font-medium text-foreground">{`${coach.from.split(/\s+/)[0]} set this weight`}</Body>
+              <Caption className="mt-0.5">{coach.instead.weight > 0 ? `Incline would have said ${own}.` : 'You haven’t done this one before.'}</Caption>
+            </View>
+          </View>
+          <Body>For today only. Next time the weight follows from how today goes.</Body>
+          {onUseOwn && coach.instead.weight > 0 && own !== theirs ? (
+            <View className="flex-row gap-2">
+              <Button variant="outline" className="flex-1" onPress={() => { close(); onUseOwn(); }}>{`Use ${own}`}</Button>
+              <Button className="flex-1" onPress={close}>{`Keep ${theirs}`}</Button>
+            </View>
+          ) : null}
+        </View>
+      </Sheet>
+    );
+  }
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Why this weight?">
       <View className="gap-4 pb-4">

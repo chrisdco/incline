@@ -1046,6 +1046,16 @@ export function createSessionEngine(deps: SessionEngineDeps) {
       await engine.writeSet(target.id, patch, 'Could not apply load');
     },
 
+    /** "Use 62.5 kg": Incline's own weight instead of the coach's, in the rows still to do. */
+    async takeOwnWeight(exerciseId: number): Promise<TrainingSuggestion['coach']> {
+      const coach = get().suggestions[exerciseId]?.coach;
+      if (!coach) return undefined;
+      const own = coach.instead;
+      set((s) => ({ suggestions: { ...s.suggestions, [exerciseId]: own } }));
+      await engine.applyTargets(exerciseId, own.sets);
+      return coach;
+    },
+
     /**
      * One-tap "use the suggestion": every unfinished working set takes its own
      * target (warm-ups keep their lighter load) and Undo puts back exactly

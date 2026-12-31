@@ -15,9 +15,10 @@ import { GYMS_DDL } from './migrations/022_gyms';
 import { PROGRESSION_DDL } from './migrations/024_progression';
 import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
+import { COACH_SUGGESTIONS_DDL } from './migrations/038_coach_suggestions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -295,6 +296,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   ...PROGRESSION_DDL,
   ...COACH_MEMORY_DDL,
   ...TEMPLATE_VERSIONS_DDL,
+  ...COACH_SUGGESTIONS_DDL,
 
   `CREATE TABLE IF NOT EXISTS schema_meta (
     key TEXT PRIMARY KEY,

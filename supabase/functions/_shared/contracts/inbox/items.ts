@@ -27,7 +27,9 @@ export const INBOX_KINDS = {
   message_new: { group: 'messages' },
   /** Someone asks to coach this person (relationships.sql). */
   coach_invite: { group: 'coach' },
-  /** The other side accepted, said no or ended a coach link. */
+  /** A coach suggests changes to a routine (coach-suggestions.sql). */
+  coach_suggestion: { group: 'coach' },
+  /** The other side accepted, said no or ended a coach link, or answered a suggestion. */
   coach_update: { group: 'coach' },
   /** Someone asks to follow this person, follows them (public account), or said yes (social.sql). */
   follow_request: { group: 'friends' },
@@ -54,7 +56,7 @@ export const INBOX_KINDS = {
 export type InboxKind = keyof typeof INBOX_KINDS;
 
 /** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
-export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person' | 'person' | 'follow_requests' | 'workout' | 'comments';
+export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'coach_suggestion' | 'admin_person' | 'person' | 'follow_requests' | 'workout' | 'comments';
 
 export interface InboxItem {
   id: string;
@@ -154,6 +156,7 @@ export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   if (item.link === 'thread' && thread) return `/(app)/messages/${thread}`;
   const link = coachLinkId(item.data);
   if (item.link === 'coach' && link) return `/(app)/coach/${link}`;
+  if (item.link === 'coach_suggestion' && isUuid(item.data?.suggestion)) return `/(app)/coach/suggestion/${item.data.suggestion}`;
   const people = peoplePath(item);
   if (people) return `/(app)${people}`;
   const workout = item.link === 'workout' ? routeWorkoutId(item.data?.workout) : null;

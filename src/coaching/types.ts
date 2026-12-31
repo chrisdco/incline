@@ -20,7 +20,9 @@ export type ReasonCode =
   | 'high_rpe_hold'
   | 'readiness_hold'
   /** An applied plateau reset (PROGRESSION.md §3): this session only. */
-  | 'plateau_reset';
+  | 'plateau_reset'
+  /** A weight their coach set, for one workout (contracts/people/suggestions). */
+  | 'coach_weight';
 
 export type InsightSeverity = 'info' | 'success' | 'warning';
 
@@ -55,6 +57,8 @@ export interface TrainingSuggestion {
   ruleVersion: string;
   /** Structured "why" (rule, inputs, sentence). Explains `weight`/`reps`; never changes them. */
   reason?: CoachingReason;
+  /** Their coach set this weight; `instead` is what Incline would have said. */
+  coach?: { from: string; suggestion: string; ref: string; instead: TrainingSuggestion };
   /** How far a step goes for this lift, for a drop or a lighter set today. */
   steps?: LoadSteps;
 }

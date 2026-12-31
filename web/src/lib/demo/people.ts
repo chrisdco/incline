@@ -2,6 +2,7 @@ import type { Invite, ProfileOption } from "../../../../src/contracts/access/inv
 import type { FeatureKey } from "../../../../src/contracts/access/features";
 import type { Person } from "../../../../src/contracts/access/people";
 import type { CoachedPerson, CoachTraining, CoachView } from "../../../../src/contracts/people/coach";
+import type { CoachRoutine, CoachRoutineItem, SentSuggestion } from "../../../../src/contracts/people/suggestions";
 import type { AdminThreadPage } from "../../../../src/contracts/people/threads";
 
 /** Sample people for demo mode (flag.ts). Not real addresses. */
@@ -59,11 +60,29 @@ const TRAINING: CoachTraining = {
     ],
 };
 const coached = (n: number, person: string, name: string, p: Partial<CoachView>): CoachView => ({
-  id: `c0000000-0000-4000-8000-00000000030${n}`, person, name, status: "active", scopes: ["view_training"], since: ago(19), training: TRAINING, friction: null, ...p,
+  id: `c0000000-0000-4000-8000-00000000030${n}`, person, name, status: "active", scopes: ["view_training"], since: ago(19), training: TRAINING, friction: null, routines: null, sent: [], ...p,
 });
+const PUSH = "e0000000-0000-4000-8000-000000000002";
+const PULL = "e0000000-0000-4000-8000-000000000001";
+const ROUTINES: CoachRoutineItem[] = [
+  { id: PULL, name: "Pull day", exercises: ["Barbell row", "Lat pulldown", "Cable row", "Biceps curl"] },
+  { id: PUSH, name: "Push day", exercises: ["Overhead press", "Bench press", "Triceps pushdown"] },
+];
+const sentOne = (n: number, title: string, p: Partial<SentSuggestion>): SentSuggestion => ({ id: `e0000000-0000-4000-8000-00000000010${n}`, title, total: 1, taken: 0, status: "open", seen: false, at: ago(1), ...p });
+const SENT = [sentOne(1, "Pull day", { total: 3 }), sentOne(2, "Leg day", { total: 2, taken: 1, status: "part", seen: true, at: ago(9) }), sentOne(3, "Push day", { status: "kept", seen: true, at: ago(17) })];
+const line = (n: number, name: string, sets: number, repsMin: number, repsMax: number, last: { kg: number; reps: number }): CoachRoutine["rows"][number] => ({
+  id: `e0000000-0000-4000-8000-00000000020${n}`, ref: `catalog:demo-${n}`, name, make: null, sets, repsMin, repsMax, restSeconds: 90, warmupSets: 0, notes: "", kg: null, superset: null, muscle: "back", last,
+});
+export const demoRoutine = (id: string): CoachRoutine | null => {
+  const found = ROUTINES.find((r) => r.id === id);
+  const pull = [line(1, "Barbell row", 4, 6, 10, { kg: 62.5, reps: 6 }), line(2, "Lat pulldown", 4, 8, 12, { kg: 55, reps: 10 }), line(3, "Cable row", 3, 10, 12, { kg: 50, reps: 11 }), line(4, "Biceps curl", 3, 8, 12, { kg: 14, reps: 10 })];
+  const push = [line(5, "Overhead press", 3, 6, 8, { kg: 40, reps: 6 }), line(6, "Bench press", 4, 6, 8, { kg: 72.5, reps: 7 }), line(7, "Triceps pushdown", 3, 10, 15, { kg: 25, reps: 12 })];
+  return found ? { id, name: found.name, person: "Robin Okafor", unit: "metric", waiting: id === PULL, rows: id === PULL ? pull : push } : null;
+};
+
 /** Someone stuck, someone quiet whose phone hasn't synced, someone sharing nothing, and one still to answer. */
 export const demoCoached = (): (CoachedPerson & CoachView)[] => [
-  coached(1, "user_demo2", "Robin Okafor", { scopes: ["view_training", "view_friction", "edit_plans", "message"], friction: { searches: [{ query: "landmine press", times: 2 }], discarded: 1 } }),
+  coached(1, "user_demo2", "Robin Okafor", { scopes: ["view_training", "view_friction", "edit_plans", "message"], friction: { searches: [{ query: "landmine press", times: 2 }], discarded: 1 }, routines: ROUTINES, sent: SENT }),
   coached(2, "user_demo5", "Ana Lopes", { since: ago(28), training: { ...TRAINING, stalled: [], week: 0, streakWeeks: 0, lastTrained: ago(16), lastSynced: ago(9), plan: null, workouts: [{ id: "w4", name: "Full body", date: ago(16), minutes: 45, sets: 12 }] } }),
   coached(3, "user_demo6", "Leo Brandt", { since: ago(41), scopes: ["message"], training: null }),
   coached(4, "user_demo7", "Kim Vos", { status: "pending", scopes: [], since: ago(3), training: null }),

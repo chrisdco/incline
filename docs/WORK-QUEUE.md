@@ -45,7 +45,7 @@ The plan, with every flow and what can go wrong: [NEXT-FEATURES](decisions/NEXT-
 0. **Front page** without Ask and Claude, and the remaining database tests on every push.
 1. **Friends:** walk the feed with two real accounts, then switch it on for everyone (`SOCIAL` in `features.ts`). Likes and comments are built. Then the feed, comments and faces on the website (`social-feed`).
 2. **Save** a routine someone chooses to share, and saving from the website (`share-copy`). Saving a workout is built; walk it with two accounts.
-3. **Coaching:** walk what exists with two accounts, then suggest changes, messages, whole plans (`coach-plans`).
+3. **Coaching:** suggesting changes is built on `next`. Next messages, then whole plans (`coach-plans`). The data download still has to include coaching. Then walk it all with two accounts.
 4. **Test lifters** (`replay-check`), then **easing off** for days or weeks.
 5. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
 6. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).

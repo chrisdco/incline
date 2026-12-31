@@ -86,7 +86,7 @@ import {
 export type ToolResult = { ok: true; data: unknown } | { ok: false; error: string };
 type Args = Record<string, unknown>;
 
-interface Ctx {
+export interface Ctx {
   db: SupabaseClient;
   userId: string;
   /** Token label slug, for `mcp:<client>` attribution. */
@@ -146,7 +146,7 @@ async function catalogRows(db: SupabaseClient): Promise<ExerciseCandidate[]> {
   return rows;
 }
 
-async function customRows(ctx: Ctx, ids?: string[]): Promise<ExerciseCandidate[]> {
+export async function customRows(ctx: Ctx, ids?: string[]): Promise<ExerciseCandidate[]> {
   let q = ctx.db
     .from('user_exercises')
     .select('id, name, primary_muscle, secondary_muscles, equipment, aliases')
@@ -167,13 +167,13 @@ async function customRows(ctx: Ctx, ids?: string[]): Promise<ExerciseCandidate[]
   }));
 }
 
-interface RefCols {
+export interface RefCols {
   ref_type: string;
   catalog_external_id: string | null;
   user_exercise_id: string | null;
 }
 
-function rowRef(r: RefCols): ExerciseRef | null {
+export function rowRef(r: RefCols): ExerciseRef | null {
   if (r.ref_type === 'custom') return r.user_exercise_id ? { refType: 'custom', userExerciseId: r.user_exercise_id } : null;
   if (!r.catalog_external_id) return null;
   const seed = seedIdFromExternal(r.catalog_external_id);
@@ -181,7 +181,7 @@ function rowRef(r: RefCols): ExerciseRef | null {
 }
 
 /** Metadata for every ref in `rows`, in one batch per source. */
-async function metaFor(ctx: Ctx, rows: RefCols[]): Promise<Map<string, ExerciseCandidate>> {
+export async function metaFor(ctx: Ctx, rows: RefCols[]): Promise<Map<string, ExerciseCandidate>> {
   const out = new Map<string, ExerciseCandidate>();
   const customIds = new Set<string>();
   let needCatalog = false;
@@ -218,7 +218,7 @@ function nameOf(meta: Map<string, ExerciseCandidate>, r: RefCols): string {
 
 // ---------- profile ----------
 
-async function profile(ctx: Ctx): Promise<{ unit: Unit; row: Record<string, unknown> | null }> {
+export async function profile(ctx: Ctx): Promise<{ unit: Unit; row: Record<string, unknown> | null }> {
   const { data } = await ctx.db
     .from('profiles')
     .select('name, goal, experience_level, unit, bodyweight, handle, bio, account_visibility, visibility')
@@ -1018,7 +1018,7 @@ async function getWorkout(ctx: Ctx, args: Args): Promise<ToolResult> {
 }
 
 /** Recent completed sets with their workout dates: one set query + one log query. */
-async function recentSets(ctx: Ctx, sinceIso?: string): Promise<{ sets: (SetRow & { startedAt: string })[]; meta: Map<string, ExerciseCandidate> }> {
+export async function recentSets(ctx: Ctx, sinceIso?: string): Promise<{ sets: (SetRow & { startedAt: string })[]; meta: Map<string, ExerciseCandidate> }> {
   let logsQ = ctx.db
     .from('workout_logs')
     .select('id, started_at')

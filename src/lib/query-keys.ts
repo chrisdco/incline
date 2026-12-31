@@ -44,8 +44,10 @@ export const TABLES = {
   ],
   progress: ['workout_logs', 'set_entries', 'exercises', 'bodyweight_entries', 'body_measurements'],
   profile: ['user_profile'],
-  /** Load suggestions + ghosts: template shape, last sets, readiness (kv), gym plates. */
-  coaching: ['workout_templates', 'template_exercises', 'exercises', 'workout_logs', 'set_entries', 'kv', 'gyms', 'progression_decisions'],
+  /** Load suggestions + ghosts: template shape, last sets, readiness (kv), gym plates, a coach's weights. */
+  coaching: ['workout_templates', 'template_exercises', 'exercises', 'workout_logs', 'set_entries', 'kv', 'gyms', 'progression_decisions', 'coach_suggestions'],
+  /** What a coach suggested, as Home lists it. */
+  coachSuggestions: ['coach_suggestions', 'workout_templates'],
   /** Gym profiles + the current gym (kv). */
   gyms: ['gyms', 'kv'],
   /** Ask memory facts (synced). */
