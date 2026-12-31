@@ -18,6 +18,7 @@ import {
 } from '@/contracts/social/people';
 import { INBOX_KEY } from '@/lib/inbox';
 import { isDevAuthBypassEnabled } from '@/lib/env';
+import { queryClient } from '@/lib/query-client';
 import { useFriends } from '@/store/friends-store';
 import { getAuthedSupabase, type GetToken } from '@/sync/supabase-auth';
 
@@ -89,6 +90,26 @@ async function readPage(getToken: GetToken, handle: string | null, from: Cursor)
   return { items, next: last && items.length >= SOCIAL_LIMITS.page ? { at: last.startedAt, id: last.id } : undefined };
 }
 export const feedKey = (userId: string | null) => [...SOCIAL_KEY, userId, 'feed'];
+export const commentsKey = (userId: string | null, workout?: string) => [...SOCIAL_KEY, userId, 'comments', ...(workout ? [workout] : [])];
+
+/**
+ * One workout changed: on every list and page that has it, and on the card
+ * kept for offline. Its age and any error stay as they were (it wasn't read
+ * again), and an answer already on its way, from before the change, is asked
+ * for anew.
+ */
+export function patchCards(userId: string, id: string, patch: (w: SharedWorkout) => SharedWorkout) {
+  const all = (w: SharedWorkout) => (w.id === id ? patch(w) : w);
+  const queries = queryClient.getQueryCache();
+  for (const query of [...queries.findAll({ queryKey: feedKey(userId) }), ...queries.findAll({ queryKey: [...SOCIAL_KEY, userId, 'workouts'] })]) {
+    const data = query.state.data as Pages | undefined;
+    if (data?.pages.some((p) => p.items.some((w) => w.id === id))) query.setState({ data: { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map(all) })) } });
+    if (query.state.fetchStatus === 'fetching') void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+  const page = queries.find<SharedWorkout | null>({ queryKey: [...SOCIAL_KEY, userId, 'workout', id] });
+  if (page?.state.data) page.setState({ data: patch(page.state.data) });
+  useFriends.getState().patchCard(id, patch);
+}
 const NONE: SharedWorkout[] = [];
 
 /**
@@ -196,7 +217,7 @@ export function useFriendsForExport(): () => Promise<ExportFriends | null> {
   const { isSignedIn, getToken } = useAppAuth();
   return () => {
     if (!isSignedIn || (isDevAuthBypassEnabled() && !devServer())) return Promise.resolve(NO_FRIENDS);
-    return readFriends((kind) => rpc(getToken, 'social_list', { p_kind: kind })).catch(() => null);
+    return readFriends((kind) => rpc(getToken, 'social_list', { p_kind: kind }), () => rpc(getToken, 'comments_export')).catch(() => null);
   };
 }
 

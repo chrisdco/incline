@@ -54,6 +54,7 @@ export default function AppLayout() {
       <Stack.Screen name="program/edit/[id]" options={{ headerShown: true, title: 'Edit plan' }} />
         <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Measurements' }} />
         <Stack.Screen name="log-measurement" options={{ headerShown: false }} />
+        <Stack.Screen name="comments/[id]" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="calendar" options={{ headerShown: false }} />
         <Stack.Screen name="calculators" options={{ headerShown: false }} />
         {/* Old names → redirect stubs, so existing links keep working. */}

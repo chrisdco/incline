@@ -293,7 +293,8 @@ begin
   perform pg_temp.want('note', (select title from inbox_items where kind = 'workout_like' and deleted_at is null), 'Ann Soctest liked New');
   update inbox_items set read_at = now() where kind = 'workout_like';
   reset role;
-  insert into workout_likes (workout_id, user_id, created_at) values (w_new, 'user_soc_cleo', now() + interval '1 second'), (w_new, 'user_soc_zed', now() - interval '1 day');
+  -- Zed isn't in Friends (any more): counted, never named.
+  insert into workout_likes (workout_id, user_id, created_at) values (w_new, 'user_soc_cleo', now() + interval '1 second'), (w_new, 'user_soc_zed', now() + interval '2 seconds');
   set local role authenticated;
   perform pg_temp.want('one note for all', (select string_agg(title, '|') from inbox_items where kind = 'workout_like'), 'Cleo Soctest and 2 others liked New');
   perform pg_temp.want('not unread again within the hour', (select (read_at is not null)::text from inbox_items where kind = 'workout_like'), 'true');
@@ -363,6 +364,17 @@ begin
     perform pg_temp.act_as('user_soc_ann');
     perform pg_temp.want('note to ann', (select title from inbox_items where kind = 'comment_reply'), 'Cleo Soctest replied to you');
 
+    -- A deleted workout takes the notes along.
+    reset role;
+    begin
+      update workout_logs set deleted_at = now() where id = w_new;
+      perform pg_temp.want('no notes to a deleted workout', (select count(*)::text from inbox_items where deleted_at is null and data ->> 'workout' = w_new::text), '0');
+      raise exception 'undo the delete';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the delete' then raise; end if;
+    end;
+    set local role authenticated;
+
     -- Several are one note, counted since the last look.
     perform comments_add(c2, w_new, 'Second');
     perform pg_temp.act_as('user_soc_ben');
@@ -411,6 +423,22 @@ begin
     perform pg_temp.want('export', jsonb_array_length(comments_export() -> 'received')::text, '1');
     reset role;
     perform pg_temp.want('the words are kept with the report', (select quote from person_reports where comment_id = r1), 'Agreed');
+    -- Only the owner and staff read reports and take a reported comment away.
+    set local role authenticated;
+    perform pg_temp.want('not for just anyone', coalesce(comments_reports('user_soc_cleo')::text, '') || comments_remove_reported((select gen_random_uuid()))::text, 'false');
+    reset role;
+    begin
+      insert into account_access (user_id, tier, status) values ('user_soc_dan', 'staff', 'active') on conflict (user_id) do update set tier = 'staff', status = 'active';
+      set local role authenticated;
+      perform pg_temp.act_as('user_soc_dan');
+      perform pg_temp.want('staff read it', comments_reports('user_soc_cleo') -> 0 ->> 'quote', 'Agreed');
+      perform pg_temp.want('staff remove it', comments_remove_reported((comments_reports('user_soc_cleo') -> 0 ->> 'id')::uuid)::text, 'true');
+      perform pg_temp.want('gone', comments_reports('user_soc_cleo') -> 0 ->> 'there', 'false');
+      raise exception 'undo the staff';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the staff' then raise; end if;
+    end;
+    reset role;
     delete from person_reports where comment_id = r1;
     set local role authenticated;
 

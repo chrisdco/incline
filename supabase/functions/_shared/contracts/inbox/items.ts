@@ -35,6 +35,9 @@ export const INBOX_KINDS = {
   follow_accepted: { group: 'friends' },
   /** Someone liked a workout of theirs: one note per workout, kept up to date (social.sql). */
   workout_like: { group: 'friends' },
+  /** Someone wrote under a workout of theirs, or answered them: one note per writer and workout (social-comments.sql). */
+  workout_comment: { group: 'friends' },
+  comment_reply: { group: 'friends' },
   /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
   ai_limit_warning: { group: 'ai' },
   /** A request was approved or not, a boost was given, or a boost ended. */
@@ -49,7 +52,7 @@ export const INBOX_KINDS = {
 export type InboxKind = keyof typeof INBOX_KINDS;
 
 /** Where an item opens. Keys, not URLs: each surface maps them to its own route. */
-export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person' | 'person' | 'follow_requests' | 'workout';
+export type InboxLink = 'ai_limits' | 'admin_usage' | 'thread' | 'admin_thread' | 'coach' | 'admin_person' | 'person' | 'follow_requests' | 'workout' | 'comments';
 
 export interface InboxItem {
   id: string;
@@ -153,6 +156,8 @@ export function inboxAppHref(item: Pick<InboxItem, 'link' | 'data'>): string | n
   if (people) return `/(app)${people}`;
   const workout = item.link === 'workout' ? routeWorkoutId(item.data?.workout) : null;
   if (workout) return `/summary/${workout}`;
+  const comments = item.link === 'comments' ? routeWorkoutId(item.data?.workout) : null;
+  if (comments) return `/(app)/comments/${comments}`;
   return null;
 }
 

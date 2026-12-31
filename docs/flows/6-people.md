@@ -15,7 +15,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /message
 - [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
 
 ## Friends
-Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id]
+Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id], /comments/[id]
 Must hold: nobody sees more than was shared, and nobody is told about a no, a removal or a block.
 
 - [test] App and server give the same answer to who sees what · test: the server is tested against every answer canSee gives
@@ -35,6 +35,12 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [walk] Like a friend's workout on the card or its page, take it back, and see who liked mine · walk: friends-feed
 - [test] A like made offline shows at once, stays after closing the app and is sent later, last state only · test: keeps a like made offline and sends it later · test: a change of mind while it is being sent goes after it
 - [test] A note about likes opens my own workout · test: the note about likes opens my own workout, on the phone and on the web
+- [walk] Read, like, answer and write comments under a friend's workout; half-written text is still there after closing the app · walk: comments
+- [walk] A comment written offline waits and is sent once; if the workout is gone by then, Home says so and the words can be sent again or copied · walk: comments
+- [walk] Report a comment: it goes for me, and answers under it stay · walk: comments
+- [walk] Turn comments off for one workout, and on again with everything that was written · walk: friends-feed
+- [test] A refused comment stays with its words and never goes out as someone else · test: a refused one stays with its words, and doesn’t hold back the next · test: never goes out as someone else
+- [gap] The website shows no comments yet; its note opens nowhere
 - [gap] The website doesn't show friends' workouts together yet, or let you hide one
 - [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never
 - [gap] The server test with four people (`supabase/tests/social-access.sql`) is run by hand, not on every push

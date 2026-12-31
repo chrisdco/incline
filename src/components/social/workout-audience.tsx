@@ -41,7 +41,7 @@ export function WorkoutAudience({ log }: { log: WorkoutLog }) {
         pressedOpacity={0.6}
         accessibilityRole="button"
         accessibilityLabel={`${line}. Change`}
-        className="mt-3 min-h-11 flex-row items-center gap-2">
+        className="mt-1 min-h-11 flex-row items-center gap-2">
         <Icon icon={line.startsWith(HIDDEN) ? EyeOff : Eye} size={16} color="muted-foreground" />
         <Caption className="min-w-0 shrink">{line}</Caption>
         <Caption className="font-medium text-primary-text">Change</Caption>

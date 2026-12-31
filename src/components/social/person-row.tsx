@@ -10,13 +10,16 @@ import { Tappable } from '@/components/ui/tappable';
 import { personLine, type Person } from '@/contracts/social/people';
 
 /** Someone in a list: tap opens their profile, `children` is the button beside them. */
-export function PersonRow({ person, children, below }: { person: Person; children?: ReactNode; below?: ReactNode }) {
+export function PersonRow({ person, children, below, onOpen }: { person: Person; children?: ReactNode; below?: ReactNode; /** Before the profile opens: a sheet closes itself here. */ onOpen?: () => void }) {
   const router = useRouter();
   return (
     <View className="gap-3 py-3">
       <View className="flex-row items-center gap-3">
         <Tappable
-          onPress={() => router.push(`/(app)/people/${person.handle}` as Href)}
+          onPress={() => {
+            onOpen?.();
+            router.push(`/(app)/people/${person.handle}` as Href);
+          }}
           pressedOpacity={0.6}
           accessibilityRole="button"
           accessibilityLabel={`${person.name}, @${person.handle}. Open profile`}

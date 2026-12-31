@@ -96,8 +96,17 @@ export function withMyLike<T extends Likes>(server: T, mine: boolean | undefined
 
 export const likesLabel = (n: number) => `${n} like${n === 1 ? '' : 's'}`;
 
-/** `social_my_likes`: likes per workout id, only those that have any. */
-export function parseMyLikes(value: unknown): Record<string, number> {
+export interface Counts {
+  likes: number;
+  comments: number;
+}
+/** `social_my_counts`: likes and comments per workout id, only those that have any. */
+export function parseMyCounts(value: unknown): Record<string, Counts> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0));
+  const n = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0);
+  return Object.fromEntries(
+    Object.entries(value as Record<string, { likes?: unknown; comments?: unknown } | null>)
+      .map(([id, c]): [string, Counts] => [id, { likes: n(c?.likes), comments: n(c?.comments) }])
+      .filter(([, c]) => c.likes + c.comments > 0),
+  );
 }

@@ -2,7 +2,7 @@
  * Pure CSV/JSON builders for workout export (#6).
  * DB gathering lives in `src/db/queries/export.ts`.
  */
-import { countFriends, NO_FRIENDS, type ExportFriends } from '@/contracts/export/parts';
+import { countFriends, EXPORT_FRIEND_LISTS, NO_FRIENDS, type ExportFriends } from '@/contracts/export/parts';
 import type { SetType } from '@/db/types';
 
 export type ExportRange = 'all' | '30d' | '90d' | '365d';
@@ -26,7 +26,7 @@ export const EXPORT_SECTION_OPTIONS: { id: ExportSectionId; label: string; hint:
   { id: 'customExercises', label: 'Custom exercises', hint: 'Your catalog, not the built-in library' },
   { id: 'bodyweight', label: 'Bodyweight', hint: 'Logged scale entries' },
   { id: 'bodyMeasurements', label: 'Circumference', hint: 'Arms, chest, waist, hips, thighs, calves' },
-  { id: 'friends', label: 'Friends', hint: 'Who you follow, who follows you, who you blocked' },
+  { id: 'friends', label: 'Friends', hint: 'Who you follow, who follows you, who you blocked, and comments' },
 ];
 
 export interface ExportSetRow {
@@ -281,10 +281,12 @@ export function buildRoutinesCsv(rows: ExportRoutine[]): string {
 }
 
 export function buildFriendsCsv(friends: ExportFriends): string {
-  const lines = ['list,username,name'];
-  for (const [list, people] of Object.entries(friends)) {
-    for (const p of people) lines.push([list, p.username, p.name].map(csvEscape).join(','));
+  const lines = ['list,username,name,date,workout,comment'];
+  for (const list of EXPORT_FRIEND_LISTS) {
+    for (const p of friends[list]) lines.push([list, p.username, p.name, '', '', ''].map(csvEscape).join(','));
   }
+  for (const c of friends.commentsWritten) lines.push(['comment written', '', '', c.at, '', c.text].map(csvEscape).join(','));
+  for (const c of friends.commentsReceived) lines.push(['comment received', c.from ?? '', '', c.at, c.workout ?? '', c.text].map(csvEscape).join(','));
   return lines.join('\n');
 }
 

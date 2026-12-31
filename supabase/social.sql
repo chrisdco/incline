@@ -759,11 +759,14 @@ begin
   if v_owner is null then return null; end if;
   select count(*) into v_count from workout_likes where workout_id = v_id;
   if v_count = 0 then
-    update inbox_items set deleted_at = coalesce(deleted_at, now()), data = data || '{"none": true}' where user_id = v_owner and dedupe_key = v_key;
+    update inbox_items set deleted_at = now(), data = data || '{"none": true}' where user_id = v_owner and dedupe_key = v_key and deleted_at is null;
     return null;
   end if;
-  select left(coalesce(nullif(btrim(p.name), ''), '@' || p.handle, 'Someone'), 40) into v_who
-    from workout_likes k left join profiles p on p.user_id = k.user_id where k.workout_id = v_id order by k.created_at desc, k.user_id limit 1;
+  -- The newest one the owner can still see; someone who left Friends counts, without a name.
+  select left(coalesce(nullif(btrim(p.name), ''), '@' || p.handle), 40) into v_who
+    from (select k.user_id, k.created_at from workout_likes k where k.workout_id = v_id order by k.created_at desc, k.user_id limit 20) k
+    join profiles p on p.user_id = k.user_id where social_viewer(v_owner, k.user_id) is not null order by k.created_at desc, k.user_id limit 1;
+  v_who := coalesce(v_who, 'Someone');
   v_title := v_who || case when v_count = 1 then '' when v_count = 2 then ' and 1 other' else ' and ' || (v_count - 1) || ' others' end
     || ' liked ' || left(coalesce(nullif(btrim(v_name), ''), 'your workout'), 50);
   insert into inbox_items as i (user_id, kind, title, body, link, data, dedupe_key)
@@ -791,12 +794,17 @@ set search_path = public
 as $$
 declare
   v_me text := auth.jwt() ->> 'sub';
+  v_owner text;
 begin
   if v_me is null or p_id is null or p_on is null then return 'gone'; end if;
   if not p_on then
     delete from workout_likes where workout_id = p_id and user_id = v_me;
     return 'ok';
   end if;
+  -- The same lock as a block, so nothing slips in behind one.
+  select user_id into v_owner from workout_logs where id = p_id;
+  if v_owner is null then return 'gone'; end if;
+  perform social_lock(v_me, v_owner);
   -- Nobody likes their own.
   if not exists (select 1 from social_logs(v_me, null, p_id) l where l.user_id <> v_me) then return 'gone'; end if;
   if (select count(*) from workout_likes where user_id = v_me and created_at > now() - interval '24 hours') >= 500 then return 'limit'; end if;
@@ -841,6 +849,24 @@ as $$
 $$;
 
 -- ---------- where it meets the rest ----------
+
+-- A deleted workout takes its notes along, for its owner and for whoever was answered under it.
+create or replace function public.social_workout_gone()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update inbox_items set deleted_at = now() where deleted_at is null and data ->> 'workout' = new.id::text
+    and kind in ('workout_like', 'workout_comment', 'comment_reply')
+    and user_id in (select new.user_id union select c.user_id from workout_comments c where c.workout_id = new.id);
+  return null;
+end;
+$$;
+drop trigger if exists social_workout_gone on public.workout_logs;
+create trigger social_workout_gone after update of deleted_at on public.workout_logs
+  for each row when (old.deleted_at is null and new.deleted_at is not null) execute function public.social_workout_gone();
 
 -- Going public lets anyone follow, so the people already waiting are in.
 create or replace function public.social_went_public()

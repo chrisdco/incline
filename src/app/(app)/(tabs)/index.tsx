@@ -436,7 +436,7 @@ export default function HomeScreen() {
     <WorkoutFeedCard
       log={item}
       you={homeFeed.mixed}
-      likes={item.uuid ? homeFeed.likes[item.uuid] : 0}
+      counts={item.uuid ? homeFeed.counts[item.uuid] : undefined}
       unit={unit}
       profileName={profile?.name?.trim() || 'Athlete'}
       avatarUrl={profile?.avatarUrl}

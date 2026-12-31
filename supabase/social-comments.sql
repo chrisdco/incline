@@ -192,6 +192,43 @@ as $$
   from me where me.id is not null;
 $$;
 
+-- For the owner and staff: what was reported about one account, and taking a reported comment away.
+create or replace function public.comments_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from account_access where user_id = auth.jwt() ->> 'sub' and tier in ('owner', 'staff') and status = 'active');
+$$;
+
+create or replace function public.comments_reports(p_user text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case when comments_staff() then coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'at', r.created_at, 'reason', r.reason, 'note', r.note, 'from', p.handle, 'quote', r.quote,
+      'there', exists (select 1 from workout_comments c where c.id = r.comment_id)) order by r.created_at desc)
+    from (select * from person_reports where reported = p_user order by created_at desc limit 50) r left join profiles p on p.user_id = r.reporter), '[]') end;
+$$;
+
+create or replace function public.comments_remove_reported(p_report uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not comments_staff() then return false; end if;
+  delete from workout_comments c using person_reports r where r.id = p_report and c.id = r.comment_id;
+  return true;
+end;
+$$;
+
 -- ---------- the inbox ----------
 
 -- One note per writer and workout, one more for replies: "Leo commented on Leg day" with the words,
@@ -270,7 +307,8 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['comments_list(uuid)', 'comments_add(uuid,uuid,text,uuid)', 'comments_delete(uuid)', 'comments_like(uuid,boolean)',
-    'comments_report(uuid,text,text)', 'comments_set(uuid,boolean)', 'comments_export()']::regprocedure[] loop
+    'comments_report(uuid,text,text)', 'comments_set(uuid,boolean)', 'comments_export()',
+    'comments_reports(text)', 'comments_remove_reported(uuid)']::regprocedure[] loop
     execute format('grant execute on function %s to authenticated', f);
   end loop;
 end $$;

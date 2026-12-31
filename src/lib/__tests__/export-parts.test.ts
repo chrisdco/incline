@@ -40,9 +40,10 @@ describe('a download of your own data', () => {
   it('keeps a username and a name for each Friends list, nothing else', async () => {
     const friends = await readFriends(async (kind) => (kind === 'following'
       ? [{ handle: 'sam_lifts', name: 'Sam', account: 'private', mine: 'active', theirs: 'none', blocked: false }]
-      : []));
+      : []), async () => ({ written: [{ text: 'Nice', at: 'x' }], received: [] }));
+    expect(friends.commentsWritten).toEqual([{ text: 'Nice', at: 'x' }]);
     expect(friends.following).toEqual([{ username: 'sam_lifts', name: 'Sam' }]);
-    expect(countFriends(friends)).toBe(1);
+    expect(countFriends(friends)).toBe(2);
   });
 
   const tables = {

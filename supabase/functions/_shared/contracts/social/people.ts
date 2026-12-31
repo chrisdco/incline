@@ -39,6 +39,8 @@ export interface SocialMe {
   findable: boolean;
   /** Followers also see workouts from before I switched it on. */
   shareOlder: boolean;
+  /** Others may write under my workouts; one workout can still be set apart. */
+  comments: boolean;
   /** When I switched it on (ms); null when unknown. */
   since: number | null;
   requests: number;
@@ -72,6 +74,8 @@ export interface SharedWorkout {
   likes: number;
   /** By me. */
   liked: boolean;
+  /** null: turned off. */
+  comments: number | null;
   exercises: SharedExercise[];
 }
 
@@ -206,6 +210,7 @@ export function parseSocialMe(value: unknown): SocialMe | null {
     handle: typeof v.handle === 'string' ? v.handle : null,
     findable: v.findable !== false,
     shareOlder: v.share_older === true,
+    comments: v.comments !== false,
     since: typeof v.since === 'string' ? Date.parse(v.since) || null : null,
     requests: count(v.requests) ?? 0,
     followers: count(v.followers) ?? 0,
@@ -238,6 +243,7 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       sets: exercises.reduce((n, e) => n + e.sets, 0),
       likes: count(v.likes) ?? 0,
       liked: v.liked === true,
+      comments: count(v.comments),
       exercises,
     }];
   });

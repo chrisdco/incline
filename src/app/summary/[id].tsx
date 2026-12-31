@@ -58,7 +58,7 @@ import { formatWorkoutTime, formatVolume, formatWeight, formatFullDateTime } fro
 import { formatCelebrationKinds } from '@/coaching/pr';
 import { MUSCLE_LABELS } from '@/lib/labels';
 import { workingSetVolume } from '@/lib/session-ghost';
-import { WorkoutLikes } from '@/components/social/likes';
+import { WorkoutReactions } from '@/components/social/likes';
 import { WorkoutAudience } from '@/components/social/workout-audience';
 import { routeWorkoutId } from '@/contracts/social/people';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -369,7 +369,7 @@ function WorkoutSummary({ logId }: { logId: number }) {
           {prs.length > 0 ? <StatBlock align="start" label="Records" value={prs.length} tone="primary" /> : null}
         </View>
 
-        <WorkoutLikes log={log} />
+        <WorkoutReactions log={log} />
         <WorkoutAudience log={log} />
 
         {recapLines.length > 0 ? (

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
+import type { ComponentProps } from 'react';
 import { Eye, EyeOff } from 'lucide-react-native';
 
 import { cn } from '@/lib/cn';
 import { PLACEHOLDER_COLOR } from '@/constants/config';
 import { IconButton } from '@/components/ui/icon-button';
 
-export function Input({ className, ...props }: TextInputProps) {
+export function Input({ className, ...props }: ComponentProps<typeof TextInput>) {
   return (
     <TextInput
       className={cn(
