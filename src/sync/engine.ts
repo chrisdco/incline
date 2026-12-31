@@ -1005,6 +1005,9 @@ async function syncOnce(
     void import('@/lib/friends-outbox')
       .then((m) => m.sendWaitingFriends(client, opts.userId))
       .catch(() => null);
+    void import('@/lib/coach-suggestions')
+      .then((m) => m.syncSuggestions(client, opts.userId, stillOwner))
+      .catch(() => null);
     void import('@/lib/profile-media-outbox')
       .then((m) => m.sendMedia(opts.userId, m.mediaServer(client)))
       .catch(() => null);

@@ -55,7 +55,8 @@ export type CoachingRule =
   | 'typo'
   | 'readiness'
   | 'deload'
-  | 'plateau-reset';
+  | 'plateau-reset'
+  | 'coach';
 
 export type CoachingSignalRule = 'plateau' | 'return-after-break';
 
@@ -72,6 +73,7 @@ export const RULE_LABEL: Record<CoachingRule | CoachingSignalRule, string> = {
   readiness: 'Lighter today, your choice',
   deload: 'Deload',
   'plateau-reset': 'Plateau reset',
+  coach: 'Set by your coach',
   plateau: 'Plateau',
   'return-after-break': 'Back from a break',
 };
@@ -158,6 +160,7 @@ const RULE_BY_CODE: Record<ReasonCode, CoachingRule> = {
   typo_hold: 'typo',
   readiness_hold: 'readiness',
   plateau_reset: 'plateau-reset',
+  coach_weight: 'coach',
 };
 
 export function ruleForCode(code: ReasonCode): CoachingRule {
@@ -242,6 +245,8 @@ export function reasonSentence(
       return `Lighter week suggested: ${next}.`;
     case 'plateau-reset':
       return `You applied a plateau reset after ${last} ${when}, so drop to ${next} this session and build back past it.`;
+    case 'coach':
+      return `Your coach set this weight for one workout: ${next}.`;
   }
 }
 

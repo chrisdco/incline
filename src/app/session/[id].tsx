@@ -46,6 +46,8 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 import { useSettings } from '@/store/settings-store';
 import { useShallow } from 'zustand/react/shallow';
 import { useToast } from '@/components/ui/toast';
+import { dropCoachLoad } from '@/db/queries/coach-suggestions';
+import { writeOrSay } from '@/lib/write-or-say';
 import { formatClock, formatWorkoutTime, formatVolume } from '@/db/calc';
 import { workingSetVolume } from '@/lib/session-ghost';
 import { catalogQuery, dropCachedSession, getCachedSession, setCachedSession } from '@/lib/query-keys';
@@ -406,6 +408,14 @@ export default function SessionScreen() {
     impact();
     void engine.applyTargets(exerciseId, targets);
   }, [impact]);
+  const onUseOwnWeight = useCallback((exerciseId: number) => {
+    commitOpenNumber();
+    impact();
+    void writeOrSay(toast, 'Couldn’t change the weight', 'coach.own-weight', async () => {
+      const coach = await engine.takeOwnWeight(exerciseId);
+      if (coach) await dropCoachLoad(coach);
+    });
+  }, [impact, toast]);
   const openExercise = useCallback((exerciseId: number) => {
     router.push(`/exercise/${exerciseId}` as Href);
   }, [router]);
@@ -646,6 +656,7 @@ export default function SessionScreen() {
                   onAddWarmUp={onAddWarmUp}
                   onApplyLoad={onApplyLoad}
                   onApplySuggestion={onApplySuggestion}
+                  onUseOwnWeight={onUseOwnWeight}
                   onChangeRpe={engine.changeRpe}
                   onChangeRepQuality={engine.changeRepQuality}
                   onAddDrop={(id) => void engine.addDrop(id)}

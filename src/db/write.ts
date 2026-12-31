@@ -12,6 +12,7 @@ export type DbTable =
   | 'chat_messages'
   | 'chat_threads'
   | 'coach_memory'
+  | 'coach_suggestions'
   | 'bodyweight_entries'
   | 'exercise_aliases'
   | 'exercise_images'

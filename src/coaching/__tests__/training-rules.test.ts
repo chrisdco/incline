@@ -24,7 +24,7 @@ describe('training rules register', () => {
   });
 
   it('every weight reason the app gives is written down', () => {
-    const none = ['first-time', 'readiness', 'deload', 'plateau-reset', 'plateau', 'return-after-break'];
+    const none = ['first-time', 'readiness', 'deload', 'plateau-reset', 'coach', 'plateau', 'return-after-break'];
     for (const rule of Object.keys(RULE_LABEL)) {
       if (!none.includes(rule)) expect(registeredRule(rule as CoachingRule), rule).not.toBeNull();
     }

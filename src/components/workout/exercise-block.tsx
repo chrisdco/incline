@@ -72,6 +72,7 @@ function ExerciseBlockImpl({
   onAddWarmUp,
   onApplyLoad,
   onApplySuggestion,
+  onUseOwnWeight,
   onChangeRpe,
   onChangeRepQuality,
   onAddDrop,
@@ -124,6 +125,8 @@ function ExerciseBlockImpl({
   onApplyLoad?: (exerciseId: number, weight: number, reps?: number) => void;
   /** Fill every unfinished working set with the suggestion (Undo via snackbar). */
   onApplySuggestion?: (exerciseId: number, targets: readonly TargetSet[]) => void;
+  /** Incline's weight instead of the one a coach set. */
+  onUseOwnWeight?: (exerciseId: number) => void;
   onChangeRpe?: (setId: number, rpe: number | null) => void;
   /** Mark/unmark "dirty reps" (form broke; WORKOUT-SETS.md). */
   onChangeRepQuality?: (setId: number, quality: 'dirty' | null) => void;
@@ -484,7 +487,7 @@ function ExerciseBlockImpl({
       </View>
 
       {loadSuggestion?.reason ? (
-        <ReasonSheet reason={loadSuggestion.reason} open={reasonOpen} onOpenChange={setReasonOpen} />
+        <ReasonSheet reason={loadSuggestion.reason} coach={loadSuggestion.coach} onUseOwn={onUseOwnWeight ? () => onUseOwnWeight(exerciseId) : undefined} open={reasonOpen} onOpenChange={setReasonOpen} />
       ) : null}
       <RestTimerPickerSheet
         open={restPickerOpen}

@@ -36,6 +36,7 @@ export const RESET_TABLES = [
   'chat_messages',
   'chat_threads',
   'coach_memory',
+  'coach_suggestions',
   'bodyweight_entries',
   'body_measurements',
   'gyms',

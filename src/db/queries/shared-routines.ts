@@ -16,8 +16,10 @@ const PATTERNS: readonly MovementPattern[] = ['horizontal_push', 'vertical_push'
 /** Same name whatever the capitals, spaces or dashes, in any alphabet. */
 const nameKey = (name: string) => name.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(' ') ?? name;
 
+type ExerciseToFind = Pick<RoutineRow, 'name' | 'plan'>;
+
 /** The same exercise here, by catalogue id, else by name with mine first. null: it would be added. */
-async function findExercises(db: Reader, rows: readonly RoutineRow[]): Promise<(number | null)[]> {
+export async function findExercises(db: Reader, rows: readonly ExerciseToFind[]): Promise<(number | null)[]> {
   const refs = [...new Set(rows.flatMap((r) => r.plan.ref ?? []))];
   const found = refs.length
     ? await db.getAllAsync<{ id: number; external_id: string }>(
@@ -103,7 +105,7 @@ export async function saveSharedRoutine(rows: readonly RoutineRow[], routine: { 
 }
 
 /** Anything this app doesn't know falls back to what an import uses. */
-function describe({ name, plan }: RoutineRow) {
+export function describe({ name, plan }: ExerciseToFind) {
   const known = <T extends string>(v: string | null, labels: Record<T, string>, other: T): T => (v != null && Object.hasOwn(labels, v) ? (v as T) : other);
   return {
     name,

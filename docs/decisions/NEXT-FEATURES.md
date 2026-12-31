@@ -151,6 +151,8 @@ New permissions, off until Sam turns them on: **Suggest changes** (includes seei
 
 ### 4b. Suggest a change to a routine
 
+Built on `next` (table `supabase/coach-suggestions.sql`, rules `src/contracts/people/suggestions.ts`). Not yet: changing the order, rest or notes from the website, and answering on the website.
+
 | Case | What happens |
 |---|---|
 | Sam changed the routine in the meantime | Compared line by line. Lines Sam touched are marked "You changed this since" and start switched off |

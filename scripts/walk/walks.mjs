@@ -168,7 +168,7 @@ export const WALKS = {
     await me.dontSee('From @leo.lifts');
   },
 
-  /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
+  /** Nora asks to coach, and I decide what she can do. */
   async coach(me) {
     await me.signUp();
     await me.page.addInitScript(`globalThis.walkServer = (${fakeFriends})(true)`);
@@ -194,6 +194,91 @@ export const WALKS = {
     await me.see('Can suggest changes and write to you');
   },
 
+  /** A suggestion for a routine I made: on Home, looked at, partly applied, undone, applied, and used in the workout. */
+  async 'coach-suggestion'(me) {
+    const routine = '0000000a-0000-4000-8000-000000000000';
+    await me.signUp();
+    await me.page.addInitScript((routine) => {
+      // The next id the app makes is the routine's, so Nora can name it.
+      const real = crypto.randomUUID.bind(crypto);
+      crypto.randomUUID = () => (globalThis.nextIsRoutine ? ((globalThis.nextIsRoutine = false), routine) : real());
+      const row = (id, name, more) => ({ id, ref: null, name, make: { muscle: 'back', equipment: 'bodyweight', pattern: null, category: null, compound: false }, sets: 3, repsMin: 8, repsMax: 12, restSeconds: 90, warmupSets: 0, notes: '', kg: null, ...more });
+      const keep = (s) => localStorage.setItem('walk-suggestion', JSON.stringify(s));
+      const one = () => JSON.parse(localStorage.getItem('walk-suggestion') ?? 'null');
+      const added = row('0000000b-0000-4000-8000-000000000000', 'Band pull-apart', { sets: 2, repsMin: 15, repsMax: 15, kg: 20 });
+      globalThis.suggest = (target, title, id = '0000000c-0000-4000-8000-000000000000') => keep({ id, from_name: 'Nora Lind', target, title, reason: 'Your shoulders do little on pull days. Two light sets at the end fix that.', body: { routine: target, name: title, before: [], after: [added] }, total: 1, status: 'open', taken: 0, answer: null, seen_at: null, created_at: new Date(Date.now() - 86_400_000).toISOString() });
+      globalThis.walkServer = (fn, args) => {
+        if (localStorage.getItem('walk-offline')) throw new Error('offline');
+        const s = one();
+        if (fn === 'coach_suggestions') return s ? [s] : [];
+        if (fn !== 'coach_suggestion_answer') return null;
+        if (args.p_status === 'seen') keep({ ...s, seen_at: new Date().toISOString() });
+        else keep({ ...s, seen_at: new Date().toISOString(), status: args.p_status, taken: args.p_taken, answer: args.p_answer });
+        return one().status;
+      };
+    }, routine);
+    await me.open('/template/new');
+    await me.type('e.g. Push Day', 'Back day', { exact: true });
+    await me.tap('Add', { exact: true });
+    await me.type('Search', 'pull-up');
+    await me.tap('Pull-Up');
+    await me.see('Exercises (1)');
+    await me.page.evaluate(() => { globalThis.nextIsRoutine = true; });
+    await me.tap('Create routine');
+    await me.see('Routine created');
+    await me.page.evaluate((routine) => globalThis.suggest(routine, 'Back day'), routine);
+    await me.open();
+    await me.see('Nora suggests 1 change');
+    await me.shot('home');
+    await me.tap('Nora suggests 1 change');
+    await me.see('Changes to Back day');
+    await me.see('Band pull-apart');
+    await me.see('Stays the same');
+    await me.shot('look');
+    // Left out, nothing is left to apply.
+    await me.tap('Band pull-apart');
+    await me.dontSee('Apply 1 change');
+    await me.shot('none');
+    await me.tap('Band pull-apart');
+    // Offline: it is applied here, and Nora hears later.
+    await me.page.evaluate(() => localStorage.setItem('walk-offline', '1'));
+    await me.tap('Apply 1 change');
+    await me.see('Back day changed');
+    await me.shot('applied');
+    await me.tap('Undo');
+    await me.see('Nora suggests 1 change');
+    await me.tap('Nora suggests 1 change');
+    await me.tap('Apply 1 change');
+    await me.see('Back day changed');
+    await me.page.evaluate(() => localStorage.removeItem('walk-offline'));
+    await me.open();
+    await me.page.waitForTimeout(1500);
+    const status = await me.page.evaluate(() => JSON.parse(localStorage.getItem('walk-suggestion')).status);
+    if (status !== 'applied') throw new Error(`Nora hears "${status}"`);
+    await me.dontSee('Nora suggests');
+    // Again from an old link: it says what happened.
+    await me.open('/coach/suggestion/0000000c-0000-4000-8000-000000000000');
+    await me.see('You applied this');
+    await me.open('/workouts');
+    await me.tap('Back day');
+    await me.see('Duration');
+    await me.see('Aim for 20 kg × 15');
+    await me.shot('workout');
+    await me.tap('Why?');
+    await me.see('Why 20 kg?');
+    await me.shot('why');
+    // The routine is gone by the time I look: hers can be saved as a new one.
+    await me.page.evaluate(() => globalThis.suggest('0000000d-0000-4000-8000-000000000000', 'Leg day', '0000000e-0000-4000-8000-000000000000'));
+    await me.open();
+    await me.tap('Not now');
+    await me.tap('Nora suggests 1 change to Leg day');
+    await me.see('Leg day isn’t in your routines any more');
+    await me.shot('gone');
+    await me.tap('No thanks');
+    await me.see('Nothing was added');
+  },
+
+  /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
   async comments(me) {
     await me.signUp();
     await me.page.addInitScript(`{

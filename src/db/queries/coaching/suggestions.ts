@@ -6,6 +6,7 @@ import { openDatabase } from '../../client';
 import { getLastSetsForExercises, getRecentTopSetsForExercises, listExercises, getExercise } from '../exercises';
 import { getTemplate } from '../templates';
 import { getResetOverrides } from '../progression';
+import { getCoachLoads, type CoachLoad } from '../coach-loads';
 import { suggestNextLoad } from '@/coaching/overload';
 import { describeTargets } from '@/coaching/targets-text';
 import { exerciseRefKeyFromRow } from '@/sync/exercise-ref';
@@ -26,6 +27,28 @@ function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined, 
   s.weight = resetKg;
   s.reasonCode = 'plateau_reset';
   s.reasonText = `Plateau reset. Lighter this session, then build back up: ${describeTargets(s.sets, unit)}.`;
+}
+
+/**
+ * A coach's weight counts for the first workout after it was applied, and is
+ * never heavier than a day that starts lighter (their choice, or a break).
+ */
+export function withCoachLoad(s: TrainingSuggestion, load: CoachLoad | undefined, range: RepRange, unit: Unit, lastAt: number | null, now: number): TrainingSuggestion {
+  if (!load || load.at > now || (lastAt !== null && lastAt > load.at)) return s;
+  const lighter = s.reasonCode === 'readiness_hold' || s.reasonCode === 'comeback';
+  if (lighter && s.weight > 0 && s.weight <= load.kg) return s;
+  // More than Incline would ask: start at the bottom of the range.
+  const reps = (i: number) => (load.kg > s.weight ? range.min : (s.sets[i] ?? s).reps);
+  const sets = Array.from({ length: s.targetSets }, (_, i) => ({ weight: load.kg, reps: reps(i) }));
+  return {
+    ...s,
+    weight: load.kg,
+    reps: sets[0]?.reps ?? range.min,
+    sets,
+    reasonCode: 'coach_weight',
+    reasonText: `${load.from} set this weight for one workout: ${describeTargets(sets, unit)}.`,
+    coach: { from: load.from, suggestion: load.suggestion, ref: load.ref, instead: s },
+  };
 }
 
 /** Every working set ticked, with or without a weight. */
@@ -72,12 +95,13 @@ async function buildSuggestions(
   const ids = targets.map((t) => t.exerciseId);
   // The day the workout started: "Tired" still counts past midnight.
   const now = opts.now ?? Date.now();
-  const [lastMap, historyMap, readiness, gym, resets] = await Promise.all([
+  const [lastMap, historyMap, readiness, gym, resets, coachLoads] = await Promise.all([
     getLastSetsForExercises(ids),
     getRecentTopSetsForExercises(ids, REASON_HISTORY_SESSIONS),
     opts.readiness === undefined ? getTodayReadiness(now) : opts.readiness,
     resolveGym(opts.gymUuid),
     getResetOverrides(ids),
+    getCoachLoads(ids),
   ]);
   const out: TrainingSuggestion[] = [];
   for (const t of targets) {
@@ -92,7 +116,7 @@ async function buildSuggestions(
       own: t.refKey ? opts.steps?.exerciseWeightSteps?.[t.refKey] : null,
       gym: gymIncrement(gym, exUnit),
     });
-    const suggestion = suggestNextLoad({
+    let suggestion = suggestNextLoad({
       exerciseId: t.exerciseId,
       exerciseName: t.name,
       lastWorkingSets: last,
@@ -110,7 +134,7 @@ async function buildSuggestions(
     suggestion.steps = increment;
     applyResetOverride(suggestion, resets.get(t.exerciseId), exUnit);
     // Numbers above are final; the reason only explains them.
-    suggestion.reason = explainSuggestion(suggestion, {
+    const context: Parameters<typeof explainSuggestion>[1] = {
       lastSets: last,
       lastTicked,
       history,
@@ -122,7 +146,10 @@ async function buildSuggestions(
       readiness,
       now,
       increment,
-    });
+    };
+    suggestion.reason = explainSuggestion(suggestion, context);
+    const coached = withCoachLoad(suggestion, coachLoads.get(t.exerciseId), range, exUnit, history[0]?.startedAt ?? null, now);
+    if (coached !== suggestion) suggestion = { ...coached, reason: explainSuggestion(coached, context) };
     out.push(suggestion);
   }
   return out;

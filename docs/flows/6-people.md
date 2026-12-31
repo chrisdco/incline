@@ -9,13 +9,21 @@ Must hold: nothing finished is ever lost, whichever phone was offline.
 - [phone] "Kept your workout" shown on a real phone · last: never
 
 ## A coach, a friend
-Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /messages/index, /messages/[id]
+Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /coach/suggestion/[id], /inbox, /messages/index, /messages/[id]
 - [test] Body data and photos stay private unless changed · test: defaults keep body data and photos to the owner
 - [walk] A new account never meets AI: not in setup, settings, search or news, nor by an old link · walk: no-ai · walk: no-ai-links
 - [walk] Answer a coach's invite, choose what they can do, change one switch later · walk: coach
 - [walk] A second coach can ask, but only one can coach at a time · walk: coach
 - [test] The coach sees who needs something first, and when a phone last synced · test: puts whoever needs something first, then the last to train
-- [gap] The server rules (one coach, one switch at a time, only the person coached changes one) are tested by hand with `supabase/tests/coach-access.sql`, not on every push
+- [walk] A suggestion on today's card: look, leave a line out, apply offline, undo, apply again; the coach hears later · walk: coach-suggestion
+- [walk] The coach's weight is in the next workout, and "Why?" says whose it is · walk: coach-suggestion
+- [walk] The routine is gone by the time I look: offered as a new one · walk: coach-suggestion
+- [test] Applied once however often it is tapped, and only the rows that change are touched · test: applies it in one write, and only touches the rows that change
+- [test] The coach's weight counts for one workout, and a tired day is still lighter · test: uses the coach’s weight once, and says whose it is
+- [test] Incline's weight instead, and it stays that way · test: goes back to Incline’s weight when I say so
+- [test] What I decided offline is never undone by the server's older copy · test: never lets the server’s older copy undo what I did offline
+- [test] Answered on my other phone: the weights count here too · test: takes over an answer from my other phone, weights included
+- [gap] The server rules (one coach, one switch at a time, only the person coached changes one) are tested by hand with `supabase/tests/coach-access.sql` and `coach-suggestions-access.sql`, not on every push
 - [gap] Inviting, being seen and ending it with two real accounts: never walked start to end
 
 ## Friends
