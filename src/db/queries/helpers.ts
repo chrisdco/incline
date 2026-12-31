@@ -56,6 +56,7 @@ export interface TemplateRow {
   category: string;
   difficulty: string;
   estimated_minutes: number;
+  source_workout?: string | null;
   is_custom: number;
   uuid: string | null;
   deleted_at: number | null;
@@ -387,6 +388,7 @@ export function mapTemplate(t: TemplateRow, exercises: TemplateExercise[]): Work
     difficulty: t.difficulty as Difficulty,
     estimatedMinutes: t.estimated_minutes,
     isCustom: !!t.is_custom,
+    sourceWorkout: t.source_workout ?? null,
     createdAt: t.created_at,
     updatedAt: t.updated_at,
     exercises,

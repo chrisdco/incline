@@ -1,8 +1,7 @@
 import { suggestRoutine } from '@/contracts/plans/next-workout';
 import { typicalDuration, type TypicalDuration } from '@/contracts/templates/last-done';
 import { openDatabase } from '../client';
-import { usualRepRange } from '@/contracts/coaching/set-targets';
-import { countsAsRoutineSet } from '@/contracts/templates/session-changes';
+import { DEFAULT_REST_SECONDS, pairedOnly, plannedSets } from '@/contracts/templates/from-workout';
 import { clampWarmups } from '@/contracts/templates/warmups';
 import { newUuid } from '@/lib/uuid';
 import { enqueueSync } from '@/sync/outbox';
@@ -179,6 +178,7 @@ export async function enqueueTemplateUpsert(tx: Tx, templateId: number): Promise
     category: t.category,
     difficulty: t.difficulty,
     estimated_minutes: t.estimated_minutes,
+    source_workout: t.source_workout ?? null,
     created_at: t.created_at,
     updated_at: t.updated_at,
     deleted_at: t.deleted_at,
@@ -403,12 +403,13 @@ async function insertTemplate(
   description: string,
   difficulty: Difficulty | null,
   estimatedMinutes: number,
+  sourceWorkout: string | null = null,
 ): Promise<number> {
   const now = Date.now();
   const res = await tx.runAsync(
-    `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at)
-     VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, 1, ?, ?, ?)`,
-    name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), newUuid(), now, now,
+    `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, source_workout, is_custom, uuid, created_at, updated_at)
+     VALUES (?, ?, 'strength', COALESCE(?, (SELECT experience_level FROM user_profile WHERE id = 1), 'beginner'), ?, ?, 1, ?, ?, ?)`,
+    name, description, difficulty, sanitizeEstimatedMinutes(estimatedMinutes), sourceWorkout, newUuid(), now, now,
   );
   await enqueueTemplateUpsert(tx, res.lastInsertRowId);
   return res.lastInsertRowId;
@@ -426,25 +427,36 @@ export async function createTemplateWithExercises(
   difficulty: Difficulty | null,
   estimatedMinutes: number,
   exercises: readonly NewTemplateExercise[],
+  sourceWorkout: string | null = null,
 ): Promise<number> {
-  return mutate(TEMPLATE_TABLES, async (tx) => {
-    const templateId = await insertTemplate(tx, name, description, difficulty, estimatedMinutes);
-    const now = Date.now();
-    // The editor's group ids are only unique on screen; stored ones count from 1, like linking a saved routine.
-    const groups = new Map<number, number>();
-    for (const [i, ex] of exercises.entries()) {
-      if (ex.supersetGroup != null && !groups.has(ex.supersetGroup)) groups.set(ex.supersetGroup, groups.size + 1);
-      const res = await tx.runAsync(
-        `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, notes, superset_group, warmup_sets, uuid, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        templateId, ex.exerciseId, i, ex.targetSets, ex.targetRepsMin, ex.targetRepsMax, ex.restSeconds,
-        ex.notes?.trim() ? ex.notes : '', ex.supersetGroup != null ? groups.get(ex.supersetGroup)! : null,
-        clampWarmups(ex.warmupSets), newUuid(), now,
-      );
-      await enqueueTemplateExerciseUpsert(tx, res.lastInsertRowId);
-    }
-    return templateId;
-  });
+  return mutate(TEMPLATE_TABLES, (tx) => insertTemplateWithExercises(tx, name, description, difficulty, estimatedMinutes, exercises, sourceWorkout));
+}
+
+export async function insertTemplateWithExercises(
+  tx: Tx,
+  name: string,
+  description: string,
+  difficulty: Difficulty | null,
+  estimatedMinutes: number,
+  exercises: readonly NewTemplateExercise[],
+  sourceWorkout: string | null = null,
+): Promise<number> {
+  const templateId = await insertTemplate(tx, name, description, difficulty, estimatedMinutes, sourceWorkout);
+  const now = Date.now();
+  // The editor's group ids are only unique on screen; stored ones count from 1, like linking a saved routine.
+  const groups = new Map<number, number>();
+  for (const [i, ex] of exercises.entries()) {
+    if (ex.supersetGroup != null && !groups.has(ex.supersetGroup)) groups.set(ex.supersetGroup, groups.size + 1);
+    const res = await tx.runAsync(
+      `INSERT INTO template_exercises (template_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, notes, superset_group, warmup_sets, uuid, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      templateId, ex.exerciseId, i, ex.targetSets, ex.targetRepsMin, ex.targetRepsMax, ex.restSeconds,
+      ex.notes?.trim() ? ex.notes : '', ex.supersetGroup != null ? groups.get(ex.supersetGroup)! : null,
+      clampWarmups(ex.warmupSets), newUuid(), now,
+    );
+    await enqueueTemplateExerciseUpsert(tx, res.lastInsertRowId);
+  }
+  return templateId;
 }
 
 export async function updateTemplate(id: number, patch: Partial<Pick<WorkoutTemplate, 'name' | 'description' | 'difficulty' | 'estimatedMinutes'>>): Promise<void> {
@@ -617,8 +629,11 @@ export async function linkTemplateExerciseWithNext(templateExerciseId: number): 
     );
     groupId = (max?.m ?? 0) + 1;
   }
-  await updateTemplateExercise(te.id, { supersetGroup: groupId });
-  await updateTemplateExercise(next.id, { supersetGroup: groupId });
+  const now = Date.now();
+  await mutate(TEMPLATE_TABLES, async (tx) => {
+    await tx.runAsync('UPDATE template_exercises SET superset_group = ?, updated_at = ? WHERE id IN (?, ?)', groupId, now, te.id, next.id);
+    for (const id of [te.id, next.id]) await enqueueTemplateExerciseUpsert(tx, id);
+  });
 }
 
 export async function unlinkTemplateExercise(templateExerciseId: number): Promise<void> {
@@ -629,59 +644,24 @@ export async function unlinkTemplateExercise(templateExerciseId: number): Promis
 export async function duplicateTemplate(sourceId: number): Promise<number> {
   const source = await getTemplate(sourceId);
   if (!source) throw new Error('Template not found');
-  const copyName = `${source.name} (copy)`;
-  const newId = await createTemplate(copyName, source.description, source.difficulty, source.estimatedMinutes);
-  for (const te of source.exercises ?? []) {
-    const teId = await addExerciseToTemplate(
-      newId,
-      te.exerciseId,
-      te.targetSets,
-      te.targetRepsMin,
-      te.targetRepsMax,
-      te.restSeconds,
-    );
-    if (te.notes?.trim() || te.warmupSets > 0) {
-      await updateTemplateExercise(teId, {
-        ...(te.notes?.trim() ? { notes: te.notes } : null),
-        ...(te.warmupSets > 0 ? { warmupSets: te.warmupSets } : null),
-      });
-    }
-  }
-  return newId;
+  return createTemplateWithExercises(`${source.name} (copy)`, source.description, source.difficulty, source.estimatedMinutes, source.exercises ?? [], source.sourceWorkout);
 }
 
 /** User-confirmed deload copy: fewer sets, original routine unchanged. */
 export async function createDeloadTemplate(sourceId: number): Promise<number> {
   const source = await getTemplate(sourceId);
   if (!source) throw new Error('Template not found');
-  const copyName = source.name.startsWith('Deload') ? source.name : `Deload — ${source.name}`;
-  const newId = await createTemplate(
-    copyName,
+  return createTemplateWithExercises(
+    source.name.startsWith('Deload') ? source.name : `Deload — ${source.name}`,
     'Reduced-volume week. Your original routine was not changed.',
     source.difficulty,
     source.estimatedMinutes,
+    (source.exercises ?? []).map((te) => ({ ...te, targetSets: scaleDeloadSets(te.targetSets) })),
+    source.sourceWorkout,
   );
-  for (const te of source.exercises ?? []) {
-    const teId = await addExerciseToTemplate(
-      newId,
-      te.exerciseId,
-      scaleDeloadSets(te.targetSets),
-      te.targetRepsMin,
-      te.targetRepsMax,
-      te.restSeconds,
-    );
-    if (te.notes?.trim()) {
-      await updateTemplateExercise(teId, { notes: te.notes });
-    }
-  }
-  return newId;
 }
 
-/**
- * Create a custom template from a finished workout's completed exercises.
- * Sets, warm-ups and reps come from what was logged; drops don't count, and
- * one odd set doesn't move the rep range (TRAINING-RULES.md "Your usual reps").
- */
+/** A routine from a finished workout of mine, supersets and warm-ups included. */
 export async function createTemplateFromWorkoutLog(logId: number): Promise<number> {
   const db = await openDatabase();
   const log = await db.getFirstAsync<{ name: string; duration_seconds: number }>(
@@ -695,42 +675,30 @@ export async function createTemplateFromWorkoutLog(logId: number): Promise<numbe
     reps: number;
     set_type: string | null;
     rest_seconds: number | null;
+    superset_group: number | null;
   }>(
-    `SELECT exercise_id, reps, set_type, rest_seconds FROM set_entries
+    `SELECT exercise_id, reps, set_type, rest_seconds, superset_group FROM set_entries
      WHERE workout_log_id = ? AND completed = 1 AND deleted_at IS NULL
      ORDER BY id`,
     logId,
   );
-  const byExercise = new Map<number, { reps: number[]; warmups: number; rest: number | null }>();
-  for (const s of logged) {
-    const row = byExercise.get(s.exercise_id) ?? { reps: [], warmups: 0, rest: null };
-    if (countsAsRoutineSet(s.set_type)) row.reps.push(s.reps);
-    else if (s.set_type === 'warmup') row.warmups += 1;
-    if (s.rest_seconds != null) row.rest = Math.max(row.rest ?? 0, s.rest_seconds);
-    byExercise.set(s.exercise_id, row);
-  }
-  const rows = [...byExercise].map(([exerciseId, r]) => ({ exerciseId, ...r }));
-  if (rows.length === 0) throw new Error('No completed sets to save');
+  const byExercise = new Map<number, typeof logged>();
+  for (const s of logged) byExercise.set(s.exercise_id, [...(byExercise.get(s.exercise_id) ?? []), s]);
+  if (byExercise.size === 0) throw new Error('No completed sets to save');
 
-  const name = log.name?.trim() ? `${log.name} template` : 'Saved workout';
-  const templateId = await createTemplate(
-    name,
+  const rows = pairedOnly([...byExercise].map(([exerciseId, sets]) => ({
+    exerciseId,
+    ...plannedSets(sets.map((s) => ({ type: s.set_type, reps: s.reps }))),
+    restSeconds: sets.reduce<number | null>((most, s) => (s.rest_seconds == null ? most : Math.max(most ?? 0, s.rest_seconds)), null) ?? DEFAULT_REST_SECONDS,
+    warmupSets: sets.filter((s) => s.set_type === 'warmup').length,
+    supersetGroup: sets.find((s) => s.superset_group != null)?.superset_group ?? null,
+    notes: '',
+  })));
+  return createTemplateWithExercises(
+    log.name?.trim() ? `${log.name} template` : 'Saved workout',
     'Saved from a completed workout',
     null,
     log.duration_seconds > 0 ? log.duration_seconds / 60 : 45,
+    rows,
   );
-
-  for (const row of rows) {
-    const range = usualRepRange(row.reps) ?? usualRepRange([8])!;
-    const teId = await addExerciseToTemplate(
-      templateId,
-      row.exerciseId,
-      Math.max(1, row.reps.length),
-      range.min,
-      range.max,
-      row.rest ?? 90,
-    );
-    if (row.warmups > 0) await updateTemplateExercise(teId, { warmupSets: row.warmups });
-  }
-  return templateId;
 }

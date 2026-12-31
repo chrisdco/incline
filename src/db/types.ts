@@ -107,6 +107,8 @@ export interface WorkoutTemplate {
   difficulty: Difficulty;
   estimatedMinutes: number;
   isCustom: boolean;
+  /** The friend's workout it was saved from. */
+  sourceWorkout?: string | null;
   createdAt: number;
   updatedAt: number;
   /** Joined exercises ordered by sort_order (populated by queries). */

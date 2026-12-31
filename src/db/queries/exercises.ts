@@ -6,7 +6,7 @@ import { buildSearchText, prefilterTerms, rankExercises } from '@/lib/exercise-s
 
 export { rankExercises };
 import { enqueueSync } from '@/sync/outbox';
-import { mutate } from '../write';
+import { mutate, type Tx } from '../write';
 import type {
   Category,
   Equipment,
@@ -181,44 +181,46 @@ export interface CreateCustomExerciseInput {
 }
 
 export async function createCustomExercise(input: CreateCustomExerciseInput): Promise<number> {
+  const tables = ['exercises', 'exercise_aliases', 'exercise_secondary_muscles', 'exercise_instructions'] as const;
+  return mutate(tables, (tx) => insertCustomExercise(tx, input));
+}
+
+/** `movementPattern` null: not known. */
+export async function insertCustomExercise(tx: Tx, input: Omit<CreateCustomExerciseInput, 'movementPattern'> & { movementPattern: MovementPattern | null }): Promise<number> {
   const now = Date.now();
   const uuid = newUuid();
-  const tables = ['exercises', 'exercise_aliases', 'exercise_secondary_muscles', 'exercise_instructions'] as const;
-  const id = await mutate(tables, async (tx) => {
-    const res = await tx.runAsync(
-      `INSERT INTO exercises (name, primary_muscle, movement_pattern, equipment, category, is_compound, is_custom, source, tips, search_text, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 'custom', ?, ?, ?, ?, ?)`,
-      input.name, input.primaryMuscle, input.movementPattern, input.equipment, input.category, input.isCompound ? 1 : 0, input.tips ?? '',
-      buildSearchText({ name: input.name, primaryMuscle: input.primaryMuscle, equipment: input.equipment, pattern: input.movementPattern, category: input.category }),
-      uuid, now, now,
-    );
-    const newId = res.lastInsertRowId;
-    for (const alias of (input.aliases ?? [])) {
-      await tx.runAsync(`INSERT INTO exercise_aliases (exercise_id, alias) VALUES (?, ?)`, newId, alias.toLowerCase());
-    }
-    for (const muscle of (input.secondaryMuscles ?? [])) {
-      await tx.runAsync(`INSERT INTO exercise_secondary_muscles (exercise_id, muscle) VALUES (?, ?)`, newId, muscle);
-    }
-    for (let i = 0; i < (input.instructions ?? []).length; i++) {
-      await tx.runAsync(`INSERT INTO exercise_instructions (exercise_id, step, text) VALUES (?, ?, ?)`, newId, i + 1, input.instructions![i]);
-    }
-    await enqueueSync('user_exercises', uuid, 'upsert', {
-      name: input.name,
-      primary_muscle: input.primaryMuscle,
-      movement_pattern: input.movementPattern,
-      equipment: input.equipment,
-      category: input.category,
-      is_compound: input.isCompound ? 1 : 0,
-      tips: input.tips ?? '',
-      aliases: input.aliases ?? [],
-      secondary_muscles: input.secondaryMuscles ?? [],
-      instructions: input.instructions ?? [],
-      created_at: now,
-      updated_at: now,
-      deleted_at: null,
-    }, tx);
-    return newId;
-  });
-  return id;
+  const res = await tx.runAsync(
+    `INSERT INTO exercises (name, primary_muscle, movement_pattern, equipment, category, is_compound, is_custom, source, tips, search_text, uuid, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 'custom', ?, ?, ?, ?, ?)`,
+    input.name, input.primaryMuscle, input.movementPattern, input.equipment, input.category, input.isCompound ? 1 : 0, input.tips ?? '',
+    buildSearchText({ name: input.name, primaryMuscle: input.primaryMuscle, equipment: input.equipment, pattern: input.movementPattern, category: input.category }),
+    uuid, now, now,
+  );
+  const newId = res.lastInsertRowId;
+  for (const alias of (input.aliases ?? [])) {
+    await tx.runAsync(`INSERT INTO exercise_aliases (exercise_id, alias) VALUES (?, ?)`, newId, alias.toLowerCase());
+  }
+  for (const muscle of (input.secondaryMuscles ?? [])) {
+    await tx.runAsync(`INSERT INTO exercise_secondary_muscles (exercise_id, muscle) VALUES (?, ?)`, newId, muscle);
+  }
+  for (let i = 0; i < (input.instructions ?? []).length; i++) {
+    await tx.runAsync(`INSERT INTO exercise_instructions (exercise_id, step, text) VALUES (?, ?, ?)`, newId, i + 1, input.instructions![i]);
+  }
+  await enqueueSync('user_exercises', uuid, 'upsert', {
+    name: input.name,
+    primary_muscle: input.primaryMuscle,
+    movement_pattern: input.movementPattern,
+    equipment: input.equipment,
+    category: input.category,
+    is_compound: input.isCompound ? 1 : 0,
+    tips: input.tips ?? '',
+    aliases: input.aliases ?? [],
+    secondary_muscles: input.secondaryMuscles ?? [],
+    instructions: input.instructions ?? [],
+    created_at: now,
+    updated_at: now,
+    deleted_at: null,
+  }, tx);
+  return newId;
 }
 
 export async function deleteCustomExercise(id: number): Promise<void> {
