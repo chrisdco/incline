@@ -135,6 +135,13 @@ On the summary, one line: "Followers can see this · Change". It opens **As in P
 6. Either writes from a workout, an exercise or a routine, so the subject is attached.
 7. Either stops at any time. Plans stay Sam's.
 
+**Drawn:** [coaching.html](../design/coaching.html), in the app's own sizes, light and dark: Sam's phone, the awkward moments and the coach's website. New in it, and not yet agreed:
+
+- A suggestion needs a reason. Without one it is hard to trust.
+- A coach's weight counts once, is named in "Why this weight?", and can be swapped for Incline's there.
+- Home shows two rows from a coach at most; the rest is in the inbox.
+- "Coaching" appears in the website's menu once someone coaches a person.
+
 ### 4a. First, what exists
 
 Walk 1, 2 and 7 with two accounts. Add to the coach's page: "Last synced 3 days ago", so silence isn't mistaken for not training.
