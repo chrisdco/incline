@@ -206,5 +206,27 @@
     "moved": [
       {"what": "\"+2 more exercises\" opening in place on a person's page", "now": "The workout's own page, one tap on the card, with every set"}
     ]
+  },
+  {
+    "id": "likes-comments",
+    "title": "Likes and comments under a workout",
+    "date": "2026-12-31",
+    "commits": [],
+    "why": "A friend's workout could be read but not answered. A heart and a comment are what people know from other apps.",
+    "changed": [
+      "Heart and comments under every card, on a workout's page and under your own finished workout",
+      "Comments open as a page that slides up: likes on each, answers one step in, text kept when you leave",
+      "What isn't sent yet says so, and a refused one keeps its words",
+      "Report, delete, block, and comments off for one workout or all"
+    ],
+    "pairs": [
+      ["", "after-comments/liked_light.webp", "a liked card"],
+      ["", "after-comments/comments_light.webp", "comments"],
+      ["", "after-comments/reply_light.webp", "answering"],
+      ["", "after-comments/not-sent_light.webp", "not sent"],
+      ["", "after-comments/comment-menu_light.webp", "one comment"],
+      ["", "after-comments/who-liked_light.webp", "who liked mine"]
+    ],
+    "moved": []
   }
 ]
