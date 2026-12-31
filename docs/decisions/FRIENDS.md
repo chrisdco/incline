@@ -39,7 +39,7 @@ Every surface asks the server the same thing: **what is this person to me?**
 | Account deleted | goes, both ways | goes | goes | go |
 | Report | nothing changes | – | the owner gets a note | – |
 
-**Profile photo and banner** go with the name: whoever finds someone sees them, blocked people and everyone else don't. The files are private with random names (`supabase/social-media.sql`), cropped and written anew on the phone, so place and time stay there. A phone sends only the last pick and keeps showing its own until then. The owner can take one down on the person's page in admin; that person is told.
+**Profile photo and banner** go with the name: whoever finds someone sees them, blocked people and everyone else don't. The files are private with random names (`supabase/social-media.sql`), cropped and written anew on the phone, so place and time stay there. A phone sends only the last pick and keeps showing its own until then. A photo from before this stays on the phone until its owner shows it, if Friends was already on. The owner of Incline can take one down on the person's page in admin: the file goes, that person is told, and no phone puts it back.
 
 Never shared here, whatever the settings: notes, workout and progress photos, gym, effort, body weight, measurements.
 

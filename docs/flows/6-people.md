@@ -43,6 +43,7 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [walk] Someone's photo and banner show with their name; a photo that won't load leaves the initials · walk: friends
 - [test] A photo picked offline waits and goes later; changed twice, only the last stays online; removed is gone online too · test: waits offline, then goes, and the one it replaces is removed · test: changed while the first one uploads: only the last stays online · test: removed is gone online too
 - [test] A photo taken down is not put back by the phone · test: a photo from before this goes online once, and never over one that is there or was taken down
+- [test] A photo from before this is shown to others only when they can't see me yet, or I say so · test: already seen by others: a photo from before this stays mine alone until I say so
 - [phone] Pick, crop and remove a photo and a banner; see it on a second phone · last: never
 - [gap] The website shows names without photos
 - [gap] The website shows no comments yet; its note opens nowhere

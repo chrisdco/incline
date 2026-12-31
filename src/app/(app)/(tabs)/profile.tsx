@@ -145,7 +145,7 @@ export default function ProfileScreen() {
           showGoal={can.goal && !locked}
           mood={page?.mood.mood}
           onAvatarPress={own ? () => void pickAvatar() : undefined}
-          onAvatarLongPress={photos.avatar ? () => setPeek(true) : undefined}
+          onAvatarLongPress={photos.avatar.uri ? () => setPeek(true) : undefined}
           onMoodPress={() => page && toast({ title: `Tilt: ${page.mood.reason}` })}
           onClaimHandle={() => router.push('/(app)/edit-profile?focus=handle' as Href)}
         />
@@ -257,7 +257,7 @@ export default function ProfileScreen() {
                 }>
                 <View className="gap-2" style={BLEED_MARGIN}>
                   {workouts.map((w) => (
-                    <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={photos.avatar} />
+                    <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={photos.avatar.uri} />
                   ))}
                 </View>
               </Section>
@@ -310,7 +310,7 @@ export default function ProfileScreen() {
         ) : null}
       </ScrollView>
 
-      <PhotoPeek uri={photos.avatar} open={peek} onClose={() => setPeek(false)} />
+      <PhotoPeek uri={photos.avatar.uri} open={peek} onClose={() => setPeek(false)} />
     </SafeAreaView>
   );
 }

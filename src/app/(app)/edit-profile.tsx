@@ -14,12 +14,13 @@ import { Chip } from '@/components/common/chip';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ListGroup, ListRow, Section } from '@/components/layout';
+import { BannerPhoto } from '@/components/social/banner-photo';
 import { useAllTimeRecords, useProfile } from '@/hooks/use-data';
 import { useSettings } from '@/store/settings-store';
 import { commitInputToKg, displayToKg, kgToInput } from '@/lib/units';
 import { useToast } from '@/components/ui/toast';
 import { saveProfile, listProgressPhotos } from '@/db/queries';
-import { useMyPhotos, usePutOnline } from '@/lib/profile-media';
+import { useMyPhotos, usePutOnline, type MyPhoto } from '@/lib/profile-media';
 import { exerciseRefKeys } from '@/db/queries/profile-page';
 import { EXPERIENCE_LABELS, GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -39,6 +40,14 @@ const BANNER_SOURCES: { value: BannerSource; label: string }[] = [
   { value: 'plain', label: 'Plain' },
   { value: 'photos', label: 'Your photos' },
 ];
+
+const PHOTO_NOTES: Record<MyPhoto['state'], string> = {
+  fine: 'Shown to others when you use Friends.',
+  waiting: 'Not online yet. It goes with the next sync.',
+  onlyHere: 'Only you see this one.',
+  broken: 'This photo can’t be read, so others don’t see it. Pick another one.',
+};
+const photoNote = (state: MyPhoto['state']) => PHOTO_NOTES[state];
 
 async function copyInto(folder: string, from: string): Promise<string> {
   const dir = `${documentDirectory}${folder}/`;
@@ -76,8 +85,8 @@ export default function EditProfileScreen() {
   const [newBanner, setBannerUrl] = useState<string | null | undefined>(undefined);
   const mine = useMyPhotos(profile);
   const putOnline = usePutOnline();
-  const avatarUrl = newAvatar === undefined ? mine.avatar : newAvatar;
-  const bannerUrl = newBanner === undefined ? mine.banner : newBanner;
+  const avatarUrl = newAvatar === undefined ? mine.avatar.uri : newAvatar;
+  const bannerUrl = newBanner === undefined ? mine.banner.uri : newBanner;
   const [pickedSource, setBannerSource] = useState<BannerSource | null>(null);
   const bannerSource = pickedSource ?? (bannerUrl ? 'photos' : 'plain');
   const [photos, setPhotos] = useState<ProgressPhoto[] | null>(null);
@@ -316,8 +325,13 @@ export default function EditProfileScreen() {
             <Caption className="mt-3">Tap to add a photo</Caption>
           )}
           <Caption className="text-center text-xs">
-            {newAvatar === undefined && mine.waiting.avatar ? 'Not online yet. It goes with the next sync.' : 'Shown to others when you use Friends.'}
+            {photoNote(newAvatar === undefined ? mine.avatar.state : 'fine')}
           </Caption>
+          {newAvatar === undefined && mine.avatar.state === 'onlyHere' ? (
+            <Button variant="outline" size="sm" className="mt-2" onPress={() => setAvatarUrl(mine.avatar.uri)}>
+              Show it to others
+            </Button>
+          ) : null}
         </View>
 
         <View className="gap-5">
@@ -383,7 +397,9 @@ export default function EditProfileScreen() {
             {bannerSource === 'photos' ? (
               <>
                 {bannerUrl ? (
-                  <Image source={{ uri: bannerUrl }} className="mt-2 h-24 w-full rounded-2xl" resizeMode="cover" accessibilityIgnoresInvertColors />
+                  <View className="mt-2 h-24 overflow-hidden rounded-2xl bg-surface2">
+                    <BannerPhoto photo={{ ...mine.banner, uri: bannerUrl }} />
+                  </View>
                 ) : null}
                 <View className="mt-2 flex-row flex-wrap gap-1">
                   {(photos ?? []).map((p) => (
@@ -402,10 +418,14 @@ export default function EditProfileScreen() {
                   Choose from library
                 </Button>
                 <Caption className="text-xs">
-                  {newBanner === undefined && mine.waiting.banner
-                    ? 'Not online yet. It goes with the next sync.'
-                    : 'Shown to others when you use Friends. It is a copy: the original photo stays yours.'}
+                  {photoNote(newBanner === undefined ? mine.banner.state : 'fine')}
+                  {newBanner === undefined && mine.banner.state !== 'fine' ? '' : ' It is a copy: the original photo stays yours.'}
                 </Caption>
+                {newBanner === undefined && mine.banner.state === 'onlyHere' ? (
+                  <Button variant="outline" size="sm" onPress={() => setBannerUrl(mine.banner.uri)}>
+                    Show it to others
+                  </Button>
+                ) : null}
               </>
             ) : null}
           </View>

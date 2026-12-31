@@ -75,7 +75,8 @@ create index if not exists comment_likes_user_idx on public.comment_likes (user_
 create table if not exists public.profile_media (
   user_id text not null,
   kind text not null check (kind in ('avatar', 'banner')),
-  name uuid not null unique,
+  -- Null: removed or taken down. Remembered, so a phone with an older copy doesn't put it back.
+  name uuid unique,
   updated_at timestamptz not null default now(),
   primary key (user_id, kind)
 );

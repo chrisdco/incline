@@ -39,8 +39,8 @@ export async function pendingLocalChanges(): Promise<number> {
   const { useFriends } = await import('@/store/friends-store');
   // A refused one is not counted: Home said so, and no sync will ever send it.
   const comments = useFriends.getState().waiting.filter((c) => !c.refused).length;
-  const { useMedia } = await import('@/store/media-store');
-  const photos = Object.keys(useMedia.getState().wanted).length;
+  const { mediaWaiting, useMedia } = await import('@/store/media-store');
+  const photos = mediaWaiting(useMedia.getState().wanted);
   return (row?.outbox ?? 0) + (row?.blobs ?? 0) + (row?.messages ?? 0) + comments + photos;
 }
 

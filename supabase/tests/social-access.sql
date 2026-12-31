@@ -509,6 +509,10 @@ begin
     perform pg_temp.act_as('user_soc_ann');
     perform pg_temp.want('ann is told which', social_person('zz_soc_ben') ->> 'photo', m1::text);
     perform pg_temp.want('on the card', social_feed() -> 0 ->> 'photo', m1::text);
+    perform pg_temp.want('ann lists nothing', (select count(*)::text from storage.objects where bucket_id = 'profile-media'), '0');
+    perform set_config('storage.operation', 'storage.object.sign_many', true);
+    perform pg_temp.want('ann makes no links', (select count(*)::text from storage.objects where bucket_id = 'profile-media'), '0');
+    perform set_config('storage.operation', 'storage.object.get_authenticated', true);
     perform pg_temp.want('ann loads it', (select count(*)::text from storage.objects where name = m1 || '.jpg'), '1');
     perform pg_temp.want('not hers to use', media_set('avatar', m1)::text, null);
     perform pg_temp.want('staff only', coalesce(media_of('user_soc_ben')::text, '') || media_take_down('user_soc_ben', 'avatar')::text, 'false');
@@ -546,6 +550,7 @@ begin
     perform pg_temp.want('taken down', media_take_down('user_soc_ben', 'avatar')::text, 'true');
     perform pg_temp.act_as('user_soc_ben');
     perform pg_temp.want('gone for him too', media_mine() ->> 'avatar', null);
+    perform pg_temp.want('and remembered', media_mine() ->> 'known', '["avatar"]');
     perform pg_temp.want('and he is told', (select count(*)::text from inbox_items where kind = 'photo_removed'), '1');
     for n in 1..10 loop insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', gen_random_uuid() || '.jpg', 'user_soc_ben'); end loop;
     refused := false;
@@ -555,6 +560,7 @@ begin
     reset role;
     delete from account_access where user_id = 'user_soc_dan';
     delete from inbox_items where kind = 'photo_removed' and user_id = 'user_soc_ben';
+    perform set_config('storage.operation', '', true);
     set local role authenticated;
   end;
 

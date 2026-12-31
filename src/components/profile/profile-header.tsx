@@ -1,14 +1,17 @@
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AtSign, Lock } from 'lucide-react-native';
 
 import { Icon } from '@/components/common/icon';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
+import { BannerPhoto } from '@/components/social/banner-photo';
 import { Mascot } from '@/components/common/mascot';
 import { Body, Caption, Text } from '@/components/common/text';
 import { InclineMark } from '@/components/brand/incline-mark';
 import { GOAL_LABELS } from '@/lib/labels';
 import type { MascotMood } from '@/contracts/visual/mascot';
 import type { UserProfile } from '@/db/types';
+import type { MediaKind } from '@/contracts/social/media';
+import type { Photo } from '@/lib/profile-media';
 
 /**
  * Profile header (PROFILE.md §1): banner, avatar overlapping it, name with
@@ -28,7 +31,7 @@ export function ProfileHeader({
 }: {
   profile: UserProfile;
   /** What shows: mine may be newer than, or only be, the one online. */
-  photos: { avatar: string | null; banner: string | null };
+  photos: Record<MediaKind, Photo>;
   /** Own view: Tilt, claim prompt and the privacy chip. */
   own: boolean;
   showGoal: boolean;
@@ -42,13 +45,10 @@ export function ProfileHeader({
   return (
     <View>
       <View className="h-28 overflow-hidden rounded-2xl bg-surface2">
-        {photos.banner ? (
-          <Image source={{ uri: photos.banner }} className="h-full w-full" resizeMode="cover" accessibilityIgnoresInvertColors />
-        ) : (
-          <View className="absolute bottom-0 right-2 opacity-10">
-            <InclineMark size={96} />
-          </View>
-        )}
+        <View className="absolute bottom-0 right-2 opacity-10">
+          <InclineMark size={96} />
+        </View>
+        <BannerPhoto photo={photos.banner} />
       </View>
 
       <Pressable
@@ -59,7 +59,7 @@ export function ProfileHeader({
         accessibilityRole={onAvatarPress ? 'button' : 'image'}
         accessibilityLabel={onAvatarPress ? 'Change profile photo' : `${name}'s photo`}
         className="-mt-10 ml-4 self-start rounded-full border-4 border-background">
-        <InitialsAvatar name={profile.name} uri={photos.avatar} size={80} />
+        <InitialsAvatar name={profile.name} photo={photos.avatar} size={80} />
       </Pressable>
 
       <View className="mt-2 flex-row items-center gap-1.5">

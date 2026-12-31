@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { cn } from '@/lib/cn';
+import type { Photo } from '@/lib/profile-media';
 import { Text } from '@/components/common/text';
 
 // Identity palette, not theme colors: a name must keep the same avatar hue
@@ -31,16 +32,21 @@ function colorForName(name: string): string {
 /** A photo over coloured initials: they show while it loads, and stay when it can't. */
 export function InitialsAvatar({
   name,
-  uri,
+  uri: plain,
+  photo,
   size = 44,
   className,
 }: {
   name: string;
   uri?: string | null;
+  /** A photo that may have to be fetched again. */
+  photo?: Pick<Photo, 'uri' | 'version' | 'onError'>;
   size?: number;
   className?: string;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
+  const uri = photo ? photo.uri : plain;
+  const shown = `${photo?.version ?? 0}:${uri}`;
   const initials = name
     .trim()
     .split(/\s+/)
@@ -56,14 +62,17 @@ export function InitialsAvatar({
       <Text className="font-semibold text-white" style={{ fontSize: size * 0.4 }}>
         {initials}
       </Text>
-      {uri && uri !== broken ? (
+      {uri && shown !== broken ? (
         <Image
           source={{ uri }}
           contentFit="cover"
           transition={150}
           cachePolicy="memory-disk"
           recyclingKey={uri}
-          onError={() => setBroken(uri)}
+          onError={() => {
+            setBroken(shown);
+            photo?.onError();
+          }}
           // expo-image ignores NativeWind's rounded-* class, so the radius is
           // set inline; without it photos rendered square.
           style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2 }}

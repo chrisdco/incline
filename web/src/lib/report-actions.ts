@@ -46,6 +46,14 @@ export async function getPersonPhotos(person: string): Promise<{ kind: MediaKind
 
 export async function removePhotoAction(person: string, kind: MediaKind): Promise<boolean> {
   const { supabase } = await supabaseForUser();
+  const { data: now, error: unread } = await supabase.rpc("media_of", { p_user: person });
+  const file = parseMyMedia(now)?.[kind];
+  if (unread) return false;
+  // The file first: links to it made earlier end with it.
+  if (file) {
+    const { data: gone, error: kept } = await supabase.storage.from(MEDIA_BUCKET).remove([photoPath(file)]);
+    if (kept || !gone) return false;
+  }
   const { data, error } = await supabase.rpc("media_take_down", { p_user: person, p_kind: kind });
   if (!error) revalidatePath(`/admin/people/${person}`);
   return !error && data === true;

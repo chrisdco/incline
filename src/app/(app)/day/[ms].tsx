@@ -107,7 +107,7 @@ export default function DayScreen() {
               log={item}
               unit={unit}
               profileName={profile?.name?.trim() || 'Athlete'}
-              avatarUrl={myPhotos.avatar}
+              avatarUrl={myPhotos.avatar.uri}
               onMenuPress={() => setMenuLog(item)}
             />
           )}

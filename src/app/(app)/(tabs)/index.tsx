@@ -441,7 +441,7 @@ export default function HomeScreen() {
       counts={item.uuid ? homeFeed.counts[item.uuid] : undefined}
       unit={unit}
       profileName={profile?.name?.trim() || 'Athlete'}
-      avatarUrl={myPhotos.avatar}
+      avatarUrl={myPhotos.avatar.uri}
       onMenuPress={() => setMenuLog(item)}
     />
   );

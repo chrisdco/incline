@@ -292,6 +292,7 @@ export async function wipeUserTables(tx: Tx): Promise<void> {
   await tx.runAsync('DELETE FROM kv WHERE key = ?', ACCOUNT_PREFS_UPDATED_AT_KEY);
   // Friends' cards kept for offline (src/store/friends-store.ts).
   await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.friends);
+  await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.media);
   await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.drafts);
   await tx.runAsync('DELETE FROM kv WHERE key = ?', STORAGE_KEYS.activeWorkout);
 
