@@ -4,7 +4,7 @@
 -- Follows live apart, in social.sql: nobody may read a no or a block (docs/decisions/FRIENDS.md).
 --
 -- People read their own rows and never write the table: the friend answers
--- through coach_answer(), changes scopes through coach_set_scopes(), and
+-- through coach_answer(), flips one scope with coach_set_scope(), and
 -- either side leaves through coach_end(). An invite comes from the `people`
 -- function through coach_invite(). A coach's reads of someone's training go
 -- through that function too, which checks the row on every request.
@@ -17,7 +17,7 @@ create table if not exists public.relationships (
   from_user text not null,
   to_user text not null,
   status text not null default 'pending' check (status in ('pending', 'active', 'ended')),
-  scopes text[] not null default '{}' check (scopes <@ array['view_training', 'view_friction']),
+  scopes text[] not null default '{}' check (scopes <@ array['view_training', 'view_friction', 'edit_plans', 'message']),
   -- The coach's name as the friend sees it: RLS keeps profiles private to their owner.
   from_name text not null check (char_length(from_name) between 1 and 60),
   created_at timestamptz not null default now(),
@@ -28,6 +28,13 @@ create table if not exists public.relationships (
 );
 create unique index if not exists relationships_open_idx on public.relationships (from_user, to_user, kind) where status <> 'ended';
 create index if not exists relationships_to_idx on public.relationships (to_user, created_at desc);
+-- One coach per person: two would pull a plan both ways.
+create unique index if not exists relationships_one_coach_idx on public.relationships (to_user) where kind = 'coach' and status = 'active';
+
+-- The table may be older than the last two scopes.
+alter table public.relationships drop constraint if exists relationships_scopes_check;
+alter table public.relationships add constraint relationships_scopes_check
+  check (scopes <@ array['view_training', 'view_friction', 'edit_plans', 'message']);
 
 alter table public.relationships enable row level security;
 revoke all on public.relationships from anon, authenticated;
@@ -71,11 +78,12 @@ begin
   returning id into v_id;
   if v_id is null then return 'open'; end if;
   perform inbox_notify(p_to, 'coach_invite', v_name || ' wants to coach you',
-    'Choose what they can see. Nothing is shared until you accept.', 'coach', jsonb_build_object('link', v_id), p_from, 'coach_invite:' || v_id);
+    'Choose what they can do. Nothing is shared until you accept.', 'coach', jsonb_build_object('link', v_id), p_from, 'coach_invite:' || v_id);
   return 'sent';
 end;
 $$;
 
+-- False when nothing changed: not theirs, already answered, or they have a coach.
 create or replace function public.coach_answer(p_id uuid, p_accept boolean, p_scopes text[] default '{}')
 returns boolean
 language plpgsql
@@ -87,6 +95,9 @@ declare
   v_yes boolean := coalesce(p_accept, false);
   v_row relationships;
 begin
+  if v_yes and exists (select 1 from relationships where to_user = v_user and kind = 'coach' and status = 'active') then
+    return false;
+  end if;
   update relationships set
       status = case when v_yes then 'active' else 'ended' end,
       scopes = case when v_yes then array(select distinct unnest(coalesce(p_scopes, '{}'))) else '{}' end,
@@ -101,10 +112,14 @@ begin
     case when v_yes then 'Their page shows what they chose to share.' else 'Nothing is shared. You can ask again in a week.' end,
     'admin_person', jsonb_build_object('person', v_user), v_user, null);
   return true;
+exception when unique_violation then
+  -- Two invites accepted at the same moment, on two phones.
+  return false;
 end;
 $$;
 
-create or replace function public.coach_set_scopes(p_id uuid, p_scopes text[])
+-- One switch at a time, so an app that doesn't know a scope can't turn it off.
+create or replace function public.coach_set_scope(p_id uuid, p_scope text, p_on boolean)
 returns boolean
 language plpgsql
 security definer
@@ -112,7 +127,25 @@ set search_path = public
 as $$
 begin
   -- No note to the coach: what someone stops sharing is theirs to mention.
-  update relationships set scopes = array(select distinct unnest(coalesce(p_scopes, '{}')))
+  update relationships set scopes = case when p_on then array_append(array_remove(scopes, p_scope), p_scope) else array_remove(scopes, p_scope) end
+    where id = p_id and to_user = (select auth.jwt() ->> 'sub') and status = 'active' and p_scope is not null and p_on is not null;
+  return found;
+end;
+$$;
+
+-- For apps from before coach_set_scope (Build 4 and older): they send the whole
+-- list of the two scopes they know, so the others stay as they are.
+create or replace function public.coach_set_scopes(p_id uuid, p_scopes text[])
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update relationships set scopes = array(
+      select unnest(coalesce(p_scopes, '{}'))
+      union
+      select s from unnest(scopes) s where s not in ('view_training', 'view_friction'))
     where id = p_id and to_user = (select auth.jwt() ->> 'sub') and status = 'active';
   return found;
 end;
@@ -150,9 +183,11 @@ $$;
 revoke all on function public.coach_person_name(text) from public, anon, authenticated;
 revoke all on function public.coach_invite(text, text, text) from public, anon, authenticated;
 revoke all on function public.coach_answer(uuid, boolean, text[]) from public, anon;
+revoke all on function public.coach_set_scope(uuid, text, boolean) from public, anon;
 revoke all on function public.coach_set_scopes(uuid, text[]) from public, anon;
 revoke all on function public.coach_end(uuid) from public, anon;
 grant execute on function public.coach_invite(text, text, text) to service_role;
 grant execute on function public.coach_answer(uuid, boolean, text[]) to authenticated;
+grant execute on function public.coach_set_scope(uuid, text, boolean) to authenticated;
 grant execute on function public.coach_set_scopes(uuid, text[]) to authenticated;
 grant execute on function public.coach_end(uuid) to authenticated;

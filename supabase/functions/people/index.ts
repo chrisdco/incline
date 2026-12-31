@@ -11,7 +11,7 @@ import {
   type InviteError,
 } from '../_shared/contracts/access/invites.ts';
 import { canEditPerson, clerkPerson, isSwitchable, keepHiddenKeys, parsePersonEdit, SWITCHABLE, type Person } from '../_shared/contracts/access/people.ts';
-import { coachCan, coachScopes, FRICTION_DAYS, shapeCoachFriction, type CoachingOf, type CoachInviteResult, type CoachView } from '../_shared/contracts/people/coach.ts';
+import { coachCan, coachScopes, FRICTION_DAYS, shapeCoachFriction, type CoachedPerson, type CoachingOf, type CoachInviteResult, type CoachView } from '../_shared/contracts/people/coach.ts';
 import { parseReply, isUuid, type AdminThread, type ThreadMessage } from '../_shared/contracts/people/threads.ts';
 import { loadAccess } from '../_shared/edge/access.ts';
 import { adminKeyUser, adminTier } from '../_shared/edge/admin.ts';
@@ -22,11 +22,12 @@ import { coachTraining } from '../incline-mcp/data.ts';
 /**
  * People and access (docs/decisions/PEOPLE.md, ACCESS.md).
  *
- *   GET  /me                        → { ok, access: { status, features }, starting, admin }
+ *   GET  /me                        → { ok, access: { status, features }, starting, admin, coaches }
  *   GET  /admin/people              → { ok, people, switchedOff }     owner and staff
  *   POST /admin/people/:id          PersonEdit → { ok }
  *   POST /admin/people/:id/coach    → { ok, result }                ask to coach them
- *   GET  /coach/:id                 → { ok, training, friction }    only what they share with the caller
+ *   GET  /coach                     → { ok, people }                everyone the caller coaches or asked
+ *   GET  /coach/:id                 → { ok, person, name, … }       only what they share with the caller
  *   POST /admin/switches            { key, off } → { ok }             owner only
  *   GET  /admin/messages            → { ok, threads }                 waiting first
  *   GET  /admin/messages/:id        → { ok, thread, messages }
@@ -77,10 +78,15 @@ async function me(db: SupabaseClient, userId: string): Promise<Response> {
   const access = await loadAccess(db, userId, flags);
   if (access === 'unavailable') return json(500, { ok: false, error: 'unavailable' });
   const answer: ClientAccess = { status: access.status, features: access.features };
-  // A failed read only means onboarding starts from the app's own defaults.
-  const { data } = await db.from('account_access').select('profile:access_profiles(defaults)').eq('user_id', userId).maybeSingle();
+  // A failed read only means onboarding starts from the app's own defaults, or a menu without Coaching.
+  const [{ data }, links] = await Promise.all([
+    db.from('account_access').select('profile:access_profiles(defaults)').eq('user_id', userId).maybeSingle(),
+    access.features.includes('coach.others')
+      ? db.from('relationships').select('id', { count: 'exact', head: true }).eq('from_user', userId).eq('kind', 'coach').neq('status', 'ended')
+      : null,
+  ]);
   const defaults = (data as unknown as { profile: { defaults?: unknown } | null } | null)?.profile?.defaults;
-  return json(200, { ok: true, access: answer, starting: parseStartingDefaults(defaults), admin: access.status === 'active' && (access.tier === 'owner' || access.tier === 'staff') });
+  return json(200, { ok: true, access: answer, starting: parseStartingDefaults(defaults), admin: access.status === 'active' && (access.tier === 'owner' || access.tier === 'staff'), coaches: (links?.count ?? 0) > 0 });
 }
 
 type StoredAccess = AccessRow & { user_id: string; profile_id: string | null };
@@ -167,6 +173,13 @@ async function editPerson(db: SupabaseClient, actor: { id: string; tier: Tier },
   return json(200, { ok: true });
 }
 
+/** Coaching others has its own switch (`coach.others`); being coached needs none. */
+async function mayCoach(db: SupabaseClient, userId: string): Promise<boolean> {
+  const flags = await disabledFlags(db);
+  const access = flags && (await loadAccess(db, userId, flags));
+  return !!access && access !== 'unavailable' && access.features.includes('coach.others');
+}
+
 /** Ask someone to be coached. They choose what is shared, or say no. */
 async function inviteToCoach(db: SupabaseClient, actorId: string, id: string): Promise<Response> {
   if (id === actorId) return json(400, { ok: false, error: 'invalid' });
@@ -183,29 +196,72 @@ async function inviteToCoach(db: SupabaseClient, actorId: string, id: string): P
   return error ? json(500, { ok: false, error: 'unavailable' }) : json(200, { ok: true, result: data as CoachInviteResult });
 }
 
+const COACH_ROW = 'id, to_user, status, scopes, created_at, answered_at';
+type CoachRow = { id: string; to_user: string; status: CoachingOf['status']; scopes: string[]; created_at: string; answered_at: string | null };
+/** Each one costs a full read of their training; more than this needs a stored summary. */
+const MAX_COACHED = 30;
+
+/** Everyone the caller coaches or has asked. Someone's training is read only where they share it. */
+async function listCoached(db: SupabaseClient, coachId: string): Promise<Response> {
+  const { data, error } = await db
+    .from('relationships')
+    .select(COACH_ROW)
+    .eq('from_user', coachId)
+    .eq('kind', 'coach')
+    .neq('status', 'ended')
+    .order('created_at', { ascending: false })
+    .limit(MAX_COACHED);
+  if (error) return json(500, { ok: false, error: 'unavailable' });
+  const rows = data as CoachRow[];
+  const name = await names(db, rows.map((r) => r.to_user));
+  const people = await Promise.all(
+    rows.map(async (r): Promise<CoachedPerson> => ({
+      id: r.id,
+      person: r.to_user,
+      name: name.get(r.to_user) ?? 'No name yet',
+      status: r.status,
+      scopes: coachScopes(r.scopes),
+      since: r.answered_at ?? r.created_at,
+      // One person's training failing leaves the others readable.
+      training: coachCan(r, 'view_training') ? await coachTraining(db, r.to_user).catch(() => null) : null,
+    })),
+  );
+  return json(200, { ok: true, people });
+}
+
 /** What this person shares with the caller. The link decides, read fresh each time; being the owner doesn't. */
 async function coachView(db: SupabaseClient, coachId: string, id: string): Promise<Response> {
   const { data, error } = await db
     .from('relationships')
-    .select('status, scopes')
+    .select(COACH_ROW)
     .eq('from_user', coachId)
     .eq('to_user', id)
     .eq('kind', 'coach')
     .eq('status', 'active')
     .maybeSingle();
   if (error) return json(500, { ok: false, error: 'unavailable' });
-  const link = data as { status: string; scopes: string[] } | null;
+  const link = data as CoachRow | null;
   if (!link) return json(404, { ok: false, error: 'not_found' });
   const since = new Date(Date.now() - FRICTION_DAYS * 86_400_000).toISOString();
   try {
-    const [training, events] = await Promise.all([
+    const [name, training, events] = await Promise.all([
+      names(db, [id]),
       coachCan(link, 'view_training') ? coachTraining(db, id) : null,
       coachCan(link, 'view_friction')
         ? db.from('app_events').select('name, props').eq('user_id', id).in('name', ['search_no_pick', 'workout_discarded']).gte('at', since).limit(1000)
         : null,
     ]);
     if (events?.error) throw new Error('events');
-    const view: CoachView = { training, friction: events ? shapeCoachFriction(events.data as { name: string; props: unknown }[]) : null };
+    const view: CoachView = {
+      id: link.id,
+      person: id,
+      name: name.get(id) ?? 'No name yet',
+      status: link.status,
+      scopes: coachScopes(link.scopes),
+      since: link.answered_at ?? link.created_at,
+      training,
+      friction: events ? shapeCoachFriction(events.data as { name: string; props: unknown }[]) : null,
+    };
     return json(200, { ok: true, ...view });
   } catch (err) {
     console.error('coach view', err instanceof Error ? err.message : 'failed');
@@ -317,7 +373,10 @@ Deno.serve(async (req) => {
   if (req.method === 'GET' && path === '/me') return me(db, userId);
 
   const coached = path.match(/^\/coach\/(user_[A-Za-z0-9]+)$/);
-  if (req.method === 'GET' && coached) return coachView(db, userId, coached[1]);
+  if (req.method === 'GET' && (coached || path === '/coach')) {
+    if (!(await mayCoach(db, userId))) return json(404, { ok: false, error: 'not_found' });
+    return coached ? coachView(db, userId, coached[1]) : listCoached(db, userId);
+  }
 
   const tier = path.startsWith('/admin') ? await adminTier(db, userId) : null;
   if (tier) {
@@ -326,7 +385,7 @@ Deno.serve(async (req) => {
     const person = path.match(/^\/admin\/people\/(user_[A-Za-z0-9]+)$/);
     if (req.method === 'POST' && person) return editPerson(db, actor, person[1], await req.json().catch(() => null));
     const toCoach = path.match(/^\/admin\/people\/(user_[A-Za-z0-9]+)\/coach$/);
-    if (req.method === 'POST' && toCoach) return inviteToCoach(db, userId, toCoach[1]);
+    if (req.method === 'POST' && toCoach && (await mayCoach(db, userId))) return inviteToCoach(db, userId, toCoach[1]);
     if (req.method === 'POST' && path === '/admin/switches' && tier === 'owner') return setSwitch(db, await req.json().catch(() => null));
     if (req.method === 'GET' && path === '/admin/messages') return listThreads(db);
     const [, threadId, closing] = path.match(/^\/admin\/messages\/([^/]+)(\/closed)?$/) ?? [];

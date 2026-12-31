@@ -5,6 +5,7 @@ begin;
 do $test$
 declare
   l uuid;
+  l2 uuid;
   n integer;
   refused boolean;
   stmt text;
@@ -19,7 +20,7 @@ begin
   -- The coach can't accept for the friend, choose scopes, write the table or invite past the function.
   perform set_config('request.jwt.claims', '{"sub":"user_coachC","role":"authenticated"}', true);
   if coach_answer(l, true, '{view_training}') then raise exception 'coach accepted their own invite'; end if;
-  if coach_set_scopes(l, '{view_training}') then raise exception 'coach set scopes'; end if;
+  if coach_set_scopes(l, '{view_training}') or coach_set_scope(l, 'message', true) then raise exception 'coach set scopes'; end if;
   foreach stmt in array array[
     format('update relationships set status = ''active'' where id = %L', l),
     'insert into relationships (from_user, to_user, from_name) values (''user_coachC'', ''x'', ''x'')',
@@ -53,11 +54,31 @@ begin
   if not coach_set_scopes(l, '{}') then raise exception 'friend could not change scopes'; end if;
   if (select cardinality(scopes) from relationships where id = l) <> 0 then raise exception 'scopes not cleared'; end if;
 
+  -- One switch at a time; an older app's list leaves the scopes it doesn't know alone.
+  if not coach_set_scope(l, 'message', true) or not coach_set_scope(l, 'message', true) then raise exception 'could not flip one scope'; end if;
+  if (select scopes from relationships where id = l) <> '{message}' then raise exception 'flipped twice, stored twice'; end if;
+  perform coach_set_scopes(l, '{view_training}');
+  if not (select scopes @> '{message,view_training}' and cardinality(scopes) = 2 from relationships where id = l) then raise exception 'an older app removed a scope'; end if;
+  perform coach_set_scope(l, 'view_training', false);
+  if (select scopes from relationships where id = l) <> '{message}' then raise exception 'the wrong scope went off'; end if;
+  refused := false;
+  begin perform coach_set_scope(l, 'view_photos', true); exception when check_violation then refused := true; end;
+  if not refused then raise exception 'unknown scope switched on'; end if;
+  if coach_set_scope(l, null, true) then raise exception 'no scope counted as one'; end if;
+
+  -- One coach at a time: a second may ask, and is answered once the first has stopped.
+  reset role;
+  if coach_invite('user_coachD', 'user_coachF', 'Dana') <> 'sent' then raise exception 'second coach could not ask'; end if;
+  select id into l2 from relationships where from_user = 'user_coachD';
+  set local role authenticated;
+  if coach_answer(l2, true, '{view_training}') then raise exception 'two coaches at once'; end if;
+  if not coach_answer(l2, false) then raise exception 'could not decline the second'; end if;
+
   -- The friend leaves: ended, nothing shared, and the coach can't ask again this week.
   perform coach_set_scopes(l, '{view_training,view_friction}');
   if not coach_end(l) or coach_end(l) then raise exception 'ending went wrong'; end if;
   if (select status || cardinality(scopes) from relationships where id = l) <> 'ended0' then raise exception 'not ended clean'; end if;
-  if coach_set_scopes(l, '{view_training}') then raise exception 'scopes set after the end'; end if;
+  if coach_set_scopes(l, '{view_training}') or coach_set_scope(l, 'message', true) then raise exception 'scopes set after the end'; end if;
   reset role;
   if coach_invite('user_coachC', 'user_coachF', 'Chris') <> 'wait' then raise exception 'could ask again at once'; end if;
   select count(*) into n from inbox_items where user_id = 'user_coachC' and kind = 'coach_update';

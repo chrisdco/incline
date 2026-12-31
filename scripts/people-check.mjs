@@ -94,6 +94,8 @@ if (listed.status !== 200) {
 } else if (cmd === 'coach') {
   const v = await call(`/coach/${target}`);
   const t = v.training;
+  const list = await call('/coach');
+  console.log(list.status, list.error ?? `${list.people.length} coached or asked`);
   console.log(v.status, v.error ?? (t ? `training: ${t.week} this week, ${t.workouts.length} listed, ${t.stalled.length} stalled, plan ${!!t.plan}` : 'training not shared'));
   if (v.status === 200) console.log(v.friction ? `stuck: ${v.friction.searches.length} searches, ${v.friction.discarded} discarded` : 'stuck points not shared');
 } else if (cmd === 'self-test') {

@@ -1239,14 +1239,19 @@ async function progressionReview(ctx: Ctx): Promise<ToolResult> {
 export async function coachTraining(db: SupabaseClient, userId: string): Promise<CoachTraining> {
   const ctx: Ctx = { db, userId };
   const now = Date.now();
-  const [{ unit, row }, recent, decided, logs, plan] = await Promise.all([
+  // Training only: a synced weigh-in is not theirs to notice.
+  const latest = (table: string) => db.from(table).select('synced_at').eq('user_id', userId).order('synced_at', { ascending: false, nullsFirst: false }).limit(1);
+  const [{ unit, row }, recent, decided, logs, plan, ...synced] = await Promise.all([
     profile(ctx),
     recentSets(ctx),
     decisions(ctx),
     db.from('workout_logs').select('id, name, started_at, duration_seconds').eq('user_id', userId).is('deleted_at', null).order('started_at', { ascending: false }).limit(50),
     activePlanInputs(ctx),
+    latest('workout_logs'),
+    latest('user_templates'),
+    latest('user_programs'),
   ]);
-  if (logs.error) throw new Error('workouts');
+  if (logs.error || synced.some((s) => s.error)) throw new Error('workouts');
   const overview = plan ? await activePlanOverview(ctx, plan, now) : null;
   const sets = normSets(recent.sets, recent.meta);
   const count = new Map<string, number>();
@@ -1256,6 +1261,7 @@ export async function coachTraining(db: SupabaseClient, userId: string): Promise
     week: workouts.filter((w) => now - Date.parse(w.started_at) < 7 * DAY_MS).length,
     streakWeeks: trainingStreakWeeks(sets, now),
     lastTrained: workouts[0]?.started_at ?? null,
+    lastSynced: synced.flatMap((s) => (s.data as { synced_at: string | null }[]).map((r) => r.synced_at)).reduce<string | null>((a, b) => (b && (!a || Date.parse(b) > Date.parse(a)) ? b : a), null),
     plan: plan && overview && {
       name: plan.name,
       week: overview.week,
