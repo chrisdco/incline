@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { readAllRows, readFriends } from "../../../src/contracts/export/parts";
+import { EXPORT_PHOTO_SECONDS, readAllRows, readFriends, readPhotos } from "../../../src/contracts/export/parts";
+import { MEDIA_BUCKET } from "../../../src/contracts/social/media";
 
 /** Everything of yours on the server, table by table. Deleted rows stay out. */
 const TABLES = {
@@ -62,6 +63,15 @@ export async function readEverything(db: SupabaseClient, userId: string) {
       const { data, error } = await db.rpc("comments_export");
       if (error) throw new Error("Couldn't read your comments, so nothing was saved. Try again.");
       return data;
+    }, async () => {
+      const failed = () => new Error("Couldn't read your profile photo, so nothing was saved. Try again.");
+      const { data, error } = await db.rpc("media_mine");
+      if (error) throw failed();
+      return readPhotos(data, async (paths) => {
+        const { data: links, error: refused } = await db.storage.from(MEDIA_BUCKET).createSignedUrls(paths, EXPORT_PHOTO_SECONDS);
+        if (refused) throw failed();
+        return links.map((l) => l.signedUrl);
+      });
     }),
     db.from("profiles").select("name,handle,bio,goal,unit,account_visibility").eq("user_id", userId).maybeSingle(),
   ]);

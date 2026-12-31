@@ -44,6 +44,16 @@ async function removePrefix(db: SupabaseClient, prefix: string, depth = 0): Prom
   throw new Error('storage delete did not converge');
 }
 
+/** Photo and banner: named at random, so the database says which are theirs (supabase/social-media.sql). */
+async function removeProfileMedia(db: SupabaseClient, userId: string): Promise<void> {
+  const { data, error } = await db.rpc('media_files', { p_user: userId });
+  if (error) throw new Error(`profile media: ${error.message}`);
+  const files = (data ?? []) as string[];
+  if (!files.length) return;
+  const { error: delError } = await db.storage.from('profile-media').remove(files);
+  if (delError) throw new Error(`profile media remove: ${delError.message}`);
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { ok: false, error: 'method_not_allowed' });
 
@@ -71,6 +81,7 @@ Deno.serve(async (req) => {
   for (const { user_id: userId } of (due ?? []) as { user_id: string }[]) {
     try {
       await removePrefix(db, `${userId}/`);
+      await removeProfileMedia(db, userId);
       const { data: rows, error: rowsError } = await db.rpc('purge_user_rows', { p_user: userId });
       if (rowsError) throw new Error(`rows: ${rowsError.message}`);
       const clerk = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId)}`, {

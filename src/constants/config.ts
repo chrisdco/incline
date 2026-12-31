@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   activeWorkout: 'active-workout',
   friends: 'friends',
   drafts: 'drafts',
+  media: 'profile-media',
 } as const;
 
 /**

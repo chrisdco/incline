@@ -23,26 +23,24 @@ export function syncBackendReady(): boolean {
   return !!(SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_URL !== 'your_supabase_url');
 }
 
+/** The sign-in Supabase accepts, or null: signed out, or offline. */
+export async function supabaseToken(getToken: GetToken): Promise<string | null> {
+  try {
+    const token = await getToken({ template: 'supabase' });
+    if (token) return token;
+  } catch {
+    // No such template: the session's own token does.
+  }
+  return getToken().catch(() => null);
+}
+
 /**
  * Returns a Supabase client whose Authorization header uses the Clerk JWT.
  * Prefer template name `supabase` when configured; falls back to the default session token.
  */
 export async function getAuthedSupabase(getToken: GetToken): Promise<SupabaseClient | null> {
   if (!syncBackendReady()) return null;
-
-  let token: string | null = null;
-  try {
-    token = await getToken({ template: 'supabase' });
-  } catch {
-    token = null;
-  }
-  if (!token) {
-    try {
-      token = await getToken();
-    } catch {
-      return null;
-    }
-  }
+  const token = await supabaseToken(getToken);
   if (!token) return null;
 
   if (_authed && _token === token) return _authed;

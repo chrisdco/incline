@@ -78,12 +78,17 @@ export default function PrivacyPage() {
           <h2>If you use Friends</h2>
           <p>
             Friends is off until you turn it on. Then other people who use it can find you by username, and by name unless you
-            switch that off, and see your name, username and bio. Followers can see your goal and your workouts: the exercises,
+            switch that off, and see your name, username, bio, profile photo and banner. Followers can see your goal and your workouts: the exercises,
             sets, weights, time and date. On a private account, which is the default, you approve every follower. On a public
             account anyone can follow you. You choose per section who sees it.
           </p>
           <p>
-            Your notes, photos, gym, body weight, measurements and Ask chats are never shown to friends. If you unfollow, remove
+            Your profile photo and banner are cropped on your phone before they are sent, which removes where and when they were
+            taken. They are kept with your account while you use them, and only people who can see you in Friends can load them. We
+            can take one down if it breaks the rules.
+          </p>
+          <p>
+            Your notes, workout and progress photos, gym, body weight, measurements and Ask chats are never shown to friends. If you unfollow, remove
             or block someone, or turn Friends off, it takes effect right away. We read reports to act on them, and the person
             reported isn&apos;t told who sent one.
           </p>

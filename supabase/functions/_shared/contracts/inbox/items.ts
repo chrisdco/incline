@@ -38,6 +38,8 @@ export const INBOX_KINDS = {
   /** Someone wrote under a workout of theirs, or answered them: one note per writer and workout (social-comments.sql). */
   workout_comment: { group: 'friends' },
   comment_reply: { group: 'friends' },
+  /** Staff took their photo or banner down (social-media.sql). */
+  photo_removed: { group: 'incline' },
   /** 80 % of a daily AI allowance used (once per meter per 24 h window). */
   ai_limit_warning: { group: 'ai' },
   /** A request was approved or not, a boost was given, or a boost ended. */

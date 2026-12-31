@@ -15,11 +15,13 @@ import { likesLabel } from '@/contracts/social/feed';
 import { relativeTime } from '@/db/calc';
 import { useProfile } from '@/hooks/use-data';
 import { cn } from '@/lib/cn';
+import { useMyPhotos } from '@/lib/profile-media';
 import { useCommentActions } from '@/lib/comments';
 import { useLike } from '@/lib/likes';
 import { useSocialActions } from '@/lib/social';
 
 import { NOTHING_CHANGED } from './follow-button';
+import { PersonAvatar } from './person-avatar';
 import { ReportDialog } from './report-dialog';
 
 /** Beside the heart: how many, and the way in. */
@@ -56,7 +58,7 @@ export function CommentLine({ comment, reply, onReply, onMore }: { comment: Comm
   return (
     <View className={cn(LINE, reply && INDENT)}>
       <Tappable onPress={profile} disabled={!profile} pressedOpacity={0.6} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${name}. Open profile`} className="self-start">
-        {comment.mine ? <MyAvatar size={reply ? 28 : 32} /> : <InitialsAvatar name={comment.name} size={reply ? 28 : 32} />}
+        {comment.mine ? <MyAvatar size={reply ? 28 : 32} /> : <PersonAvatar name={comment.name} photo={comment.photo} size={reply ? 28 : 32} />}
       </Tappable>
       <View className="min-w-0 flex-1">
         <Text className="text-xs text-muted-foreground" numberOfLines={1}>
@@ -95,7 +97,7 @@ export function CommentLine({ comment, reply, onReply, onMore }: { comment: Comm
 /** From the phone's own profile, so it looks the same before and after sending. */
 function MyAvatar({ size }: { size: number }) {
   const me = useProfile().data;
-  return <InitialsAvatar name={me?.name || 'You'} uri={me?.avatarUrl} size={size} />;
+  return <InitialsAvatar name={me?.name || 'You'} uri={useMyPhotos(me).avatar} size={size} />;
 }
 
 /** Heart over number, so the text beside it keeps its width. */

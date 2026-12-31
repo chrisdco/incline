@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Image, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -7,7 +7,6 @@ import { Lock, MoreHorizontal } from 'lucide-react-native';
 
 import { FeatureGate } from '@/components/common/feature-gate';
 import { Icon } from '@/components/common/icon';
-import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { Body, Caption, Text } from '@/components/common/text';
@@ -15,6 +14,7 @@ import { BLEED_MARGIN, ListRow, SectionLabel, StatBlock } from '@/components/lay
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AnswerButtons } from '@/components/social/answer-buttons';
 import { FollowButton, NOTHING_CHANGED } from '@/components/social/follow-button';
+import { PersonAvatar } from '@/components/social/person-avatar';
 import { ReportDialog } from '@/components/social/report-dialog';
 import { SharedWorkoutCard } from '@/components/social/shared-workout-card';
 import { IconButton } from '@/components/ui/icon-button';
@@ -26,6 +26,7 @@ import type { Goal } from '@/db/types';
 import { useProfile } from '@/hooks/use-data';
 import { GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
+import { usePhoto } from '@/lib/profile-media';
 import { usePerson, usePersonWorkouts, useSocialActions, useSocialMe } from '@/lib/social';
 import { useSettings } from '@/store/settings-store';
 
@@ -71,6 +72,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
   const { report } = useSocialActions();
+  const banner = usePhoto(person.banner);
   const first = person.name.split(' ')[0];
   const stats = ([['Workouts', person.workouts], ['Followers', person.followers], ['Following', person.following]] as const).filter(([, n]) => n != null);
 
@@ -95,8 +97,9 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
         onEndReached={() => workouts.hasNextPage && !workouts.isFetchingNextPage && void workouts.fetchNextPage()}
         ListHeaderComponent={
           <View className="gap-4 pb-4 pt-2">
+            {banner ? <Image source={{ uri: banner }} className="h-28 w-full rounded-2xl bg-surface2" resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
             <View className="flex-row items-center gap-4">
-              <InitialsAvatar name={person.name} size={72} />
+              <PersonAvatar name={person.name} photo={person.photo} size={72} />
               <View className="min-w-0 flex-1">
                 <View className="flex-row items-center gap-1.5">
                   <Text className="shrink text-xl font-bold text-foreground" numberOfLines={2}>

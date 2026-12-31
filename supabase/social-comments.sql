@@ -45,7 +45,7 @@ begin
           and not exists (select 1 from person_reports r where r.reporter = v_me and r.comment_id = c.id)
         order by c.created_at desc, c.id desc limit 300
       )
-      select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'thread', c.thread_id, 'handle', p.handle, 'name', left(p.name, 40), 'mine', c.user_id = v_me,
+      select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'thread', c.thread_id, 'handle', p.handle, 'name', left(p.name, 40), 'photo', social_photo(c.user_id), 'mine', c.user_id = v_me,
           'text', c.body, 'at', c.created_at, 'thread_at', coalesce(c.thread_at, c.created_at),
           'likes', (select count(*) from comment_likes k where k.comment_id = c.id),
           'liked', exists (select 1 from comment_likes k where k.comment_id = c.id and k.user_id = v_me)) order by c.created_at, c.id), '[]')

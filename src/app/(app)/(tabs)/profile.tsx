@@ -25,6 +25,7 @@ import { useToast } from '@/components/ui/toast';
 import { saveProfile, resetUserData } from '@/db/queries';
 import { useFeature } from '@/lib/access';
 import { SCREEN_HEADER } from '@/lib/layout';
+import { useMyPhotos, usePutOnline } from '@/lib/profile-media';
 import { useSocialMe } from '@/lib/social';
 import { useTabScreenContent } from '@/hooks/use-tab-content-inset';
 import type { SocialMe } from '@/contracts/social/people';
@@ -62,6 +63,8 @@ export default function ProfileScreen() {
   const weekStartsOn = useSettings((s) => (s.weekStartsOn === 'sunday' ? 0 : 1));
   const weeklyGoal = useSettings((s) => s.weeklyWorkoutGoal);
   const { data: profile, refetch } = useProfile();
+  const photos = useMyPhotos(profile);
+  const putOnline = usePutOnline();
   const { data: page } = useProfilePage(profile?.pinnedLifts ?? [], weekStartsOn);
   const { data: workouts } = useProfileWorkouts(5);
   const friends = useFeature('social.follow');
@@ -87,6 +90,7 @@ export default function ProfileScreen() {
     const localUri = `${dir}avatar_${Date.now()}.jpg`;
     await copyAsync({ from: result.assets[0].uri, to: localUri });
     await saveProfile({ avatarUrl: localUri });
+    putOnline('avatar', localUri);
     refetch();
     toast({ title: 'Profile photo updated', variant: 'success' });
   };
@@ -136,11 +140,12 @@ export default function ProfileScreen() {
 
         <ProfileHeader
           profile={profile}
+          photos={photos}
           own={own}
           showGoal={can.goal && !locked}
           mood={page?.mood.mood}
           onAvatarPress={own ? () => void pickAvatar() : undefined}
-          onAvatarLongPress={profile.avatarUrl ? () => setPeek(true) : undefined}
+          onAvatarLongPress={photos.avatar ? () => setPeek(true) : undefined}
           onMoodPress={() => page && toast({ title: `Tilt: ${page.mood.reason}` })}
           onClaimHandle={() => router.push('/(app)/edit-profile?focus=handle' as Href)}
         />
@@ -252,7 +257,7 @@ export default function ProfileScreen() {
                 }>
                 <View className="gap-2" style={BLEED_MARGIN}>
                   {workouts.map((w) => (
-                    <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={profile.avatarUrl} />
+                    <WorkoutFeedCard key={w.id} log={w} unit={unit} profileName={profile.name} avatarUrl={photos.avatar} />
                   ))}
                 </View>
               </Section>
@@ -305,7 +310,7 @@ export default function ProfileScreen() {
         ) : null}
       </ScrollView>
 
-      <PhotoPeek uri={profile.avatarUrl} open={peek} onClose={() => setPeek(false)} />
+      <PhotoPeek uri={photos.avatar} open={peek} onClose={() => setPeek(false)} />
     </SafeAreaView>
   );
 }

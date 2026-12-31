@@ -2,7 +2,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type Infi
 import { useIsFocused } from 'expo-router';
 
 import { useAppAuth } from '@/auth/use-app-auth';
-import { NO_FRIENDS, readFriends, type ExportFriends } from '@/contracts/export/parts';
+import { EXPORT_PHOTO_SECONDS, NO_FRIENDS, readFriends, readPhotos, type ExportFriends } from '@/contracts/export/parts';
+import { MEDIA_BUCKET } from '@/contracts/social/media';
 import { feedStillKept } from '@/contracts/social/feed';
 import {
   parsePeople,
@@ -217,7 +218,14 @@ export function useFriendsForExport(): () => Promise<ExportFriends | null> {
   const { isSignedIn, getToken } = useAppAuth();
   return () => {
     if (!isSignedIn || (isDevAuthBypassEnabled() && !devServer())) return Promise.resolve(NO_FRIENDS);
-    return readFriends((kind) => rpc(getToken, 'social_list', { p_kind: kind }), () => rpc(getToken, 'comments_export')).catch(() => null);
+    const photos = async () =>
+      readPhotos(await rpc(getToken, 'media_mine'), async (paths) => {
+        const db = await getAuthedSupabase(getToken);
+        const { data, error } = (await db?.storage.from(MEDIA_BUCKET).createSignedUrls(paths, EXPORT_PHOTO_SECONDS)) ?? {};
+        if (error || !data) throw new Error('failed');
+        return data.map((d) => d.signedUrl);
+      });
+    return readFriends((kind) => rpc(getToken, 'social_list', { p_kind: kind }), () => rpc(getToken, 'comments_export'), photos).catch(() => null);
   };
 }
 

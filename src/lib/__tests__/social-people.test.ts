@@ -42,7 +42,7 @@ describe('friends: what the button says', () => {
 
 describe('friends: reading what the server sent', () => {
   it('unclear means private, not following and not shared', () => {
-    expect(parsePerson({ handle: 'mia', account: 'x', mine: 'x' })).toEqual({ handle: 'mia', name: '@mia', account: 'private', mine: 'none', theirs: 'none', blocked: false });
+    expect(parsePerson({ handle: 'mia', account: 'x', mine: 'x' })).toEqual({ handle: 'mia', name: '@mia', photo: null, account: 'private', mine: 'none', theirs: 'none', blocked: false });
     expect(parsePerson({ name: 'Mia' })).toBeNull();
     expect(parsePersonPage({ handle: 'mia', workouts: null, goal: null })).toMatchObject({ workouts: null, goal: null, bio: '' });
   });

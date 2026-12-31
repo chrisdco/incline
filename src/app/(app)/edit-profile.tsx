@@ -19,6 +19,7 @@ import { useSettings } from '@/store/settings-store';
 import { commitInputToKg, displayToKg, kgToInput } from '@/lib/units';
 import { useToast } from '@/components/ui/toast';
 import { saveProfile, listProgressPhotos } from '@/db/queries';
+import { useMyPhotos, usePutOnline } from '@/lib/profile-media';
 import { exerciseRefKeys } from '@/db/queries/profile-page';
 import { EXPERIENCE_LABELS, GOAL_LABELS } from '@/lib/labels';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -70,9 +71,15 @@ export default function EditProfileScreen() {
   const [goal, setGoal] = useState<Goal>('build_muscle');
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('intermediate');
   const [bodyweight, setBodyweight] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
-  const [bannerSource, setBannerSource] = useState<BannerSource>('plain');
+  // undefined: not touched here, so the one I have shows, also when it only is online.
+  const [newAvatar, setAvatarUrl] = useState<string | null | undefined>(undefined);
+  const [newBanner, setBannerUrl] = useState<string | null | undefined>(undefined);
+  const mine = useMyPhotos(profile);
+  const putOnline = usePutOnline();
+  const avatarUrl = newAvatar === undefined ? mine.avatar : newAvatar;
+  const bannerUrl = newBanner === undefined ? mine.banner : newBanner;
+  const [pickedSource, setBannerSource] = useState<BannerSource | null>(null);
+  const bannerSource = pickedSource ?? (bannerUrl ? 'photos' : 'plain');
   const [photos, setPhotos] = useState<ProgressPhoto[] | null>(null);
   const [pinnedIds, setPinnedIds] = useState<number[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -93,9 +100,6 @@ export default function EditProfileScreen() {
     setGoal(profile.goal ?? 'build_muscle');
     setExperienceLevel(profile.experienceLevel ?? 'intermediate');
     setBodyweight(profile.bodyweight != null ? String(kgToInput(profile.bodyweight, unit)) : '');
-    setAvatarUrl(profile.avatarUrl);
-    setBannerUrl(profile.bannerUrl);
-    setBannerSource(profile.bannerUrl ? 'photos' : 'plain');
     setHandleDraft(profile.handle ?? suggestHandle(profile.name ?? ''));
     setLoaded(true);
   }, [profile, unit, loaded]);
@@ -214,8 +218,8 @@ export default function EditProfileScreen() {
       bio.trim() !== profile.bio.trim() ||
       goal !== profile.goal ||
       experienceLevel !== profile.experienceLevel ||
-      avatarUrl !== profile.avatarUrl ||
-      bannerUrl !== profile.bannerUrl ||
+      newAvatar !== undefined ||
+      newBanner !== undefined ||
       (bodyweight.trim() ? bodyweightKg() !== profile.bodyweight : profile.bodyweight != null) ||
       pinnedTouched);
 
@@ -261,12 +265,14 @@ export default function EditProfileScreen() {
       goal,
       experienceLevel,
       bodyweight: savedBodyweight,
-      avatarUrl,
-      bannerUrl,
+      ...(newAvatar === undefined ? null : { avatarUrl: newAvatar }),
+      ...(newBanner === undefined ? null : { bannerUrl: newBanner }),
     };
     const pins = pinnedTouched ? pinnedIds : null;
     try {
       await saveProfile({ ...patch, ...(await pinnedPatch(pins)) });
+      if (newAvatar !== undefined) putOnline('avatar', newAvatar);
+      if (newBanner !== undefined) putOnline('banner', newBanner);
       refetch();
       toast({ title: 'Profile updated', variant: 'success' });
       router.back();
@@ -302,7 +308,16 @@ export default function EditProfileScreen() {
               <Icon icon={Camera} size={14} color="primary-foreground" />
             </View>
           </Pressable>
-          <Caption className="mt-3">Tap to change photo</Caption>
+          {avatarUrl ? (
+            <Button variant="ghost" size="sm" className="mt-1" onPress={() => setAvatarUrl(null)}>
+              Remove photo
+            </Button>
+          ) : (
+            <Caption className="mt-3">Tap to add a photo</Caption>
+          )}
+          <Caption className="text-center text-xs">
+            {newAvatar === undefined && mine.waiting.avatar ? 'Not online yet. It goes with the next sync.' : 'Shown to others when you use Friends.'}
+          </Caption>
         </View>
 
         <View className="gap-5">
@@ -362,7 +377,7 @@ export default function EditProfileScreen() {
               value={bannerSource}
               onChange={(v) => {
                 setBannerSource(v);
-                if (v === 'plain') setBannerUrl(null);
+                if (v === 'plain' && bannerUrl) setBannerUrl(null);
               }}
             />
             {bannerSource === 'photos' ? (
@@ -387,7 +402,9 @@ export default function EditProfileScreen() {
                   Choose from library
                 </Button>
                 <Caption className="text-xs">
-                  Your banner is shown to anyone who can see your profile. It is a copy; the original photo keeps its own setting.
+                  {newBanner === undefined && mine.waiting.banner
+                    ? 'Not online yet. It goes with the next sync.'
+                    : 'Shown to others when you use Friends. It is a copy: the original photo stays yours.'}
                 </Caption>
               </>
             ) : null}

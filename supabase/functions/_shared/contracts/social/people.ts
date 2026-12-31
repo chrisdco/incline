@@ -6,6 +6,7 @@
  * by @handle here, never by account id.
  */
 import { validateHandle } from './handle.ts';
+import { parsePhoto } from './media.ts';
 import { isAccountVisibility, type AccountVisibility, type Viewer } from './visibility.ts';
 
 /** One direction. A follows B says nothing about B following A. */
@@ -15,6 +16,8 @@ export interface Person {
   handle: string;
   name: string;
   account: AccountVisibility;
+  /** Their photo's file (media.ts); none, or not for me. */
+  photo?: string | null;
   /** Me towards them. */
   mine: FollowState;
   /** Them towards me: `requested` waits for my answer. */
@@ -25,6 +28,7 @@ export interface Person {
 
 export interface PersonPage extends Person {
   bio: string;
+  banner?: string | null;
   /** null: they don't share it with me. */
   goal: string | null;
   workouts: number | null;
@@ -66,6 +70,7 @@ export interface SharedWorkout {
   id: string;
   handle: string;
   person: string;
+  photo?: string | null;
   name: string;
   startedAt: string;
   minutes: number;
@@ -178,6 +183,7 @@ export function parsePerson(value: unknown): Person | null {
     name: typeof v.name === 'string' && v.name.trim() ? v.name.trim() : `@${v.handle}`,
     // Anything unclear reads as the stricter one.
     account: isAccountVisibility(v.account) ? v.account : 'private',
+    photo: parsePhoto(v.photo),
     mine: state(v.mine),
     theirs: state(v.theirs),
     blocked: v.blocked === true,
@@ -195,6 +201,7 @@ export function parsePersonPage(value: unknown): PersonPage | null {
   return {
     ...p,
     bio: typeof v.bio === 'string' ? v.bio : '',
+    banner: parsePhoto(v.banner),
     goal: typeof v.goal === 'string' ? v.goal : null,
     workouts: count(v.workouts),
     followers: count(v.followers),
@@ -236,6 +243,7 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       id: v.id,
       handle: v.handle,
       person: typeof v.person === 'string' && v.person.trim() ? v.person.trim() : `@${v.handle}`,
+      photo: parsePhoto(v.photo),
       name: typeof v.name === 'string' && v.name.trim() ? v.name.trim() : 'Workout',
       startedAt: v.started_at,
       minutes: count(v.minutes) ?? 0,

@@ -73,10 +73,17 @@ async function deletePhotoFiles(): Promise<void> {
   try {
     const { deleteAsync, documentDirectory } = await import('expo-file-system/legacy');
     if (documentDirectory) {
-      await deleteAsync(`${documentDirectory}workout-photos`, { idempotent: true });
+      for (const folder of ['workout-photos', 'avatars', 'banners']) await deleteAsync(`${documentDirectory}${folder}`, { idempotent: true });
     }
   } catch {
     // No photo dir (or no file system in this runtime): nothing to remove.
+  }
+  try {
+    // Other people's photos, kept for offline.
+    const { Image } = await import('expo-image');
+    await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()]);
+  } catch {
+    // No picture cache in this runtime.
   }
 }
 
@@ -91,6 +98,12 @@ async function resetInMemoryAccountState(keepDeviceSettings: boolean): Promise<v
     useFriends.getState().clear();
   } catch {
     // Nothing kept yet.
+  }
+  try {
+    const { useMedia } = await import('@/store/media-store');
+    useMedia.getState().clear();
+  } catch {
+    // No photo picked yet.
   }
   try {
     const { useMessageDrafts } = await import('@/lib/message-drafts');

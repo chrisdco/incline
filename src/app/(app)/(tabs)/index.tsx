@@ -23,6 +23,7 @@ import { TodayCard } from '@/components/home/today-card';
 import { HomeContextCard } from '@/components/home/home-context-card';
 import { MonthlyReportPromo } from '@/components/home/monthly-report-promo';
 import { restDayCopy } from '@/contracts/plans/next-workout';
+import { useMyPhotos } from '@/lib/profile-media';
 import { useProfile, useSuggestedTemplate, useProgressStats, useWorkoutFeedLogs, useTodayProgramSlot, useActivePlanProgress, useLighterLifts, useTemplateSummaries } from '@/hooks/use-data';
 import { tabBarScrollProps } from '@/hooks/use-tab-bar-scroll';
 import { useActiveSession } from '@/hooks/use-active-session';
@@ -92,6 +93,7 @@ export default function HomeScreen() {
   const { impact } = useHaptics();
   const { unit, weeklyWorkoutGoal, weekStartsOn, dismissedAnnouncementIds, dismissAnnouncement } = useSettings(useShallow((s) => ({ unit: s.unit, weeklyWorkoutGoal: s.weeklyWorkoutGoal, weekStartsOn: s.weekStartsOn, dismissedAnnouncementIds: s.dismissedAnnouncementIds, dismissAnnouncement: s.dismissAnnouncement })));
   const { data: profile, refetch: refetchProfile } = useProfile();
+  const myPhotos = useMyPhotos(profile);
   const { data: suggested, loading: sugLoading } = useSuggestedTemplate();
   const { data: routines } = useTemplateSummaries();
   const { data: todaySlot, loading: todayLoading, refetch: refetchToday } = useTodayProgramSlot();
@@ -439,7 +441,7 @@ export default function HomeScreen() {
       counts={item.uuid ? homeFeed.counts[item.uuid] : undefined}
       unit={unit}
       profileName={profile?.name?.trim() || 'Athlete'}
-      avatarUrl={profile?.avatarUrl}
+      avatarUrl={myPhotos.avatar}
       onMenuPress={() => setMenuLog(item)}
     />
   );
