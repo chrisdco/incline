@@ -41,7 +41,7 @@ export const RoutineRow = memo(function RoutineRow({
   // Usual time once it has been done; until then the routine's own estimate.
   const time = item.typical ? `${item.typical.minutes} min` : `About ${item.template.estimatedMinutes} min`;
   const muscles = item.muscleFocus.map((m) => MUSCLE_LABELS[m]).join(', ');
-  const facts = item.exerciseCount === 0 ? contents : [last, time, from ? `from @${from}` : null].filter(Boolean).join(' · ');
+  const facts = item.exerciseCount === 0 ? contents : [last, time].filter(Boolean).join(' · ');
   return (
     <View className="flex-row items-center gap-3">
       <Tappable
@@ -49,7 +49,7 @@ export const RoutineRow = memo(function RoutineRow({
         onLongPress={() => onMenu(item)}
         pressedOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={`${name}. ${facts}. ${muscles}. ${item.exerciseCount} exercises: ${contents}`}
+        accessibilityLabel={`${name}${from ? `, from @${from}` : ''}. ${facts}. ${muscles}. ${item.exerciseCount} exercises: ${contents}`}
         accessibilityActions={[{ name: 'longpress', label: 'Edit, duplicate or delete' }]}
         onAccessibilityAction={() => onMenu(item)}
         className="min-w-0 flex-1 flex-row items-center gap-3 py-3">
@@ -57,6 +57,7 @@ export const RoutineRow = memo(function RoutineRow({
         <View className="min-w-0 flex-1">
           <Text className="text-base font-medium text-foreground" numberOfLines={1}>{name}</Text>
           <Caption className="mt-0.5" numberOfLines={1}>{facts}</Caption>
+          {from ? <Caption numberOfLines={1}>{`From @${from}`}</Caption> : null}
         </View>
       </Tappable>
       <Tappable
