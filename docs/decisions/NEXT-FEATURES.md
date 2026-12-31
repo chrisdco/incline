@@ -105,6 +105,8 @@ On the summary, one line: "Followers can see this · Change". It opens **As in P
 
 **Flow.** On a friend's workout: **Save as routine** → a look at what you get → Save. It sits with your routines, "from @maya". First from a workout, then from the routines someone chooses to share.
 
+**Saving a workout is built on `next`, 31 December 2026.** Its cases are in [6-people](../flows/6-people.md). The routine keeps the id of the workout, never a name: who made it is asked from the server (`social_credits`), so the name goes when they do. Not yet: routines someone shares, and saving from the website.
+
 **What comes along:** exercises, order, supersets, sets, reps, rest. **What doesn't:** their weights ("Your own weights are filled in"), notes, effort.
 
 | Case | What happens |

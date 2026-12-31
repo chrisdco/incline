@@ -15,7 +15,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /message
 - [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
 
 ## Friends
-Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id], /comments/[id]
+Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id], /people/save/[id], /comments/[id]
 Must hold: nobody sees more than was shared, and nobody is told about a no, a removal or a block.
 
 - [test] App and server give the same answer to who sees what · test: the server is tested against every answer canSee gives
@@ -40,6 +40,12 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [walk] Report a comment: it goes for me, and answers under it stay · walk: comments
 - [walk] Turn comments off for one workout, and on again with everything that was written · walk: friends-feed
 - [test] A refused comment stays with its words and never goes out as someone else · test: a refused one stays with its words, and doesn’t hold back the next · test: never goes out as someone else
+- [walk] Save a friend's workout as a routine: see first what comes along and what is new, then it sits with mine, "from @them" · walk: save-workout
+- [walk] Saved before: "You have this already", open it or save another under its own name · walk: save-workout · test: never takes a name I already use
+- [walk] They stop sharing it, or one of us blocks the other: nothing half saved, mine stays, the name goes · walk: save-workout · test: saves all of it or nothing
+- [test] An exercise they made themselves becomes mine, unless I have one by that name · test: finds the same exercise here, adds the ones I don’t have once, and says so first
+- [test] Their weights, notes and effort never come along; supersets and warm-ups do · test: takes sets, usual reps, rest, warm-ups and supersets, and leaves out drops and weights
+- [gap] Saving a routine someone shares, not only a workout; and from the website
 - [walk] Someone's photo and banner show with their name; a photo that won't load leaves the initials · walk: friends
 - [test] A photo picked offline waits and goes later; changed twice, only the last stays online; removed is gone online too · test: waits offline, then goes, and the one it replaces is removed · test: changed while the first one uploads: only the last stays online · test: removed is gone online too
 - [test] A photo taken down is not put back by the phone · test: a photo from before this goes online once, and never over one that is there or was taken down
