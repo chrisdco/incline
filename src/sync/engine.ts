@@ -322,12 +322,13 @@ async function writeRemoteRow(
     );
     if (local) {
       await db.runAsync(
-        `UPDATE workout_templates SET name = ?, description = ?, category = ?, difficulty = ?, estimated_minutes = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+        `UPDATE workout_templates SET name = ?, description = ?, category = ?, difficulty = ?, estimated_minutes = ?, source_workout = COALESCE(?, source_workout), updated_at = ?, deleted_at = ? WHERE id = ?`,
         asStr(remote.name),
         asStr(remote.description),
         asStr(remote.category, 'strength'),
         asStr(remote.difficulty, 'intermediate'),
         asNum(remote.estimated_minutes, 45),
+        remote.source_workout_id ? asStr(remote.source_workout_id) : null,
         updatedAt,
         deletedAt,
         local.id,
@@ -336,13 +337,14 @@ async function writeRemoteRow(
       // Deleted ones too: past workouts still point at them.
       const created = isoToMs(asStr(remote.created_at)) ?? updatedAt;
       await db.runAsync(
-        `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, is_custom, uuid, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+        `INSERT INTO workout_templates (name, description, category, difficulty, estimated_minutes, source_workout, is_custom, uuid, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         asStr(remote.name),
         asStr(remote.description),
         asStr(remote.category, 'strength'),
         asStr(remote.difficulty, 'intermediate'),
         asNum(remote.estimated_minutes, 45),
+        remote.source_workout_id ? asStr(remote.source_workout_id) : null,
         id,
         created,
         updatedAt,

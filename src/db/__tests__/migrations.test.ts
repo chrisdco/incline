@@ -16,6 +16,7 @@ import { migration021 } from '../migrations/021_ai_activity_actor';
 import { migration022 } from '../migrations/022_gyms';
 import { SYNC_BASE_DDL } from '../migrations/034_sync_merge';
 import { migration036 } from '../migrations/036_workout_audience';
+import { migration037 } from '../migrations/037_routine_source';
 import { migration035 } from '../migrations/035_superset_numbers';
 import { createTestDatabase } from './sqlite-adapter';
 
@@ -339,6 +340,17 @@ describe('schema migrations (better-sqlite3)', () => {
       { name: 'Shared', audience: null },
       { name: 'Never sent', audience: null },
     ]);
+    t.close();
+  });
+  it('an update knows which routines another phone saved from a friend (037, real up)', async () => {
+    const t = createTestDatabase({ ddl: [] });
+    await t.db.execAsync('CREATE TABLE workout_templates (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, name TEXT NOT NULL)');
+    await t.db.runAsync(`INSERT INTO workout_templates (uuid, name) VALUES ('a', 'Saved'), ('b', 'Mine')`);
+    await t.db.execAsync(SYNC_BASE_DDL);
+    await t.db.runAsync(`INSERT INTO sync_base (table_name, row_uuid, row) VALUES ('user_templates', 'a', '{"source_workout_id":"w0"}'), ('user_templates', 'b', '{}')`);
+    await migration037.up(t.db as unknown as SQLiteDatabase);
+    await migration037.up(t.db as unknown as SQLiteDatabase);
+    expect(await t.db.getAllAsync('SELECT name, source_workout FROM workout_templates ORDER BY id')).toEqual([{ name: 'Saved', source_workout: 'w0' }, { name: 'Mine', source_workout: null }]);
     t.close();
   });
   it('gives supersets with a number too big for the server a smaller one, and sends them again (035, real up)', async () => {

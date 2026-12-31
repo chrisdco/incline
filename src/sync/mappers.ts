@@ -143,6 +143,8 @@ export function buildCloudUpsertRow(
       category: payload.category ?? 'strength',
       difficulty: payload.difficulty ?? 'intermediate',
       estimated_minutes: payload.estimated_minutes ?? 45,
+      // Payloads queued before 037 carry no key: leave the cloud value alone.
+      ...('source_workout' in payload ? { source_workout_id: payload.source_workout ?? null } : {}),
       created_at: msToIso(payload.created_at as number) ?? msToIso(updatedAt),
     };
   }

@@ -301,6 +301,13 @@ describe('push → pull round trip', () => {
     expect(await roundTrip('workout_logs', 'log-g', { ...log, gym_uuid: 'gym-1', audience: 'only_me', updated_at: 1_250 })).toBe('ok');
     expect(await applyRemoteRow('workout_logs', asServerRow({ ...legacy, updated_at: new Date(1_260).toISOString() }), 'user-1')).toBe('ok');
     expect(await db.getFirstAsync('SELECT audience FROM workout_logs WHERE uuid = ?', 'log-g')).toEqual({ audience: 'only_me' });
+    // Whose workout a routine came from, the same way.
+    const routine = { name: 'Push', created_at: 1_000, updated_at: 1_100 };
+    expect(await roundTrip('user_templates', 'tpl-s', { ...routine, source_workout: 'w0' })).toBe('ok');
+    const { row: older } = buildPushOp('user_templates', item('upsert', 'tpl-s', { ...routine, updated_at: 1_200 }), 'user-1');
+    expect('source_workout_id' in older).toBe(false);
+    expect(await applyRemoteRow('user_templates', asServerRow(older), 'user-1')).toBe('ok');
+    expect(await db.getFirstAsync('SELECT source_workout FROM workout_templates WHERE uuid = ?', 'tpl-s')).toEqual({ source_workout: 'w0' });
     // An explicit null from the cloud untags it.
     expect(await roundTrip('workout_logs', 'log-g', { ...log, gym_uuid: null, updated_at: 1_300 })).toBe('ok');
     expect(await db.getFirstAsync('SELECT gym_uuid FROM workout_logs WHERE uuid = ?', 'log-g')).toEqual({ gym_uuid: null });
