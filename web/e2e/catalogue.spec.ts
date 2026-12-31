@@ -60,6 +60,7 @@ const SCREENS = [
   { slug: "person", path: "/admin/people/user_demo2" },
   { slug: "coaching", path: "/coaching" },
   { slug: "coached-person", path: "/coaching/user_demo2" },
+  { slug: "coach-suggest", path: "/coaching/user_demo2/routines/e0000000-0000-4000-8000-000000000001" },
   { slug: "coach-invite", path: "/coach/c0000000-0000-4000-8000-000000000401" },
 ] as const;
 

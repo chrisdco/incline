@@ -5,10 +5,11 @@ import { revalidatePath, updateTag } from "next/cache";
 import { accessTag } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { DEMO } from "@/lib/demo/flag";
-import { demoCoached } from "@/lib/demo/people";
+import { demoCoached, demoRoutine } from "@/lib/demo/people";
 import { peopleApi } from "@/lib/people-api";
 import { supabaseForUser } from "@/lib/supabase";
 import { COACH_LINK_COLUMNS, COACH_SCOPES, coachScopes, parseCoachLink, type CoachedPerson, type CoachInviteResult, type CoachLink, type CoachScope, type CoachView } from "../../../src/contracts/people/coach";
+import type { CoachRoutine, SuggestionDraft } from "../../../src/contracts/people/suggestions";
 import { isUuid } from "../../../src/contracts/people/threads";
 
 /**
@@ -95,4 +96,42 @@ export async function getCoachView(person: string): Promise<CoachView | "gone" |
   const res = await peopleApi(`/coach/${encodeURIComponent(person)}`);
   if (res.status === 404) return "gone";
   return res.status === 200 ? (res.body as unknown as CoachView) : null;
+}
+
+/** One of their routines, to suggest changes to. null: couldn't load. "gone": deleted, or no longer allowed. */
+export async function getCoachRoutine(person: string, routine: string): Promise<CoachRoutine | "gone" | null> {
+  if (!isUuid(routine)) return "gone";
+  if (DEMO) return demoRoutine(routine) ?? "gone";
+  const res = await peopleApi(`/coach/${encodeURIComponent(person)}/routines/${routine}`);
+  if (res.status === 404) return "gone";
+  return res.status === 200 ? (res.body?.routine as CoachRoutine) : null;
+}
+
+const NOT_SENT: Record<string, string> = {
+  closed: "They stopped letting you suggest changes.",
+  gone: "They deleted this routine, so there is nothing to change.",
+  limit: "That's a lot of suggestions for one day. Try again tomorrow.",
+  same: "Nothing would change. Change something first.",
+};
+
+/** null: sent. Otherwise what to tell the coach; their work stays on the page. */
+export async function suggestChangesAction(person: string, routine: string, draft: SuggestionDraft): Promise<string | null> {
+  if (!isUuid(routine)) return NOT_SENT.gone;
+  const res = await peopleApi(`/coach/${encodeURIComponent(person)}/routines/${routine}`, { method: "POST", body: JSON.stringify(draft) });
+  if (res.status === 404) return NOT_SENT.closed;
+  const result = res.status === 200 ? String(res.body?.result) : "";
+  if (result === "sent") {
+    revalidatePath("/coaching", "layout");
+    return null;
+  }
+  return NOT_SENT[result] ?? "Couldn't send it. Your changes are still here; try again.";
+}
+
+/** Only while it is open: what they applied is theirs. */
+export async function takeBackSuggestionAction(id: string): Promise<{ ok: boolean }> {
+  if (!isUuid(id)) return { ok: false };
+  const { supabase } = await supabaseForUser();
+  const { data, error } = await supabase.rpc("coach_suggestion_withdraw", { p_id: id });
+  revalidatePath("/coaching", "layout");
+  return { ok: !error && data === true };
 }
