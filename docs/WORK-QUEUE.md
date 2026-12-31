@@ -101,6 +101,7 @@ The audit of 30 December is done and its bugs are fixed. Left from it:
 - **Speed, after the A33 numbers.** Changing a unit or step redraws every exercise in the workout. Every logged set rebuilds the plan overview and all widgets. The exercise list keeps every instruction in memory. Home works out its coaching twice. Start-up runs about 150 statements one by one and waits for all records.
 - **Structure.** Remove unused files and about 40 unused exports. Split `src/sync/engine.ts`, `incline-mcp/data.ts` and the web's `queries.ts`.
 - **Checks.** Run the other four SQL tests on every push. A daily look for deletions past their date.
+- **A virtual phone** in GitHub Actions for the `[phone]` lines, with a script as the second phone. Start with "the app opens": [DEVICE-TESTING](decisions/DEVICE-TESTING.md).
 - `incline-mcp/data.ts` also stops at 1,000 rows.
 
 ## After the holidays
