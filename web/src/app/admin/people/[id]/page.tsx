@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { PersonCoaching } from "@/components/person-coaching";
 import { PersonForm } from "@/components/person-form";
+import { PersonReports } from "@/components/person-reports";
 import { getPeople } from "@/lib/people-actions";
 import { personName, roleOf } from "@/lib/person-text";
 
@@ -39,6 +41,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           </Link>
         </p>
       </div>
+      <Suspense fallback={null}>
+        <PersonReports person={person.id} />
+      </Suspense>
       {person.id === data.me ? null : <PersonCoaching person={person} name={name} />}
       {person.editable ? (
         <PersonForm person={person} profiles={data.profiles} switchedOff={data.switchedOff} />

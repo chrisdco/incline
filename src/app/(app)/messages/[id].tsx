@@ -3,15 +3,13 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowUp } from 'lucide-react-native';
 
 import { useAppAuth } from '@/auth/use-app-auth';
+import { Composer } from '@/components/common/composer';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { EmptyState, ErrorState } from '@/components/common/states';
 import { Caption, Text } from '@/components/common/text';
 import { ScreenHeader } from '@/components/layout/screen-header';
-import { IconButton } from '@/components/ui/icon-button';
-import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { MESSAGE_MAX, threadTitle } from '@/contracts/people/threads';
 import { useKeyboardLift } from '@/hooks/use-keyboard-lift';
@@ -89,26 +87,7 @@ export default function ThreadScreen() {
             }
           />
           {messages.length ? (
-            <View className="flex-row items-end gap-2 px-4 pb-2 pt-2">
-              <Input
-                value={text}
-                onChangeText={setText}
-                placeholder="Message"
-                accessibilityLabel="Message"
-                multiline
-                maxLength={MESSAGE_MAX}
-                className="h-auto max-h-32 min-h-12 flex-1 py-3"
-              />
-              <IconButton
-                icon={ArrowUp}
-                size={20}
-                color={text.trim() ? 'primary-foreground' : 'muted-foreground'}
-                accessibilityLabel="Send"
-                disabled={!text.trim()}
-                onPress={onSend}
-                className={cn('h-12 w-12', text.trim() ? 'bg-primary' : 'bg-muted')}
-              />
-            </View>
+            <Composer value={text} onChange={setText} onSend={onSend} placeholder="Message" max={MESSAGE_MAX} />
           ) : null}
         </Animated.View>
       </KeyboardAvoidingView>

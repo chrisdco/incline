@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
+import { CommentButton } from '@/components/social/comments';
 import { LikeButton } from '@/components/social/likes';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { Body, Caption, Text } from '@/components/common/text';
@@ -54,10 +55,20 @@ export function SharedWorkoutCard({ workout, unit, showPerson = false }: { worko
       {more > 0 ? <Caption className="mt-2 font-medium text-primary-text">{`+${more} more exercise${more === 1 ? '' : 's'}`}</Caption> : null}
       {likeable ? (
         <View className="-mb-2 mt-1">
-          <LikeButton workout={workout} />
+          <Reactions workout={workout} />
         </View>
       ) : null}
     </Tappable>
+  );
+}
+
+/** Heart and comments, the same row on the card and on the workout's page. */
+export function Reactions({ workout }: { workout: SharedWorkout }) {
+  return (
+    <View className="flex-row gap-2">
+      <LikeButton workout={workout} />
+      {workout.comments == null ? null : <CommentButton workout={workout.id} count={workout.comments} of={`${workout.name} by ${workout.person}`} />}
+    </View>
   );
 }
 

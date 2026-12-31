@@ -6,35 +6,33 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
-import { REPORT_REASONS, type Person, type ReportReason } from '@/contracts/social/people';
-import { useSocialActions } from '@/lib/social';
+import { REPORT_REASONS, type ReportReason } from '@/contracts/social/people';
 
 import { NOTHING_CHANGED } from './follow-button';
 
-/** Goes to Incline, never to the person reported. */
-export function ReportDialog({ person, open, onClose }: { person: Person; open: boolean; onClose: () => void }) {
+/** A person or a comment. Goes to Incline, never to the person reported. */
+export function ReportDialog({ title, done, send: report, open, onClose }: { title: string; done: string; send: (reason: ReportReason, note: string) => Promise<boolean>; open: boolean; onClose: () => void }) {
   const { toast } = useToast();
-  const { report } = useSocialActions();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async () => {
     if (!reason) return;
     setBusy(true);
-    const ok = await report(person.handle, reason, note);
+    const ok = await report(reason, note);
     setBusy(false);
     // What was typed stays when it did not arrive.
     if (!ok) return toast(NOTHING_CHANGED);
     setReason(null);
     setNote('');
     onClose();
-    toast({ title: 'Reported. Thank you.', description: 'We look at every report. You can also block them.', variant: 'success' });
+    toast({ title: 'Reported. Thank you.', description: done, variant: 'success' });
   };
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={`Report ${person.name}`}
+      title={title}
       description="Incline reads this. They aren't told."
       footer={
         <>

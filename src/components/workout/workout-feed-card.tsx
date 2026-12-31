@@ -7,12 +7,13 @@ import { Tappable } from '@/components/ui/tappable';
 
 import { Caption, Body, Text } from '@/components/common/text';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
-import { MyLikes } from '@/components/social/likes';
+import { MyReactions } from '@/components/social/likes';
 import { ExerciseThumb } from '@/components/exercise/exercise-media';
 import { Num, splitUnit, StatBlock } from '@/components/layout';
 import { formatWorkoutTime, formatVolume, formatWeight, relativeTime } from '@/db/calc';
 import { resolveWeightUnit } from '@/lib/units';
 import { useSettings } from '@/store/settings-store';
+import type { Counts } from '@/contracts/social/feed';
 import type { FeedExercise, FeedWorkoutLog, Unit } from '@/db/types';
 
 const MAX_VISIBLE_EXERCISES = 3;
@@ -38,7 +39,7 @@ export function WorkoutFeedCard({
   profileName,
   avatarUrl,
   you = false,
-  likes = 0,
+  counts,
   onMenuPress,
   className,
 }: {
@@ -48,8 +49,8 @@ export function WorkoutFeedCard({
   avatarUrl?: string | null;
   /** Beside other people's workouts: says You. */
   you?: boolean;
-  /** From friends; nothing shows while there are none. */
-  likes?: number;
+  /** Likes and comments from friends; nothing shows while there are none. */
+  counts?: Counts;
   /** Opens overflow sheet (edit / save routine / delete). Share has its own icon. */
   onMenuPress?: () => void;
   className?: string;
@@ -174,9 +175,9 @@ export function WorkoutFeedCard({
           <Caption className="font-medium text-primary-text">+{hiddenCount} more exercise{hiddenCount !== 1 ? 's' : ''}</Caption>
         </Tappable>
       ) : null}
-      {likes && log.uuid ? (
+      {counts && log.uuid ? (
         <View className="-mb-2 mt-1">
-          <MyLikes id={log.uuid} likes={likes} />
+          <MyReactions id={log.uuid} name={log.name} counts={counts} />
         </View>
       ) : null}
     </Tappable>

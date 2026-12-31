@@ -5,6 +5,7 @@ import { ListGroup, ListRow, Section } from '@/components/layout';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import type { SocialMe } from '@/contracts/social/people';
+import { useCommentActions } from '@/lib/comments';
 import { useSocialActions, useSocialMe } from '@/lib/social';
 
 import { NOTHING_CHANGED } from './follow-button';
@@ -15,6 +16,7 @@ export function FriendsPrivacy() {
   const { toast } = useToast();
   const me = useSocialMe().data;
   const { set } = useSocialActions();
+  const { turn } = useCommentActions(null);
   const [busy, setBusy] = useState(false);
   if (!me) return null;
   const change = async (patch: Partial<Pick<SocialMe, 'on' | 'findable' | 'shareOlder'>>) => {
@@ -22,6 +24,12 @@ export function FriendsPrivacy() {
     const now = await set(patch);
     setBusy(false);
     if (!now) toast(NOTHING_CHANGED);
+  };
+  const changeComments = async (on: boolean) => {
+    setBusy(true);
+    const ok = await turn(on);
+    setBusy(false);
+    if (!ok) toast(NOTHING_CHANGED);
   };
   if (!me.on) {
     return (
@@ -43,6 +51,9 @@ export function FriendsPrivacy() {
         </ListRow>
         <ListRow title="Share older workouts" subtitle={me.shareOlder ? 'Followers see all your workouts' : 'Followers see workouts since you turned on Friends'}>
           <Switch value={me.shareOlder} disabled={busy} onValueChange={(shareOlder) => void change({ shareOlder })} accessibilityLabel="Share older workouts" />
+        </ListRow>
+        <ListRow title="Comments" subtitle={me.comments ? 'Whoever can see a workout can write under it' : 'Nobody can write under your workouts. What was written is hidden, not deleted.'}>
+          <Switch value={me.comments} disabled={busy} onValueChange={(on) => void changeComments(on)} accessibilityLabel="Comments under your workouts" />
         </ListRow>
         <ListRow title="Blocked" subtitle="People you blocked" onPress={() => router.push('/(app)/people/list/blocked' as Href)} />
       </ListGroup>

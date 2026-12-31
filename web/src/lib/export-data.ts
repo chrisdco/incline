@@ -58,6 +58,10 @@ export async function readEverything(db: SupabaseClient, userId: string) {
       const { data, error } = await db.rpc("social_list", { p_kind: kind });
       if (error) throw new Error("Couldn't read your Friends lists, so nothing was saved. Try again.");
       return data;
+    }, async () => {
+      const { data, error } = await db.rpc("comments_export");
+      if (error) throw new Error("Couldn't read your comments, so nothing was saved. Try again.");
+      return data;
     }),
     db.from("profiles").select("name,handle,bio,goal,unit,account_visibility").eq("user_id", userId).maybeSingle(),
   ]);

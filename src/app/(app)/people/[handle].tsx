@@ -70,6 +70,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
   const workouts = usePersonWorkouts(person.handle, sharesWorkouts);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const { report } = useSocialActions();
   const first = person.name.split(' ')[0];
   const stats = ([['Workouts', person.workouts], ['Followers', person.followers], ['Following', person.following]] as const).filter(([, n]) => n != null);
 
@@ -145,7 +146,7 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
         }
       />
       <Menu person={person} open={menu} onClose={() => setMenu(false)} onReport={() => setReporting(true)} />
-      <ReportDialog person={person} open={reporting} onClose={() => setReporting(false)} />
+      <ReportDialog title={`Report ${person.name}`} done="We look at every report. You can also block them." send={(reason, note) => report(person.handle, reason, note)} open={reporting} onClose={() => setReporting(false)} />
     </SafeAreaView>
   );
 }

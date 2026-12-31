@@ -1000,8 +1000,8 @@ async function syncOnce(
       .then((m) => m.sendWaiting(client))
       .catch((err) => captureError(err, { where: 'messages.drain' }));
     // Offline or a dropped connection is normal here: they go with the next sync.
-    void import('@/lib/likes')
-      .then((m) => m.sendWaitingLikes(client, opts.userId))
+    void import('@/lib/friends-outbox')
+      .then((m) => m.sendWaitingFriends(client, opts.userId))
       .catch(() => null);
     // Lazy: the recorder pulls in React Native, which the data-layer tests can't load.
     void import('@/lib/telemetry/events')

@@ -9,9 +9,8 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { Body, Caption, Text } from '@/components/common/text';
 import { BLEED_MARGIN } from '@/components/layout';
 import { ScreenHeader } from '@/components/layout/screen-header';
-import { LikeButton } from '@/components/social/likes';
 import { useFeature } from '@/lib/access';
-import { bestSetText, SharedWorkoutStats, WorkoutPerson } from '@/components/social/shared-workout-card';
+import { bestSetText, Reactions, SharedWorkoutStats, WorkoutPerson } from '@/components/social/shared-workout-card';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
 import { routeWorkoutId, type SharedExercise, type SharedSet } from '@/contracts/social/people';
 import { formatFullDateTime } from '@/db/calc';
@@ -42,9 +41,10 @@ function SharedWorkoutPage() {
   const full = query.data != null;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <ScreenHeader title={workout?.name ?? 'Workout'} />
       {workout ? (
+        <>
         <FlashList
           data={workout.exercises}
           keyExtractor={(e, i) => `${i}-${e.name}`}
@@ -63,7 +63,6 @@ function SharedWorkoutPage() {
               <View className="mt-2">
                 <SharedWorkoutStats workout={workout} unit={unit} />
               </View>
-              {likeable ? <LikeButton workout={workout} /> : null}
             </View>
           }
           ListEmptyComponent={<Caption>No finished sets.</Caption>}
@@ -75,6 +74,13 @@ function SharedWorkoutPage() {
             ) : null
           }
         />
+        {/* Within reach of the thumb, however long the workout is. */}
+        {likeable ? (
+          <View className="border-t border-divider px-4 py-1">
+            <Reactions workout={workout} />
+          </View>
+        ) : null}
+        </>
       ) : (
         <View className="flex-1 px-4">
           {id && query.isPending ? (

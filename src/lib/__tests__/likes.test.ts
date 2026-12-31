@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { inboxAppHref, inboxWebHref, type InboxItem } from '@/contracts/inbox/items';
-import { likesLabel, parseMyLikes, withMyLike } from '@/contracts/social/feed';
+import { likesLabel, parseMyCounts, withMyLike } from '@/contracts/social/feed';
 import type { SharedWorkout } from '@/contracts/social/people';
-import { sendLikes } from '@/lib/likes';
+import { likeKey, sendFriends as sendLikes } from '@/lib/friends-outbox';
+import { feedKey } from '@/lib/social';
+import { queryClient } from '@/lib/query-client';
 import { useFriends } from '@/store/friends-store';
 
 vi.mock('@/db/kv', () => ({ kvStorage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } }));
@@ -24,9 +26,9 @@ describe('likes: what shows', () => {
     expect(withMyLike({ likes: 3, liked: false }, undefined).likes).toBe(3);
   });
   it('reads counts of my own workouts, and nothing from a strange answer', () => {
-    expect(parseMyLikes({ a: 2, b: 0, c: 'x' })).toEqual({ a: 2 });
-    expect(parseMyLikes(null)).toEqual({});
-    expect(parseMyLikes([1])).toEqual({});
+    expect(parseMyCounts({ a: { likes: 2, comments: 1 }, b: { likes: 0, comments: 0 }, c: 'x', d: null })).toEqual({ a: { likes: 2, comments: 1 } });
+    expect(parseMyCounts(null)).toEqual({});
+    expect(parseMyCounts([1])).toEqual({});
     expect([likesLabel(1), likesLabel(2)]).toEqual(['1 like', '2 likes']);
   });
 });
@@ -58,9 +60,12 @@ describe('likes: sending', () => {
   it('a workout that is gone and a full day don’t keep trying', async () => {
     tap('a', true);
     expect(await sendLikes('u', async () => 'gone')).toBeNull();
-    tap('b', true);
-    expect(await sendLikes('u', async () => 'limit')).toBe('limit');
     expect(waiting()).toEqual({});
+    // Enough for today: it stays for tomorrow, and the others still go.
+    tap('b', true);
+    tap('c', false);
+    expect(await sendLikes('u', async (_, a) => (a.p_id === 'b' ? 'limit' : 'ok'))).toBe('limit');
+    expect(waiting()).toEqual({ b: true });
   });
   it('never sends one account’s likes as another, or after signing out', async () => {
     tap('a', true);
@@ -72,6 +77,34 @@ describe('likes: sending', () => {
     expect(call).toHaveBeenCalledTimes(1);
     useFriends.getState().like('other', 'c', true);
     expect(waiting()).toEqual({ c: true });
+  });
+  it('a request that never answers holds back nobody after a while, and never the next account', async () => {
+    vi.useFakeTimers();
+    tap('a', true);
+    const first = sendLikes('u', () => new Promise(() => {})).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(0);
+    useFriends.getState().clear();
+    useFriends.getState().like('v', 'b', true);
+    await sendLikes('v', async () => 'ok');
+    expect(waiting()).toEqual({});
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await first).toBe('timeout');
+    vi.useRealTimers();
+  });
+  it('changes the card without making it look freshly read, and keeps the error', async () => {
+    const key = feedKey('u');
+    queryClient.setQueryData(key, { pages: [{ items: [{ id: 'a', likes: 1, liked: false }] }], pageParams: [null] }, { updatedAt: 1000 });
+    queryClient.getQueryCache().find({ queryKey: key })!.setState({ status: 'error', error: new Error('failed') });
+    tap('a', true);
+    await sendLikes('u', async () => 'ok');
+    expect(queryClient.getQueryState(key)).toMatchObject({ dataUpdatedAt: 1000, status: 'error', data: { pages: [{ items: [{ likes: 2, liked: true }] }] } });
+    queryClient.clear();
+  });
+  it('a heart under a comment goes to its own function', async () => {
+    tap(likeKey('comment', 'c'), true);
+    const sent: unknown[] = [];
+    await sendLikes('u', async (fn, a) => { sent.push([fn, a.p_id]); return 'ok'; });
+    expect(sent).toEqual([['comments_like', 'c']]);
   });
   it('updates the kept card', async () => {
     const { wipes, save } = useFriends.getState();

@@ -30,8 +30,9 @@ Every surface asks the server the same thing: **what is this person to me?**
 | Yes | one way; following back is its own step | – | the asker gets a note | from the day Friends was turned on, older ones by choice |
 | No | the asker keeps seeing "Requested"; asking again is quiet for 7 days | – | the note goes, nobody is told | – |
 | Unfollow, or remove a follower | ends | stays | nobody is told | gone at once |
-| Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways, likes too; unblocking restores nothing |
+| Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways, likes and comments under each other's workouts too; elsewhere neither sees the other's comments; unblocking restores nothing |
 | Like | – | – | one note per workout, kept up to date; unread again at most once an hour | the person who trained sees names, others the number |
+| Comment | – | – | one note per writer and workout, one more for a reply; the words leave the note when the comment is deleted | whoever sees the workout reads and writes. Delete your own, and anyone's under your workout. Off per workout or for all: hidden, not deleted. Reports keep the words and show on the person's page in admin |
 | Private to public | everyone waiting is let in | – | their notes go | – |
 | Public to private | followers stay | – | – | followers only |
 | Friends off | hidden, kept for later | stays | – | hidden from everyone |
@@ -49,5 +50,5 @@ Never shared here, whatever the settings: notes, photos, gym, effort, body weigh
 
 ## Not yet
 
-Friends' workouts and likes on the website, comments, copying a routine, photos online, Focus mode, messages between friends, a page in admin for reports (they arrive in the owner's inbox).
+Friends' workouts, likes and comments on the website, copying a routine, photos online, Focus mode, messages between friends.
 Coaching gets its own pass: walked with two accounts, then plan proposals.

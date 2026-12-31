@@ -61,7 +61,7 @@ export const WALKS = {
     await me.page.addInitScript(`{
       const server = (${fakeFriends})(true);
       server('social_follow', { p_handle: 'leo.lifts' });
-      globalThis.walkServer = (fn, args) => { if (localStorage.getItem('walk-offline')) throw new Error('offline'); if (fn === 'social_my_likes' && localStorage.getItem('walk-liked')) return Object.fromEntries(args.p_ids.map((id) => [id, 2])); return server(fn, args); };
+      globalThis.walkServer = (fn, args) => { if (localStorage.getItem('walk-offline')) throw new Error('offline'); if (fn === 'social_my_counts' && localStorage.getItem('walk-liked')) return Object.fromEntries(args.p_ids.map((id) => [id, { likes: 2, comments: 1 }])); return server(fn, args); };
     }`);
     await me.open();
     await me.see('Leo Brandt');
@@ -116,6 +116,88 @@ export const WALKS = {
     await me.tap('2 likes. See who');
     await me.see('Mia Holt');
     await me.shot('who-liked');
+    // Comments under my own workout: turned off for this one, and on again.
+    await me.open();
+    await me.tap('1 comment on your');
+    await me.see('None yet.');
+    await me.tap('Comment settings');
+    await me.tap('Turn off for this workout');
+    await me.see('You turned comments off for this workout');
+    await me.shot('comments-off');
+    await me.tap('Comment settings');
+    await me.tap('Turn on for this workout');
+    await me.see('None yet.');
+  },
+
+  /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
+  async comments(me) {
+    await me.signUp();
+    await me.page.addInitScript(`{
+      const server = (${fakeFriends})(true);
+      server('social_follow', { p_handle: 'leo.lifts' });
+      globalThis.walkServer = (fn, args) => {
+        if (localStorage.getItem('walk-offline')) throw new Error('offline');
+        if (fn === 'comments_add' && localStorage.getItem('walk-gone')) return 'gone';
+        return server(fn, args);
+      };
+    }`);
+    const box = () => me.page.getByPlaceholder('Add a comment');
+    await me.open();
+    await me.tap('2 comments on Leg day by Leo Brandt', { exact: true });
+    await me.see('That last squat set looked heavy');
+    await me.see('Everyone who can see this workout');
+    await me.shot('open');
+    await me.tap('Like comment by Mia Holt, 2 likes', { exact: true });
+    await me.see('Liked comment by Mia Holt, 3 likes');
+    await me.tap('Reply to Leo Brandt');
+    await me.see('Replying to Leo Brandt');
+    await box().fill('Nine hours, noted.');
+    await me.shot('answering');
+    await me.tap('Send', { exact: true });
+    await me.see('Nine hours, noted.');
+    await me.dontSee('Waiting to send');
+    // Left halfway: still there, also after closing the app.
+    await box().fill('Half a thought');
+    await me.tap('Go back');
+    await me.see('3 comments on Leg day by Leo Brandt');
+    await me.open();
+    await me.tap('comments on Leg day by Leo Brandt');
+    if ((await box().inputValue()) !== 'Half a thought') throw new Error('the half-written comment is gone');
+    // Offline: it waits, also after closing the app.
+    await me.page.evaluate(() => localStorage.setItem('walk-offline', '1'));
+    await box().fill('Written in the basement');
+    await me.tap('Send', { exact: true });
+    await me.see('Waiting to send');
+    await me.shot('waiting');
+    await me.open();
+    await me.tap('comments on Leg day by Leo Brandt');
+    await me.see('Written in the basement');
+    await me.see('Waiting to send');
+    // Back online, but the workout is gone by then: said on Home, and the words are still there.
+    await me.page.evaluate(() => (localStorage.removeItem('walk-offline'), localStorage.setItem('walk-gone', '1')));
+    await me.open();
+    await me.tap('Like Leg day by Leo Brandt, 3 likes', { exact: true });
+    await me.see('A comment of yours wasn');
+    await me.shot('not-sent');
+    await me.tap('See why');
+    await me.see('Not sent. This workout isn');
+    await me.shot('refused');
+    await me.page.evaluate(() => localStorage.removeItem('walk-gone'));
+    await me.tap('Try again', { exact: true });
+    await me.dontSee('Not sent.');
+    await me.see('Written in the basement');
+    // What is behind the three dots.
+    await me.tap('More for this comment by Mia Holt');
+    await me.see('Block Mia Holt');
+    await me.shot('menu');
+    await me.tap('Report', { exact: true });
+    await me.tap('Spam', { exact: true });
+    await me.page.waitForTimeout(400);
+    await me.shot('report');
+    await me.tap('Send report');
+    await me.dontSee('That last squat set looked heavy');
+    await me.see('Comment not available');
+    await me.shot('missing');
   },
 
   async 'first-workout'(me) {
