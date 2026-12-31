@@ -42,6 +42,7 @@ Must hold: a tick is never lost, never blocked, and says when something is missi
 
 ## The gym gets in the way
 - [test] The bench is taken: swapped, sets done are kept · test: the bench is taken
+- [test] Supersets made in a new routine are backed up, also ones from before the fix · test: gives supersets with a number too big for the server a smaller one, and sends them again
 - [test] A superset, with its partner skipped today · test: the partner lift is skipped for today
 - [walk] An exercise added by a misspelled name · walk: add-exercise
 - [walk] An exercise that does not exist yet: what they searched becomes its name, and it goes straight in · walk: new-exercise

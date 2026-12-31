@@ -33,8 +33,7 @@ export function TemplatePickerSheet({
       ) : (
         <Pressable
           onPress={() => start(null, 'Quick Workout')}
-          className="mb-2 flex-row items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4"
-          android_ripple={{ color: 'rgba(0,0,0,0.04)' }}>
+          className="mb-2 flex-row items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 active:opacity-70">
           <View className="h-10 w-10 items-center justify-center rounded-xl bg-muted">
             <Icon icon={Plus} size={18} color="primary" />
           </View>

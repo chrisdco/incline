@@ -30,6 +30,8 @@ import {
   listTemplateSummaries,
 } from '@/db/queries';
 import { SCREEN_CONTENT_CTA } from '@/lib/layout';
+import { TABLES } from '@/lib/query-keys';
+import { RecordUnavailable } from '@/components/common/record-unavailable';
 import type { ProgramWorkout } from '@/db/types';
 import type { TemplateSummary } from '@/db/queries';
 
@@ -60,6 +62,8 @@ export default function ProgramEditScreen() {
   const [leaving, setLeaving] = useState(false);
   const [workouts, setWorkouts] = useState<ProgramWorkout[]>([]);
   const [loading, setLoading] = useState(!isNew);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [slotPicker, setSlotPicker] = useState<{ week: number; day: number } | null>(null);
@@ -92,8 +96,14 @@ export default function ProgramEditScreen() {
   }, []);
 
   useEffect(() => {
-    if (programIdParam) void reload(programIdParam);
-  }, [programIdParam, reload]);
+    if (!programIdParam) return;
+    reload(programIdParam)
+      .then(() => setLoadError(null))
+      .catch((e: unknown) => {
+        setLoadError(e);
+        setLoading(false);
+      });
+  }, [programIdParam, reload, attempt]);
 
   const ensureProgram = async (): Promise<number | null> => {
     if (programId) {
@@ -161,7 +171,9 @@ export default function ProgramEditScreen() {
     if (!programId) return;
     try {
       await clearProgramDay(programId, week, day);
-      await reload(programId);
+      // Only the schedule: a full reload would put back the saved name, weeks and goal over unsaved edits.
+      const p = await getProgram(programId);
+      setWorkouts((prev) => p?.workouts ?? prev);
       impact();
     } catch {
       toast({ title: 'Could not clear day', variant: 'destructive' });
@@ -173,7 +185,10 @@ export default function ProgramEditScreen() {
       toast({ title: 'Save the plan first', variant: 'info' });
       return;
     }
+    setSaving(true);
     try {
+      // Saved first, like assigning a routine: week 1 is copied to the number of weeks on screen.
+      await ensureProgram();
       await applyWeek1ToAllWeeks(programId);
       await reload(programId);
       toast({ title: 'Week 1 applied to all weeks', variant: 'success' });
@@ -181,6 +196,7 @@ export default function ProgramEditScreen() {
     } catch {
       toast({ title: 'Could not apply week 1', variant: 'destructive' });
     }
+    setSaving(false);
   };
 
   const confirmDelete = async () => {
@@ -191,6 +207,8 @@ export default function ProgramEditScreen() {
       toast({ title: 'Plan deleted', variant: 'info' });
       router.replace('/(app)/(tabs)/workouts');
     } catch {
+      // Still here: unsaved edits ask before leaving again.
+      setLeaving(false);
       toast({ title: 'Could not delete', variant: 'destructive' });
     }
     setDeleteOpen(false);
@@ -207,6 +225,10 @@ export default function ProgramEditScreen() {
         </View>
       </SafeAreaView>
     );
+  }
+
+  if (loadError) {
+    return <RecordUnavailable noun="Plan" error={loadError} tables={TABLES.programs} onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   return (

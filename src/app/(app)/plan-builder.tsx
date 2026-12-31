@@ -348,7 +348,10 @@ function PlanBuilder() {
         onPress: () => {
           void revertAiActivity(saved.activityId)
             .then(() => setState({ kind: 'proposal', proposal }))
-            .catch((err: unknown) => captureError(err, { where: 'plan-builder.undo' }));
+            .catch((err: unknown) => {
+              captureError(err, { where: 'plan-builder.undo' });
+              toast({ title: 'Could not undo', variant: 'destructive' });
+            });
         },
       },
     });
@@ -360,7 +363,10 @@ function PlanBuilder() {
         setState({ kind: 'saved', programId, name, started: true });
         toast({ title: `${name} is your active plan`, variant: 'success' });
       })
-      .catch((err: unknown) => captureError(err, { where: 'plan-builder.start' }));
+      .catch((err: unknown) => {
+        captureError(err, { where: 'plan-builder.start' });
+        toast({ title: 'Could not start the plan', variant: 'destructive' });
+      });
   };
 
   return (

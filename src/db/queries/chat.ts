@@ -2,6 +2,7 @@ import { CHAT_PARTS_VERSION, textOf, upgradeParts, type ChatMessageRecord, type 
 import { newUuid } from '@/lib/uuid';
 
 import { openDatabase } from '../client';
+import { wipeCount } from '../wipes';
 import { mutate } from '../write';
 
 /**
@@ -124,14 +125,17 @@ export interface NewChatMessage {
 /**
  * Appends messages to a thread, creating it (titled from the first user
  * message) when `threadUuid` is new. One transaction; returns the thread uuid.
+ * `wipes`: the wipeCount() when the answer began; after a wipe since then the
+ * messages belong to someone who signed out, and nothing is written.
  */
 export async function appendChatMessages(
   threadUuid: string,
   messages: readonly NewChatMessage[],
-  opts: { now?: number; context?: { kind: string; id: string }; memoryOff?: boolean } = {},
+  opts: { now?: number; context?: { kind: string; id: string }; memoryOff?: boolean; wipes?: number } = {},
 ): Promise<string> {
   const now = opts.now ?? Date.now();
   await mutate(CHAT_TABLES, async (tx) => {
+    if (opts.wipes !== undefined && opts.wipes !== wipeCount()) return;
     const exists = await tx.getFirstAsync<{ uuid: string }>(`SELECT uuid FROM chat_threads WHERE uuid = ?`, threadUuid);
     if (!exists) {
       const firstUser = messages.find((m) => m.role === 'user');

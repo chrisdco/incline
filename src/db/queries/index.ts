@@ -38,6 +38,7 @@ export {
   getTypicalDurations,
   getSuggestedTemplate,
   createTemplate,
+  createTemplateWithExercises,
   updateTemplate,
   deleteTemplate,
   addExerciseToTemplate,

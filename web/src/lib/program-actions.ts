@@ -55,8 +55,8 @@ export async function saveProgramAction(id: string | null, input: unknown): Prom
         .eq("user_id", userId)
         .is("deleted_at", null),
     ]);
+    if (progRes.error || slotsRes.error) return { ok: false, error: "Couldn't reach your program. Nothing was saved. Try again." };
     if (!progRes.data) return { ok: false, error: "That program was deleted, maybe on your phone. Nothing was saved." };
-    if (slotsRes.error) return { ok: false, error: "Couldn't load the program. Nothing was saved." };
     stored = (slotsRes.data ?? []) as StoredProgramSlot[];
     const { error } = await supabase
       .from("user_programs")
@@ -103,7 +103,9 @@ export async function deleteProgramAction(id: string): Promise<SaveProgramResult
   if (!ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
   const { supabase, userId } = await supabaseForUser();
   const now = new Date().toISOString();
-  const { data: active } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const { data: active, error: activeError } = await supabase.from("user_active_program").select("custom_program_id").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  // Not knowing if it is the active one is not "it isn't": deleting then would leave the phone on a plan that is gone.
+  if (activeError) return { ok: false, error: "Couldn't reach your program. Nothing was deleted. Try again." };
   if ((active as { custom_program_id: string | null } | null)?.custom_program_id === id) {
     const stopped = await stopActive(userId, now);
     if (!stopped) return { ok: false, error: "Couldn't stop this program first. Nothing was deleted." };
@@ -140,7 +142,8 @@ export async function setActiveProgramAction(id: string | null, startsOn?: strin
     return { ok: true, id: "" };
   }
   if (!ProgramId.safeParse(id).success) return { ok: false, error: "That program doesn't exist." };
-  const { data: prog } = await supabase.from("user_programs").select("id").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const { data: prog, error: progError } = await supabase.from("user_programs").select("id").eq("id", id).eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  if (progError) return { ok: false, error: "Couldn't reach your program. Try again." };
   if (!prog) return { ok: false, error: "That program was deleted, maybe on your phone." };
   const today = await localToday();
   const day = startsOn && Ymd.safeParse(startsOn).success ? startsOn : today.ymd;
@@ -179,7 +182,8 @@ export async function adjustPlanAction(op: string, key?: string, awaySince?: str
   if ((op === "not_today" || op === "skip" || op === "restore") && !SessionKey.safeParse(key).success) return { ok: false, error: "That session isn't in this week." };
   if (op === "pick_up" && !Ymd.safeParse(awaySince).success) return { ok: false, error: "Nothing to pick up." };
   const { supabase, userId } = await supabaseForUser();
-  const { data } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const { data, error: readError } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  if (readError) return { ok: false, error: "Couldn't reach your plan. Nothing was changed. Try again." };
   const row = data as { custom_program_id: string | null; adjustments: unknown } | null;
   if (!row?.custom_program_id) return { ok: false, error: "No active plan." };
   const today = dayOf((await localToday()).ymd);
@@ -215,7 +219,8 @@ export async function planSuggestionAction(op: "light_on" | "light_off" | "dismi
 
 async function updateAdjustments(change: (a: PlanAdjustments) => PlanAdjustments): Promise<SaveProgramResult> {
   const { supabase, userId } = await supabaseForUser();
-  const { data } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  const { data, error: readError } = await supabase.from("user_active_program").select("custom_program_id, adjustments").eq("user_id", userId).is("deleted_at", null).maybeSingle();
+  if (readError) return { ok: false, error: "Couldn't reach your plan. Nothing was changed. Try again." };
   const row = data as { custom_program_id: string | null; adjustments: unknown } | null;
   if (!row?.custom_program_id) return { ok: false, error: "No active plan." };
   const { error } = await supabase

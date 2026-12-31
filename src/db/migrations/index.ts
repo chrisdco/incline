@@ -33,7 +33,8 @@ import { migration031 } from './031_plan_goal';
 import { migration032 } from './032_plan_steps';
 import { migration033 } from './033_app_events';
 import { migration034 } from './034_sync_merge';
-import { migration035 } from './035_workout_audience';
+import { migration035 } from './035_superset_numbers';
+import { migration036 } from './036_workout_audience';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -75,6 +76,7 @@ export const MIGRATIONS: Migration[] = [
   migration033,
   migration034,
   migration035,
+  migration036,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 1;

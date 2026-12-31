@@ -77,8 +77,7 @@ export function WorkoutLogActionsSheet({
         </Pressable>
         <Pressable
           onPress={() => run(onDelete)}
-          className="flex-row items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/10 p-3"
-          android_ripple={{ color: 'rgba(0,0,0,0.04)' }}
+          className="flex-row items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/10 p-3 active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel="Delete workout">
           <Icon icon={Trash2} size={18} color="destructive" />

@@ -6,6 +6,7 @@ Screens: /template/[id], /(tabs)/workouts
 - [walk] One exercise added, saved, found in the list · walk: make-routine
 - [test] A new routine is marked at the person's own level, not Intermediate · test: starts at the level of the person making it
 - [test] Rest changed during a workout is saved to the routine, with Undo · test: saves a rest-only change to the routine without asking
+- [test] Saving a new routine fails halfway: nothing is left behind, trying again makes one · test: leaves nothing behind when an exercise fails
 - [walk] Leaving a half-made routine asks first; keep editing keeps it all · walk: leave-routine
 
 ## Follow a plan
@@ -14,6 +15,7 @@ Must hold: life gets in the way and the plan bends instead of breaking.
 
 - [test] A missed day, a missed week, two weeks away · test: a whole missed week pauses the plan · test: offers pick up / restart after two weeks away
 - [test] Two hard days for the same muscles never end up next to each other · test: never puts a moved session the day after the same muscles
+- [test] The widget offers a plan: it opens a screen every account has · test: only open screens a new account has
 - [test] The plan ends when it says · test: finishes after the last plan week, pauses included
 - [walk] Every plan screen opens · walk: screens-1 · walk: screens-2 · walk: screens-3
 - [walk] Started, trained for a week, changed halfway: Home follows, what was done still counts · walk: change-plan

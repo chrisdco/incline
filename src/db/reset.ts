@@ -2,6 +2,7 @@ import { queryClient } from '@/lib/query-client';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
 import { RESET_TABLES, wipeUserTables } from './queries/profile';
+import { countWipe } from './wipes';
 import { mutate } from './write';
 
 /** schema_meta key holding the Clerk user id that owns this local DB. */
@@ -27,6 +28,8 @@ export interface ResetOptions {
  * THE local reset (#146). Sign-out, account switch, account deletion, the
  * error-boundary recovery and dev tools all call this — never a partial copy.
  *
+ * 0. Stop Ask answers in flight: one landing later would be saved into the
+ *    next person's database (what is already on its way out checks wipes.ts).
  * 1. Drop every cached query (ids restart after a wipe, so a stale entry
  *    could resurrect another account's session).
  * 2. One mutate(): every user table, account-scoped kv (incl. the prefs LWW
@@ -37,6 +40,7 @@ export interface ResetOptions {
  */
 export async function resetUserData(options: ResetOptions = {}): Promise<void> {
   const { owner, keepDeviceSettings = true } = options;
+  await stopAskAnswers();
   queryClient.clear();
   await mutate(RESET_TABLES, async (tx) => {
     await wipeUserTables(tx);
@@ -49,9 +53,20 @@ export async function resetUserData(options: ResetOptions = {}): Promise<void> {
         owner,
       );
     }
+    // Last, and inside: writes queued behind this one already see it.
+    countWipe();
   });
   await deletePhotoFiles();
   await resetInMemoryAccountState(keepDeviceSettings);
+}
+
+async function stopAskAnswers(): Promise<void> {
+  try {
+    const { stopAllChatRuns } = await import('@/ai/chat-runs');
+    stopAllChatRuns();
+  } catch {
+    // Ask was never opened.
+  }
 }
 
 async function deletePhotoFiles(): Promise<void> {

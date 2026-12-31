@@ -20,6 +20,8 @@ import { DiscardSessionDialog, LeftOpenDialog, ResumeSessionDialog } from '@/com
 import { useActiveSession } from '@/hooks/use-active-session';
 import { useLeftOpen } from '@/hooks/use-left-open';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
+import { useToast } from '@/components/ui/toast';
 import { setCachedSession } from '@/lib/query-keys';
 import { useActiveWorkout } from '@/store/active-workout-store';
 
@@ -27,13 +29,15 @@ import { useActiveWorkout } from '@/store/active-workout-store';
 // router.replace home after discarding), and the still-cached session then
 // re-triggered this prompt: discard asked twice.
 let coldStartPrompted = false;
+const openedAt = Date.now();
 let pausedShown = false;
 
 export default function TabsLayout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { session, loading, refetch, nextExercise } = useActiveSession();
+  const { session, loading, current, refetch, nextExercise } = useActiveSession();
   const clear = useActiveWorkout((s) => s.clear);
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
 
@@ -57,13 +61,13 @@ export default function TabsLayout() {
   // slot (iOS docks its accessory the same way).
   const sessionDrop = useAnimatedStyle(() => ({ transform: [{ translateY: tabBarHidden.value * GLASS_BAR_HEIGHT }] }));
 
-  // On cold start with an unfinished session, prompt to resume or discard.
-  // Only show for sessions older than 5s (not a fresh start that's still animating).
+  // On cold start with an unfinished session, prompt to resume or discard. The app can also open
+  // straight into a workout (widget, link): one begun since then needs no question.
   useEffect(() => {
-    if (loading || coldStartPrompted) return;
+    if (!current || coldStartPrompted) return;
     coldStartPrompted = true;
-    if (session && Date.now() - session.startedAt > 5000) setOpen(true);
-  }, [loading, session]);
+    if (session && session.startedAt < openedAt) setOpen(true);
+  }, [current, session]);
 
   const resume = () => {
     setOpen(false);
@@ -106,7 +110,7 @@ export default function TabsLayout() {
     setDiscardOpen(false);
     const id = leftOpen?.workout.id ?? session?.id;
     if (id == null) return;
-    await discardOpenWorkout(id);
+    if (!(await writeOrSay(toast, 'Could not discard workout', 'tabs.discard', () => discardOpenWorkout(id)))) return;
     clear();
     refetch();
     if (pathname === `/session/${id}`) router.replace('/(app)/(tabs)');

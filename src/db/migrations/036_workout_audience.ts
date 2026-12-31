@@ -10,8 +10,8 @@ import type { Migration } from './types';
  * may already be in sync_base, left there by a version without this column:
  * starting from null would send that null back and show the workout again.
  */
-export const migration035: Migration = {
-  version: 35,
+export const migration036: Migration = {
+  version: 36,
   name: 'workout_audience',
   async up(db: SQLiteDatabase) {
     if ((await hasTable(db, 'workout_logs')) && !(await hasColumn(db, 'workout_logs', 'audience'))) {

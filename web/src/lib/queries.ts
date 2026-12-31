@@ -829,7 +829,9 @@ export async function getProfilePage(profile: ProfileRow): Promise<{
   recent: WorkoutLogRow[];
 }> {
   const now = Date.now();
-  const all = await getFinishedLogs();
+  const [all, { tz }] = await Promise.all([getFinishedLogs(), localToday()]);
+  // Weeks run on the viewer's calendar: a late Sunday workout stays in its own week.
+  const zone = zoneOffsetMs(tz);
   const displayUnit = profile.unit ?? "metric";
   const logs = all.filter((l) => l.ended_at && Date.parse(l.started_at) >= now - 104 * 7 * 86_400_000).reverse();
   const recentIds = logs.filter((l) => Date.parse(l.started_at) >= now - 13 * 7 * 86_400_000);
@@ -839,17 +841,17 @@ export async function getProfilePage(profile: ProfileRow): Promise<{
     displayUnit,
   );
   const points = logs.map((l) => ({
-    startedAt: Date.parse(l.started_at),
+    startedAt: Date.parse(l.started_at) + zone,
     volumeKg: working.get(l.id) ?? toDisplayWeight(l.total_volume ?? 0, l.unit, displayUnit),
     durationMs: Date.parse(l.ended_at!) - Date.parse(l.started_at),
   }));
-  const streakWeeks = weekStreak(weeklyBuckets(points, now, 1, 104));
+  const streakWeeks = weekStreak(weeklyBuckets(points, now + zone, 1, 104));
   const pinnedKeys = parsePinned(profile.pinned_lifts);
   const pinned = pinnedKeys.length ? (await getRecords(displayUnit)) : [];
   const byKey = new Map(pinned.map((r) => [r.key, r]));
   return {
     totalWorkouts: all.length,
-    weeks: weeklyBuckets(points, now, 1),
+    weeks: weeklyBuckets(points, now + zone, 1),
     streakWeeks,
     pinned: pinnedKeys.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])),
     recent: all.slice(0, 5),

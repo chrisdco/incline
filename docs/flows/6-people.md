@@ -47,4 +47,5 @@ Screens: /export
 - [test] Everything can be taken along · test: builds a set-level CSV with header · test: the phone download holds your own routines, plans and Friends, not the built-in or deleted ones · test: the web download has every set, routines and Friends, and only finished workouts of mine
 - [phone] Signing out while offline · last: never
 - [test] Signing out empties the phone, and unsent changes are counted first · test: clears every user table, account kv
+- [test] Signing out while Ask is answering: the answer is not saved for the next person · test: is not saved into the wiped database
 - [gap] Deleting the account has not been done start to end on a test account. The wipe itself is checked by hand (`supabase/tests/account-purge.sql`)

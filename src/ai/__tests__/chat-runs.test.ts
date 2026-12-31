@@ -12,7 +12,7 @@ vi.mock('../chat-session', () => ({
     }),
 }));
 
-import { askActivityOf, readyThread, startChatRun, stopChatRun, useChatRuns, viewThread } from '../chat-runs';
+import { askActivityOf, readyThread, startChatRun, stopAllChatRuns, stopChatRun, useChatRuns, viewThread } from '../chat-runs';
 
 const base = (threadUuid: string) => ({ threadUuid, messages: [], getToken: async () => null, userId: 'u' });
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -53,6 +53,17 @@ describe('chat runs', () => {
     stopChatRun('t3');
     await settle();
     expect(activity()).toBe('idle');
+  });
+
+  it('stops everything and forgets waiting answers when the phone is wiped', async () => {
+    startChatRun(base('t5'), 'hi', null, null);
+    finish[0]!();
+    await settle();
+    expect(readyThread()).toBe('t5');
+    startChatRun(base('t6'), 'hi', null, null);
+    stopAllChatRuns();
+    await settle();
+    expect(useChatRuns.getState()).toMatchObject({ runs: {}, ready: null });
   });
 
   it('ignores a second send while the thread is answering', () => {

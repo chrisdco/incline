@@ -3,6 +3,7 @@ import type { AskImage } from './ask-image';
 import { textOf, type ChatErrorCode, type ChatMessageRecord, type ChatPart, type ContextPart, type RunFinish } from '@/contracts/ai/chat';
 import type { AiUsage } from '@/contracts/ai/data-use';
 import { appendChatMessages } from '@/db/queries/chat';
+import { wipeCount } from '@/db/wipes';
 import type { GetToken } from '@/sync/supabase-auth';
 
 import {
@@ -66,13 +67,16 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
     ] as ChatPart[],
   };
   let live: ChatPart[] = [];
+  // Signed out while this was being answered: nothing of it may reach the next person's data.
+  const wipes = wipeCount();
 
   const save = async (assistant: { parts: ChatPart[]; model?: string; provider?: string } | null) => {
     await appendChatMessages(
       threadUuid,
       assistant ? [userMsg, { ...assistant, role: 'assistant', promptVersion: CHAT_PROMPT_VERSION }] : [userMsg],
-      { memoryOff },
+      { memoryOff, wipes },
     );
+    if (wipeCount() !== wipes) return;
     // Swap the live rows for saved ones only once they've loaded: no flicker.
     const [{ queryClient }, { chatMessagesQuery }] = await Promise.all([import('@/lib/query-client'), import('@/lib/query-keys')]);
     await queryClient.refetchQueries({ queryKey: chatMessagesQuery(threadUuid).queryKey }).catch(() => undefined);
@@ -168,6 +172,7 @@ export async function executeChatTurn(input: ChatTurnInput): Promise<void> {
       onParts(live);
     }
 
+    if (wipeCount() !== wipes) return;
     const parts = [...live, ...sourcesFor(live)];
     void memoryDb.touchMemoryFacts(usedFacts).catch(() => undefined);
     void recordTurn({

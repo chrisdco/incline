@@ -39,6 +39,7 @@ import {
   weekdayMon1,
 } from '@/db/queries';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
 import { setCachedSession, TABLES } from '@/lib/query-keys';
 import { RecordUnavailable } from '@/components/common/record-unavailable';
 import { SCREEN_CONTENT } from '@/lib/layout';
@@ -51,6 +52,13 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // (React Compiler can't lower it inside try/catch).
 function isActiveProgram(active: Awaited<ReturnType<typeof getActiveProgramState>>, programId: number): boolean {
   return active?.programId === programId;
+}
+
+/** Stops the active plan and gives back what it was, for Undo. */
+async function stopActivePlan() {
+  const previous = await getActiveProgramState();
+  await clearActiveProgram();
+  return previous;
 }
 
 export default function ProgramDetailScreen() {
@@ -148,7 +156,8 @@ export default function ProgramDetailScreen() {
   const startNewAndDiscard = async () => {
     setConflictOpen(false);
     if (session) {
-      await discardOpenWorkout(session.id);
+      const { id } = session;
+      if (!(await writeOrSay(toast, 'Could not discard workout', 'program.discard', () => discardOpenWorkout(id)))) return;
       clear();
     }
     if (pendingStart) await doStart(pendingStart.templateId, pendingStart.name);
@@ -158,10 +167,13 @@ export default function ProgramDetailScreen() {
   // Starting (or restarting) asks which day: weeks run from it (PLANS.md §4a).
   const [startOpen, setStartOpen] = useState(false);
 
+  const undoActive = async (previous: Awaited<ReturnType<typeof stopActivePlan>>) => {
+    if (await writeOrSay(toast, 'Could not undo', 'program.undo', () => restoreActiveProgram(previous))) void load();
+  };
+
   const stop = async () => {
-    const previous = await getActiveProgramState();
-    const ok = await clearActiveProgram().then(() => true, () => false);
-    if (!ok) {
+    const previous = await stopActivePlan().catch(() => undefined);
+    if (previous === undefined) {
       toast({ title: 'Could not update the plan', variant: 'destructive' });
       return;
     }
@@ -170,7 +182,7 @@ export default function ProgramDetailScreen() {
     toast({
       title: 'Plan stopped',
       variant: 'info',
-      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => setIsActive(true)) },
+      action: { label: 'Undo', onPress: () => void undoActive(previous) },
     });
   };
 
@@ -192,7 +204,7 @@ export default function ProgramDetailScreen() {
     toast({
       title,
       variant: 'success',
-      action: { label: 'Undo', onPress: () => void restoreActiveProgram(previous).then(() => void load()) },
+      action: { label: 'Undo', onPress: () => void undoActive(previous) },
     });
   };
 

@@ -118,7 +118,7 @@ export interface LogRow {
   notes: string;
   /** 022: gyms.uuid; absent on rows read before the migration. */
   gym_uuid?: string | null;
-  /** 035: who sees this one; null = Privacy. */
+  /** 036: who sees this one; null = Privacy. */
   audience?: string | null;
   uuid: string | null;
   deleted_at: number | null;

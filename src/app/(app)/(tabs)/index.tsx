@@ -39,6 +39,7 @@ import { useNowMs } from '@/hooks/use-day-clock';
 import { useHaptics } from '@/hooks/use-haptics';
 import { startWorkout, deleteWorkout, createTemplateFromWorkoutLog } from '@/db/queries';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
+import { writeOrSay } from '@/lib/write-or-say';
 import { setCachedSession } from '@/lib/query-keys';
 import { formatFullDate } from '@/db/calc';
 import { FeedHeader, FeedStatus, homeRowKey, useHomeFeed, type HomeRow } from '@/components/home/friends-feed';
@@ -537,12 +538,11 @@ export default function HomeScreen() {
           <>
             <Button variant="outline" onPress={() => setDeleteId(null)}>Cancel</Button>
             <Button variant="destructive" onPress={async () => {
-              if (deleteId !== null) {
-                await deleteWorkout(deleteId);
-                feed.refresh();
-                setDeleteId(null);
-                toast({ title: 'Workout deleted', variant: 'info' });
-              }
+              if (deleteId === null) return;
+              if (!(await writeOrSay(toast, 'Could not delete workout', 'home.delete-workout', () => deleteWorkout(deleteId)))) return;
+              feed.refresh();
+              setDeleteId(null);
+              toast({ title: 'Workout deleted', variant: 'info' });
             }}>Delete</Button>
           </>
         }
