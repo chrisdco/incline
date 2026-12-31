@@ -3,9 +3,8 @@ import { NextResponse } from "next/server";
 
 import { DEMO } from "@/lib/demo/flag";
 
-// The share image too (link previews are fetched signed out), and the
-// privacy policy (Play Console links to it).
-const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/join(.*)", "/opengraph-image(.*)", "/privacy", "/changelog"]);
+// The privacy policy too (Play Console links to it).
+const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/join(.*)", "/privacy", "/changelog"]);
 
 // "/" is public: signed out it's the landing page, signed in the dashboard.
 // Other signed-out visits go to our own /sign-in, not Clerk's hosted page.
