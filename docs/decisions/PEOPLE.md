@@ -62,14 +62,16 @@ and tries again next time. Invites live in Clerk, not in a table of ours.
 **Live since 2026-12-17: asking, accepting, sharing and ending**
 (`supabase/relationships.sql`, rules in `src/contracts/people/coach.ts`).
 
-- Only scopes that do something are offered: `view_training` (on to start
-  with) and `view_friction` (off). `edit_plans` and `message` join the list
-  when they work, and nobody gets them without switching them on.
+- Four scopes: `view_training` (on to start with), `view_friction`,
+  `edit_plans` and `message` (each off until switched on). One switch is sent
+  at a time, so an older app never removes a scope it doesn't know.
+- One coach per person. A second may ask, and can be accepted once the first
+  has stopped.
 - What a coach reads goes through a list of allowed fields
   (`shapeCoachTraining`), so body weight, notes and steps can't leak when the
   training summary grows. Each read checks the link again.
-- The friend answers on the phone or the web. The coach's side is the web
-  person page. Both sides write through functions that check who is asking.
+- The friend answers on the phone or the web. The coach's side is
+  Coaching on the web (`coach.others`, the owner's only for now). Both sides write through functions that check who is asking.
 - After a no, or after the friend ends it, the coach can't ask again for 7 days.
 - Not yet: hiding a single workout from a coach. It needs a synced column, so
   the invite doesn't promise it.
