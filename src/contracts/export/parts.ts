@@ -1,4 +1,5 @@
 /** What a download of your own data holds, shared by the app and the web. */
+import { parseMyMedia, photoPath, MEDIA_KINDS, type MediaKind } from '../social/media';
 import { parsePeople, type PeopleList } from '../social/people';
 
 export interface ExportFriend {
@@ -13,7 +14,23 @@ export interface ExportComment {
   from?: string | null;
   workout?: string;
 }
-export type ExportFriends = Record<PeopleList, ExportFriend[]> & { commentsWritten: ExportComment[]; commentsReceived: ExportComment[] };
+/** A link to the picture itself, good for a week from the download. */
+export interface ExportPhoto {
+  kind: MediaKind;
+  link: string;
+}
+export const EXPORT_PHOTO_SECONDS = 7 * 24 * 3600;
+
+/** My photo and banner. `sign` turns files into links, in the same order. */
+export async function readPhotos(mine: unknown, sign: (paths: string[]) => Promise<(string | null)[]>): Promise<ExportPhoto[]> {
+  const media = parseMyMedia(mine);
+  const kinds = MEDIA_KINDS.filter((k) => media?.[k]);
+  if (!media || !kinds.length) return [];
+  const links = await sign(kinds.map((k) => photoPath(media[k]!)));
+  return kinds.flatMap((kind, i) => (links[i] ? [{ kind, link: links[i]! }] : []));
+}
+
+export type ExportFriends = Record<PeopleList, ExportFriend[]> & { commentsWritten: ExportComment[]; commentsReceived: ExportComment[]; photos?: ExportPhoto[] };
 
 export const EXPORT_FRIEND_LISTS: readonly PeopleList[] = ['following', 'followers', 'requests', 'blocked'];
 
@@ -23,16 +40,17 @@ export const NO_FRIENDS: ExportFriends = { following: [], followers: [], request
  * Only what the lists show: a username and a name, never anything of the other person's training. And the
  * comments I wrote, and those under my workouts (`comments_export`).
  */
-export async function readFriends(list: (kind: PeopleList) => Promise<unknown>, comments: () => Promise<unknown>): Promise<ExportFriends> {
-  const [said, ...lists] = await Promise.all([
+export async function readFriends(list: (kind: PeopleList) => Promise<unknown>, comments: () => Promise<unknown>, photos: () => Promise<ExportPhoto[]> = async () => []): Promise<ExportFriends> {
+  const [pictures, said, ...lists] = await Promise.all([
+    photos(),
     comments() as Promise<{ written?: ExportComment[]; received?: ExportComment[] } | null>,
     ...EXPORT_FRIEND_LISTS.map(async (kind) => [kind, parsePeople(await list(kind)).map((p) => ({ username: p.handle, name: p.name }))] as const),
   ]);
-  return { ...NO_FRIENDS, ...Object.fromEntries(lists), commentsWritten: said?.written ?? [], commentsReceived: said?.received ?? [] };
+  return { ...NO_FRIENDS, ...Object.fromEntries(lists), commentsWritten: said?.written ?? [], commentsReceived: said?.received ?? [], ...(pictures.length ? { photos: pictures } : null) };
 }
 
 export function countFriends(friends: ExportFriends): number {
-  return EXPORT_FRIEND_LISTS.reduce((n, kind) => n + friends[kind].length, 0) + friends.commentsWritten.length + friends.commentsReceived.length;
+  return EXPORT_FRIEND_LISTS.reduce((n, kind) => n + friends[kind].length, 0) + friends.commentsWritten.length + friends.commentsReceived.length + (friends.photos?.length ?? 0);
 }
 
 /**

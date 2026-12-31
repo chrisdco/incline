@@ -17,6 +17,7 @@ import type { UserProfile } from '@/db/types';
  */
 export function ProfileHeader({
   profile,
+  photos,
   own,
   showGoal,
   mood,
@@ -26,6 +27,8 @@ export function ProfileHeader({
   onClaimHandle,
 }: {
   profile: UserProfile;
+  /** What shows: mine may be newer than, or only be, the one online. */
+  photos: { avatar: string | null; banner: string | null };
   /** Own view: Tilt, claim prompt and the privacy chip. */
   own: boolean;
   showGoal: boolean;
@@ -39,8 +42,8 @@ export function ProfileHeader({
   return (
     <View>
       <View className="h-28 overflow-hidden rounded-2xl bg-surface2">
-        {profile.bannerUrl ? (
-          <Image source={{ uri: profile.bannerUrl }} className="h-full w-full" resizeMode="cover" accessibilityIgnoresInvertColors />
+        {photos.banner ? (
+          <Image source={{ uri: photos.banner }} className="h-full w-full" resizeMode="cover" accessibilityIgnoresInvertColors />
         ) : (
           <View className="absolute bottom-0 right-2 opacity-10">
             <InclineMark size={96} />
@@ -56,7 +59,7 @@ export function ProfileHeader({
         accessibilityRole={onAvatarPress ? 'button' : 'image'}
         accessibilityLabel={onAvatarPress ? 'Change profile photo' : `${name}'s photo`}
         className="-mt-10 ml-4 self-start rounded-full border-4 border-background">
-        <InitialsAvatar name={profile.name} uri={profile.avatarUrl} size={80} />
+        <InitialsAvatar name={profile.name} uri={photos.avatar} size={80} />
       </Pressable>
 
       <View className="mt-2 flex-row items-center gap-1.5">

@@ -207,6 +207,8 @@ describe('resetUserData (the one reset path)', () => {
     expect(calls).toEqual([
       'queryClient.clear',
       'files:file:///tmp/workout-photos',
+      'files:file:///tmp/avatars',
+      'files:file:///tmp/banners',
       'activeWorkout.clear',
       'ai.reset',
       'prefs.reset:keepDevice=true',

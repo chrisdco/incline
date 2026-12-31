@@ -1003,6 +1003,9 @@ async function syncOnce(
     void import('@/lib/friends-outbox')
       .then((m) => m.sendWaitingFriends(client, opts.userId))
       .catch(() => null);
+    void import('@/lib/profile-media-outbox')
+      .then((m) => m.sendMedia(opts.userId, m.mediaServer(client)))
+      .catch(() => null);
     // Lazy: the recorder pulls in React Native, which the data-layer tests can't load.
     void import('@/lib/telemetry/events')
       .then((m) => m.uploadAppEvents(client, opts.userId))

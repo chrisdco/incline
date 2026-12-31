@@ -11,13 +11,13 @@
 export function fakeFriends(on) {
   const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
   const me = { on, handle: 'sam_lifts', findable: true, share_older: false, comments: true };
-  const mia = { handle: 'mia_moves', name: 'Mia Holt', account: 'private', mine: 'none', theirs: 'requested', blocked: false };
-  const leo = { handle: 'leo.lifts', name: 'Leo Brandt', account: 'public', mine: 'none', theirs: 'none', blocked: false };
+  const mia = { handle: 'mia_moves', name: 'Mia Holt', photo: 'aaaaaaaa-0000-4000-8000-000000000003', account: 'private', mine: 'none', theirs: 'requested', blocked: false };
+  const leo = { handle: 'leo.lifts', name: 'Leo Brandt', photo: 'aaaaaaaa-0000-4000-8000-000000000001', account: 'public', mine: 'none', theirs: 'none', blocked: false };
   const all = [mia, leo];
   const count = (f) => all.filter(f).length;
   const state = () => ({ ...me, requests: count((p) => p.theirs === 'requested'), followers: count((p) => p.theirs === 'following'), following: count((p) => p.mine === 'following') });
   const lifts = [['Barbell Back Squat', 4, 100, 5], ['Romanian Deadlift', 3, 80, 8], ['Leg Press', 3, 160, 10], ['Leg Curl', 3, 45, 12], ['Standing Calf Raise', 4, 60, 12], ['Plank', 2, null, null]];
-  const workouts = [['Leg day', 1], ['Leg day', 4]].map(([name, ago], i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, handle: leo.handle, person: leo.name, name, started_at: day(ago), minutes: 62, volume: 9840, likes: i ? 0 : 3, liked: false, comments: i ? 0 : 2, exercises: lifts.map(([n, sets, weight, reps]) => ({ name: n, sets, weight, reps })) }));
+  const workouts = [['Leg day', 1], ['Leg day', 4]].map(([name, ago], i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, handle: leo.handle, person: leo.name, photo: leo.photo, name, started_at: day(ago), minutes: 62, volume: 9840, likes: i ? 0 : 3, liked: false, comments: i ? 0 : 2, exercises: lifts.map(([n, sets, weight, reps]) => ({ name: n, sets, weight, reps })) }));
   const full = (w) => ({ ...w, exercises: w.exercises.map((e) => ({ ...e, list: Array.from({ length: e.sets }, () => ({ kind: 'working', weight: e.weight ?? 0, reps: e.reps ?? 1 })) })) });
   // Under Leo's newest workout, and under every one of mine. Everyone blocked is left out.
   const said = [
@@ -31,7 +31,7 @@ export function fakeFriends(on) {
       const w = workouts.find((x) => x.id === args.p_workout);
       if (w && leo.mine !== 'following') return null;
       const open = me.comments && !off.has(args.p_workout);
-      const items = under(args.p_workout).map((c) => ({ id: c.id, thread: c.thread, thread_at: day(said.find((x) => x.id === (c.thread ?? c.id))?.ago ?? c.ago), handle: c.p?.handle ?? me.handle, name: c.p?.name ?? 'Sam', mine: !c.p, text: c.text, at: day(c.ago), likes: c.likes, liked: c.liked }));
+      const items = under(args.p_workout).map((c) => ({ id: c.id, thread: c.thread, thread_at: day(said.find((x) => x.id === (c.thread ?? c.id))?.ago ?? c.ago), handle: c.p?.handle ?? me.handle, name: c.p?.name ?? 'Sam', photo: c.p?.photo ?? null, mine: !c.p, text: c.text, at: day(c.ago), likes: c.likes, liked: c.liked }));
       return { workout: w?.name ?? 'My workout', handle: w ? leo.handle : me.handle, person: w ? leo.name : 'Sam', mine: !w, open: w ? true : open, all_off: !w && !me.comments, items: w || open ? items : [] };
     }
     if (fn === 'comments_add') {
@@ -56,6 +56,7 @@ export function fakeFriends(on) {
       else off.add(args.p_workout);
       return true;
     }
+    if (fn === 'media_mine') return { avatar: null, banner: null };
     if (fn === 'comments_export') return { written: [], received: [] };
     if (fn === 'social_like') {
       const w = workouts.find((x) => x.id === args.p_id);
@@ -81,7 +82,7 @@ export function fakeFriends(on) {
     if (fn === 'social_list') return all.filter((x) => (args.p_kind === 'requests' ? x.theirs === 'requested' : args.p_kind === 'followers' ? x.theirs === 'following' : x.mine === 'following'));
     if (!p) return null;
     const open = p.mine === 'following';
-    if (fn === 'social_person') return { ...p, bio: p === leo ? 'Legs twice a week, always.' : '', goal: open ? 'gain_strength' : null, workouts: open ? 2 : null, followers: open ? 12 : null, following: open ? 9 : null };
+    if (fn === 'social_person') return { ...p, banner: p === leo ? 'aaaaaaaa-0000-4000-8000-000000000002' : null, bio: p === leo ? 'Legs twice a week, always.' : '', goal: open ? 'gain_strength' : null, workouts: open ? 2 : null, followers: open ? 12 : null, following: open ? 9 : null };
     if (fn === 'social_workouts' || fn === 'social_feed') return open ? workouts : [];
     if (fn === 'social_follow') return (p.mine = p.account === 'public' ? 'following' : 'requested');
     if (fn === 'social_answer') p.theirs = args.p_accept ? 'following' : 'none';

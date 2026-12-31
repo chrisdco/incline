@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
 
@@ -27,7 +28,7 @@ function colorForName(name: string): string {
   return COLORS[Math.abs(hash) % COLORS.length];
 }
 
-/** Avatar with image support, falling back to colored initials. */
+/** A photo over coloured initials: they show while it loads, and stay when it can't. */
 export function InitialsAvatar({
   name,
   uri,
@@ -39,6 +40,7 @@ export function InitialsAvatar({
   size?: number;
   className?: string;
 }) {
+  const [broken, setBroken] = useState<string | null>(null);
   const initials = name
     .trim()
     .split(/\s+/)
@@ -47,21 +49,6 @@ export function InitialsAvatar({
     .join('') || '?';
   const bgColor = colorForName(name || 'A');
 
-  if (uri) {
-    return (
-      <Image
-        source={{ uri }}
-        contentFit="cover"
-        transition={150}
-        cachePolicy="memory-disk"
-        className={className}
-        // expo-image ignores NativeWind's rounded-* class, so the radius is
-        // set inline; without it photos rendered square.
-        style={{ width: size, height: size, borderRadius: size / 2 }}
-      />
-    );
-  }
-
   return (
     <View
       className={cn('items-center justify-center rounded-full', className)}
@@ -69,6 +56,19 @@ export function InitialsAvatar({
       <Text className="font-semibold text-white" style={{ fontSize: size * 0.4 }}>
         {initials}
       </Text>
+      {uri && uri !== broken ? (
+        <Image
+          source={{ uri }}
+          contentFit="cover"
+          transition={150}
+          cachePolicy="memory-disk"
+          recyclingKey={uri}
+          onError={() => setBroken(uri)}
+          // expo-image ignores NativeWind's rounded-* class, so the radius is
+          // set inline; without it photos rendered square.
+          style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2 }}
+        />
+      ) : null}
     </View>
   );
 }

@@ -71,6 +71,14 @@ create table if not exists public.comment_likes (
 );
 create index if not exists comment_likes_user_idx on public.comment_likes (user_id, created_at desc);
 -- Workouts whose owner turned comments off; a setting for all is in social_settings.
+-- The file in use as someone's photo or banner; the files and who loads them are in social-media.sql.
+create table if not exists public.profile_media (
+  user_id text not null,
+  kind text not null check (kind in ('avatar', 'banner')),
+  name uuid not null unique,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, kind)
+);
 -- Every id a phone ever got in. A comment deleted here never comes back from a phone that missed the answer, and
 -- deleting doesn't make room for more.
 create table if not exists public.comment_ids (
@@ -111,8 +119,9 @@ alter table public.workout_comments enable row level security;
 alter table public.comment_likes enable row level security;
 alter table public.workout_comments_off enable row level security;
 alter table public.comment_ids enable row level security;
+alter table public.profile_media enable row level security;
 revoke all on public.social_settings, public.follows, public.blocks, public.person_reports, public.workout_likes,
-  public.workout_comments, public.comment_likes, public.workout_comments_off, public.comment_ids from anon, authenticated;
+  public.workout_comments, public.comment_likes, public.workout_comments_off, public.comment_ids, public.profile_media from anon, authenticated;
 
 -- ---------- rules ----------
 
@@ -244,6 +253,16 @@ as $$
     from follows where from_user = p_from and to_user = p_to), 'none');
 $$;
 
+create or replace function public.social_photo(p_user text, p_kind text default 'avatar')
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select name from profile_media where user_id = p_user and kind = p_kind;
+$$;
+
 create or replace function public.social_card(p_me text, p_user text)
 returns jsonb
 language sql
@@ -252,6 +271,7 @@ security definer
 set search_path = public
 as $$
   select jsonb_build_object('handle', p.handle, 'name', left(p.name, 40), 'account', p.account_visibility,
+    'photo', case when social_viewer_of(p_me, p_user) is not null then social_photo(p_user) end,
     'mine', social_state(p_me, p_user),
     -- Only a request I can still answer; my own no is over for me.
     'theirs', coalesce((select case status when 'active' then 'following' when 'pending' then 'requested' end
@@ -361,6 +381,7 @@ begin
   v_counts := social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'connections'));
   return social_card(v_me, v_id) || jsonb_build_object(
     'bio', v_p.bio,
+    'banner', social_photo(v_id, 'banner'),
     'goal', case when social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'goal')) then v_p.goal end,
     -- A number when workouts are shared, or when single ones are.
     'workouts', (select case when count(*) > 0 or social_can_see(v_as, v_p.account_visibility, social_audience(v_p.visibility, 'workouts')) then count(*) end
@@ -471,7 +492,7 @@ as $$
     where e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
     group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'name', l.name, 'started_at', l.at,
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'photo', social_photo(l.user_id), 'name', l.name, 'started_at', l.at,
       'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.volume, 0),
       'likes', (select count(*) from workout_likes k where k.workout_id = l.id),
       'liked', exists (select 1 from workout_likes k where k.workout_id = l.id and k.user_id = p_me),

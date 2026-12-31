@@ -1,4 +1,4 @@
--- Friends as four people, checked against the real functions (supabase/social.sql, social-comments.sql).
+-- Friends as four people, checked against the real functions (supabase/social.sql, social-comments.sql, social-media.sql).
 -- Everything rolls back. Raises on the first wrong answer, so "ok" means all passed:
 --   npx supabase db query --project-ref <ref> --linked -f supabase/tests/social-access.sql
 begin;
@@ -139,7 +139,7 @@ begin
   perform pg_temp.act_as('user_soc_ann');
   foreach stmt in array array[
     'select * from workout_likes', 'select * from workout_comments', 'insert into workout_comments (id, workout_id, user_id, body) values (gen_random_uuid(), gen_random_uuid(), ''user_soc_ann'', ''x'')',
-    'select * from comment_likes', 'select * from comment_ids', 'select * from workout_comments_off', 'select * from comments_seen(''user_soc_ben'', gen_random_uuid())', 'select comments_note(''user_soc_ben'', ''user_soc_ann'', gen_random_uuid(), false, true)', 'select * from social_comment_counts(''user_soc_ben'', ''{}'')', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
+    'select * from comment_likes', 'select * from profile_media', 'select social_photo(''user_soc_ben'')', 'select * from media_files(''user_soc_ben'')', 'select * from comment_ids', 'select * from workout_comments_off', 'select * from comments_seen(''user_soc_ben'', gen_random_uuid())', 'select comments_note(''user_soc_ben'', ''user_soc_ann'', gen_random_uuid(), false, true)', 'select * from social_comment_counts(''user_soc_ben'', ''{}'')', 'insert into workout_likes values (gen_random_uuid(), ''user_soc_ann'')', 'select * from follows', 'select * from blocks', 'select * from person_reports', 'select * from social_settings',
     'insert into follows (from_user, to_user, status) values (''user_soc_ann'', ''user_soc_ben'', ''active'')',
     'select social_card(''user_soc_ann'', ''user_soc_ben'')', 'select social_user(''zz_soc_ben'')', 'select social_viewer(''a'', ''b'')', 'select social_viewer_of(''a'', ''b'')',
     'select social_state(''a'', ''b'')', 'select * from social_logs(''user_soc_ben'', ''user_soc_ben'')',
@@ -490,6 +490,72 @@ begin
     set local role authenticated;
     perform pg_temp.act_as('user_soc_ann');
     perform pg_temp.want('comments signed in, none left', comments_list(w_new) ->> 'items', '[]');
+  end;
+
+  -- Photos. Ben's loads for Ann until he blocks her or staff take it down; Dan isn't in Friends and gets nothing.
+  declare
+    m1 uuid := gen_random_uuid(); m2 uuid := gen_random_uuid();
+  begin
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('nothing uploaded yet', media_set('avatar', m1)::text, null);
+    insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', m1 || '.jpg', 'user_soc_ben');
+    perform pg_temp.want('photo set', media_set('avatar', m1)::text, '[]');
+    perform pg_temp.want('one file, one use', media_set('banner', m1)::text, null);
+    refused := false;
+    begin insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', 'user_soc_ben/x.jpg', 'user_soc_ben');
+    exception when insufficient_privilege then refused := true; end;
+    if not refused then raise exception 'a file name can say anything'; end if;
+
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('ann is told which', social_person('zz_soc_ben') ->> 'photo', m1::text);
+    perform pg_temp.want('on the card', social_feed() -> 0 ->> 'photo', m1::text);
+    perform pg_temp.want('ann loads it', (select count(*)::text from storage.objects where name = m1 || '.jpg'), '1');
+    perform pg_temp.want('not hers to use', media_set('avatar', m1)::text, null);
+    perform pg_temp.want('staff only', coalesce(media_of('user_soc_ben')::text, '') || media_take_down('user_soc_ben', 'avatar')::text, 'false');
+    perform pg_temp.act_as(null);
+    perform pg_temp.want('signed out loads nothing', (select count(*)::text from storage.objects where bucket_id = 'profile-media'), '0');
+
+    perform pg_temp.act_as('user_soc_ben');
+    insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', m2 || '.jpg', 'user_soc_ben');
+    perform pg_temp.want('the replaced one is to be removed', media_set('avatar', m2)::text, format('["%s.jpg"]', m1));
+    perform pg_temp.act_as('user_soc_ann');
+    perform pg_temp.want('the old one is closed', (select count(*)::text from storage.objects where name = m1 || '.jpg'), '0');
+    begin
+      perform pg_temp.act_as('user_soc_ben');
+      perform social_block('zz_soc_ann');
+      perform pg_temp.act_as('user_soc_ann');
+      perform pg_temp.want('blocked: closed', (select count(*)::text from storage.objects where bucket_id = 'profile-media'), '0');
+      raise exception 'undo the block';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the block' then raise; end if;
+    end;
+    begin
+      perform pg_temp.act_as('user_soc_ben');
+      perform social_set(false);
+      perform pg_temp.act_as('user_soc_ann');
+      perform pg_temp.want('friends off: closed', (select count(*)::text from storage.objects where bucket_id = 'profile-media'), '0');
+      raise exception 'undo the switch';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the switch' then raise; end if;
+    end;
+    reset role;
+    insert into account_access (user_id, tier, status) values ('user_soc_dan', 'staff', 'active') on conflict (user_id) do update set tier = 'staff', status = 'active';
+    set local role authenticated;
+    perform pg_temp.act_as('user_soc_dan');
+    perform pg_temp.want('staff see it', media_of('user_soc_ben') ->> 'avatar', m2::text);
+    perform pg_temp.want('taken down', media_take_down('user_soc_ben', 'avatar')::text, 'true');
+    perform pg_temp.act_as('user_soc_ben');
+    perform pg_temp.want('gone for him too', media_mine() ->> 'avatar', null);
+    perform pg_temp.want('and he is told', (select count(*)::text from inbox_items where kind = 'photo_removed'), '1');
+    for n in 1..10 loop insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', gen_random_uuid() || '.jpg', 'user_soc_ben'); end loop;
+    refused := false;
+    begin insert into storage.objects (bucket_id, name, owner_id) values ('profile-media', gen_random_uuid() || '.jpg', 'user_soc_ben');
+    exception when insufficient_privilege then refused := true; end;
+    if not refused then raise exception 'no end to uploads'; end if;
+    reset role;
+    delete from account_access where user_id = 'user_soc_dan';
+    delete from inbox_items where kind = 'photo_removed' and user_id = 'user_soc_ben';
+    set local role authenticated;
   end;
 
   -- Ben shares older ones too, then hides workouts altogether.

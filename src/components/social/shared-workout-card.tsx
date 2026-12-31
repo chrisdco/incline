@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { CommentButton } from '@/components/social/comments';
 import { LikeButton } from '@/components/social/likes';
-import { InitialsAvatar } from '@/components/common/initials-avatar';
+import { PersonAvatar } from '@/components/social/person-avatar';
 import { Body, Caption, Text } from '@/components/common/text';
 import { Num, splitUnit, StatBlock } from '@/components/layout';
 import { Tappable } from '@/components/ui/tappable';
@@ -85,7 +85,7 @@ export function WorkoutPerson({ workout, when }: { workout: SharedWorkout; when:
       accessibilityRole="button"
       accessibilityLabel={`${workout.person}. Open profile`}
       className="min-h-11 flex-row items-center gap-3">
-      <InitialsAvatar name={workout.person} size={40} />
+      <PersonAvatar name={workout.person} photo={workout.photo} size={40} />
       <View className="min-w-0 flex-1">
         <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
           {workout.person}

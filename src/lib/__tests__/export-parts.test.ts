@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countFriends, readAllRows, readFriends } from '@/contracts/export/parts';
+import { countFriends, readAllRows, readFriends, readPhotos } from '@/contracts/export/parts';
 import { readEverything, setsCsv } from '../../../web/src/lib/export-data';
 
 /** A server like PostgREST: at most `cap` rows per request, and no word about the rest. */
@@ -68,6 +68,13 @@ describe('a download of your own data', () => {
     const csv = setsCsv(all).split('\n');
     expect(csv).toHaveLength(37);
     expect(csv[1]).toContain('"Push, A",2026-12-01,bench,60,8,true,working');
+  });
+
+  it('my photo comes along as a link; none, no question asked', async () => {
+    const id = '3f2b8c1e-0000-4000-8000-000000000001';
+    const sign = async (paths: string[]) => paths.map((p) => `https://x/${p}`);
+    expect(await readPhotos({ avatar: null, banner: id }, sign)).toEqual([{ kind: 'banner', link: `https://x/${id}.jpg` }]);
+    expect(await readPhotos({ avatar: null, banner: null }, async () => Promise.reject(new Error('asked')))).toEqual([]);
   });
 
   it('one part that fails stops the download instead of leaving a gap', async () => {

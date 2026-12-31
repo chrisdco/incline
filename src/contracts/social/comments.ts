@@ -3,6 +3,7 @@
  * they are read in and the words around them. Who may read or write is the
  * server's (supabase/social-comments.sql).
  */
+import { parsePhoto } from './media';
 
 /** Mirrored in supabase/social-comments.sql. */
 export const COMMENT_MAX = 500;
@@ -17,6 +18,7 @@ export interface Comment {
   threadAt: number;
   handle: string;
   name: string;
+  photo?: string | null;
   mine: boolean;
   text: string;
   at: number;
@@ -124,6 +126,7 @@ export function parseCommentPage(value: unknown): CommentPage | null {
       threadAt: Number.isNaN(began) ? at : began,
       handle: c.handle,
       name: text(c.name, `@${c.handle}`),
+      photo: parsePhoto(c.photo),
       mine: c.mine === true,
       text: c.text,
       at,

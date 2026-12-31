@@ -33,6 +33,7 @@ export const WALKS = {
     await me.tap('Open profile');
     await me.see('Legs twice a week');
     await me.see('shares workouts with followers');
+    if ((await me.page.locator('img[src^="data:image/svg"]').count()) < 2) throw new Error('no photo and banner on the profile');
     await me.shot('before');
     await me.tap('Follow, Leo Brandt');
     await me.see('100 kg × 5');

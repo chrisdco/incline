@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { supabaseForUser } from "@/lib/supabase";
+import { MEDIA_BUCKET, MEDIA_KINDS, parseMyMedia, photoPath, type MediaKind } from "../../../src/contracts/social/media";
 import { REPORT_REASONS } from "../../../src/contracts/social/people";
 
 export interface PersonReport {
@@ -28,6 +29,24 @@ export async function getReports(person: string): Promise<PersonReport[] | null>
 export async function removeReportedAction(report: string, person: string): Promise<boolean> {
   const { supabase } = await supabaseForUser();
   const { data, error } = await supabase.rpc("comments_remove_reported", { p_report: report });
+  if (!error) revalidatePath(`/admin/people/${person}`);
+  return !error && data === true;
+}
+
+/** Their photo and banner, for ten minutes. The database answers only the owner and staff. */
+export async function getPersonPhotos(person: string): Promise<{ kind: MediaKind; url: string }[]> {
+  const { supabase } = await supabaseForUser();
+  const { data } = await supabase.rpc("media_of", { p_user: person });
+  const media = parseMyMedia(data);
+  const kinds = MEDIA_KINDS.filter((k) => media?.[k]);
+  if (!media || !kinds.length) return [];
+  const { data: links } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(kinds.map((k) => photoPath(media[k]!)), 600);
+  return kinds.flatMap((kind, i) => (links?.[i]?.signedUrl ? [{ kind, url: links[i].signedUrl }] : []));
+}
+
+export async function removePhotoAction(person: string, kind: MediaKind): Promise<boolean> {
+  const { supabase } = await supabaseForUser();
+  const { data, error } = await supabase.rpc("media_take_down", { p_user: person, p_kind: kind });
   if (!error) revalidatePath(`/admin/people/${person}`);
   return !error && data === true;
 }

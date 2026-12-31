@@ -25,7 +25,7 @@ export async function bindLocalAccount(clerkUserId: string): Promise<{ switched:
 /**
  * Local changes a wipe would destroy: outbox rows plus photo uploads and
  * cloud deletes still queued (downloads are re-derivable from the cloud, so
- * they don't count), and messages and comments not sent yet. Sign-out and account switch ask before losing these.
+ * they don't count), and messages, comments and a new profile photo not sent yet. Sign-out and account switch ask before losing these.
  */
 export async function pendingLocalChanges(): Promise<number> {
   const db = await openDatabase();
@@ -39,7 +39,9 @@ export async function pendingLocalChanges(): Promise<number> {
   const { useFriends } = await import('@/store/friends-store');
   // A refused one is not counted: Home said so, and no sync will ever send it.
   const comments = useFriends.getState().waiting.filter((c) => !c.refused).length;
-  return (row?.outbox ?? 0) + (row?.blobs ?? 0) + (row?.messages ?? 0) + comments;
+  const { useMedia } = await import('@/store/media-store');
+  const photos = Object.keys(useMedia.getState().wanted).length;
+  return (row?.outbox ?? 0) + (row?.blobs ?? 0) + (row?.messages ?? 0) + comments + photos;
 }
 
 /**

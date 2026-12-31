@@ -125,6 +125,14 @@ async function walkNext() {
     const context = await browser.newContext({ viewport: { width: 412, height: 880 } });
     // No screen to keep awake here; refusing would put an error panel over the app.
     await context.addInitScript(() => Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => ({ release: async () => {}, addEventListener() {} }) } }));
+    // Leo's photo and banner are drawn here; Mia's never loads, so her initials have to show.
+    await context.addInitScript(() => {
+      const svg = (w, h, inner) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${inner}</svg>`)}`;
+      globalThis.walkPhoto = (id) =>
+        id.endsWith('1') ? svg(100, 100, '<rect width="100" height="100" fill="#c9b79c"/><circle cx="50" cy="40" r="18" fill="#5b4636"/><ellipse cx="50" cy="95" rx="34" ry="32" fill="#2f4858"/>')
+        : id.endsWith('2') ? svg(300, 100, '<rect width="300" height="100" fill="#33658a"/><path d="M0 100 80 30l60 50 60-60 100 80z" fill="#1f3f57"/>')
+        : 'http://127.0.0.1:1/never.jpg';
+    });
     const person = new Person(await context.newPage(), `http://127.0.0.1:${FRONT}`, join(out, name));
     try {
       await WALKS[name](person);

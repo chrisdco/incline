@@ -16,6 +16,7 @@ import {
 } from '@/db/queries';
 import { useSettings } from '@/store/settings-store';
 import { useProfile } from '@/hooks/use-data';
+import { useMyPhotos } from '@/lib/profile-media';
 import { useToast } from '@/components/ui/toast';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { parseDayParam } from '@/lib/route-params';
@@ -32,6 +33,7 @@ export default function DayScreen() {
   const { toast } = useToast();
   const unit = useSettings((s) => s.unit);
   const { data: profile } = useProfile();
+  const myPhotos = useMyPhotos(profile);
   const [state, setState] = useState<{ ms: number; items: FeedWorkoutLog[] | null }>({ ms: dayMs, items: null });
   const [menuLog, setMenuLog] = useState<FeedWorkoutLog | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -105,7 +107,7 @@ export default function DayScreen() {
               log={item}
               unit={unit}
               profileName={profile?.name?.trim() || 'Athlete'}
-              avatarUrl={profile?.avatarUrl}
+              avatarUrl={myPhotos.avatar}
               onMenuPress={() => setMenuLog(item)}
             />
           )}
