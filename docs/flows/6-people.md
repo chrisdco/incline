@@ -12,7 +12,11 @@ Must hold: nothing finished is ever lost, whichever phone was offline.
 Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /inbox, /messages/index, /messages/[id]
 - [test] Body data and photos stay private unless changed · test: defaults keep body data and photos to the owner
 - [walk] A new account never meets AI: not in setup, settings, search or news, nor by an old link · walk: no-ai · walk: no-ai-links
-- [gap] Inviting a coach, being seen and ending it needs two accounts: never walked start to end
+- [walk] Answer a coach's invite, choose what they can do, change one switch later · walk: coach
+- [walk] A second coach can ask, but only one can coach at a time · walk: coach
+- [test] The coach sees who needs something first, and when a phone last synced · test: puts whoever needs something first, then the last to train
+- [gap] The server rules (one coach, one switch at a time, only the person coached changes one) are tested by hand with `supabase/tests/coach-access.sql`, not on every push
+- [gap] Inviting, being seen and ending it with two real accounts: never walked start to end
 
 ## Friends
 Screens: /people, /people/[handle], /people/list/[kind], /people/workout/[id], /people/save/[id], /comments/[id]
