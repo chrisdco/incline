@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { FeatureGate } from '@/components/common/feature-gate';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -9,6 +9,7 @@ import { EmptyState, ErrorState } from '@/components/common/states';
 import { Body, Caption, Text } from '@/components/common/text';
 import { BLEED_MARGIN } from '@/components/layout';
 import { ScreenHeader } from '@/components/layout/screen-header';
+import { Button } from '@/components/ui/button';
 import { useFeature } from '@/lib/access';
 import { bestSetText, Reactions, SharedWorkoutStats, WorkoutPerson } from '@/components/social/shared-workout-card';
 import { SummarySetTable } from '@/components/workout/summary-set-table';
@@ -17,7 +18,7 @@ import { formatFullDateTime } from '@/db/calc';
 import { isSetType, type Unit } from '@/db/types';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { setNumbers } from '@/lib/set-marker';
-import { useSharedWorkout } from '@/lib/social';
+import { useKnownMe, useSharedWorkout } from '@/lib/social';
 import { useSettings } from '@/store/settings-store';
 
 /** Someone else's workout, every set, read only. The card you came from shows at once; the sets follow. */
@@ -33,12 +34,16 @@ function SharedWorkoutPage() {
   const router = useRouter();
   const unit = useSettings((s) => s.unit);
   const likeable = useFeature('social.feed');
+  const copyable = useFeature('share.copy');
   const id = routeWorkoutId(useLocalSearchParams<{ id: string }>().id);
   const { query, card } = useSharedWorkout(id);
   const retry = () => void query.refetch();
   // null is the server's answer: gone, whatever the card still says.
   const workout = query.data === null ? null : query.data ?? card;
   const full = query.data != null;
+  const me = useKnownMe();
+  // Mine is saved from its own summary. An answer without what a routine needs has nothing to save.
+  const savable = copyable && workout?.handle !== me?.handle && !!query.data?.exercises.some((e) => e.plan);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
@@ -75,9 +80,14 @@ function SharedWorkoutPage() {
           }
         />
         {/* Within reach of the thumb, however long the workout is. */}
-        {likeable ? (
-          <View className="border-t border-divider px-4 py-1">
-            <Reactions workout={workout} />
+        {likeable || savable ? (
+          <View className="min-h-14 flex-row items-center justify-between border-t border-divider px-4 py-1">
+            {likeable ? <Reactions workout={workout} /> : <View />}
+            {savable ? (
+              <Button size="sm" variant="secondary" onPress={() => router.push(`/(app)/people/save/${workout.id}` as Href)}>
+                Save as routine
+              </Button>
+            ) : null}
           </View>
         ) : null}
         </>

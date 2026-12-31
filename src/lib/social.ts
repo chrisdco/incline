@@ -184,6 +184,7 @@ function dropPerson(queryClient: QueryClient, userId: string | null, handle: str
   // Setting it made it look fresh.
   void queryClient.invalidateQueries({ queryKey: feedKey(userId) });
   queryClient.removeQueries({ queryKey: [...SOCIAL_KEY, userId, 'workout'] });
+  void queryClient.invalidateQueries({ queryKey: [...SOCIAL_KEY, userId, 'credits'] });
 }
 
 export function usePeopleSearch(q: string) {

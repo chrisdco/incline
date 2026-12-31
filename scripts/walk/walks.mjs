@@ -39,7 +39,7 @@ export const WALKS = {
     await me.see('100 kg × 5');
     await me.shot('following');
     await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
-    await me.see('Standing Calf Raise');
+    await me.see('Leo’s Calf Raise');
     await me.tap('Go back');
     await me.see('100 kg × 5');
     await me.tap('Go back');
@@ -86,7 +86,7 @@ export const WALKS = {
     await me.see('Liked Leg day by Leo Brandt, 4 likes');
     await me.shot('liked');
     await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
-    await me.see('Standing Calf Raise');
+    await me.see('Leo’s Calf Raise');
     await me.see('Liked Leg day by Leo Brandt, 4 likes');
     await me.shot('workout');
     await me.tap('Liked Leg day by Leo Brandt, 4 likes', { exact: true });
@@ -128,6 +128,44 @@ export const WALKS = {
     await me.tap('Comment settings');
     await me.tap('Turn on for this workout');
     await me.see('None yet.');
+  },
+
+  /** Save a friend's workout as a routine of mine, look at it, save it again, and lose the name when they are blocked. */
+  async 'save-workout'(me) {
+    await me.signUp();
+    await me.page.addInitScript(`{ const server = (${fakeFriends})(true); server('social_follow', { p_handle: 'leo.lifts' });
+      if (localStorage.getItem('walk-blocked')) server('social_block', { p_handle: 'leo.lifts' });
+      globalThis.walkServer = (fn, args) => (fn === 'social_workout' && localStorage.getItem('walk-unshared') ? null : server(fn, args)); }`);
+    const look = '/people/save/00000000-0000-4000-8000-000000000000';
+    await me.open();
+    await me.tap('Leg day by Leo Brandt, 1d ago. Open workout', { exact: true });
+    await me.see('Leo’s Calf Raise');
+    await me.shot('button');
+    await me.tap('Save as routine');
+    await me.see('2 warm-up + 4 × 3–7 · 3 min rest');
+    await me.see('superset');
+    await me.see('New: added to your exercises');
+    await me.shot('look');
+    await me.tap('Save with 2 new exercises');
+    await me.see('Start workout');
+    await me.see('@leo.lifts');
+    await me.shot('routine');
+    await me.open(look);
+    await me.see('You have this already');
+    await me.see('Save another');
+    if ((await me.page.getByPlaceholder('e.g. Push day').inputValue()) !== 'Leg day (Leo 2)') throw new Error('the second one has no name of its own');
+    await me.shot('again');
+    await me.open('/workouts');
+    await me.see('from @leo.lifts');
+    await me.shot('list');
+    // They stop sharing it: nothing to save, and mine stays.
+    await me.page.evaluate(() => localStorage.setItem('walk-unshared', '1'));
+    await me.open(look);
+    await me.see('No longer shared');
+    await me.page.evaluate(() => localStorage.setItem('walk-blocked', '1'));
+    await me.open('/workouts');
+    await me.see('Leg day');
+    await me.dontSee('from @leo.lifts');
   },
 
   /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */

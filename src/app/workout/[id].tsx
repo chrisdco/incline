@@ -29,7 +29,8 @@ import { stepPrefs } from '@/contracts/coaching/load-step';
 import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { writeOrSay } from '@/lib/write-or-say';
 import { formatVolume } from '@/db/calc';
-import { formatRest } from '@/lib/format-rest';
+import { useCredits } from '@/lib/routine-credit';
+import { routineLine } from '@/lib/routine-text';
 import { describeTargets } from '@/coaching/targets-text';
 import { DIFFICULTY_LABELS, EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/lib/labels';
 import type { MuscleGroup } from '@/db/types';
@@ -60,6 +61,8 @@ export default function WorkoutPreviewScreen() {
       return { suggestions, ghost, typical: typical.get(templateId) ?? null };
     },
   );
+  const credits = useCredits([template?.sourceWorkout]);
+  const by = template?.sourceWorkout ? credits[template.sourceWorkout] : undefined;
   const suggestions = assist?.suggestions ?? [];
   const ghost = assist?.ghost ?? null;
   const typical = assist?.typical ?? null;
@@ -140,6 +143,18 @@ export default function WorkoutPreviewScreen() {
         <Heading>{template.name}</Heading>
         {template.description ? <Body className="mt-1 text-muted-foreground">{template.description}</Body> : null}
         <Caption className="mt-2">{facts.join(' · ')}</Caption>
+        {by ? (
+          <Tappable
+            onPress={() => router.push(`/(app)/people/${by.handle}` as Href)}
+            pressedOpacity={0.6}
+            accessibilityRole="button"
+            accessibilityLabel={`From ${by.name}. Open profile`}
+            className="min-h-11 justify-center self-start">
+            <Caption>
+              From <Caption className="font-medium text-primary-text">{`@${by.handle}`}</Caption>
+            </Caption>
+          </Tappable>
+        ) : null}
 
         {muscles.length > 0 ? (
           <Card className="mt-4">
@@ -161,12 +176,7 @@ export default function WorkoutPreviewScreen() {
               const aim = sug && sug.weight > 0 ? describeTargets(sug.sets, unit) : null;
               // The reason ends with the same target ("…: 65 kg × 10."), said once here.
               const why = aim ? sug?.reasonText.replace(`: ${aim}.`, '.') : null;
-              const reps = te.targetRepsMax !== te.targetRepsMin ? `${te.targetRepsMin}–${te.targetRepsMax}` : `${te.targetRepsMin}`;
-              const plan = [
-                `${te.warmupSets > 0 ? `${te.warmupSets} warm-up + ` : ''}${te.targetSets} × ${reps}`,
-                te.restSeconds > 0 ? `${formatRest(te.restSeconds)} rest` : null,
-                te.exercise?.equipment ? EQUIPMENT_LABELS[te.exercise.equipment] : null,
-              ].filter(Boolean).join(' · ');
+              const plan = routineLine(te, te.exercise?.equipment ? EQUIPMENT_LABELS[te.exercise.equipment] : null);
               return (
                 <Tappable
                   key={te.id}

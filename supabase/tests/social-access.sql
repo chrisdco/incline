@@ -217,6 +217,41 @@ begin
   perform pg_temp.want('feed has no sets', (social_feed() -> 0 -> 'exercises' -> 0 ? 'list')::text, 'false');
   perform pg_temp.want('every set', social_workout(w_new) -> 'exercises' -> 0 ->> 'list', '[{"kind": "working", "reps": 5, "weight": 60}, {"kind": "working", "reps": 8, "weight": 60}]');
   if social_workout(w_new)::text ~ 'secret|user_soc' then raise exception 'one workout shows too much'; end if;
+  -- Saving it: what it is made of, never notes or effort. Not on the feed.
+  perform pg_temp.want('what a routine needs', (select string_agg(k, ',' order by k) from jsonb_object_keys(social_workout(w_new) -> 'exercises' -> 0 -> 'plan') k), 'category,compound,equipment,muscle,pattern,ref,rest,superset,warmups');
+  perform pg_temp.want('warm-ups counted', social_workout(w_new) -> 'exercises' -> 0 -> 'plan' ->> 'warmups', '1');
+  perform pg_temp.want('feed has no plan', (social_feed() -> 0 -> 'exercises' -> 0 ? 'plan' or social_feed() -> 0 ? 'origin')::text, 'false');
+  perform pg_temp.want('its own origin', social_workout(w_new) ->> 'origin', w_new::text);
+  perform pg_temp.want('credit', social_credits(array[w_new, gen_random_uuid()]) -> 0 ->> 'handle', 'zz_soc_ben');
+  if social_credits(array[w_new])::text ~ 'user_soc' then raise exception 'a credit shows too much'; end if;
+  perform pg_temp.act_as('user_soc_ben');
+  perform pg_temp.want('no credit for my own', social_credits(array[w_new])::text, '[]');
+  perform pg_temp.act_as('user_soc_cleo');
+  perform pg_temp.want('no credit for who may not see it', social_credits(array[w_new])::text, '[]');
+  reset role;
+  update workout_logs set audience = 'only_me' where id = w_new;
+  set local role authenticated;
+  perform pg_temp.act_as('user_soc_ann');
+  perform pg_temp.want('hidden later: the name goes', social_credits(array[w_new])::text, '[]');
+  reset role;
+  update workout_logs set audience = null where id = w_new;
+  -- Trained from a routine he saved from someone Ann can't see: it reads as his own, and she never learns there was another.
+  insert into workout_logs (id, user_id, name, started_at, ended_at, duration_seconds, total_volume, created_at, updated_at)
+    values ('00000000-0000-4000-8000-0000000000bb', 'user_soc_cleo', 'First', now(), now(), 60, 1, now(), now());
+  insert into user_templates (id, user_id, name, source_workout_id) values ('00000000-0000-4000-8000-0000000000aa', 'user_soc_ben', 'Saved', '00000000-0000-4000-8000-0000000000bb');
+  update workout_logs set audience = 'only_me' where id = '00000000-0000-4000-8000-0000000000bb';
+  update workout_logs set template_id = '00000000-0000-4000-8000-0000000000aa' where id = w_new;
+  set local role authenticated;
+  perform pg_temp.want('a copy of a hidden one', social_workout(w_new) ->> 'origin', w_new::text);
+  reset role;
+  -- One Ann may see (her own is enough): then that is the origin.
+  update workout_logs set user_id = 'user_soc_ann', template_id = null, audience = null where id = '00000000-0000-4000-8000-0000000000bb';
+  set local role authenticated;
+  perform pg_temp.want('a copy of a copy', social_workout(w_new) ->> 'origin', '00000000-0000-4000-8000-0000000000bb');
+  reset role;
+  update workout_logs set template_id = null where id = w_new;
+  delete from workout_logs where id = '00000000-0000-4000-8000-0000000000bb';
+  set local role authenticated;
   perform pg_temp.want('from before he shared', social_workout(w_old)::text, null);
   perform pg_temp.want('still running', social_workout(w_open)::text, null);
   perform pg_temp.want('no such workout', social_workout(gen_random_uuid())::text, null);
