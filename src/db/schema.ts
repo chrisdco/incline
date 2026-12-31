@@ -14,10 +14,11 @@ import { SYNC_BASE_DDL } from './migrations/034_sync_merge';
 import { GYMS_DDL } from './migrations/022_gyms';
 import { PROGRESSION_DDL } from './migrations/024_progression';
 import { COACH_MEMORY_DDL } from './migrations/026_coach_memory';
+import { MEALS_DDL } from './migrations/036_meals';
 import { TEMPLATE_VERSIONS_DDL } from './migrations/027_template_versions';
 import { CHAT_DDL } from './migrations/023_chat';
 
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
 
 export const SCHEMA_STATEMENTS: string[] = [
   // ---- exercises (catalog + custom) ----
@@ -292,6 +293,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   // ---- progression decisions (synced, migration 024) ----
   ...PROGRESSION_DDL,
   ...COACH_MEMORY_DDL,
+  ...MEALS_DDL,
   ...TEMPLATE_VERSIONS_DDL,
 
   `CREATE TABLE IF NOT EXISTS schema_meta (

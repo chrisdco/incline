@@ -45,10 +45,17 @@ function fromMcp(def: ToolDef): ToolSpec {
 }
 
 /**
+ * Meals are health data: Ask sends what it reads to its own model providers,
+ * which has its own consent ("Use in Ask", HEALTH.md). Until meals are part of
+ * that switch, only the app the user connected themselves reads them.
+ */
+const NOT_IN_ASK: ReadonlySet<string> = new Set(['list_meals']);
+
+/**
  * Read tools available to in-app chat. `create_routine` is MCP-only: in the
  * app, writes are proposals the user applies (propose_* tools, Phase 2).
  */
-export const CHAT_READ_TOOLS: readonly ToolSpec[] = TOOLS.filter((t) => t.annotations.readOnlyHint).map(fromMcp);
+export const CHAT_READ_TOOLS: readonly ToolSpec[] = TOOLS.filter((t) => t.annotations.readOnlyHint && !NOT_IN_ASK.has(t.name)).map(fromMcp);
 
 /** Max length of a proposed change, in characters: one or two sentences. */
 export const MAX_PROPOSAL_CHANGE = 300;

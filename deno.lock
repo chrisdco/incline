@@ -1,0 +1,151 @@
+{
+  "version": "5",
+  "specifiers": {
+    "npm:@supabase/supabase-js@2": "2.121.0",
+    "npm:jose@5": "5.10.0"
+  },
+  "npm": {
+    "@supabase/auth-js@2.121.0": {
+      "integrity": "sha512-NFOwPDrGJ+ojtTh2MAph3XRalBpwgCIg39owOxJL/MJGp0MN1SKO//J8N0XVmyA1rzc+xnKBM/NwW8RXdXG8Cw==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/functions-js@2.121.0": {
+      "integrity": "sha512-IS8YaVHLm1CnWgkhc4qKPL5u1/MFTwpWoLviwEHci3vIBcu0k4pTAnTtHcoMEN+AziBdV+TKpAPxOrkU9ByZxA==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/phoenix@0.4.5": {
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw=="
+    },
+    "@supabase/postgrest-js@2.121.0": {
+      "integrity": "sha512-g710VW5TFaohikX4W/+ZAdIJ8CmUVgcfgWWwPUSaOjHIylU4suQ47maYmVK4REVfVce4Js/jYAula/MEzqqX4g==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/realtime-js@2.121.0": {
+      "integrity": "sha512-gk1Aiil16xCysb78Ek7/jhHQgpHmjEFu0Hcjvox5r4AxP2OmceYIn4BxwiOre0MBjlpiu+A8ywFPSl4teFg58A==",
+      "dependencies": [
+        "@supabase/phoenix",
+        "tslib"
+      ]
+    },
+    "@supabase/storage-js@2.121.0": {
+      "integrity": "sha512-tMkwdlhazVsPlvvtFUmI9Xqa0nxAgaICGd0EvufpygNPZdU9JIVN4TL9VA5ZmABmrpOS7G7LZ2Xe9b0egT0mnw==",
+      "dependencies": [
+        "iceberg-js",
+        "tslib"
+      ]
+    },
+    "@supabase/supabase-js@2.121.0": {
+      "integrity": "sha512-SvsOszZwEBWk3UFlt8uaRcrKjPVnL56rj3qTEVk7FpoB4neJfZac4cc9yKSpvSeYamtJUAL23nkedcfzjAZavQ==",
+      "dependencies": [
+        "@supabase/auth-js",
+        "@supabase/functions-js",
+        "@supabase/postgrest-js",
+        "@supabase/realtime-js",
+        "@supabase/storage-js"
+      ]
+    },
+    "iceberg-js@0.8.1": {
+      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="
+    },
+    "jose@5.10.0": {
+      "integrity": "sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg=="
+    },
+    "tslib@2.8.1": {
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@babel/plugin-transform-react-jsx@7.29.7",
+        "npm:@clerk/expo-google-signin@^1.1.0",
+        "npm:@clerk/expo@^4.14.2",
+        "npm:@expo-google-fonts/geist@~0.4.2",
+        "npm:@expo/app-integrity@^58.0.2",
+        "npm:@expo/ui@~58.0.22",
+        "npm:@expo/vector-icons@^15.1.1",
+        "npm:@sentry/react-native@8.28",
+        "npm:@shopify/flash-list@2.3.2",
+        "npm:@supabase/supabase-js@^2.111.0",
+        "npm:@tanstack/react-query@^5.104.5",
+        "npm:@types/better-sqlite3@^9.6.0",
+        "npm:@types/react@19.3",
+        "npm:babel-preset-expo@58.0.19",
+        "npm:better-sqlite3@^13.0.2",
+        "npm:class-variance-authority@~0.7.1",
+        "npm:clsx@^2.1.1",
+        "npm:eslint-config-expo@~58.0.4",
+        "npm:eslint-plugin-oxlint@1.94.0",
+        "npm:eslint@^9.39.5",
+        "npm:expo-application@~58.1.2",
+        "npm:expo-asset@~58.0.18",
+        "npm:expo-audio@~58.0.10",
+        "npm:expo-auth-session@~58.0.14",
+        "npm:expo-blur@~58.0.5",
+        "npm:expo-build-properties@~58.0.12",
+        "npm:expo-clipboard@~58.0.4",
+        "npm:expo-constants@~58.0.13",
+        "npm:expo-crypto@~58.0.7",
+        "npm:expo-document-picker@~58.0.4",
+        "npm:expo-file-system@~58.0.10",
+        "npm:expo-font@~58.0.9",
+        "npm:expo-haptics@~58.0.7",
+        "npm:expo-image-manipulator@~58.0.15",
+        "npm:expo-image-picker@~58.0.10",
+        "npm:expo-image@~58.0.16",
+        "npm:expo-keep-awake@~58.0.3",
+        "npm:expo-linear-gradient@~58.0.3",
+        "npm:expo-linking@~58.0.14",
+        "npm:expo-media-library@~58.0.14",
+        "npm:expo-navigation-bar@~58.0.4",
+        "npm:expo-notifications@~58.1.6",
+        "npm:expo-router@~58.0.30",
+        "npm:expo-secure-store@~58.0.2",
+        "npm:expo-sharing@~58.0.20",
+        "npm:expo-speech-recognition@^58.0.1",
+        "npm:expo-splash-screen@~58.0.11",
+        "npm:expo-sqlite@~58.0.13",
+        "npm:expo-status-bar@~58.0.4",
+        "npm:expo-system-ui@~58.0.6",
+        "npm:expo-updates@~58.0.18",
+        "npm:expo-web-browser@~58.0.6",
+        "npm:expo-widgets@~58.0.22",
+        "npm:expo@~58.0.17",
+        "npm:lottie-react-native@7.5",
+        "npm:lucide-react-native@^1.27.0",
+        "npm:nativewind@^4.2.6",
+        "npm:oxlint@1.94.0",
+        "npm:react-dom@19.3.0",
+        "npm:react-native-body-highlighter@^3.2.0",
+        "npm:react-native-css-interop@0.2.7",
+        "npm:react-native-gesture-handler@3.3",
+        "npm:react-native-gifted-charts@^1.4.77",
+        "npm:react-native-health-connect@^4.1.3",
+        "npm:react-native-reanimated@4.7.1",
+        "npm:react-native-safe-area-context@~5.10.1",
+        "npm:react-native-screens@4.30",
+        "npm:react-native-share@^12.3.1",
+        "npm:react-native-sortables@^1.10.1",
+        "npm:react-native-svg@15.16.0",
+        "npm:react-native-view-shot@6.1.1",
+        "npm:react-native-web@~0.21.4",
+        "npm:react-native-worklets@0.13.0",
+        "npm:react-native@0.88.0",
+        "npm:react@19.3.0",
+        "npm:supabase@^2.122.0",
+        "npm:tailwind-merge@^3.6.0",
+        "npm:tailwindcss@^3.4.17",
+        "npm:typescript@7.0.2",
+        "npm:typescript@~6.0.3",
+        "npm:vitest@^4.1.10",
+        "npm:zustand@^5.0.14"
+      ]
+    }
+  }
+}

@@ -87,6 +87,7 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 - A smaller download (`smaller-apk`). The iOS launch is [#282](https://github.com/chrisdco/incline/issues/282).
 
 **AI and Claude (owner only, so when useful)**
+- **Meals from Claude** ([#549](https://github.com/chrisdco/incline/issues/549), [HEALTH](decisions/HEALTH.md)). Try the test meal on the A33 first. Then: a food database instead of estimates, telling Claude when a meal reached Health Connect, meals on the web and in Ask, and the list of connections.
 - Turn on one-click connect (`mcp-oauth-enable`), let Ask quote a training rule, a full test run as the baseline (`ai-eval-baseline`).
 - Add `incline-mcp` and `send-push` to `supabase/config.toml`. Memory, voice and on-device AI: [AI-CHAT](decisions/AI-CHAT.md), [AI-MODELS](decisions/AI-MODELS.md).
 

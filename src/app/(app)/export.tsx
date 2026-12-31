@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import {
   type ExportSelection,
 } from '@/lib/export-data';
 import { NO_FRIENDS } from '@/contracts/export/parts';
+import { recentMealsQuery } from '@/lib/query-keys';
 import { SCREEN_CONTENT } from '@/lib/layout';
 import { useFriendsForExport } from '@/lib/social';
 import { ScreenHeader } from '@/components/layout/screen-header';
@@ -52,7 +54,11 @@ function exportResultToast(result: Awaited<ReturnType<typeof shareSelectedExport
 export default function ExportScreen() {
   const { toast } = useToast();
   const readFriendLists = useFriendsForExport();
-  const [selection, setSelection] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION);
+  const [picked, setPicked] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION);
+  // Few people have meals (they come from Claude): only offered to those who do.
+  const { data: meals = [] } = useQuery(recentMealsQuery);
+  const selection = { ...picked, meals: picked.meals && meals.length > 0 };
+  const options = EXPORT_SECTION_OPTIONS.filter((o) => o.id !== 'meals' || meals.length > 0);
   const [range, setRange] = useState<ExportRange>('all');
   const [format, setFormat] = useState<'json' | 'csv'>('json');
   const [busy, setBusy] = useState(false);
@@ -68,7 +74,7 @@ export default function ExportScreen() {
   }, [format, sections.length]);
 
   const toggle = (id: keyof ExportSelection) => {
-    setSelection((prev) => ({ ...prev, [id]: !prev[id] }));
+    setPicked((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const run = async () => {
@@ -100,7 +106,7 @@ export default function ExportScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...SCREEN_CONTENT, paddingBottom: 40 }}>
         <SectionLabel className="mb-1 mt-1">What to include</SectionLabel>
         <Card className="py-0">
-          {EXPORT_SECTION_OPTIONS.map((opt, i) => (
+          {options.map((opt, i) => (
             <View
               key={opt.id}
               className={`flex-row items-center gap-3 py-3 ${i > 0 ? 'border-t border-border' : ''}`}>

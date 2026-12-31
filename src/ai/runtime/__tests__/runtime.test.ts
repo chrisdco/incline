@@ -178,7 +178,7 @@ describe('chat loop', () => {
 
 describe('chat contracts', () => {
   it('chat read tools are the MCP read tools, with data categories', () => {
-    const mcpRead = TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
+    const mcpRead = TOOLS.filter((t) => t.annotations.readOnlyHint && t.name !== 'list_meals').map((t) => t.name); // Meals: not without their own consent.
     expect(CHAT_READ_TOOLS.map((t) => t.name)).toEqual(mcpRead);
     expect(CHAT_READ_TOOLS).toHaveLength(15);
     expect(findTool('create_routine')).toBeUndefined();

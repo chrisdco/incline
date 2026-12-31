@@ -19,10 +19,11 @@ handlers, so these rules cover it too. Spec followed: MCP 2025-11-25
    - `annotations`: `readOnlyHint`, `destructiveHint`, `idempotentHint`,
      `openWorldHint: false`.
 3. **Writes preview, then apply.** A tool that changes existing data
-   (`edit_routine`, `edit_program`) returns the plain-language `changes` by
+   (`edit_routine`, `edit_program`, `edit_meal`) returns the plain-language `changes` by
    default and writes only with `apply: true`, after the user agrees. A
-   tool that only adds something (`create_routine`) may write directly.
-   Nothing deletes a whole routine or program over MCP.
+   tool that only adds something (`create_routine`, `log_meal`) may write directly.
+   Nothing deletes a whole routine or program over MCP; a meal can be removed,
+   after a preview, and undone.
 4. **Every recorded write is logged and undoable.** The write stores a
    snapshot of what it replaced in `mcp_activity` (`incline-mcp/activity.ts`)
    before it writes rows. Settings → Connected AI (app and web) lists it with
@@ -95,7 +96,7 @@ handlers, so these rules cover it too. Spec followed: MCP 2025-11-25
 - Clerk OAuth has no custom scopes, so an OAuth connection gets read and
   write. A read-only one-click connect needs per-client access stored on the
   `oauth` row (the UI can set `scopes` there).
-- Undo covers routines and programs. A future write tool for workouts or
+- Undo covers routines, programs and meals. A future write tool for workouts or
   sets needs its own snapshot and conflict rules first.
 - The activity log has no retention cap yet. Prune it past 90 days once it
   grows.

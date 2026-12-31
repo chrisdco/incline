@@ -2,6 +2,7 @@ import { isDumbbellExercise, resolveDumbbellLoad, sanitizeDumbbellLoads } from '
 import { asRepQuality, effectiveRpe } from '../_shared/contracts/coaching/rep-quality.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { recordActivity, takeSnapshot, type RecordInput } from './activity.ts';
+import { editMeal, listMeals, logMeal } from './meals.ts';
 import type { MemoryFact } from '../_shared/contracts/ai/chat.ts';
 import { asMemoryKind, shapeMemory } from '../_shared/contracts/ai/memory.ts';
 
@@ -1428,6 +1429,9 @@ export const HANDLERS: Record<string, (ctx: Ctx, args: Args) => Promise<ToolResu
   get_plan_report: getPlanReport,
   edit_routine: editRoutine,
   edit_program: editProgram,
+  log_meal: logMeal,
+  list_meals: listMeals,
+  edit_meal: editMeal,
 };
 
-export const WRITE_TOOLS = new Set(['create_routine', 'edit_routine', 'edit_program', 'propose_progression_change']);
+export const WRITE_TOOLS = new Set(['create_routine', 'edit_routine', 'edit_program', 'propose_progression_change', 'log_meal', 'edit_meal']);

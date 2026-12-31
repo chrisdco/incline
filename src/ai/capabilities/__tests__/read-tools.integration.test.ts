@@ -76,8 +76,8 @@ describe('device read tools', () => {
     await seed(currentDb);
   });
 
-  it('covers every MCP read tool', () => {
-    const read = TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
+  it('covers every MCP read tool but meals, which need their own consent', () => {
+    const read = TOOLS.filter((t) => t.annotations.readOnlyHint && t.name !== 'list_meals').map((t) => t.name);
     expect(deviceReadTools().map((t) => t.spec.name)).toEqual(read);
   });
 

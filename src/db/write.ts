@@ -20,6 +20,7 @@ export type DbTable =
   | 'exercises'
   | 'gyms'
   | 'kv'
+  | 'meal_logs'
   | 'photo_blob_queue'
   | 'program_workouts'
   | 'programs'

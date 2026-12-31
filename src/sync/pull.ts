@@ -21,6 +21,8 @@ export interface PullSpec {
   table: SyncTable;
   cloud: string;
   idCol: string;
+  /** Reads as empty on a server that doesn't have the table yet. */
+  optional?: boolean;
 }
 
 export type RemoteRow = Record<string, unknown>;
@@ -125,6 +127,8 @@ export function cursorFilter(spec: PullSpec, cursor: TableCursor): string | null
 
 /** Postgres "undefined column": a server without synced_at yet (sync-schema.sql not re-run). */
 const UNDEFINED_COLUMN = '42703';
+/** No such table: Postgres' own code, and PostgREST's when it isn't in its schema cache. */
+const UNDEFINED_TABLE = new Set(['42P01', 'PGRST205']);
 
 export function supabasePullSource(client: SupabaseClient, userId: string): PullSource {
   const page = async (spec: PullSpec, by: 'synced_at' | undefined, cursor: TableCursor, limit: number) => {
@@ -142,6 +146,7 @@ export function supabasePullSource(client: SupabaseClient, userId: string): Pull
     async fetchPage(spec, cursor, limit) {
       let { data, error } = await page(spec, 'synced_at', cursor, limit);
       if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(spec, undefined, cursor, limit));
+      if (error && spec.optional && UNDEFINED_TABLE.has(error.code)) return [];
       if (error) throw error;
       return (data ?? []) as RemoteRow[];
     },

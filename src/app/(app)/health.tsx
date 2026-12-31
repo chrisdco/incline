@@ -5,6 +5,7 @@ import { useFeature } from '@/lib/access';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Dumbbell, HeartPulse, Settings2 } from 'lucide-react-native';
 
+import { HealthMeals } from '@/components/health/meals';
 import { Icon } from '@/components/common/icon';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/states';
@@ -62,6 +63,9 @@ export default function HealthScreen() {
   const setInAsk = useSettings((s) => s.setHealthInAskEnabled);
   const writeOn = useSettings((s) => s.healthWriteWorkouts);
   const setWriteOn = useSettings((s) => s.setHealthWriteWorkouts);
+  const setMealsOn = useSettings((s) => s.setHealthWriteMeals);
+  // Meals only come from Claude (ACCESS.md `mcp`).
+  const mealsOn = useFeature('mcp');
   const [busy, setBusy] = useState(false);
 
   const { data: availability } = useQuery({ queryKey: ['health', 'availability'], queryFn: () => port.availability(), staleTime: 60_000 });
@@ -86,6 +90,7 @@ export default function HealthScreen() {
       setOn(false);
       setInAsk(false);
       setWriteOn(false);
+      setMealsOn(false);
     }
   };
 
@@ -149,7 +154,7 @@ export default function HealthScreen() {
           </ListGroup>
           <Caption className="mt-2">
             {on
-              ? 'What Incline reads stays on this phone. It writes only workouts, and only if you turn that on below. '
+              ? 'What Incline reads stays on this phone. It writes only what you turn on below. '
               : 'What Incline reads stays on this phone. '}
             Samsung Health, Fitbit and others show up here once they sync to Health Connect (in Samsung Health:
             Settings → Health Connect).
@@ -180,6 +185,8 @@ export default function HealthScreen() {
             </ListGroup>
           </Section>
         ) : null}
+
+        {on && mealsOn ? <HealthMeals /> : null}
 
         {on && snapshot ? (
           <Section title="Today">

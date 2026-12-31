@@ -11,6 +11,7 @@ export type SyncTable =
   | 'gyms'
   | 'progression_decisions'
   | 'coach_memory'
+  | 'meal_logs'
   | 'user_programs'
   | 'user_program_workouts'
   | 'user_active_program'

@@ -1,6 +1,8 @@
 import type * as HC from 'react-native-health-connect';
 
-import type { HealthKind, HealthPort, HealthWorkout, NutritionDay, PointKind, SleepNight, TimeRange } from './types';
+import type { MealType } from '@/contracts/nutrition/meals';
+
+import type { HealthFood, HealthKind, HealthPort, HealthWorkout, NutritionDay, PointKind, SleepNight, TimeRange } from './types';
 
 /**
  * Health Connect adapter (react-native-health-connect 4.x). The library is
@@ -100,10 +102,59 @@ export function nutritionDays(rows: readonly NutritionRow[]): NutritionDay[] {
     .sort((a, b) => a.day.localeCompare(b.day));
 }
 
-const WRITE_EXERCISE = { accessType: 'write' as const, recordType: 'ExerciseSession' as const };
+type WriteType = 'ExerciseSession' | 'Nutrition';
 
-function hasWrite(perms: readonly { accessType: string; recordType?: string }[]): boolean {
-  return perms.some((p) => p.accessType === 'write' && p.recordType === 'ExerciseSession');
+function hasWrite(perms: readonly { accessType: string; recordType?: string }[], type: WriteType): boolean {
+  return perms.some((p) => p.accessType === 'write' && p.recordType === type);
+}
+
+async function canWrite(type: WriteType): Promise<boolean> {
+  const hc = await ready();
+  if (!hc) return false;
+  try {
+    return hasWrite(await hc.getGrantedPermissions(), type);
+  } catch {
+    return false;
+  }
+}
+
+async function requestWrite(type: WriteType): Promise<boolean> {
+  const hc = await ready();
+  if (!hc) return false;
+  try {
+    return hasWrite(await hc.requestPermission([{ accessType: 'write', recordType: type }]), type);
+  } catch {
+    return false;
+  }
+}
+
+/** Health Connect MealType. */
+const MEAL_CODE = { breakfast: 1, lunch: 2, dinner: 3, snack: 4 } as const satisfies Record<MealType, number>;
+/** Health Connect RecordingMethod.MANUAL_ENTRY. */
+const MANUAL_ENTRY = 3;
+/** Records per insert: Health Connect takes up to 1000 in one request. */
+const FOOD_CHUNK = 500;
+
+const MISSING_RECORD = /not.?found|does(n't| not) exist|invalid.{0,20}(id|uid)/i;
+
+/**
+ * A food as a Nutrition record. The units are spelled out: the library reads a
+ * missing energy unit as calories, a thousandth of what is meant. The record
+ * has to end after it starts, so a food takes a minute.
+ */
+export function nutritionRecord(f: HealthFood) {
+  return {
+    recordType: 'Nutrition' as const,
+    name: f.name,
+    mealType: MEAL_CODE[f.mealType],
+    startTime: new Date(f.at).toISOString(),
+    endTime: new Date(f.at + 60_000).toISOString(),
+    energy: { value: f.kcal, unit: 'kilocalories' as const },
+    protein: { value: f.proteinG, unit: 'grams' as const },
+    totalCarbohydrate: { value: f.carbsG, unit: 'grams' as const },
+    totalFat: { value: f.fatG, unit: 'grams' as const },
+    metadata: { clientRecordId: f.key, clientRecordVersion: f.version, recordingMethod: MANUAL_ENTRY },
+  };
 }
 
 /** Pages through readRecords; capped so a huge store can't stall a screen. */
@@ -188,24 +239,8 @@ export function createHealthConnectPort(): HealthPort {
       if (!hc) return [];
       return nutritionDays((await readAll(hc, 'Nutrition', range, 10)) as unknown as NutritionRow[]);
     },
-    async canWriteWorkouts() {
-      const hc = await ready();
-      if (!hc) return false;
-      try {
-        return hasWrite(await hc.getGrantedPermissions());
-      } catch {
-        return false;
-      }
-    },
-    async requestWriteWorkouts() {
-      const hc = await ready();
-      if (!hc) return false;
-      try {
-        return hasWrite(await hc.requestPermission([WRITE_EXERCISE]));
-      } catch {
-        return false;
-      }
-    },
+    canWriteWorkouts: () => canWrite('ExerciseSession'),
+    requestWriteWorkouts: () => requestWrite('ExerciseSession'),
     async writeWorkouts(workouts: readonly HealthWorkout[]) {
       const hc = await ready();
       if (!hc || workouts.length === 0) return hc != null;
@@ -235,6 +270,36 @@ export function createHealthConnectPort(): HealthPort {
         return true;
       } catch {
         return false;
+      }
+    },
+    canWriteFoods: () => canWrite('Nutrition'),
+    requestWriteFoods: () => requestWrite('Nutrition'),
+    async writeFoods(foods) {
+      const hc = await ready();
+      if (!hc) return false;
+      try {
+        for (let i = 0; i < foods.length; i += FOOD_CHUNK) await hc.insertRecords(foods.slice(i, i + FOOD_CHUNK).map(nutritionRecord));
+        return true;
+      } catch (err) {
+        console.warn('[health] food write refused', err);
+        return false;
+      }
+    },
+    async deleteFoods(keys) {
+      const hc = await ready();
+      if (!hc) return false;
+      if (keys.length === 0) return true;
+      try {
+        await hc.deleteRecordsByUuids('Nutrition', [], [...keys]);
+        return true;
+      } catch {
+        // Below Android 14 one missing id refuses the whole request: go one by one, so a record the
+        // user removed in Health Connect doesn't keep the others there. Anything else is tried again.
+        for (const key of keys) {
+          const err = await hc.deleteRecordsByUuids('Nutrition', [], [key]).then(() => null, (e: unknown) => String(e));
+          if (err && !MISSING_RECORD.test(err)) return false;
+        }
+        return true;
       }
     },
     openSettings() {

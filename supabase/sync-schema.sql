@@ -205,6 +205,23 @@ CREATE TABLE IF NOT EXISTS coach_memory (
 CREATE INDEX IF NOT EXISTS idx_coach_memory_user_updated
   ON coach_memory (user_id, updated_at);
 
+-- Meals logged from Claude (docs/decisions/HEALTH.md "Meals"). `items` holds the
+-- foods, each with its own id (src/contracts/nutrition/meals.ts).
+CREATE TABLE IF NOT EXISTS meal_logs (
+  id UUID PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  meal_type TEXT NOT NULL CHECK (meal_type IN ('breakfast', 'lunch', 'dinner', 'snack')),
+  eaten_at TIMESTAMPTZ NOT NULL,
+  items JSONB NOT NULL CHECK (jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 20
+    AND octet_length(items::text) <= 16000),
+  source TEXT NOT NULL DEFAULT '' CHECK (char_length(source) <= 60),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_meal_logs_user_eaten
+  ON meal_logs (user_id, eaten_at DESC);
+
 -- Row Level Security
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_exercises ENABLE ROW LEVEL SECURITY;
@@ -217,6 +234,7 @@ ALTER TABLE body_measurements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE gyms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE progression_decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE coach_memory ENABLE ROW LEVEL SECURITY;
+ALTER TABLE meal_logs ENABLE ROW LEVEL SECURITY;
 
 -- Clerk JWT sub == user_id
 DROP POLICY IF EXISTS "profiles_own" ON profiles;
@@ -281,6 +299,12 @@ CREATE POLICY "progression_decisions_own" ON progression_decisions
 
 DROP POLICY IF EXISTS "coach_memory_own" ON coach_memory;
 CREATE POLICY "coach_memory_own" ON coach_memory
+  FOR ALL TO authenticated
+  USING (user_id = (select auth.jwt() ->> 'sub'))
+  WITH CHECK (user_id = (select auth.jwt() ->> 'sub'));
+
+DROP POLICY IF EXISTS "meal_logs_own" ON meal_logs;
+CREATE POLICY "meal_logs_own" ON meal_logs
   FOR ALL TO authenticated
   USING (user_id = (select auth.jwt() ->> 'sub'))
   WITH CHECK (user_id = (select auth.jwt() ->> 'sub'));
@@ -462,7 +486,7 @@ BEGIN
   -- Before the trigger function below reads it.
   FOREACH t IN ARRAY ARRAY['profiles', 'user_exercises', 'user_templates', 'user_template_exercises', 'user_programs',
     'user_program_workouts', 'user_active_program', 'user_preferences', 'workout_logs', 'set_entries', 'workout_photos',
-    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory'] LOOP
+    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory', 'meal_logs'] LOOP
     EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ', t);
     EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS field_times JSONB', t);
   END LOOP;
@@ -517,7 +541,7 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY ARRAY['profiles', 'user_exercises', 'user_templates', 'user_template_exercises', 'user_programs',
     'user_program_workouts', 'user_active_program', 'user_preferences', 'workout_logs', 'set_entries', 'workout_photos',
-    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory'] LOOP
+    'bodyweight_entries', 'body_measurements', 'gyms', 'progression_decisions', 'coach_memory', 'meal_logs'] LOOP
     EXECUTE format('UPDATE %I SET synced_at = least(updated_at, now()) WHERE synced_at IS NULL', t);
     EXECUTE format('DROP TRIGGER IF EXISTS stamp_synced_at ON %I', t);
     EXECUTE format('CREATE TRIGGER stamp_synced_at BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION public.stamp_synced_at()', t);
@@ -588,6 +612,7 @@ BEGIN
     WHEN 'gyms' THEN 'id'
     WHEN 'progression_decisions' THEN 'id'
     WHEN 'coach_memory' THEN 'id'
+    WHEN 'meal_logs' THEN 'id'
   END;
   IF v_pk IS NULL THEN
     RAISE EXCEPTION 'sync_push: unknown table %', p_table USING ERRCODE = '22023';

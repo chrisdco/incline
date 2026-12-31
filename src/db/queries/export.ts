@@ -1,3 +1,4 @@
+import { isMealType, readMealItems } from '@/contracts/nutrition/meals';
 import { cacheDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
@@ -247,6 +248,12 @@ async function buildJsonPayload(range: ExportRange, rows: ExportSetRow[], friend
     range,
   );
 
+  const meals = await loadTimedRows<{ uuid: string; meal_type: string; recorded_at: number; items: string }>(
+    'SELECT uuid, meal_type, eaten_at AS recorded_at, items FROM meal_logs WHERE deleted_at IS NULL ORDER BY eaten_at ASC',
+    'SELECT uuid, meal_type, eaten_at AS recorded_at, items FROM meal_logs WHERE deleted_at IS NULL AND eaten_at >= ? ORDER BY eaten_at ASC',
+    range,
+  );
+
   return {
     exportedAt: new Date().toISOString(),
     version: 1,
@@ -279,6 +286,12 @@ async function buildJsonPayload(range: ExportRange, rows: ExportSetRow[], friend
       value: labelledToCanonical(m.value, m.unit),
       unit: 'cm',
       recordedAt: m.recorded_at,
+    })),
+    meals: meals.map((m) => ({
+      uuid: m.uuid,
+      mealType: isMealType(m.meal_type) ? m.meal_type : 'snack',
+      eatenAt: m.recorded_at,
+      items: readMealItems(m.items),
     })),
   };
 }

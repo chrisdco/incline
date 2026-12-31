@@ -3,11 +3,12 @@
  * DB gathering lives in `src/db/queries/export.ts`.
  */
 import { countFriends, NO_FRIENDS, type ExportFriends } from '@/contracts/export/parts';
+import type { MealItem, MealType } from '@/contracts/nutrition/meals';
 import type { SetType } from '@/db/types';
 
 export type ExportRange = 'all' | '30d' | '90d' | '365d';
 
-export type ExportSectionId = 'workouts' | 'routines' | 'customExercises' | 'bodyweight' | 'bodyMeasurements' | 'friends';
+export type ExportSectionId = 'workouts' | 'routines' | 'customExercises' | 'bodyweight' | 'bodyMeasurements' | 'meals' | 'friends';
 
 export type ExportSelection = Record<ExportSectionId, boolean>;
 
@@ -17,6 +18,7 @@ export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
   customExercises: true,
   bodyweight: true,
   bodyMeasurements: true,
+  meals: true,
   friends: true,
 };
 
@@ -26,6 +28,7 @@ export const EXPORT_SECTION_OPTIONS: { id: ExportSectionId; label: string; hint:
   { id: 'customExercises', label: 'Custom exercises', hint: 'Your catalog, not the built-in library' },
   { id: 'bodyweight', label: 'Bodyweight', hint: 'Logged scale entries' },
   { id: 'bodyMeasurements', label: 'Circumference', hint: 'Arms, chest, waist, hips, thighs, calves' },
+  { id: 'meals', label: 'Meals', hint: 'Each food with calories and macros' },
   { id: 'friends', label: 'Friends', hint: 'Who you follow, who follows you, who you blocked' },
 ];
 
@@ -134,6 +137,7 @@ export interface ExportPayload {
     unit: string;
     recordedAt: number;
   }[];
+  meals: { uuid: string; mealType: MealType; eatenAt: number; items: MealItem[] }[];
 }
 
 export function rangeStartMs(range: ExportRange, now = Date.now()): number | null {
@@ -251,6 +255,7 @@ export function applyExportSelection(payload: ExportPayload, sel: ExportSelectio
     customExercises: sel.customExercises ? payload.customExercises : [],
     bodyweight: sel.bodyweight ? payload.bodyweight : [],
     bodyMeasurements: sel.bodyMeasurements ? payload.bodyMeasurements : [],
+    meals: sel.meals ? payload.meals : [],
   };
 }
 
@@ -266,6 +271,7 @@ export function countExportItems(payload: ExportPayload): number {
     + payload.customExercises.length
     + payload.bodyweight.length
     + payload.bodyMeasurements.length
+    + payload.meals.length
     + countFriends(payload.friends)
   );
 }
@@ -275,6 +281,16 @@ export function buildRoutinesCsv(rows: ExportRoutine[]): string {
   for (const r of rows) {
     for (const e of r.exercises) {
       lines.push([r.name, e.exerciseName, e.warmupSets, e.sets, e.repsMin, e.repsMax, e.restSeconds, e.supersetGroup, e.notes].map(csvEscape).join(','));
+    }
+  }
+  return lines.join('\n');
+}
+
+export function buildMealsCsv(rows: ExportPayload['meals']): string {
+  const lines = ['meal_id,meal_type,eaten_at_iso,food,amount,kcal,protein_g,carbs_g,fat_g'];
+  for (const m of rows) {
+    for (const i of m.items) {
+      lines.push([m.uuid, m.mealType, new Date(m.eatenAt).toISOString(), i.name, i.amount, i.kcal, i.protein_g, i.carbs_g, i.fat_g].map(csvEscape).join(','));
     }
   }
   return lines.join('\n');
@@ -308,6 +324,10 @@ export function csvForSingleSection(
   if (section === 'routines') {
     if (payload.routines.length === 0) return null;
     return { contents: buildRoutinesCsv(payload.routines), filenamePrefix: 'incline-routines' };
+  }
+  if (section === 'meals') {
+    if (payload.meals.length === 0) return null;
+    return { contents: buildMealsCsv(payload.meals), filenamePrefix: 'incline-meals' };
   }
   if (section === 'friends') {
     if (countFriends(payload.friends) === 0) return null;
