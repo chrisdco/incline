@@ -36,17 +36,14 @@ Top to bottom, own view:
 | Actions | Edit profile · Share (later) · View as | One outline row; no accent fill. |
 
 **Banner from a photo never exposes the original.** Choosing a workout
-photo makes a cropped copy for the banner (`profile-media/<user>/banner.jpg`);
+photo makes a cropped copy for the banner;
 the source photo keeps its own visibility. The picker says "Your banner is
 shown to anyone who can see your profile."
 
-**Avatar and banner move to Storage** (not built yet: WORK-QUEUE
-`profile-media`; both are device files for now). Today `avatar_url` is a device file
-path that syncs as text, so a second phone or the web shows nothing. Both
-upload to a private `profile-media` bucket (same blob-queue pattern as
-workout photos: SQLite keeps the local file, the queue uploads, the row
-stores the storage path). Readers get signed URLs; once `social-profiles`
-lands, the read policy follows §3.
+**Avatar and banner are online** in a private bucket (`profile-media`), and
+the table `profile_media` says which file is in use. `avatar_url` stays what
+it was, a file on the phone that picked it: older apps still write it, and
+nothing else reads it. Who can load a file: [FRIENDS](FRIENDS.md).
 
 **Tilt's mood on the profile** (one pure function in the contract, picked
 by meaning, never random): trained today → `happy`; a PR in the last 7 days →
@@ -156,8 +153,8 @@ settings and previews.
 
 ### Storage
 
-- `profiles` (+ SQLite `user_profile`): `handle`, `bio`, `banner_path`,
-  `avatar_path`, `account_visibility` (`private` | `public`), `visibility`
+- `profiles` (+ SQLite `user_profile`): `handle`, `bio`,
+  `account_visibility` (`private` | `public`), `visibility`
   (JSON of section → audience; missing keys mean the default), `pinned_lifts`
   (exercise ids, up to 3). All sync through the outbox except `handle`.
 - `workout_logs.visibility`, `workout_photos.visibility`,
@@ -222,7 +219,7 @@ profile). Custom icons for the row can come later; lucide for now.
 - **App:** the profile tab, Edit profile (handle, bio, banner, pinned lifts),
   Settings → Privacy (the table in §3), View as.
 - **Web:** new `/profile` page with the same header and body, Edit, Privacy
-  and View as; banner/avatar via signed URLs.
+  and View as; banner/avatar from `profile_media`.
 - **MCP:** `get_profile` gains `handle`, `bio`, `goal`, `account_visibility`
   and the effective visibility table, so Claude can answer "who can see my
   workouts?". Output from `src/contracts/mcp/shape.ts`; version bump.

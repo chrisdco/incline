@@ -99,19 +99,7 @@ On the summary, one line: "Followers can see this · Change". It opens **As in P
 
 ## 2. Photo and banner online
 
-**Flow.** Pick, crop, done: it shows on your phone at once and uploads in the background. Others see it wherever your name is.
-
-| Case | What happens |
-|---|---|
-| Offline or a failed upload | Yours shows; it retries. Edit profile says "Not online yet" |
-| Changed twice quickly | Only the last one is kept online |
-| Where the photo was taken | Removed: the picture is cropped and saved again before it leaves the phone |
-| No photo, or it won't load | Initials, never a hole |
-| Second phone, reinstall, iPhone update | Comes from online, so it no longer goes blank |
-| Removed | Gone online too |
-| Blocked, or Friends off | Can't be loaded |
-| A photo that breaks the rules | Report covers it; the owner can take it down |
-| Account download and deletion | Both include it |
+**Built on `next`, 31 December 2026.** Its cases are in [6-people](../flows/6-people.md), who can load a picture in [FRIENDS](FRIENDS.md). Not yet: faces on the website.
 
 ## 3. Save someone's workout or routine
 

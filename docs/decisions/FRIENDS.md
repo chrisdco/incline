@@ -39,7 +39,9 @@ Every surface asks the server the same thing: **what is this person to me?**
 | Account deleted | goes, both ways | goes | goes | go |
 | Report | nothing changes | – | the owner gets a note | – |
 
-Never shared here, whatever the settings: notes, photos, gym, effort, body weight, measurements.
+**Profile photo and banner** go with the name: whoever finds someone sees them, blocked people and everyone else don't. The files are private with random names (`supabase/social-media.sql`), cropped and written anew on the phone, so place and time stay there. A phone sends only the last pick and keeps showing its own until then. The owner can take one down on the person's page in admin; that person is told.
+
+Never shared here, whatever the settings: notes, workout and progress photos, gym, effort, body weight, measurements.
 
 ## Why this way
 
@@ -50,5 +52,5 @@ Never shared here, whatever the settings: notes, photos, gym, effort, body weigh
 
 ## Not yet
 
-Friends' workouts, likes and comments on the website, copying a routine, photos online, Focus mode, messages between friends.
+Friends' workouts, likes and comments on the website, copying a routine, Focus mode, messages between friends.
 Coaching gets its own pass: walked with two accounts, then plan proposals.

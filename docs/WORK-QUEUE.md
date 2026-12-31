@@ -43,13 +43,12 @@ Found on the way and fixed:
 The plan, with every flow and what can go wrong: [NEXT-FEATURES](decisions/NEXT-FEATURES.md). Built on the branch `next`, so Build 4 stays as it is.
 
 0. **Front page** without Ask and Claude, and the remaining database tests on every push.
-1. **Friends:** walk the feed with two real accounts, then switch it on for everyone (`SOCIAL` in `features.ts`). Likes and comments are built. Then the feed and comments on the website (`social-feed`).
-2. **Photo and banner online** (`profile-media`).
-3. **Save** someone's workout or routine (`share-copy`).
-4. **Coaching:** walk what exists with two accounts, then suggest changes, messages, whole plans (`coach-plans`).
-5. **Test lifters** (`replay-check`), then **easing off** for days or weeks.
-6. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
-7. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
+1. **Friends:** walk the feed with two real accounts, then switch it on for everyone (`SOCIAL` in `features.ts`). Likes and comments are built. Then the feed, comments and faces on the website (`social-feed`).
+2. **Save** someone's workout or routine (`share-copy`).
+3. **Coaching:** walk what exists with two accounts, then suggest changes, messages, whole plans (`coach-plans`).
+4. **Test lifters** (`replay-check`), then **easing off** for days or weeks.
+5. **Notifications.** One plan for who sends what and when, then push. Built, and switched off in Build 4 on purpose (`PUSH_READY`) ([INBOX](decisions/INBOX.md)); it also needs the Firebase file (`GOOGLE_SERVICES_JSON`) inside the build and the FCM key at EAS, both the owner's to add (`inbox-push-fcm`).
+6. **Plans.** Deload pulled forward when needed (`plans-adapt`), presets for little time or coming back (`plans-crowds`). [PLANS §11](decisions/PLANS.md).
 
 ## Training research
 
@@ -67,7 +66,6 @@ Do these together, with sources, in [TRAINING-RULES](decisions/TRAINING-RULES.md
 
 **App**
 - Summary photos open full screen (`photo-viewer`). The exercise History tab shows only the last 10 sets.
-- Photo and banner go blank after an iOS app update, because the full path is saved. Before the iOS launch.
 - An empty "previous" column still takes room when editing a workout. Workouts imported earlier keep their old dates.
 - Copying a routine, making an easier week and saving a workout as a routine write piece by piece; linking exercises in a saved routine is two writes. One `mutate()` each. A row whose removal failed stays hidden until reopened.
 - "This week" differs between screens when the week starts on Sunday: one rule in contracts, with a test.

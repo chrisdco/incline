@@ -40,6 +40,11 @@ Must hold: nobody sees more than was shared, and nobody is told about a no, a re
 - [walk] Report a comment: it goes for me, and answers under it stay · walk: comments
 - [walk] Turn comments off for one workout, and on again with everything that was written · walk: friends-feed
 - [test] A refused comment stays with its words and never goes out as someone else · test: a refused one stays with its words, and doesn’t hold back the next · test: never goes out as someone else
+- [walk] Someone's photo and banner show with their name; a photo that won't load leaves the initials · walk: friends
+- [test] A photo picked offline waits and goes later; changed twice, only the last stays online; removed is gone online too · test: waits offline, then goes, and the one it replaces is removed · test: changed while the first one uploads: only the last stays online · test: removed is gone online too
+- [test] A photo taken down is not put back by the phone · test: a photo from before this goes online once, and never over one that is there or was taken down
+- [phone] Pick, crop and remove a photo and a banner; see it on a second phone · last: never
+- [gap] The website shows names without photos
 - [gap] The website shows no comments yet; its note opens nowhere
 - [gap] The website doesn't show friends' workouts together yet, or let you hide one
 - [phone] Two people on two phones: ask, accept, block, unblock, offline in between · last: never
