@@ -33,7 +33,7 @@ export const SOCIAL_KEY = ['social'] as const;
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => unknown;
 /** The dev sign-in has no server: a walk brings its own (web/src/lib/demo/friends.mjs). */
-const devServer = (): Rpc | undefined =>
+export const devServer = (): Rpc | undefined =>
   isDevAuthBypassEnabled() ? (globalThis as { walkServer?: Rpc }).walkServer : undefined;
 
 export async function rpc(getToken: GetToken, fn: string, args: Record<string, unknown> = {}): Promise<unknown> {

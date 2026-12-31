@@ -28,7 +28,20 @@ export function fakeFriends(on) {
   ];
   const off = new Set();
   const under = (id) => said.filter((c) => !c.p?.blocked && (c.w ?? workouts[0].id) === id);
+  // Nora asks to coach, and so does Dana.
+  const coaches = ['Nora', 'Dana'].map((from_name, i) => ({ id: `c000000${i}-0000-4000-8000-000000000000`, from_name, status: 'pending', scopes: [], answered_at: null }));
   return (fn, args) => {
+    if (fn === 'coach_links') return coaches.filter((c) => c.status !== 'ended').map((c) => ({ ...c }));
+    if (fn.startsWith('coach_')) {
+      const c = coaches.find((x) => x.id === args.p_id && x.status !== 'ended');
+      if (!c) return false;
+      if (fn === 'coach_set_scope') c.scopes = [...c.scopes.filter((s) => s !== args.p_scope), ...(args.p_on ? [args.p_scope] : [])];
+      else if (fn === 'coach_answer' && args.p_accept) {
+        if (coaches.some((x) => x.status === 'active')) return false;
+        Object.assign(c, { status: 'active', scopes: args.p_scopes, answered_at: day(0) });
+      } else Object.assign(c, { status: 'ended', scopes: [] });
+      return true;
+    }
     if (fn === 'comments_list') {
       const w = workouts.find((x) => x.id === args.p_workout);
       if (w && leo.mine !== 'following') return null;
