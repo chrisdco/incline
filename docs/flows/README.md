@@ -34,10 +34,10 @@ files like any note. `pnpm flows` checks them.
 | [Ask and AI](5-ask.md) | Choose what AI may use | 1 | 1 |  |  |
 | [Other people, account and sync](6-people.md) | Two phones | 3 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | A coach, a friend | 1 | 1 |  | 1 |
-| [Other people, account and sync](6-people.md) | Friends | 15 | 11 | 2 | 4 |
+| [Other people, account and sync](6-people.md) | Friends | 17 | 14 | 2 | 5 |
 | [Other people, account and sync](6-people.md) | Tell us, get told | 2 |  | 1 |  |
 | [Other people, account and sync](6-people.md) | Leave | 3 |  | 1 | 1 |
-| | **Total: 158 cases** | **84** | **46** | **16** | **12** |
+| | **Total: 164 cases** | **86** | **49** | **16** | **13** |
 <!-- summary:end -->
 
 ## Using it

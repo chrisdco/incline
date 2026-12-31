@@ -33,6 +33,7 @@ Every surface asks the server the same thing: **what is this person to me?**
 | Block | ends both ways | ends, and cannot start | notes between the two go | gone both ways, likes and comments under each other's workouts too; elsewhere neither sees the other's comments; unblocking restores nothing |
 | Like | – | – | one note per workout, kept up to date; unread again at most once an hour | the person who trained sees names, others the number |
 | Comment | – | – | one note per writer and workout, one more for a reply; the words leave the note when the comment is deleted | whoever sees the workout reads and writes. Delete your own, and anyone's under your workout. Off per workout or for all: hidden, not deleted. Reports keep the words and show on the person's page in admin |
+| Save a workout as a routine | – | – | nobody is told | the copy is theirs: exercises, sets, reps and rest, never weights, notes or effort. It keeps the workout's id; the name shows only to someone who may see that workout at that moment, so it goes with a block, a deleted or hidden workout, or Friends off. A copy of a copy names the first maker under the same rule, else the one it was saved from |
 | Private to public | everyone waiting is let in | – | their notes go | – |
 | Public to private | followers stay | – | – | followers only |
 | Friends off | hidden, kept for later | stays | – | hidden from everyone |
