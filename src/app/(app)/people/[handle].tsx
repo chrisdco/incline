@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -14,6 +14,7 @@ import { BLEED_MARGIN, ListRow, SectionLabel, StatBlock } from '@/components/lay
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AnswerButtons } from '@/components/social/answer-buttons';
 import { FollowButton, NOTHING_CHANGED } from '@/components/social/follow-button';
+import { BannerPhoto } from '@/components/social/banner-photo';
 import { PersonAvatar } from '@/components/social/person-avatar';
 import { ReportDialog } from '@/components/social/report-dialog';
 import { SharedWorkoutCard } from '@/components/social/shared-workout-card';
@@ -97,7 +98,11 @@ function Profile({ person, onRefresh }: { person: PersonPage; onRefresh: () => v
         onEndReached={() => workouts.hasNextPage && !workouts.isFetchingNextPage && void workouts.fetchNextPage()}
         ListHeaderComponent={
           <View className="gap-4 pb-4 pt-2">
-            {banner ? <Image source={{ uri: banner }} className="h-28 w-full rounded-2xl bg-surface2" resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+            {banner.uri ? (
+              <View className="h-28 overflow-hidden rounded-2xl bg-surface2">
+                <BannerPhoto photo={banner} />
+              </View>
+            ) : null}
             <View className="flex-row items-center gap-4">
               <PersonAvatar name={person.name} photo={person.photo} size={72} />
               <View className="min-w-0 flex-1">

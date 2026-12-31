@@ -25,6 +25,15 @@ export function parseMyMedia(v: unknown): MyMedia | null {
   return { avatar: parsePhoto(o.avatar), banner: parsePhoto(o.banner) };
 }
 
+/** `media_mine`: also which kinds were ever online (removed and taken down count), and whether others can see me. */
+export function parseMediaAnswer(v: unknown): { online: MyMedia; known: MediaKind[]; on: boolean } | null {
+  const online = parseMyMedia(v);
+  if (!online) return null;
+  const o = v as Record<string, unknown>;
+  const said = Array.isArray(o.known) ? o.known : [];
+  return { online, known: MEDIA_KINDS.filter((k) => online[k] || said.includes(k)), on: o.on !== false };
+}
+
 /** The part of a picture that is kept: the middle, in the right shape. */
 export function cropTo(kind: MediaKind, width: number, height: number) {
   const { ratio } = MEDIA_SHAPE[kind];

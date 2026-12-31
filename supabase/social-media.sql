@@ -27,6 +27,16 @@ as $$
     and (social_viewer(auth.jwt() ->> 'sub', m.user_id) is not null or (social_on(m.user_id) and comments_staff())));
 $$;
 
+create or replace function public.media_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select comments_staff();
+$$;
+
 -- Room for the two in use and a few on their way; replaced ones are removed by the phone (media_set says which).
 create or replace function public.media_room()
 returns boolean
@@ -41,13 +51,16 @@ $$;
 
 drop policy if exists "profile_media_read" on storage.objects;
 create policy "profile_media_read" on storage.objects for select to authenticated
-  using (bucket_id = 'profile-media' and (owner_id = (select auth.jwt() ->> 'sub') or public.media_visible(name)));
+  using (bucket_id = 'profile-media' and (owner_id = (select auth.jwt() ->> 'sub')
+    -- Someone else's only one at a time, by its name: no listing, and no link that outlives a block.
+    or ((select storage.allow_only_operation('object.get_authenticated')) and public.media_visible(name))
+    or ((select public.media_staff()) and public.media_visible(name))));
 drop policy if exists "profile_media_add" on storage.objects;
 create policy "profile_media_add" on storage.objects for insert to authenticated
   with check (bucket_id = 'profile-media' and public.media_id(name) is not null and public.media_room());
 drop policy if exists "profile_media_remove" on storage.objects;
 create policy "profile_media_remove" on storage.objects for delete to authenticated
-  using (bucket_id = 'profile-media' and owner_id = (select auth.jwt() ->> 'sub'));
+  using (bucket_id = 'profile-media' and (owner_id = (select auth.jwt() ->> 'sub') or ((select public.media_staff()) and public.media_visible(name))));
 
 create or replace function public.media_mine()
 returns jsonb
@@ -57,7 +70,8 @@ security definer
 set search_path = public
 as $$
   with me as (select auth.jwt() ->> 'sub' as id)
-  select jsonb_build_object('avatar', social_photo(me.id), 'banner', social_photo(me.id, 'banner')) from me where me.id is not null;
+  select jsonb_build_object('avatar', social_photo(me.id), 'banner', social_photo(me.id, 'banner'),
+    'known', coalesce((select jsonb_agg(kind) from profile_media where user_id = me.id), '[]'), 'on', social_on(me.id)) from me where me.id is not null;
 $$;
 
 -- Use an uploaded file as my photo or banner, or none (p_name null). Answers the files to remove now: the one this
@@ -75,14 +89,12 @@ begin
   if v_me is null or p_kind is null or p_kind not in ('avatar', 'banner') then return null; end if;
   perform pg_advisory_xact_lock(hashtext('media:' || v_me));
   select name into v_old from profile_media where user_id = v_me and kind = p_kind;
-  if p_name is null then
-    delete from profile_media where user_id = v_me and kind = p_kind;
-  else
+  if p_name is not null then
     if not exists (select 1 from storage.objects where bucket_id = 'profile-media' and name = p_name || '.jpg' and owner_id = v_me) then return null; end if;
     if exists (select 1 from profile_media where name = p_name and kind <> p_kind) then return null; end if;
-    insert into profile_media (user_id, kind, name) values (v_me, p_kind, p_name)
-    on conflict (user_id, kind) do update set name = excluded.name, updated_at = now();
   end if;
+  insert into profile_media (user_id, kind, name) values (v_me, p_kind, p_name)
+  on conflict (user_id, kind) do update set name = excluded.name, updated_at = now();
   return coalesce((select jsonb_agg(o.name) from storage.objects o
     where o.bucket_id = 'profile-media' and o.owner_id = v_me
       and (o.name = v_old || '.jpg' or o.created_at < now() - interval '10 minutes')
@@ -102,7 +114,7 @@ as $$
   select case when social_on(p_user) and comments_staff() then jsonb_build_object('avatar', social_photo(p_user), 'banner', social_photo(p_user, 'banner')) end;
 $$;
 
--- Nobody can load it from now on. They are told, because it is their photo.
+-- The file itself is removed first, by the admin page (profile_media_remove). They are told: it is their photo.
 create or replace function public.media_take_down(p_user text, p_kind text)
 returns boolean
 language plpgsql
@@ -111,10 +123,10 @@ set search_path = public
 as $$
 begin
   if not comments_staff() then return false; end if;
-  delete from profile_media where user_id = p_user and kind = p_kind;
+  update profile_media set name = null, updated_at = now() where user_id = p_user and kind = p_kind and name is not null;
   if found then
     perform inbox_notify(p_user, 'photo_removed', case p_kind when 'banner' then 'Your banner was removed' else 'Your profile photo was removed' end,
-      'It was reported and breaks the rules. You can choose another one.');
+      'It breaks the rules. You can choose another one.');
   end if;
   return true;
 end;
@@ -138,7 +150,7 @@ begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'media\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
-  foreach f in array array['media_id(text)', 'media_visible(text)', 'media_room()', 'media_mine()', 'media_set(text,uuid)',
+  foreach f in array array['media_id(text)', 'media_visible(text)', 'media_staff()', 'media_room()', 'media_mine()', 'media_set(text,uuid)',
     'media_of(text)', 'media_take_down(text,text)']::regprocedure[] loop
     execute format('grant execute on function %s to authenticated', f);
   end loop;

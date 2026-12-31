@@ -97,7 +97,7 @@ export function CommentLine({ comment, reply, onReply, onMore }: { comment: Comm
 /** From the phone's own profile, so it looks the same before and after sending. */
 function MyAvatar({ size }: { size: number }) {
   const me = useProfile().data;
-  return <InitialsAvatar name={me?.name || 'You'} uri={useMyPhotos(me).avatar} size={size} />;
+  return <InitialsAvatar name={me?.name || 'You'} photo={useMyPhotos(me).avatar} size={size} />;
 }
 
 /** Heart over number, so the text beside it keeps its width. */

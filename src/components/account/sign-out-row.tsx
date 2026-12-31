@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { pendingLocalChanges, signOutLocalAccount } from '@/db/account';
 import { useCloudSync } from '@/hooks/use-cloud-sync';
+import { useSendPhotos } from '@/lib/profile-media';
 
 /** Dialog copy for the sign-out confirmation (pure, for tests and reuse). */
 export function signOutCopy(pending: number, backupOn: boolean): string {
@@ -53,6 +54,7 @@ export function SignOutRow() {
   const { toast } = useToast();
   const { signOut, getToken } = useAppAuth();
   const { enabled: backupOn, syncing, syncNow } = useCloudSync({ auto: false });
+  const sendPhotos = useSendPhotos();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -64,6 +66,7 @@ export function SignOutRow() {
 
   const syncFirst = async () => {
     const result = await syncNow();
+    await sendPhotos();
     const left = await countPending();
     setPending(left);
     if (!result.ok || left > 0) {
