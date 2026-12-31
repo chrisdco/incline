@@ -53,6 +53,8 @@ export {
   type TemplateSummary,
 } from './templates';
 
+export { lookAtSharedRoutine, saveSharedRoutine, type SharedRoutineLook, type FoundRow } from './shared-routines';
+
 export {
   listPrograms,
   getProgram,

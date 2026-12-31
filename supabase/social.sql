@@ -110,6 +110,8 @@ alter table public.social_settings add column if not exists comments boolean not
 
 -- Also in sync-schema.sql: who sees one workout. Null = what Privacy says.
 alter table public.workout_logs add column if not exists audience text;
+-- The workout a routine was saved from. An id only: whose it was is looked up each time, so the name goes when they do.
+alter table public.user_templates add column if not exists source_workout_id uuid;
 
 alter table public.social_settings enable row level security;
 alter table public.follows enable row level security;
@@ -482,7 +484,7 @@ as $$
   ), said as materialized (
     select * from social_comment_counts(p_me, array(select id from logs))
   ), lifts as (
-    select e.workout_log_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
+    select e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise') as name, min(e.set_index) as first, min(e.created_at) as at,
       count(*) as sets, (array_agg(e.weight order by e.weight desc nulls last, e.reps desc))[1] as weight,
       (array_agg(e.reps order by e.weight desc nulls last, e.reps desc))[1] as reps,
       case when p_sets then jsonb_agg(jsonb_build_object('kind', coalesce(e.set_type, 'working'), 'weight', e.weight, 'reps', e.reps) order by e.set_index, e.created_at) end as list
@@ -492,6 +494,19 @@ as $$
       left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id and u.user_id = e.user_id
     where e.completed and e.deleted_at is null and coalesce(e.set_type, 'normal') <> 'warmup'
     group by e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, coalesce(c.name, u.name, 'Exercise')
+  ), plans as (
+    -- What saving it as a routine needs, only for the page of one workout. Their own exercise travels as what it is, never its notes.
+    select e.workout_log_id, e.ref_type, e.catalog_external_id, e.user_exercise_id, jsonb_build_object(
+      'ref', e.catalog_external_id, 'warmups', count(*) filter (where e.set_type = 'warmup'), 'rest', max(e.rest_seconds), 'superset', max(e.superset_group),
+      'muscle', max(coalesce(c.target_muscle, u.primary_muscle)), 'equipment', max(coalesce(c.equipment, u.equipment)),
+      'pattern', max(coalesce(c.movement_pattern, u.movement_pattern)), 'category', max(coalesce(c.category, u.category)),
+      'compound', coalesce(bool_or(coalesce(c.is_compound, u.is_compound)), false)) as plan
+    from set_entries e
+      join logs l on l.id = e.workout_log_id and l.user_id = e.user_id
+      left join exercises c on e.ref_type = 'catalog' and c.external_id = e.catalog_external_id
+      left join user_exercises u on e.ref_type = 'custom' and u.id = e.user_exercise_id and u.user_id = e.user_id
+    where p_sets and e.completed and e.deleted_at is null
+    group by 1, 2, 3, 4
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'person', left(l.person, 40), 'photo', social_photo(l.user_id), 'name', l.name, 'started_at', l.at,
       'minutes', round(coalesce(l.duration_seconds, 0) / 60.0), 'volume', coalesce(l.volume, 0),
@@ -500,8 +515,12 @@ as $$
       -- Null: comments are off.
       'comments', case when social_comments_open(l.id, l.user_id) then coalesce((select n from said where workout_id = l.id), 0) end,
       'exercises', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'sets', x.sets, 'weight', x.weight, 'reps', x.reps)
-          || case when p_sets then jsonb_build_object('list', x.list) else '{}' end order by x.at, x.first, x.name)
-        from lifts x where x.workout_log_id = l.id), '[]')) order by l.at desc, l.id desc), '[]')
+          || case when p_sets then jsonb_build_object('list', x.list, 'plan', (select y.plan from plans y where y.workout_log_id = l.id and y.ref_type = x.ref_type
+            and y.catalog_external_id is not distinct from x.catalog_external_id and y.user_exercise_id is not distinct from x.user_exercise_id)) else '{}' end order by x.at, x.first, x.name)
+        from lifts x where x.workout_log_id = l.id), '[]'))
+      -- A copy of a copy belongs to its first maker, if I may see that one too. Otherwise nothing says there was one.
+      || case when p_sets then jsonb_build_object('origin', coalesce((select t.source_workout_id from workout_logs w join user_templates t on t.id = w.template_id and t.user_id = w.user_id
+        where w.id = l.id and exists (select 1 from social_logs(p_me, null, t.source_workout_id, null, null, 1))), l.id)) else '{}' end order by l.at desc, l.id desc), '[]')
   from logs l;
 $$;
 
@@ -552,6 +571,24 @@ declare
 begin
   if v_me is null or p_id is null then return null; end if;
   return social_workout_rows(v_me, null, p_id, null, null, 1, true) -> 0;
+end;
+$$;
+
+-- Who made the workouts my routines were saved from: only the ones I may see at this moment, like any other workout.
+create or replace function public.social_credits(p_ids uuid[])
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me text := auth.jwt() ->> 'sub';
+begin
+  if v_me is null then return '[]'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'handle', l.handle, 'name', left(l.person, 40)))
+    from (select distinct x from unnest(p_ids[1:200]) x) i cross join lateral social_logs(v_me, null, i.x, null, null, 1) l
+    where l.user_id <> v_me), '[]');
 end;
 $$;
 
@@ -944,7 +981,7 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['social_me()', 'social_set(boolean,boolean,boolean)', 'social_search(text)', 'social_person(text)',
-    'social_workouts(text,timestamptz,integer)', 'social_feed(text,timestamptz,uuid,integer)', 'social_workout(uuid)',
+    'social_workouts(text,timestamptz,integer)', 'social_feed(text,timestamptz,uuid,integer)', 'social_workout(uuid)', 'social_credits(uuid[])',
     'social_list(text)', 'social_follow(text)', 'social_unfollow(text)', 'social_answer(text,boolean)',
     'social_remove_follower(text)', 'social_block(text)', 'social_unblock(text)', 'social_report(text,text,text)',
     'social_like(uuid,boolean)', 'social_my_counts(uuid[])', 'social_likers(uuid)']::regprocedure[] loop

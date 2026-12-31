@@ -33,6 +33,7 @@ import { discardOpenWorkout } from '@/lib/discard-open-workout';
 import { writeOrSay } from '@/lib/write-or-say';
 import { useFeature } from '@/lib/access';
 import { setCachedSession } from '@/lib/query-keys';
+import { useCredits } from '@/lib/routine-credit';
 import { useSettings } from '@/store/settings-store';
 import { usePrimaryHex } from '@/lib/theme';
 import { isAuroraAccent } from '@/lib/accent-themes';
@@ -156,6 +157,7 @@ export default function WorkoutsScreen() {
     filterRoutineSummaries(templates.data ?? [], routineQuery),
     routineSort,
   );
+  const credits = useCredits((templates.data ?? []).map((t) => t.template.sourceWorkout));
   const routineFiltering = routineQuery.trim().length > 0;
 
   return (
@@ -179,8 +181,9 @@ export default function WorkoutsScreen() {
         <FlashList
           {...tabBarScrollProps()}
           data={visibleRoutines}
+          extraData={credits}
           renderItem={({ item }) => (
-            <RoutineRow item={item} now={nowMs} onStart={startRoutine} onMenu={setMenuTarget} />
+            <RoutineRow item={item} now={nowMs} from={item.template.sourceWorkout ? credits[item.template.sourceWorkout]?.handle : undefined} onStart={startRoutine} onMenu={setMenuTarget} />
           )}
           keyExtractor={(item) => String(item.template.id)}
           contentContainerStyle={screenContent}

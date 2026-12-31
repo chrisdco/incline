@@ -73,6 +73,8 @@ CREATE INDEX IF NOT EXISTS idx_user_template_exercises_user_updated
   ON user_template_exercises (user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_user_template_exercises_template
   ON user_template_exercises (template_id);
+-- The friend's workout this routine was saved from (supabase/social.sql).
+ALTER TABLE user_templates ADD COLUMN IF NOT EXISTS source_workout_id UUID;
 ALTER TABLE user_template_exercises ADD COLUMN IF NOT EXISTS superset_group INTEGER;
 ALTER TABLE user_template_exercises ADD COLUMN IF NOT EXISTS warmup_sets INTEGER NOT NULL DEFAULT 0 CHECK (warmup_sets BETWEEN 0 AND 10);
 

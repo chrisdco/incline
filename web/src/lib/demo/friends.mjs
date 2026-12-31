@@ -16,9 +16,11 @@ export function fakeFriends(on) {
   const all = [mia, leo];
   const count = (f) => all.filter(f).length;
   const state = () => ({ ...me, requests: count((p) => p.theirs === 'requested'), followers: count((p) => p.theirs === 'following'), following: count((p) => p.mine === 'following') });
-  const lifts = [['Barbell Back Squat', 4, 100, 5], ['Romanian Deadlift', 3, 80, 8], ['Leg Press', 3, 160, 10], ['Leg Curl', 3, 45, 12], ['Standing Calf Raise', 4, 60, 12], ['Plank', 2, null, null]];
+  const lifts = [['Barbell Back Squat', 4, 100, 5], ['Romanian Deadlift', 3, 80, 8], ['Leg Press', 3, 160, 10], ['Leg Curl', 3, 45, 12], ['Leo’s Calf Raise', 4, 60, 12], ['Plank', 2, null, null]];
   const workouts = [['Leg day', 1], ['Leg day', 4]].map(([name, ago], i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, handle: leo.handle, person: leo.name, photo: leo.photo, name, started_at: day(ago), minutes: 62, volume: 9840, likes: i ? 0 : 3, liked: false, comments: i ? 0 : 2, exercises: lifts.map(([n, sets, weight, reps]) => ({ name: n, sets, weight, reps })) }));
-  const full = (w) => ({ ...w, exercises: w.exercises.map((e) => ({ ...e, list: Array.from({ length: e.sets }, () => ({ kind: 'working', weight: e.weight ?? 0, reps: e.reps ?? 1 })) })) });
+  // Leg Press and Leg Curl as a superset after a warm-up; the calf raise is one Leo made.
+  const plans = { 'Barbell Back Squat': { ref: 'x', warmups: 2, rest: 180 }, 'Leg Press': { ref: 'x', rest: 90, superset: 7 }, 'Leg Curl': { ref: 'x', rest: 90, superset: 7 }, 'Leo’s Calf Raise': { ref: null, muscle: 'calves', equipment: 'machine', category: 'strength' } };
+  const full = (w) => ({ ...w, origin: w.id, exercises: w.exercises.map((e) => ({ ...e, plan: { ref: 'x', warmups: 0, rest: 120, superset: null, ...plans[e.name] }, list: Array.from({ length: e.sets }, () => ({ kind: 'working', weight: e.weight ?? 0, reps: e.reps ?? 1 })) })) });
   // Under Leo's newest workout, and under every one of mine. Everyone blocked is left out.
   const said = [
     { id: 'c1', thread: null, p: mia, text: 'That last squat set looked heavy. Nice one.', likes: 2, liked: false, ago: 0.05 },
@@ -66,6 +68,7 @@ export function fakeFriends(on) {
       return 'ok';
     }
     if (fn === 'social_my_counts') return {};
+    if (fn === 'social_credits') return leo.blocked ? [] : workouts.filter((w) => args.p_ids.includes(w.id)).map((w) => ({ id: w.id, handle: leo.handle, name: leo.name }));
     if (fn === 'social_likers') return all;
     if (fn === 'social_feed' && !args.p_handle) return leo.mine === 'following' ? workouts : [];
     if (fn === 'social_workout') return leo.mine === 'following' ? workouts.filter((w) => w.id === args.p_id).map(full)[0] ?? null : null;

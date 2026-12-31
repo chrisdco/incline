@@ -22,12 +22,15 @@ const PLAY_SIZE = 40;
 export const RoutineRow = memo(function RoutineRow({
   item,
   now,
+  from,
   onStart,
   onMenu,
 }: {
   item: TemplateSummary;
   /** The screen's clock, so every row counts days from the same moment. */
   now: number;
+  /** @handle of whose workout it was saved from. */
+  from?: string;
   onStart: (item: TemplateSummary) => void;
   onMenu: (item: TemplateSummary) => void;
 }) {
@@ -38,7 +41,7 @@ export const RoutineRow = memo(function RoutineRow({
   // Usual time once it has been done; until then the routine's own estimate.
   const time = item.typical ? `${item.typical.minutes} min` : `About ${item.template.estimatedMinutes} min`;
   const muscles = item.muscleFocus.map((m) => MUSCLE_LABELS[m]).join(', ');
-  const facts = item.exerciseCount === 0 ? contents : [last, time].filter(Boolean).join(' · ');
+  const facts = item.exerciseCount === 0 ? contents : [last, time, from ? `from @${from}` : null].filter(Boolean).join(' · ');
   return (
     <View className="flex-row items-center gap-3">
       <Tappable

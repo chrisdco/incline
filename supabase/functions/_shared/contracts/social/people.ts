@@ -7,6 +7,7 @@
  */
 import { validateHandle } from './handle.ts';
 import { parsePhoto } from './media.ts';
+import { parseExercisePlan, type ExercisePlan } from './save.ts';
 import { isAccountVisibility, type AccountVisibility, type Viewer } from './visibility.ts';
 
 /** One direction. A follows B says nothing about B following A. */
@@ -65,6 +66,8 @@ export interface SharedExercise {
   list?: SharedSet[];
   /** Best set; kg, 0 for bodyweight. null when nothing was counted. */
   best: { weightKg: number; reps: number } | null;
+  /** For saving it as a routine, only on the page of one workout. */
+  plan?: ExercisePlan;
 }
 export interface SharedWorkout {
   id: string;
@@ -81,6 +84,8 @@ export interface SharedWorkout {
   liked: boolean;
   /** null: turned off. */
   comments: number | null;
+  /** The workout it was first saved from, or itself; only on its own page. */
+  origin?: string;
   exercises: SharedExercise[];
 }
 
@@ -237,7 +242,8 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       const list = Array.isArray(e.list)
         ? e.list.map(obj).map((s) => ({ kind: typeof s.kind === 'string' ? s.kind : 'working', weightKg: count(s.weight) ?? 0, reps: count(s.reps) ?? 0 }))
         : null;
-      return [{ name: e.name, sets: count(e.sets) ?? 0, best: reps ? { weightKg: count(e.weight) ?? 0, reps } : null, ...(list ? { list } : null) }];
+      const plan = parseExercisePlan(e.plan);
+      return [{ name: e.name, sets: count(e.sets) ?? 0, best: reps ? { weightKg: count(e.weight) ?? 0, reps } : null, ...(list ? { list } : null), ...(plan ? { plan } : null) }];
     });
     return [{
       id: v.id,
@@ -252,6 +258,7 @@ export function parseSharedWorkouts(value: unknown): SharedWorkout[] {
       likes: count(v.likes) ?? 0,
       liked: v.liked === true,
       comments: count(v.comments),
+      ...(typeof v.origin === 'string' ? { origin: v.origin } : null),
       exercises,
     }];
   });
