@@ -37,7 +37,7 @@ import {
   type LoadPrefs,
   type ServerSuggestion,
 } from '../queries/coach-suggestions';
-import { getTemplateSuggestions } from '../queries/coaching/suggestions';
+import { getTemplateSuggestions, withCoachLoad } from '../queries/coaching/suggestions';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${n}`;
 const prefs: LoadPrefs = { unit: 'metric', exerciseWeightUnits: {}, steps: {} };
@@ -148,6 +148,13 @@ describe('a coach’s suggestion on the phone', () => {
     expect((await rowWeight()).coach).toBeUndefined();
   });
 
+  it('never makes a reset I took heavier', async () => {
+    const usual = await rowWeight();
+    const load = { suggestion: ID, from: 'Nora', ref: 'catalog:x:Row', kg: 80, at: T0 };
+    const day = (reasonCode: typeof usual.reasonCode) => withCoachLoad({ ...usual, weight: 70, reasonCode }, load, { min: 8, max: 10 }, 'metric', null, T0 + 1).weight;
+    expect([day('plateau_reset'), day('comeback'), day(usual.reasonCode)]).toEqual([70, 70, 80]);
+  });
+
   it('goes back to Incline’s weight when I say so', async () => {
     await applySuggestion(ID, new Set([uuid(11)]), {}, prefs);
     vi.setSystemTime(T0 + 1000);
@@ -182,6 +189,18 @@ describe('a coach’s suggestion on the phone', () => {
     expect(await status()).toEqual({ status: 'replaced', waiting: null, taken: 0 });
     await saveSuggestions([]);
     expect(await db().getFirstAsync('SELECT id FROM coach_suggestions')).toBeNull();
+  });
+
+  it('says so when I undid it here before keeping mine, and only then', async () => {
+    await saveSuggestions([sent()]);
+    const applied = (await applySuggestion(ID, await allKeys(), {}, prefs))!;
+    await undoSuggestion(applied);
+    await keepMine(ID);
+    expect(await suggestionsToSend()).toMatchObject([{ status: 'kept', answer: { undone: true } }]);
+    await db().runAsync('DELETE FROM coach_suggestions');
+    await saveSuggestions([sent()]);
+    await keepMine(ID);
+    expect(await suggestionsToSend()).toMatchObject([{ status: 'kept', answer: null }]);
   });
 
   it('takes over an answer from my other phone, weights included', async () => {

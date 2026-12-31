@@ -31,11 +31,11 @@ function applyResetOverride(s: TrainingSuggestion, resetKg: number | undefined, 
 
 /**
  * A coach's weight counts for the first workout after it was applied, and is
- * never heavier than a day that starts lighter (their choice, or a break).
+ * never heavier than a day that starts lighter (their choice, a break, or a reset they took).
  */
 export function withCoachLoad(s: TrainingSuggestion, load: CoachLoad | undefined, range: RepRange, unit: Unit, lastAt: number | null, now: number): TrainingSuggestion {
   if (!load || load.at > now || (lastAt !== null && lastAt > load.at)) return s;
-  const lighter = s.reasonCode === 'readiness_hold' || s.reasonCode === 'comeback';
+  const lighter = s.reasonCode === 'readiness_hold' || s.reasonCode === 'comeback' || s.reasonCode === 'plateau_reset';
   if (lighter && s.weight > 0 && s.weight <= load.kg) return s;
   // More than Incline would ask: start at the bottom of the range.
   const reps = (i: number) => (load.kg > s.weight ? range.min : (s.sets[i] ?? s).reps);
@@ -260,7 +260,7 @@ export async function getSessionSuggestions(
 }
 
 /** The gym whose plates drive increments: explicit tag, or the current gym when omitted. */
-async function resolveGym(gymUuid: string | null | undefined) {
+export async function resolveGym(gymUuid: string | null | undefined) {
   if (gymUuid === null) return null;
   const uuid = gymUuid ?? (await readCurrentGymUuid(await openDatabase()));
   return uuid ? getGymByUuid(uuid) : null;

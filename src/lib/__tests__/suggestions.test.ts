@@ -10,7 +10,7 @@ const row = (n: number, name: string, more: Partial<SuggestedRow> = {}): Suggest
 const mine = (r: SuggestedRow, more: Partial<CurrentRow> = {}): CurrentRow => ({
   id: r.id, ref: r.ref, name: r.name, sets: r.sets, repsMin: r.repsMin, repsMax: r.repsMax, restSeconds: r.restSeconds, warmupSets: r.warmupSets, notes: r.notes, changedAt: null, ...more,
 });
-const words = { weight: (kg: number) => `${kg} kg`, usual: () => 62.5 };
+const words = { coach: (kg: number) => `${kg} kg`, own: (kg: number) => `${kg} kg`, usual: () => 62.5 };
 
 const [barbell, pulldown, curl] = [row(1, 'Row'), row(2, 'Pulldown'), row(3, 'Curl')];
 const face = row(4, 'Face pull', { sets: 3, repsMin: 12, repsMax: 15 });
@@ -97,6 +97,19 @@ describe('a coach’s suggestion, line by line', () => {
     expect(minutesText(current, current)).toBe('Takes as long as now');
   });
 
+  it('keeps a coach’s weight that is what they lifted, and compares with the real one', () => {
+    const at61 = { ...words, coach: (kg: number) => `${Math.round(kg / 2.5) * 2.5} kg`, usual: () => 61 };
+    expect(suggestionLines({ ...suggestion, after: [{ ...barbell, kg: 60 }, pulldown, curl] }, current, at61)).toMatchObject([{ to: '60 kg', was: 'now 61 kg' }]);
+    expect(draftLines(before, [{ ...barbell, kg: 60 }, pulldown, curl], 'metric')).toMatchObject([{ to: '60 kg', was: 'Next time' }]);
+  });
+
+  it('takes what the phone’s own editor makes: 20 sets, 10 warm-ups, a note on two lines', () => {
+    const big = { ...barbell, sets: 20, warmupSets: 10, notes: 'slow down\nstraps' };
+    const read = parseSuggestion({ ...suggestion, before: [big, pulldown], after: [pulldown] })!;
+    expect(read.before[0]).toMatchObject({ sets: 20, warmupSets: 10, notes: 'slow down\nstraps' });
+    expect(suggestionLines(read, [mine({ ...big, notes: 'slow down\nstraps ' }), mine(pulldown)], words)).toMatchObject([{ kind: 'remove', since: null }]);
+  });
+
   it('refuses a suggestion it can’t read in full', () => {
     expect(parseSuggestion(JSON.parse(JSON.stringify(suggestion)))).toEqual(suggestion);
     expect(parseSuggestion({ ...suggestion, after: [] })).toBeNull();
@@ -107,8 +120,8 @@ describe('a coach’s suggestion, line by line', () => {
   });
 
   it('shows the coach the same lines, in the unit of the person coached', () => {
-    const lines = draftLines(before, [{ ...barbell, kg: 45.359237 }, pulldown, curl], 'imperial', () => 62.5);
-    expect(lines).toMatchObject([{ name: 'Row', to: '100 lb', was: 'now 137.8 lb' }]);
+    const lines = draftLines(before, [{ ...barbell, kg: 45.359237 }, pulldown, curl], 'imperial');
+    expect(lines).toMatchObject([{ name: 'Row', to: '100 lb', was: 'Next time' }]);
     expect(draftLines(before, before, 'metric')).toEqual([]);
   });
 

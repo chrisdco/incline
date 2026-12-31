@@ -10,8 +10,7 @@ import { cn } from "@/lib/cn";
 import { suggestChangesAction } from "@/lib/coach-actions";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { refKey, toUnit, unitLabel, KG_PER_LB } from "../../../src/contracts/mcp/tools";
-import { draftLines, MAX_KG, MAX_REASON, type CoachRoutine, type SuggestedRow } from "../../../src/contracts/people/suggestions";
-import { MAX_TEMPLATE_ROWS } from "../../../src/contracts/templates/template-edit";
+import { draftLines, MAX_KG, MAX_REASON, MAX_SUGGEST_ROWS, SUGGEST_SETS, type CoachRoutine, type SuggestedRow } from "../../../src/contracts/people/suggestions";
 
 type Row = SuggestedRow & { out: boolean };
 
@@ -32,7 +31,7 @@ export function SuggestEditor({ person, routine }: { person: string; routine: Co
 
   const first = routine.person.split(/\s+/)[0]!;
   const after = rows.filter((r) => !r.out).map(({ out: _, ...r }) => r);
-  const lines = draftLines(before, after, routine.unit, (id) => was.get(id)?.last?.kg ?? null);
+  const lines = draftLines(before, after, routine.unit);
   const backwards = after.find((r) => r.repsMin > r.repsMax);
   const problem = !after.length ? "Leave at least one exercise in." : backwards ? `${backwards.name}: the first number of reps is higher than the second.` : null;
   useUnsavedGuard(!sent && (lines.length > 0 || reason.trim() !== ""), `Leave without sending your changes to ${first}?`);
@@ -83,7 +82,7 @@ export function SuggestEditor({ person, routine }: { person: string; routine: Co
                       <X size={16} aria-hidden="true" />
                     </button>
                     <div className="flex basis-full items-end gap-3 sm:order-2 sm:basis-auto">
-                      <NumberField label="Sets" value={r.sets} min={1} max={10} onChange={(sets) => update(r.id, { sets })} rowName={r.name} changed={!!old && old.sets !== r.sets} />
+                      <NumberField label="Sets" value={r.sets} min={1} max={SUGGEST_SETS[1]} onChange={(sets) => update(r.id, { sets })} rowName={r.name} changed={!!old && old.sets !== r.sets} />
                       <div className="flex items-end gap-1">
                         <NumberField label="Reps" value={r.repsMin} min={1} max={100} onChange={(repsMin) => update(r.id, { repsMin })} rowName={r.name} changed={!!old && old.repsMin !== r.repsMin} />
                         <span className="pb-2 text-zinc-500">–</span>
@@ -98,7 +97,7 @@ export function SuggestEditor({ person, routine }: { person: string; routine: Co
           })}
         </ul>
         <ExercisePicker
-          disabled={rows.length >= MAX_TEMPLATE_ROWS}
+          disabled={rows.length >= MAX_SUGGEST_ROWS}
           onPick={(ex) => setRows((rs) => [...rs, { id: crypto.randomUUID(), ref: refKey(ex.ref), name: ex.name, make: null, sets: 3, repsMin: 8, repsMax: 12, restSeconds: 90, warmupSets: 0, notes: "", kg: null, out: false }])}
         />
       </div>
@@ -149,7 +148,7 @@ export function SuggestEditor({ person, routine }: { person: string; routine: Co
 
 /** Empty means Incline decides, as it does now. */
 function WeightField({ row, unit, onChange }: { row: SuggestedRow; unit: CoachRoutine["unit"]; onChange: (kg: number | null) => void }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(row.kg === null ? "" : String(toUnit(row.kg, unit)));
   return (
     <label className="flex flex-col gap-1">
       <span className="text-xs text-zinc-500">Next weight ({unitLabel(unit)})</span>

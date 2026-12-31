@@ -62,7 +62,12 @@ begin
   if (select taken from coach_suggestions where id = b) <> 3 then raise exception 'more taken than sent'; end if;
   if coach_suggestion_answer(b, 'open') <> 'open' then raise exception 'undo went wrong'; end if;
   if (select answer from coach_suggestions where id = b) is not null then raise exception 'undo kept the answer'; end if;
+  if not exists (select 1 from inbox_items where user_id = 'user_sugF' and data ->> 'suggestion' = b::text and deleted_at is null) then raise exception 'undo left no note'; end if;
   if coach_suggestion_answer(b, 'applied', 3) <> 'applied' then raise exception 'not applied'; end if;
+  -- "Keep mine" from a phone that hadn't heard changes nothing; from the one that undid it, it counts.
+  if coach_suggestion_answer(b, 'kept') <> 'applied' then raise exception 'an older phone took it back'; end if;
+  if coach_suggestion_answer(b, 'kept', 0, '{"undone":true}') <> 'kept' then raise exception 'undone and kept was refused'; end if;
+  if coach_suggestion_answer(b, 'applied', 3) <> 'applied' then raise exception 'not applied again'; end if;
   -- Applied offline before the newer one came: true all the same. Undone after that: nothing to reopen.
   if coach_suggestion_answer(a, 'kept') <> 'replaced' then raise exception 'kept a replaced one'; end if;
   if coach_suggestion_answer(a, 'applied', 2) <> 'applied' then raise exception 'late apply lost'; end if;

@@ -40,12 +40,16 @@ const serverOf = (db: SupabaseClient, userId: string): Server => ({
   },
 });
 
-let running: { userId: string; done: Promise<void> } | null = null;
+let running: { userId: string; done: Promise<void>; again: boolean } | null = null;
 
 /** One at a time: two at once could put an older answer over a newer one. `mine` turns false when the account changes. */
 function exchange(userId: string, server: Server, mine: () => Promise<boolean>): Promise<void> {
-  if (running?.userId === userId) return running.done;
-  const done = (async () => {
+  // Asked while one runs: something may have been answered since it read the list, so it goes round once more.
+  if (running?.userId === userId) {
+    running.again = true;
+    return running.done;
+  }
+  const round = async () => {
     for (const s of await suggestionsToSend()) {
       const now = await server.call('coach_suggestion_answer', { p_id: s.id, p_status: s.status, p_taken: s.taken, p_answer: s.answer });
       if (!(await mine())) return;
@@ -53,11 +57,16 @@ function exchange(userId: string, server: Server, mine: () => Promise<boolean>):
     }
     const list = await server.list();
     if (await mine()) await saveSuggestions(list as ServerSuggestion[]);
+  };
+  const me = { userId, again: false, done: Promise.resolve() };
+  me.done = (async () => {
+    await round();
+    if (me.again && (await suggestionsToSend()).length) await round();
   })().finally(() => {
-    if (running?.done === done) running = null;
+    if (running === me) running = null;
   });
-  running = { userId, done };
-  return done;
+  running = me;
+  return me.done;
 }
 
 /** With the sync, for whatever was decided offline. */

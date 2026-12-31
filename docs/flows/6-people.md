@@ -22,6 +22,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /coach/suggestio
 - [test] The coach's weight counts for one workout, and a tired day is still lighter · test: uses the coach’s weight once, and says whose it is
 - [test] Incline's weight instead, and it stays that way · test: goes back to Incline’s weight when I say so
 - [test] What I decided offline is never undone by the server's older copy · test: never lets the server’s older copy undo what I did offline
+- [test] Taken back and then kept as it was, offline: the coach hears the last of it, and an older phone can't undo what I applied · test: says so when I undid it here before keeping mine, and only then
 - [test] Answered on my other phone: the weights count here too · test: takes over an answer from my other phone, weights included
 - [gap] The server rules (one coach, one switch at a time, only the person coached changes one) are tested by hand with `supabase/tests/coach-access.sql` and `coach-suggestions-access.sql`, not on every push
 - [gap] Inviting, being seen and ending it with two real accounts: never walked start to end

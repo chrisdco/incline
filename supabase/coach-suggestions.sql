@@ -118,6 +118,8 @@ begin
   end if;
   if p_status is null or p_status not in ('open', 'applied', 'part', 'kept') then return v_row.status; end if;
   if p_status = 'kept' and v_row.status in ('withdrawn', 'replaced') then return v_row.status; end if;
+  -- "Keep mine" from a phone that hadn't heard it was applied on another one. The one that applied it says it undid that first.
+  if p_status = 'kept' and v_row.status in ('applied', 'part') and coalesce(p_answer ->> 'undone', '') <> 'true' then return v_row.status; end if;
   -- Undo: open again, unless there is nothing left to answer.
   if p_status = 'open' and (v_row.status in ('withdrawn', 'replaced')
       or exists (select 1 from coach_suggestions where to_user = v_user and target = v_row.target and status = 'open' and id <> p_id)
@@ -131,7 +133,12 @@ begin
       answered_at = case when v_next = 'open' then null else coalesce(answered_at, now()) end,
       updated_at = now()
     where id = p_id;
-  if v_next <> 'open' then perform coach_suggestion_forget(p_id); end if;
+  if v_next <> 'open' then
+    perform coach_suggestion_forget(p_id);
+  else
+    -- Undone: it waits again, so its note is back too.
+    update inbox_items set deleted_at = null where user_id = v_user and kind = 'coach_suggestion' and data ->> 'suggestion' = p_id::text;
+  end if;
   -- Told once, and only about something that changed.
   if v_next in ('applied', 'part', 'kept') and v_row.status <> v_next
       and exists (select 1 from relationships where id = v_row.link and status = 'active') then

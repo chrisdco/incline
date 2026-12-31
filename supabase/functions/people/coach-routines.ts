@@ -20,6 +20,8 @@ import { customRows, metaFor, profile, recentSets, rowRef, type RefCols } from '
  */
 const MAX_ROUTINES = 100;
 const SENT_SHOWN = 8;
+/** The table's own limit. */
+const MAX_TOTAL = 61;
 const ROW = 'id, template_id, ref_type, catalog_external_id, user_exercise_id, sort_order, target_sets, target_reps_min, target_reps_max, rest_seconds, warmup_sets, superset_group';
 
 interface RoutineRow extends RefCols {
@@ -167,7 +169,7 @@ export async function suggestChanges(db: SupabaseClient, coachId: string, userId
   const total = draftLines(suggestion.before, suggestion.after, unit).length;
   if (!total) return 'same';
   const { data, error } = await db.rpc('coach_suggest', {
-    p_from: coachId, p_to: userId, p_target: routineId, p_title: suggestion.name, p_reason: draft.reason, p_body: suggestion, p_total: total,
+    p_from: coachId, p_to: userId, p_target: routineId, p_title: suggestion.name, p_reason: draft.reason, p_body: suggestion, p_total: Math.min(total, MAX_TOTAL),
   });
   if (error) throw new Error('suggest');
   return data as SuggestResult;

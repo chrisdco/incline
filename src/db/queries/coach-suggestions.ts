@@ -16,6 +16,7 @@ import {
   type SuggestionLine,
   type SuggestionStatus,
 } from '@/contracts/people/suggestions';
+import { gymIncrement } from '@/coaching/plates';
 import { estimateRoutineMinutes } from '@/contracts/mcp/tools';
 import { loadSteps, stepAt, type StepPrefs } from '@/contracts/coaching/load-step';
 import { formatWeight } from '@/db/calc';
@@ -26,12 +27,13 @@ import { openDatabase } from '../client';
 import type { Unit } from '../types';
 import { mutate, type DbTable, type Tx } from '../write';
 import { parseAnswer, type CoachAnswer, type CoachLoad } from './coach-loads';
-import { getTemplateSuggestions } from './coaching/suggestions';
+import { getTemplateSuggestions, resolveGym } from './coaching/suggestions';
 import { insertCustomExercise } from './exercises';
 import { restoreVersionIn, saveTemplateVersion, VERSION_TABLES } from './routine-versions';
 import { describe, findExercises } from './shared-routines';
 import { enqueueTemplateExerciseUpsert, enqueueTemplateUpsert, insertTemplateWithExercises, softDeleteCustomTemplate } from './templates';
 
+type Gym = Parameters<typeof gymIncrement>[0];
 type Reader = Pick<Tx, 'getAllAsync' | 'getFirstAsync'>;
 const MINE: readonly DbTable[] = ['coach_suggestions'];
 const APPLY_TABLES: readonly DbTable[] = [...VERSION_TABLES, ...MINE, 'exercises', 'exercise_aliases', 'exercise_secondary_muscles', 'exercise_instructions'];
@@ -102,18 +104,21 @@ export interface LoadPrefs {
   unit: Unit;
   exerciseWeightUnits: Readonly<Record<string, Unit>>;
   steps: StepPrefs;
+  /** The gym's plates; `look` reads them. */
+  gym?: Gym;
 }
 
 /** The coach's weight as this person can load it: their unit, their step. */
 export function loadableKg(kg: number, ref: string | null, prefs: LoadPrefs): number {
   const unit = resolveWeightUnit(prefs.exerciseWeightUnits, ref, prefs.unit);
-  const step = stepAt(unit, loadSteps({ own: ref ? prefs.steps.exerciseWeightSteps?.[ref] : null }));
+  const step = stepAt(unit, loadSteps({ own: ref ? prefs.steps.exerciseWeightSteps?.[ref] : null, gym: gymIncrement(prefs.gym, unit) }));
   const shown = Math.round(kgToDisplay(kg, unit) / step) * step;
   return shown > 0 ? displayToKg(shown, unit) : kg;
 }
 
 const wordsFor = (prefs: LoadPrefs, usual: ReadonlyMap<string, number>): LineWords => ({
-  weight: (kg, ref) => formatWeight(loadableKg(kg, ref, prefs), resolveWeightUnit(prefs.exerciseWeightUnits, ref, prefs.unit)),
+  coach: (kg, ref) => formatWeight(loadableKg(kg, ref, prefs), resolveWeightUnit(prefs.exerciseWeightUnits, ref, prefs.unit)),
+  own: (kg, ref) => formatWeight(kg, resolveWeightUnit(prefs.exerciseWeightUnits, ref, prefs.unit)),
   usual: (id) => usual.get(id) ?? null,
 });
 
@@ -158,6 +163,7 @@ export interface SuggestionLook {
   current: CurrentRow[];
   /** What they would lift next, by row. */
   usual: Record<string, number>;
+  gym: Gym;
   /** Plans the routine is used in, by name. */
   plans: string[];
   /** A workout of this routine is open right now. */
@@ -174,7 +180,7 @@ export async function lookAtSuggestion(id: string, prefs: LoadPrefs): Promise<Su
   );
   if (!row) return null;
   const templateId = row.template_id;
-  const base = { suggestion: toSuggestion(row), body: readBody(row.body) };
+  const base = { suggestion: toSuggestion(row), body: readBody(row.body), gym: await resolveGym(null) };
   if (templateId === null) return { ...base, current: [], usual: {}, plans: [], training: false };
   const [current, next, plans, open] = await Promise.all([
     currentRows(db, templateId),
@@ -199,11 +205,12 @@ function readBody(json: string): Suggestion | null {
   }
 }
 
-type Looked = Pick<SuggestionLook, 'current' | 'usual'>;
+type Looked = Pick<SuggestionLook, 'current' | 'usual' | 'gym'>;
+const lookWords = (look: Looked, prefs: LoadPrefs) => wordsFor({ ...prefs, gym: look.gym }, new Map(Object.entries(look.usual)));
 export const linesOf = (body: Suggestion, look: Looked, prefs: LoadPrefs): SuggestionLine[] =>
-  suggestionLines(body, look.current, wordsFor(prefs, new Map(Object.entries(look.usual))));
+  suggestionLines(body, look.current, lookWords(look, prefs));
 export const rowsWith = (body: Suggestion, look: Looked, prefs: LoadPrefs, on: ReadonlySet<string>): NextRow[] =>
-  applyLines(body, look.current, wordsFor(prefs, new Map(Object.entries(look.usual))), on);
+  applyLines(body, look.current, lookWords(look, prefs), on);
 
 export interface Applied {
   id: string;
@@ -218,7 +225,8 @@ export interface Applied {
  * The ticked lines, on the routine as it is at this moment. null: there was
  * nothing left to answer (another phone was first, or it was taken back).
  */
-export async function applySuggestion(id: string, on: ReadonlySet<string>, usual: Record<string, number>, prefs: LoadPrefs): Promise<Applied | null> {
+export async function applySuggestion(id: string, on: ReadonlySet<string>, usual: Record<string, number>, settings: LoadPrefs): Promise<Applied | null> {
+  const prefs = { ...settings, gym: await resolveGym(null) };
   return mutate(APPLY_TABLES, async (tx) => {
     const row = await tx.getFirstAsync<Row>("SELECT * FROM coach_suggestions WHERE id = ? AND status = 'open'", id);
     const body = row && readBody(row.body);
@@ -346,18 +354,26 @@ export async function undoSuggestion(a: Applied): Promise<void> {
   await mutate(APPLY_TABLES, async (tx) => {
     if (a.created) await softDeleteCustomTemplate(tx, a.templateId);
     else if (a.versionId !== null && !(await restoreVersionIn(tx, a.versionId))) throw new Error('Nothing to go back to');
-    await setAnswer(tx, a.id, 'open', 0, null);
+    await setAnswer(tx, a.id, 'open', 0, UNDONE);
   });
 }
 
 /** "Keep mine". */
 export async function keepMine(id: string): Promise<void> {
   await mutate(MINE, async (tx) => {
-    if (await tx.getFirstAsync("SELECT id FROM coach_suggestions WHERE id = ? AND status = 'open'", id)) await setAnswer(tx, id, 'kept', 0, null);
+    const row = await tx.getFirstAsync<Row>("SELECT * FROM coach_suggestions WHERE id = ? AND status = 'open'", id);
+    if (row) await setAnswer(tx, id, 'kept', 0, row.waiting === 'answer' && isUndone(row.answer) ? UNDONE : null);
   });
 }
 
-async function setAnswer(tx: Tx, id: string, status: SuggestionStatus, taken: number, answer: CoachAnswer | null): Promise<void> {
+/**
+ * Goes along when this phone takes back what it applied. Without it the server
+ * leaves an applied one alone: "keep mine" from a phone that hadn't heard.
+ */
+const UNDONE = { undone: true } as const;
+const isUndone = (json: string | null) => json === JSON.stringify(UNDONE);
+
+async function setAnswer(tx: Tx, id: string, status: SuggestionStatus, taken: number, answer: CoachAnswer | typeof UNDONE | null): Promise<void> {
   await tx.runAsync(
     "UPDATE coach_suggestions SET status = ?, taken = ?, answer = ?, seen = 1, waiting = 'answer', changed_at = ? WHERE id = ?",
     status, taken, answer && JSON.stringify(answer), Date.now(), id,
@@ -397,7 +413,7 @@ export type ServerSuggestion = {
 export async function suggestionsToSend(): Promise<{ id: string; status: string; taken: number; answer: unknown; changedAt: number }[]> {
   const db = await openDatabase();
   const rows = await db.getAllAsync<Row>('SELECT * FROM coach_suggestions WHERE waiting IS NOT NULL ORDER BY changed_at');
-  return rows.map((r) => ({ id: r.id, status: r.waiting === 'seen' ? 'seen' : r.status, taken: r.taken, answer: r.waiting === 'answer' ? parseAnswer(r.answer) : null, changedAt: r.changed_at }));
+  return rows.map((r) => ({ id: r.id, status: r.waiting === 'seen' ? 'seen' : r.status, taken: r.taken, answer: r.waiting !== 'answer' ? null : isUndone(r.answer) ? UNDONE : parseAnswer(r.answer), changedAt: r.changed_at }));
 }
 
 /** The server's word on one: the state it is in, or 'gone'. Something done meanwhile keeps waiting. */

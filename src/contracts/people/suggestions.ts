@@ -5,8 +5,8 @@
  * nothing they changed since is overwritten unasked. The website draws the coach's preview from the same lines.
  */
 import { estimateRoutineMinutes, toUnit, unitLabel, type Unit } from '../mcp/tools';
-import { MAX_ROW_NOTES, REST_RANGE, WARMUP_RANGE } from '../templates/routine-form';
-import { MAX_TEMPLATE_NAME, MAX_TEMPLATE_ROWS, REPS_RANGE, SETS_RANGE } from '../templates/template-edit';
+import { MAX_TEMPLATE_NAME, REPS_RANGE } from '../templates/template-edit';
+import { MAX_ROUTINE_WARMUPS } from '../templates/warmups';
 import { isUuid } from './threads';
 
 /** What the phone needs to add an exercise it doesn't have: one the coach made. */
@@ -43,6 +43,13 @@ export interface Suggestion {
   after: SuggestedRow[];
 }
 
+/** As wide as the phone's own editor: a routine someone made there must fit, or it could never get a suggestion. */
+export const SUGGEST_SETS = [1, 20] as const;
+export const MAX_SUGGEST_ROWS = 60;
+const REST = [0, 3600] as const;
+const WARMUPS = [0, MAX_ROUTINE_WARMUPS] as const;
+const MAX_NOTES = 1000;
+
 export const MAX_REASON = 280;
 export const MAX_KG = 1000;
 /** After this long without an answer it leaves Home; the inbox keeps it. */
@@ -56,6 +63,8 @@ export const isSuggestionStatus = (v: unknown): v is SuggestionStatus => SUGGEST
 
 const record = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+/** A note as someone wrote it, line breaks included. */
+const noteText = (v: unknown) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, MAX_NOTES) : '');
 const whole = (v: unknown, [lo, hi]: readonly [number, number]) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const REF = /^(catalog:.{1,80}|custom:[0-9a-f-]{36})$/i;
 
@@ -65,7 +74,7 @@ export function parseSuggestedRow(value: unknown): SuggestedRow | null {
   const ref = typeof v.ref === 'string' && REF.test(v.ref) ? v.ref : null;
   const make = record(v.make);
   const name = text(v.name, 100);
-  const [sets, repsMin, repsMax] = [whole(v.sets, SETS_RANGE), whole(v.repsMin, REPS_RANGE), whole(v.repsMax, REPS_RANGE)];
+  const [sets, repsMin, repsMax] = [whole(v.sets, SUGGEST_SETS), whole(v.repsMin, REPS_RANGE), whole(v.repsMax, REPS_RANGE)];
   if ((!ref && !make) || !name || sets === null || repsMin === null || repsMax === null || repsMin > repsMax) return null;
   return {
     id: v.id,
@@ -75,15 +84,15 @@ export function parseSuggestedRow(value: unknown): SuggestedRow | null {
     sets,
     repsMin,
     repsMax,
-    restSeconds: whole(v.restSeconds, REST_RANGE) ?? 90,
-    warmupSets: whole(v.warmupSets, WARMUP_RANGE) ?? 0,
-    notes: text(v.notes, MAX_ROW_NOTES),
+    restSeconds: whole(v.restSeconds, REST) ?? 90,
+    warmupSets: whole(v.warmupSets, WARMUPS) ?? 0,
+    notes: noteText(v.notes),
     kg: typeof v.kg === 'number' && v.kg > 0 && v.kg <= MAX_KG ? v.kg : null,
   };
 }
 
 function parseRows(value: unknown): SuggestedRow[] | null {
-  if (!Array.isArray(value) || value.length > MAX_TEMPLATE_ROWS) return null;
+  if (!Array.isArray(value) || value.length > MAX_SUGGEST_ROWS) return null;
   const rows = value.map(parseSuggestedRow);
   if (!rows.every((r): r is SuggestedRow => r !== null)) return null;
   return new Set(rows.map((r) => r.id)).size === rows.length ? rows : null;
@@ -144,7 +153,9 @@ function describe(r: Plan, fields: ReadonlySet<Field>, weight: string | null): s
     .join(', ');
 }
 
-const changedFields = (a: Plan, b: Plan) => new Set(FIELDS.filter((f) => a[f] !== b[f]));
+// Notes compare as they travel: a stray space at the end is no change.
+const same = (a: Plan, b: Plan, f: Field) => (f === 'notes' ? noteText(a.notes) === noteText(b.notes) : a[f] === b[f]);
+const changedFields = (a: Plan, b: Plan) => new Set(FIELDS.filter((f) => !same(a, b, f)));
 
 interface Step {
   line: SuggestionLine;
@@ -153,9 +164,12 @@ interface Step {
   fields: ReadonlySet<Field>;
 }
 
-/** `weight` writes a weight as the reader loads that exercise (its unit and step); `usual` is what they would lift next, by row id. */
+/** How weights read, in the reader's unit for that exercise. `usual` is what they would lift next, by row id. */
 export interface LineWords {
-  weight: (kg: number, ref: string | null) => string;
+  /** The coach's, rounded to what the reader can load. */
+  coach: (kg: number, ref: string | null) => string;
+  /** Their own, as it is. */
+  own: (kg: number, ref: string | null) => string;
   usual: (rowId: string) => number | null;
 }
 
@@ -166,11 +180,11 @@ function steps(s: Suggestion, current: readonly CurrentRow[], words: LineWords):
   const out: Step[] = [];
   const change = (from: CurrentRow, to: SuggestedRow, fields: ReadonlySet<Field>, since: Since | null) => {
     const usual = to.kg === null ? null : words.usual(from.id);
-    const kg = to.kg !== null && words.weight(to.kg, from.ref) !== (usual === null ? '' : words.weight(usual, from.ref)) ? to.kg : null;
+    const kg = to.kg !== null && words.coach(to.kg, from.ref) !== (usual === null ? '' : words.own(usual, from.ref)) ? to.kg : null;
     if (!fields.size && kg === null) return;
-    const was = describe(from, fields, kg !== null && usual !== null ? words.weight(usual, from.ref) : null);
+    const was = describe(from, fields, kg !== null && usual !== null ? words.own(usual, from.ref) : null);
     out.push({
-      line: { key: to.id, kind: 'change', name: from.name, to: describe(to, fields, kg === null ? null : words.weight(kg, from.ref)), was: was ? `now ${was}` : 'Next time', since, changedAt: since ? from.changedAt : null },
+      line: { key: to.id, kind: 'change', name: from.name, to: describe(to, fields, kg === null ? null : words.coach(kg, from.ref)), was: was ? `now ${was}` : 'Next time', since, changedAt: since ? from.changedAt : null },
       from,
       to: { ...to, kg },
       fields,
@@ -183,21 +197,21 @@ function steps(s: Suggestion, current: readonly CurrentRow[], words: LineWords):
     if (was && cur) {
       // Only what the coach changed: the rest of the line stays as the person has it.
       const wanted = changedFields(was, to);
-      const left = new Set([...wanted].filter((f) => cur[f] !== to[f]));
-      change(cur, to, left, [...left].some((f) => cur[f] !== was[f]) ? 'changed' : null);
+      const left = new Set([...wanted].filter((f) => !same(cur, to, f)));
+      change(cur, to, left, [...left].some((f) => !same(cur, was, f)) ? 'changed' : null);
       continue;
     }
     // Added by the coach, unless the person has put the same exercise in since.
-    const same = cur ?? (was ? undefined : current.find((r) => r.ref !== null && r.ref === to.ref && !before.has(r.id) && !taken.has(r.id)));
-    if (same) {
-      taken.add(same.id);
-      change(same, to, changedFields(same, to), 'added');
+    const twin = cur ?? (was ? undefined : current.find((r) => r.ref !== null && r.ref === to.ref && !before.has(r.id) && !taken.has(r.id)));
+    if (twin) {
+      taken.add(twin.id);
+      change(twin, to, changedFields(twin, to), 'added');
       continue;
     }
     // Theirs, unchanged by the coach, and taken out since: nothing to ask.
     if (was && !changedFields(was, to).size && to.kg === null) continue;
     out.push({
-      line: { key: to.id, kind: 'add', name: to.name, to: describe(to, new Set<Field>(['repsMin']), to.kg === null ? null : words.weight(to.kg, to.ref)), was: was ? 'Not in your routine' : 'New exercise', since: was ? 'removed' : null, changedAt: null },
+      line: { key: to.id, kind: 'add', name: to.name, to: describe(to, new Set<Field>(['repsMin']), to.kg === null ? null : words.coach(to.kg, to.ref)), was: was ? 'Not in your routine' : 'New exercise', since: was ? 'removed' : null, changedAt: null },
       from: null,
       to,
       fields: new Set(FIELDS),
@@ -351,9 +365,10 @@ export interface SuggestionDraft {
 }
 
 /** The lines as the coach sees them: against the routine they opened, in the person's unit. */
-export function draftLines(before: readonly SuggestedRow[], after: SuggestedRow[], unit: Unit, last: (rowId: string) => number | null = () => null): SuggestionLine[] {
+export function draftLines(before: readonly SuggestedRow[], after: SuggestedRow[], unit: Unit): SuggestionLine[] {
+  const weight = (kg: number) => `${toUnit(kg, unit)} ${unitLabel(unit)}`;
   const s: Suggestion = { routine: '', name: '', before: [...before], after };
-  return suggestionLines(s, before.map((r) => ({ ...r, changedAt: null })), { weight: (kg) => `${toUnit(kg, unit)} ${unitLabel(unit)}`, usual: last });
+  return suggestionLines(s, before.map((r) => ({ ...r, changedAt: null })), { coach: weight, own: weight, usual: () => null });
 }
 
 export function parseSuggestionDraft(value: unknown): SuggestionDraft | null {
