@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { commentRefusal, type CommentPage, type WaitingComment } from '@/contracts/social/comments';
 import { withMyLike } from '@/contracts/social/feed';
 import { queryClient } from '@/lib/query-client';
-import { commentsKey, patchCards, type Rpc } from '@/lib/social';
+import { commentsKey, patchCards, SOCIAL_KEY, type Rpc } from '@/lib/social';
 import { useFriends } from '@/store/friends-store';
 
 /**
@@ -47,11 +47,14 @@ async function drain(userId: string, call: Rpc): Promise<Outcome> {
     const s = useFriends.getState();
     return s.userId === userId && s.wipes === wipes ? s : null;
   };
-  // Offline throws: everything keeps waiting. One kind failing doesn't hold back the other.
-  const [comments, likes] = [await settle(sendComments(userId, call, mine)), await settle(sendLikes(userId, call, mine))];
-  if ('error' in comments) throw comments.error;
-  if ('error' in likes) throw likes.error;
-  return likes.value;
+  for (;;) {
+    // Offline throws: everything keeps waiting. One kind failing doesn't hold back the other.
+    const [comments, likes] = [await settle(sendComments(userId, call, mine)), await settle(sendLikes(userId, call, mine))];
+    if ('error' in comments) throw comments.error;
+    if ('error' in likes) throw likes.error;
+    // Written while the hearts were on their way.
+    if (!mine()?.waiting.some((c) => !c.refused)) return likes.value;
+  }
 }
 const settle = <T,>(work: Promise<T>): Promise<{ value: T } | { error: unknown }> => work.then((value) => ({ value }), (error: unknown) => ({ error }));
 
@@ -69,7 +72,9 @@ async function sendComments(userId: string, call: Rpc, mine: Mine): Promise<void
       s.refuse(next.id, why);
       continue;
     }
-    showSent(userId, next, s.me?.handle ?? '');
+    // Taken before, and its answer never came: it may be counted already, or deleted since, so only the server knows.
+    if (answer === 'had') void queryClient.invalidateQueries({ queryKey: [...SOCIAL_KEY, userId] });
+    else showSent(userId, next, s.me?.handle ?? '');
     s.said(next.id);
   }
 }
@@ -86,6 +91,7 @@ function showSent(userId: string, c: WaitingComment, handle: string) {
   patchCards(userId, c.workout, (w) => (w.comments == null ? w : { ...w, comments: w.comments + 1 }));
   // The server's own order and time, and what others wrote meanwhile.
   void queryClient.invalidateQueries({ queryKey: key });
+  void queryClient.invalidateQueries({ queryKey: [...SOCIAL_KEY, userId, 'my-counts'] });
 }
 
 async function sendLikes(userId: string, call: Rpc, mine: Mine): Promise<Outcome> {

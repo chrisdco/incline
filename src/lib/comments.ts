@@ -58,7 +58,12 @@ export function useCommentActions(workout: string | null) {
     },
     /** One the server never took. */
     forget: (id: string) => useFriends.getState().said(id),
-    remove: (id: string) => change('comments_delete', { p_id: id }),
+    remove: async (id: string) => {
+      const ok = await change('comments_delete', { p_id: id });
+      // Its answer may have been lost on the way here: then it still waits, hidden behind the server's copy.
+      if (ok) useFriends.getState().said(id);
+      return ok;
+    },
     report: (id: string, reason: ReportReason, note: string) => change('comments_report', { p_id: id, p_reason: reason, p_note: note }),
     /** For this workout, or with null for all of mine. */
     turn: (on: boolean) => change('comments_set', { p_workout: workout, p_on: on }),

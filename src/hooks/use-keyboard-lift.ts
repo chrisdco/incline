@@ -1,5 +1,5 @@
 import { Platform, type LayoutChangeEvent } from 'react-native';
-import { useAnimatedKeyboard, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { useAnimatedKeyboard, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 
 /**
  * Lifts a bottom-pinned view (Ask's floating composer) above the Android
@@ -26,12 +26,10 @@ export function useKeyboardLift(resting: number) {
     if (h > full.value) full.value = h;
   };
 
-  const style = useAnimatedStyle(() => {
-    if (!android) return { transform: [{ translateY: 0 }] };
-    const resized = Math.max(0, full.value - now.value);
-    const lift = Math.max(0, keyboard.height.value - resting - resized);
-    return { transform: [{ translateY: -lift }] };
-  });
+  const lift = useDerivedValue(() => (android ? Math.max(0, keyboard.height.value - resting - Math.max(0, full.value - now.value)) : 0));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
+  /** Makes room instead of moving up: for a list read from the top, whose first rows must stay in view. */
+  const room = useAnimatedStyle(() => ({ paddingBottom: lift.value }));
 
-  return { onLayout, style };
+  return { onLayout, style, room };
 }

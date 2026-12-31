@@ -60,6 +60,22 @@ describe('comments: sending', () => {
     await sendFriends('u', call);
     expect(left()).toEqual([]);
   });
+  it('one the server already took stops waiting, and is never written again', async () => {
+    useFriends.getState().say('u', w('a'));
+    await sendFriends('u', async () => 'had');
+    expect(left()).toEqual([]);
+  });
+  it('one written while a heart is on its way goes with the same run', async () => {
+    useFriends.getState().like('u', 'x', true);
+    const sent: string[] = [];
+    await sendFriends('u', async (fn) => {
+      sent.push(fn);
+      if (fn === 'social_like') useFriends.getState().say('u', w('late'));
+      return 'ok';
+    });
+    expect(sent).toEqual(['social_like', 'comments_add']);
+    expect(left()).toEqual([]);
+  });
   it('never goes out as someone else', async () => {
     useFriends.getState().say('u', w('a'));
     const call = vi.fn(async () => 'ok');

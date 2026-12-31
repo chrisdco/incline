@@ -11,11 +11,17 @@ import { REPORT_REASONS, type ReportReason } from '@/contracts/social/people';
 import { NOTHING_CHANGED } from './follow-button';
 
 /** A person or a comment. Goes to Incline, never to the person reported. */
-export function ReportDialog({ title, done, send: report, open, onClose }: { title: string; done: string; send: (reason: ReportReason, note: string) => Promise<boolean>; open: boolean; onClose: () => void }) {
+export function ReportDialog({ about, title, done, send: report, open, onClose }: { /** Who or which comment: a half-filled report never carries over to the next one. */ about: string | null; title: string; done: string; send: (reason: ReportReason, note: string) => Promise<boolean>; open: boolean; onClose: () => void }) {
   const { toast } = useToast();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [last, setLast] = useState(about);
+  if (about && about !== last) {
+    setLast(about);
+    setReason(null);
+    setNote('');
+  }
   const send = async () => {
     if (!reason) return;
     setBusy(true);

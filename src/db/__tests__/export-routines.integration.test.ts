@@ -31,9 +31,9 @@ it('the phone download holds your own routines, plans and Friends, not the built
   }
   await db.runAsync("INSERT INTO programs (id, name, weeks, is_custom, created_at, updated_at) VALUES (801, 'My plan', 6, 1, 1, 1)");
   await db.runAsync('INSERT INTO program_workouts (program_id, template_id, week, day, sort_order) VALUES (801, 902, 1, 2, 0)');
-  const friends = { following: [{ username: 'sam_lifts', name: 'Sam' }], followers: [], requests: [], blocked: [] };
+  const friends = { following: [{ username: 'sam_lifts', name: 'Sam' }], followers: [], requests: [], blocked: [], commentsWritten: [{ text: 'Nice', at: 'x' }], commentsReceived: [] };
 
-  expect((await shareSelectedExport('json', 'all', DEFAULT_EXPORT_SELECTION, friends)).itemCount).toBe(3);
+  expect((await shareSelectedExport('json', 'all', DEFAULT_EXPORT_SELECTION, friends)).itemCount).toBe(4);
   const file = JSON.parse(written);
   expect(file.routines).toHaveLength(1);
   expect(file.routines[0]).toMatchObject({ name: 'My push', exercises: [{ exerciseName: 'Test Press', sets: 3, repsMin: 6, repsMax: 10 }] });
