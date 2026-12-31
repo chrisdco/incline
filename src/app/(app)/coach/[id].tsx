@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ListSkeleton } from '@/components/common/skeleton';
@@ -12,16 +12,19 @@ import { ScreenHeader } from '@/components/layout/screen-header';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
-import { COACH_SCOPES, NEVER_SHARED, STARTING_SCOPES, type CoachLink, type CoachScope } from '@/contracts/people/coach';
+import { COACH_SCOPES, coachInTheWay, NEVER_SHARED, scopeHint, STARTING_SCOPES, type CoachLink, type CoachScope } from '@/contracts/people/coach';
 import { useCoachActions, useCoachLinks } from '@/lib/coach';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
+/** "12 December", in the phone's own language and order. */
+const sinceDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
 /**
- * One coach (docs/design/img/people-dark.png, screen 1): answer their invite,
- * then change what they see or end it. On an invite the switches are a draft
+ * One coach (docs/design/coaching.html, screens 1 and 7): answer their invite,
+ * then change what they may do or end it. On an invite the switches are a draft
  * until Accept; afterwards each one saves as it flips.
  */
-function Coach({ link }: { link: CoachLink }) {
+function Coach({ link, current }: { link: CoachLink; current: CoachLink | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const actions = useCoachActions(link.id);
@@ -50,7 +53,7 @@ function Coach({ link }: { link: CoachLink }) {
     setScopes(next);
     if (pending) return;
     setBusy(true);
-    const ok = await actions.setScopes(next);
+    const ok = await actions.setScope(id, on);
     setBusy(false);
     if (ok) return;
     setScopes(before);
@@ -58,7 +61,7 @@ function Coach({ link }: { link: CoachLink }) {
   };
 
   const end = () =>
-    Alert.alert(`Stop ${name} coaching you?`, 'They stop seeing your training right away. Your workouts and plans stay as they are.', [
+    Alert.alert(`Stop ${name} coaching you?`, "They can't see or suggest anything from then on. Your workouts and plans stay as they are.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Stop coaching', style: 'destructive', onPress: () => void run(actions.end, 'Coaching ended') },
     ]);
@@ -66,13 +69,25 @@ function Coach({ link }: { link: CoachLink }) {
   return (
     <>
       <ScrollView contentContainerStyle={SCREEN_CONTENT}>
-        <InitialsAvatar name={name} size={52} />
-        <Title className="mt-3">{pending ? `${name} wants to coach you` : name}</Title>
-        <Caption className="mt-1">{pending ? `Choose what ${name} can see. You can change this or stop at any time.` : 'Your coach. Changes here take effect right away.'}</Caption>
+        {pending ? (
+          <>
+            <InitialsAvatar name={name} size={52} />
+            <Title className="mt-3">{`${name} wants to coach you`}</Title>
+            <Caption className="mt-1">{`Choose what ${name} can do. You can change this or stop at any time.`}</Caption>
+          </>
+        ) : (
+          <View className="flex-row items-center gap-3">
+            <InitialsAvatar name={name} size={52} />
+            <View className="min-w-0 flex-1">
+              <Title>{name}</Title>
+              <Caption className="mt-0.5">{link.since ? `Your coach since ${sinceDay(link.since)}` : 'Your coach'}</Caption>
+            </View>
+          </View>
+        )}
         <View className="mt-4">
           <ListGroup>
             {COACH_SCOPES.map((s) => (
-              <ListRow key={s.id} title={s.label} subtitle={s.hint}>
+              <ListRow key={s.id} title={s.label} subtitle={scopeHint(s, name)}>
                 <Switch value={scopes.includes(s.id)} disabled={busy} onValueChange={(on) => void flip(s.id, on)} accessibilityLabel={s.label} />
               </ListRow>
             ))}
@@ -83,9 +98,18 @@ function Coach({ link }: { link: CoachLink }) {
       <View className="gap-2 px-4 pb-2 pt-2">
         {pending ? (
           <>
-            <Button disabled={busy} onPress={() => void run(() => actions.answer(true, scopes), `${name} is your coach now`)}>
-              Accept
-            </Button>
+            {current ? (
+              <>
+                <Caption>{`You can have one coach at a time. Stop with ${current.from_name} first, then come back to accept.`}</Caption>
+                <Button variant="outline" onPress={() => router.push(`/(app)/coach/${current.id}` as Href)}>
+                  {`Open ${current.from_name}`}
+                </Button>
+              </>
+            ) : (
+              <Button disabled={busy} onPress={() => void run(() => actions.answer(true, scopes), `${name} is your coach now`)}>
+                Accept
+              </Button>
+            )}
             <Button variant="ghost" disabled={busy} onPress={() => void run(() => actions.answer(false, []), 'Declined. Nothing is shared.')}>
               Decline
             </Button>
@@ -110,7 +134,7 @@ export default function CoachScreen() {
       <ScreenHeader title={link?.status === 'pending' ? 'Coach invite' : 'Your coach'} />
       {link ? (
         // Accepting elsewhere changes what the switches mean, so start over from what is stored.
-        <Coach key={`${link.id}:${link.status}`} link={link} />
+        <Coach key={`${link.id}:${link.status}`} link={link} current={coachInTheWay(links.data ?? [], link)} />
       ) : (
         <View className="flex-1 px-4 pt-4">
           {links.isPending || links.isFetching ? (

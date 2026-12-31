@@ -169,6 +169,31 @@ export const WALKS = {
   },
 
   /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
+  async coach(me) {
+    await me.signUp();
+    await me.page.addInitScript(`globalThis.walkServer = (${fakeFriends})(true)`);
+    await me.open('/settings');
+    await me.tap('Nora wants to coach you');
+    await me.see('Choose what Nora can do');
+    await me.see('Nora sees your routines and plan. You decide on each change');
+    await me.shot('invite');
+    await me.tap('Message you');
+    await me.tap('Accept', { exact: true });
+    await me.see('Nora, your coach');
+    await me.see('Sees your training. Can write to you');
+    // The second one can ask, but has to wait for the first to stop.
+    await me.tap('Dana wants to coach you');
+    await me.see('You can have one coach at a time');
+    await me.shot('second');
+    await me.tap('Open Nora');
+    await me.see('Your coach since');
+    await me.tap('Suggest changes');
+    await me.shot('yours');
+    await me.tap('Go back');
+    await me.tap('Go back');
+    await me.see('Can suggest changes and write to you');
+  },
+
   async comments(me) {
     await me.signUp();
     await me.page.addInitScript(`{
@@ -703,7 +728,7 @@ async function openAll(me, paths) {
   }
 }
 
-/** Not here: /messages, /inbox, /ai-limit, /access-paused and coach pages need an account. */
+/** Not here: /messages, /inbox, /ai-limit and /access-paused need an account. */
 const SCREENS = [
   '/workouts', '/progress', '/profile', '/ask', '/exercises', '/settings', '/appearance', '/notifications', '/privacy', '/ai-settings', '/ai-data-use',
   '/ai-memory', '/connect-ai', '/changelog', '/feedback', '/health', '/gyms', '/import', '/export', '/calculators', '/calculator',
