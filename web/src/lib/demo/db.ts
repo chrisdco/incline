@@ -281,8 +281,8 @@ export function demoClient(): SupabaseClient {
       const coach = (db().relationships ??= []).find((r) => r.id === args.p_id && r.status !== "ended");
       if (name.startsWith("coach_")) {
         if (!coach) return { data: false, error: null };
-        if (name === "coach_set_scopes") coach.scopes = args.p_scopes;
-        else if (name === "coach_answer" && args.p_accept) Object.assign(coach, { status: "active", scopes: args.p_scopes });
+        if (name === "coach_set_scope") coach.scopes = [...(coach.scopes as string[]).filter((s) => s !== args.p_scope), ...(args.p_on ? [args.p_scope] : [])];
+        else if (name === "coach_answer" && args.p_accept) Object.assign(coach, { status: "active", scopes: args.p_scopes, answered_at: new Date().toISOString() });
         else Object.assign(coach, { status: "ended", scopes: [] });
         return { data: true, error: null };
       }
