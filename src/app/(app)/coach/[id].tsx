@@ -6,18 +6,43 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { InitialsAvatar } from '@/components/common/initials-avatar';
 import { ListSkeleton } from '@/components/common/skeleton';
 import { EmptyState, ErrorState } from '@/components/common/states';
-import { Caption, Title } from '@/components/common/text';
-import { ListGroup, ListRow } from '@/components/layout';
+import { Caption, Text, Title } from '@/components/common/text';
+import { ListGroup, ListRow, Section } from '@/components/layout';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { COACH_SCOPES, coachInTheWay, NEVER_SHARED, scopeHint, STARTING_SCOPES, type CoachLink, type CoachScope } from '@/contracts/people/coach';
+import { answeredText } from '@/contracts/people/suggestions';
 import { useCoachActions, useCoachLinks } from '@/lib/coach';
+import { useSuggestionsFresh, useSuggestionsSince } from '@/lib/coach-suggestions';
 import { SCREEN_CONTENT } from '@/lib/layout';
 
 /** "12 December", in the phone's own language and order. */
 const sinceDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
+/** What they suggested, and what I did with it. */
+function Suggestions({ since }: { since: number }) {
+  const router = useRouter();
+  useSuggestionsFresh();
+  const list = useSuggestionsSince(since).data ?? [];
+  if (!list.length) return null;
+  return (
+    <Section title="Suggestions">
+      <ListGroup>
+        {list.map((s) => (
+          <ListRow
+            key={s.id}
+            title={s.title}
+            subtitle={`${answeredText(s)}, ${sinceDay(new Date(s.at).toISOString())}`}
+            onPress={() => router.push(`/(app)/coach/suggestion/${s.id}` as Href)}>
+            {s.status === 'open' ? <Text className="text-sm font-medium text-primary-text">Review</Text> : null}
+          </ListRow>
+        ))}
+      </ListGroup>
+    </Section>
+  );
+}
 
 /**
  * One coach (docs/design/coaching.html, screens 1 and 7): answer their invite,
@@ -61,7 +86,7 @@ function Coach({ link, current }: { link: CoachLink; current: CoachLink | null }
   };
 
   const end = () =>
-    Alert.alert(`Stop ${name} coaching you?`, "They can't see or suggest anything from then on. Your workouts and plans stay as they are.", [
+    Alert.alert(`Stop ${name} coaching you?`, "They stop seeing your training right away, and suggestions you haven't answered are withdrawn. Your workouts, plans and the changes you applied stay.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Stop coaching', style: 'destructive', onPress: () => void run(actions.end, 'Coaching ended') },
     ]);
@@ -76,7 +101,7 @@ function Coach({ link, current }: { link: CoachLink; current: CoachLink | null }
             <Caption className="mt-1">{`Choose what ${name} can do. You can change this or stop at any time.`}</Caption>
           </>
         ) : (
-          <View className="flex-row items-center gap-3">
+          <View className="mt-2 flex-row items-center gap-3">
             <InitialsAvatar name={name} size={52} />
             <View className="min-w-0 flex-1">
               <Title>{name}</Title>
@@ -87,13 +112,14 @@ function Coach({ link, current }: { link: CoachLink; current: CoachLink | null }
         <View className="mt-4">
           <ListGroup>
             {COACH_SCOPES.map((s) => (
-              <ListRow key={s.id} title={s.label} subtitle={scopeHint(s, name)}>
+              <ListRow key={s.id} title={s.label} subtitle={scopeHint(s, name.split(/\s+/)[0]!)}>
                 <Switch value={scopes.includes(s.id)} disabled={busy} onValueChange={(on) => void flip(s.id, on)} accessibilityLabel={s.label} />
               </ListRow>
             ))}
           </ListGroup>
         </View>
         <Caption className="mt-3">{NEVER_SHARED}</Caption>
+        {pending || !link.since ? null : <Suggestions since={Date.parse(link.since)} />}
       </ScrollView>
       <View className="gap-2 px-4 pb-2 pt-2">
         {pending ? (

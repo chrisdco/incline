@@ -62,6 +62,7 @@ export interface CoachSuggestion {
   reason: string;
   total: number;
   status: SuggestionStatus;
+  taken: number;
   at: number;
   /** The routine here, or null when it is gone. */
   templateId: number | null;
@@ -81,8 +82,18 @@ export async function listOpenSuggestions(now = Date.now()): Promise<CoachSugges
   return rows.map(toSuggestion);
 }
 
+/** Everything asked since a day, newest first, but not what the coach took back or replaced. */
+export async function listSuggestionsSince(since: number): Promise<CoachSuggestion[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<Row>(
+    `SELECT * FROM coach_suggestions WHERE status IN ('open', 'applied', 'part', 'kept') AND created_at >= ? ORDER BY created_at DESC LIMIT 20`,
+    since,
+  );
+  return rows.map((r) => toSuggestion({ ...r, template_id: null }));
+}
+
 const toSuggestion = (r: Row & { template_id: number | null }): CoachSuggestion => ({
-  id: r.id, from: r.from_name, title: r.title, reason: r.reason, total: r.total, status: statusOf(r.status), at: r.created_at, templateId: r.template_id,
+  id: r.id, from: r.from_name, title: r.title, reason: r.reason, total: r.total, status: statusOf(r.status), taken: r.taken, at: r.created_at, templateId: r.template_id,
 });
 
 // ---------- looking and applying ----------

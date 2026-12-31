@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useAppAuth } from '@/auth/use-app-auth';
 import { stepPrefs } from '@/contracts/coaching/load-step';
-import { listOpenSuggestions, lookAtSuggestion, saveSuggestions, SUGGESTION_COLUMNS, suggestionSent, suggestionsToSend, type LoadPrefs, type ServerSuggestion } from '@/db/queries/coach-suggestions';
+import { listOpenSuggestions, listSuggestionsSince, lookAtSuggestion, saveSuggestions, SUGGESTION_COLUMNS, suggestionSent, suggestionsToSend, type LoadPrefs, type ServerSuggestion } from '@/db/queries/coach-suggestions';
 import { wipeCount } from '@/db/wipes';
 import { useDbQuery } from '@/hooks/use-data';
 import { INBOX_KEY } from '@/lib/inbox';
@@ -86,6 +86,11 @@ export function useSuggestionsFresh() {
 
 export function useOpenSuggestions() {
   return useDbQuery(TABLES.coachSuggestions, ['open'], () => listOpenSuggestions());
+}
+
+/** What this coach suggested and what became of it. */
+export function useSuggestionsSince(since: number) {
+  return useDbQuery(TABLES.coachSuggestions, ['since', since], () => listSuggestionsSince(since));
 }
 
 export function useLoadPrefs(): LoadPrefs {

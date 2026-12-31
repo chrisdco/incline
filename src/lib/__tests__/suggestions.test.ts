@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { inboxAppHref, inboxWebHref } from '@/contracts/inbox/items';
-import { applyLines, draftLines, minutesText, parseSuggestion, sentText, sinceText, startsOn, suggestionLines, type CurrentRow, type SuggestedRow, type Suggestion } from '@/contracts/people/suggestions';
+import { answeredText, applyLines, draftLines, minutesText, parseSuggestion, sentText, sinceText, startsOn, suggestionLines, type CurrentRow, type SuggestedRow, type Suggestion } from '@/contracts/people/suggestions';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const row = (n: number, name: string, more: Partial<SuggestedRow> = {}): SuggestedRow => ({
@@ -117,6 +117,11 @@ describe('a coach’s suggestion, line by line', () => {
     expect(inboxAppHref(note)).toBe(`/(app)/coach/suggestion/${id(5)}`);
     expect(inboxAppHref({ ...note, data: { suggestion: '../settings' } })).toBeNull();
     expect(inboxWebHref(note)).toBeNull();
+  });
+
+  it('tells me what became of it', () => {
+    const s = { taken: 0, total: 2 };
+    expect([answeredText({ ...s, status: 'open' }), answeredText({ ...s, status: 'part', taken: 1 }), answeredText({ ...s, total: 1, status: 'applied' }), answeredText({ ...s, status: 'kept' })]).toEqual(['2 changes', '1 of 2 changes applied', '1 change applied', 'Kept yours']);
   });
 
   it('tells the coach where it stands', () => {

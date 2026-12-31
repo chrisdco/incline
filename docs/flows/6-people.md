@@ -17,7 +17,7 @@ Screens: /(tabs)/profile, /edit-profile, /privacy, /coach/[id], /coach/suggestio
 - [test] The coach sees who needs something first, and when a phone last synced · test: puts whoever needs something first, then the last to train
 - [walk] A suggestion on today's card: look, leave a line out, apply offline, undo, apply again; the coach hears later · walk: coach-suggestion
 - [walk] The coach's weight is in the next workout, and "Why?" says whose it is · walk: coach-suggestion
-- [walk] The routine is gone by the time I look: offered as a new one · walk: coach-suggestion
+- [walk] The routine is gone by the time I look: offered as a new one; Your coach lists what became of each · walk: coach-suggestion
 - [test] Applied once however often it is tapped, and only the rows that change are touched · test: applies it in one write, and only touches the rows that change
 - [test] The coach's weight counts for one workout, and a tired day is still lighter · test: uses the coach’s weight once, and says whose it is
 - [test] Incline's weight instead, and it stays that way · test: goes back to Incline’s weight when I say so

@@ -316,6 +316,14 @@ export function sentText(s: Pick<SentSuggestion, 'status' | 'seen' | 'taken' | '
   return s.status === 'withdrawn' ? 'Taken back' : 'Replaced by a newer one';
 }
 
+/** The same, for the person who answered: "3 changes" until then. */
+export function answeredText(s: Pick<SentSuggestion, 'status' | 'taken' | 'total'>): string {
+  const changes = `${s.total} change${s.total === 1 ? '' : 's'}`;
+  if (s.status === 'applied') return `${changes} applied`;
+  if (s.status === 'part') return `${s.taken} of ${changes} applied`;
+  return s.status === 'kept' ? 'Kept yours' : changes;
+}
+
 /** A routine of someone coached, as their page lists it. */
 export interface CoachRoutineItem {
   id: string;

@@ -210,6 +210,7 @@ export const WALKS = {
       globalThis.walkServer = (fn, args) => {
         if (localStorage.getItem('walk-offline')) throw new Error('offline');
         const s = one();
+        if (fn === 'coach_links') return [{ id: '0000000f-0000-4000-8000-000000000000', from_name: 'Nora Lind', status: 'active', scopes: ['view_training', 'edit_plans'], answered_at: new Date(Date.now() - 20 * 86_400_000).toISOString() }];
         if (fn === 'coach_suggestions') return s ? [s] : [];
         if (fn !== 'coach_suggestion_answer') return null;
         if (args.p_status === 'seen') keep({ ...s, seen_at: new Date().toISOString() });
@@ -276,6 +277,10 @@ export const WALKS = {
     await me.shot('gone');
     await me.tap('No thanks');
     await me.see('Nothing was added');
+    // Her page keeps what became of each.
+    await me.open('/coach/0000000f-0000-4000-8000-000000000000');
+    await me.see('Kept yours');
+    await me.shot('your-coach');
   },
 
   /** Read, like, answer, write, leave halfway, write offline, report and delete under a friend's workout. */
